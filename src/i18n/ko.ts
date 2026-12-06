@@ -35,7 +35,7 @@ export const ko: Record<MessageKey, string> = {
   zoomOut: "축소",
 
   // Atmosphere / lighting
-  themeAuto: "자동 (KST)",
+  themeAuto: "자동 (현지시각)",
   themeDay: "주간",
   themeDusk: "노을",
   themeNight: "야간",
@@ -55,7 +55,7 @@ export const ko: Record<MessageKey, string> = {
   logBridgePass: "{name}, 부산항대교 아래 통과",
   logBerth: "{name}, {zone} 부근 정박·접안",
   logFerryDepart: "여객선 {name}, 항로 운항 중",
-  logFallbackNotice: "실제 부산항 6시간 녹화 리플레이 재생 중 (실시간 전환 가능)",
+  logFallbackNotice: "실제 6시간 AIS 녹화 리플레이 재생 중 (실시간 전환 가능)",
   logLiveConnected: "실시간 Open Waters AIS 피드 연결됨 ({n}척 관측)",
   logSceneSwitched: "{scene} 디오라마로 전환됨",
 

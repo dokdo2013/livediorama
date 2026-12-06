@@ -33,7 +33,7 @@ export const en = {
   zoomOut: "Zoom Out",
 
   // Atmosphere / lighting
-  themeAuto: "Auto (KST)",
+  themeAuto: "Auto (Local)",
   themeDay: "Day",
   themeDusk: "Dusk",
   themeNight: "Night",
@@ -53,7 +53,7 @@ export const en = {
   logBridgePass: "{name} passing under Busan Harbor Bridge",
   logBerth: "{name} berthed / stationary near {zone}",
   logFerryDepart: "Ferry {name} navigating the harbor channel",
-  logFallbackNotice: "Playing recorded 6h real Busan AIS replay (switch to Live anytime)",
+  logFallbackNotice: "Playing recorded 6h AIS replay (switch to Live anytime)",
   logLiveConnected: "Connected to live Open Waters AIS feed ({n} vessels)",
   logSceneSwitched: "Switched diorama to {scene}",
 

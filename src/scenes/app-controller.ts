@@ -49,6 +49,7 @@ import {
 } from "../i18n";
 import {
   getSceneManifest,
+  getSceneTimezone,
   GLOBAL_SCENE_CATALOG,
   isSceneId,
   SCENE_LIST,
@@ -114,6 +115,14 @@ function detectWxOverride(): string | null {
   return null;
 }
 
+function detectInitialThemeMode(): ThemeMode {
+  if (typeof window !== "undefined") {
+    const th = new URLSearchParams(window.location.search).get("theme");
+    if (th === "day" || th === "dusk" || th === "night" || th === "auto") return th;
+  }
+  return "auto";
+}
+
 export class LiveDioramaApp {
   private readonly root: HTMLElement;
   private readonly canvas: HTMLCanvasElement;
@@ -131,6 +140,7 @@ export class LiveDioramaApp {
   private worldAtlas = new WorldAtlasRenderer();
   private worldAtlasLoaded = false;
   private worldDomainFilter: DioramaDomain | "all" = "all";
+  private sceneDomainFilter: DioramaDomain | "all" = "all";
   private worldSelectedId: CatalogSceneId | null = "busan-new-port";
   private worldHovered: WorldAtlasPickResult | null = null;
   private readonly wxOverride: string | null = detectWxOverride();
@@ -208,6 +218,9 @@ export class LiveDioramaApp {
   constructor(root: HTMLElement) {
     this.root = root;
     this.scene = getSceneManifest(detectInitialScene());
+    const initTz = getSceneTimezone(this.scene);
+    this.timeEngine.setTimezone(initTz.offsetMin, initTz.label);
+    this.timeEngine.themeMode = detectInitialThemeMode();
     this.projection = new LocalProjection(this.scene.bbox);
     this.camera = new DioramaCamera(this.projection.worldBounds);
     this.camera.setView(this.scene.view ?? HOUSE_VIEW);
@@ -399,6 +412,8 @@ export class LiveDioramaApp {
   private async loadScene(sceneId: SceneId, announce: boolean, showCover: boolean): Promise<void> {
     const token = ++this.sceneLoadToken;
     this.scene = getSceneManifest(sceneId);
+    const tz = getSceneTimezone(this.scene);
+    this.timeEngine.setTimezone(tz.offsetMin, tz.label);
     this.selectedId = null;
     this.hoveredId = null;
     this.followingId = null;
@@ -981,7 +996,7 @@ export class LiveDioramaApp {
       playing: this.timeEngine.playing,
       progress: this.timeEngine.replayProgress,
       speed: this.timeEngine.speed,
-      replayClockText: `${this.timeEngine.getKstTimeString(false)} ${t("localTimeKst")}`,
+      replayClockText: `${this.timeEngine.getLocalTimeString(false)} ${this.timeEngine.tzLabel}`,
       labels: {
         modeAria: t("modeAria"),
         live: t("modeLive"),
@@ -1006,7 +1021,7 @@ export class LiveDioramaApp {
       onSeek: (p) => {
         this.timeEngine.setProgress(p);
         if (this.timeBarHandle?.clockEl) {
-          this.timeBarHandle.clockEl.textContent = `${this.timeEngine.getKstTimeString(false)} ${t("localTimeKst")}`;
+          this.timeBarHandle.clockEl.textContent = `${this.timeEngine.getLocalTimeString(false)} ${this.timeEngine.tzLabel}`;
         }
       },
       onSpeedChange: (speed: ReplaySpeed) => {
@@ -1171,7 +1186,7 @@ export class LiveDioramaApp {
           ? { total: t("trainsInView"), active: t("trainsRunning"), stopped: t("trainsBoarding"), log: t("railLogTitle") }
           : { total: t("busesInView"), active: t("busesRunning"), stopped: t("busesBoarding"), log: t("busLogTitle") };
 
-    const kstFull = `${this.timeEngine.getKstTimeString(true)} ${t("localTimeKst")}`;
+    const kstFull = `${this.timeEngine.getLocalTimeString(true)} ${this.timeEngine.tzLabel}`;
     const weatherText = this.formatWeatherText();
     const topEventId = this.feed.events[0]?.id ?? "";
     const spottedCount = isMaritime
@@ -1181,6 +1196,7 @@ export class LiveDioramaApp {
         : corridors.length;
     const scenePanelKey = [
       this.scene.id,
+      this.sceneDomainFilter,
       getLang(),
       this.surfaceMode,
       totalCount,
@@ -1213,6 +1229,14 @@ export class LiveDioramaApp {
             })),
             activeSceneId: this.scene.id,
             sceneSwitcherAriaLabel: t("sceneSwitcherLabel"),
+            domainFilter: this.sceneDomainFilter,
+            domainLabels: {
+              all: t("domainAll"),
+              maritime: t("domainMaritime"),
+              rail: t("domainRail"),
+              transit: t("domainTransit"),
+              aviation: t("domainAviation"),
+            },
             clockText: kstFull,
             weatherText,
             stats: {
@@ -1243,6 +1267,10 @@ export class LiveDioramaApp {
               open: this.logOpen,
             },
             onSceneSelect: (sceneId) => void this.switchScene(sceneId),
+            onDomainFilterChange: (domain) => {
+              this.sceneDomainFilter = domain;
+              this.renderDynamicHud(true);
+            },
             onOpenWorldAtlas: () => void this.openWorldAtlas(),
             onToggleTv: () => this.toggleMonitorSurface(),
             onOpenCollection: () => {
@@ -1258,6 +1286,10 @@ export class LiveDioramaApp {
         );
         const nextList = this.hudTopLeft.querySelector(".ld-log-list");
         if (nextList && prevScroll > 0) nextList.scrollTop = prevScroll;
+        const activeBtn = this.hudTopLeft.querySelector<HTMLElement>(".ld-scene-switcher__grid .is-active");
+        if (activeBtn && typeof activeBtn.scrollIntoView === "function") {
+          activeBtn.scrollIntoView({ block: "nearest" });
+        }
       } else {
         const clockSpan = this.hudTopLeft.querySelector(
           ".ld-scene-panel__meta .ld-meta-item span"

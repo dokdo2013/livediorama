@@ -97,6 +97,126 @@ function getAirlineLivery(callsign: string, airline: string): AirlineLivery {
       engine: "#0E2D6B",
     };
   }
+  if (cs.startsWith("UAL") || cs.startsWith("SKW") || al.includes("united")) {
+    return {
+      fuselage: "#F7FAFD",
+      belly: "#C7D2DE",
+      tail: "#005DAA",
+      tailAccent: "#56A0D3",
+      wings: "#DCE3EC",
+      engine: "#005DAA",
+    };
+  }
+  if (cs.startsWith("DAL") || cs.startsWith("EDV") || al.includes("delta")) {
+    return {
+      fuselage: "#F7FAFD",
+      belly: "#D0D9E3",
+      tail: "#003366",
+      tailAccent: "#E01933",
+      wings: "#DCE3EC",
+      engine: "#003366",
+    };
+  }
+  if (cs.startsWith("AAL") || al.includes("american")) {
+    return {
+      fuselage: "#E9EDF2",
+      belly: "#C5CDD7",
+      tail: "#C8102E",
+      tailAccent: "#0078D2",
+      wings: "#D6DDE6",
+      engine: "#DDE3EA",
+    };
+  }
+  if (cs.startsWith("ASA") || al.includes("alaska")) {
+    return {
+      fuselage: "#FFFFFF",
+      belly: "#D5DFEA",
+      tail: "#01426A",
+      tailAccent: "#41B6E6",
+      wings: "#DCE3EB",
+      engine: "#01426A",
+    };
+  }
+  if (cs.startsWith("SWA") || al.includes("southwest")) {
+    return {
+      fuselage: "#304CB2",
+      belly: "#21388A",
+      tail: "#E51D23",
+      tailAccent: "#FFBF27",
+      wings: "#D6DDE6",
+      engine: "#304CB2",
+    };
+  }
+  if (cs.startsWith("JBU") || al.includes("jetblue")) {
+    return {
+      fuselage: "#FFFFFF",
+      belly: "#D7E0EB",
+      tail: "#003876",
+      tailAccent: "#00A1DE",
+      wings: "#DCE3EB",
+      engine: "#003876",
+    };
+  }
+  if (cs.startsWith("BAW") || al.includes("british")) {
+    return {
+      fuselage: "#F7FAFD",
+      belly: "#CBD4DF",
+      tail: "#075AAA",
+      tailAccent: "#EF3340",
+      wings: "#DCE3EC",
+      engine: "#075AAA",
+    };
+  }
+  if (cs.startsWith("AFR") || al.includes("air france")) {
+    return {
+      fuselage: "#FFFFFF",
+      belly: "#D8E0E8",
+      tail: "#002157",
+      tailAccent: "#ED2939",
+      wings: "#DCE3EC",
+      engine: "#FFFFFF",
+    };
+  }
+  if (cs.startsWith("DLH") || cs.startsWith("DLA") || al.includes("lufthansa")) {
+    return {
+      fuselage: "#F7FAFD",
+      belly: "#D2DAE3",
+      tail: "#05164D",
+      tailAccent: "#F9BA00",
+      wings: "#DCE3EC",
+      engine: "#05164D",
+    };
+  }
+  if (cs.startsWith("ANA") || al.includes("ana")) {
+    return {
+      fuselage: "#FFFFFF",
+      belly: "#D5DFE9",
+      tail: "#13448F",
+      tailAccent: "#2A9FD6",
+      wings: "#DCE3EC",
+      engine: "#13448F",
+    };
+  }
+  if (cs.startsWith("JAL") || al.includes("japan")) {
+    return {
+      fuselage: "#FFFFFF",
+      belly: "#DCDFE4",
+      tail: "#CC0000",
+      tailAccent: "#FFFFFF",
+      wings: "#DCE3EB",
+      engine: "#FFFFFF",
+    };
+  }
+  if (cs.startsWith("QTR") || al.includes("qatar")) {
+    return {
+      fuselage: "#ECEAE6",
+      belly: "#CBC6BE",
+      tail: "#5C0632",
+      tailAccent: "#FFFFFF",
+      wings: "#DCE2E8",
+      engine: "#5C0632",
+    };
+  }
   if (cs.startsWith("FDX") || cs.startsWith("UPS") || al.includes("cargo")) {
     return {
       fuselage: "#ECE7DD",
@@ -484,9 +604,11 @@ export class AircraftSpriteRenderer {
         ctx.restore();
       }
 
-      // Label candidate
+      // Label candidate (omit empty callsign to avoid leading separator dot)
       const altTag = ac.onGround ? "TAXI" : `${ac.altitudeM}m`;
-      const label = `${ac.callsign} · ${ac.aircraftType} · ${altTag}`;
+      const csClean = ac.callsign?.trim() || "";
+      const typeClean = ac.aircraftType?.trim() || "";
+      const label = [csClean, typeClean, altTag].filter(Boolean).join(" · ");
       const tw = ctx.measureText(label).width + 12;
       candidates.push({
         id: ac.id,

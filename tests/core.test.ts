@@ -28,6 +28,8 @@ import {
   BUSAN_NEW_PORT_SCENE,
   BUSAN_NORTH_PORT_SCENE,
   INCHEON_AIRPORT_SCENE,
+  LONDON_HEATHROW_SCENE,
+  NEW_YORK_JFK_SCENE,
   ROTTERDAM_PORT_SCENE,
   SAN_FRANCISCO_AIRPORT_SCENE,
   SEOUL_EXPRESS_BUS_SCENE,
@@ -35,6 +37,7 @@ import {
   TOKYO_STATION_SCENE,
   SCENE_LIST,
   classifyHarborZone,
+  getSceneTimezone,
   GLOBAL_SCENE_CATALOG,
 } from "../src/scenes/registry";
 import { CorridorEntityStore } from "../src/core/corridor-entities";
@@ -557,6 +560,48 @@ describe("Multi-domain live scenes & CorridorEntityStore", () => {
     expect(list[0].callsign).toBe("KAL081");
     expect(list[0].airline).toBe("Korean Air");
     expect(list[0].phase).toBe("approach");
+  });
+
+  it("enforces deterministic ATC runway separation so flights with different speeds never collide", () => {
+    const proj = new LocalProjection(INCHEON_AIRPORT_SCENE.bbox);
+    const store = new AviationEntityStore(proj);
+    const te = new TimeEngine();
+    te.setMode("replay");
+    const wps: [number, number, number][] = [
+      [126.46, 37.43, 400],
+      [126.44, 37.46, 0],
+      [126.42, 37.49, 0],
+    ];
+    store.setSampleFlights([
+      { id: "a1", callsign: "AAR202", aircraftType: "A359", airline: "Asiana", route: "SFO→ICN", runway: "34R", mode: "arrival", phaseOffset: 0.1, speedKt: 148, waypoints: wps },
+      { id: "a2", callsign: "TWB661", aircraftType: "A333", airline: "T'way", route: "NRT→ICN", runway: "34R", mode: "arrival", phaseOffset: 0.12, speedKt: 136, waypoints: wps },
+    ]);
+    for (const prog of [0.05, 0.25, 0.5, 0.75, 0.95]) {
+      te.setProgress(prog);
+      const list = store.update(te);
+      expect(list).toHaveLength(2);
+      const dist = Math.hypot(list[0].x - list[1].x, list[0].y - list[1].y);
+      expect(dist).toBeGreaterThan(1500);
+    }
+  });
+
+  it("resolves authentic local timezones for global hubs and drives local Auto Day/Night", () => {
+    expect(getSceneTimezone(INCHEON_AIRPORT_SCENE)).toEqual({ offsetMin: 540, label: "KST" });
+    expect(getSceneTimezone(LONDON_HEATHROW_SCENE)).toEqual({ offsetMin: 0, label: "GMT" });
+    expect(getSceneTimezone(NEW_YORK_JFK_SCENE)).toEqual({ offsetMin: -300, label: "EST" });
+    expect(getSceneTimezone(SAN_FRANCISCO_AIRPORT_SCENE)).toEqual({ offsetMin: -480, label: "PST" });
+
+    const te = new TimeEngine();
+    te.setMode("replay");
+    te.setProgress(1);
+    // 17:00 UTC = 12:00 EST (NYC midday = day) and 02:00 KST (Korea = night)
+    te.setRecordedAt("2026-12-07T17:00:00Z");
+    te.setTimezone(-300, "EST");
+    expect(te.getLocalTimeString(false)).toBe("12:00");
+    expect(te.getLightingState().phase).toBe("day");
+    te.setTimezone(540, "KST");
+    expect(te.getLocalTimeString(false)).toBe("02:00");
+    expect(te.getLightingState().phase).toBe("night");
   });
 
   it("articulates multi-car KTX trains and animates express buses along corridors", () => {

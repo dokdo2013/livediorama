@@ -608,18 +608,22 @@ export class AirportMapLayer {
     palette: ResolvedMapPalette
   ): void {
     const rw = r.widthM;
+    // Use butt caps so runways end in crisp rectangular concrete thresholds (never rounded sausages)
+    ctx.save();
+    ctx.lineCap = "butt";
+    ctx.lineJoin = "miter";
+
     // Paved blast shoulder
     this.tracePoly(ctx, r.pts, false);
     ctx.strokeStyle = palette.night > 0.45 ? "#1F2B3C" : "#898882";
     ctx.lineWidth = rw + 18;
     ctx.stroke();
 
-    // Main runway asphalt
+    // Main runway asphalt (cleanly masks taxiway centerlines crossing onto runway)
     ctx.strokeStyle = palette.night > 0.45 ? "#131C2A" : "#495059";
     ctx.lineWidth = rw;
     ctx.stroke();
 
-    ctx.save();
     ctx.translate(r.start[0], r.start[1]);
     ctx.rotate(r.angRad);
     const len = r.lengthM;
@@ -627,66 +631,72 @@ export class AirportMapLayer {
 
     // Subtle rubber skid marks in touchdown zones
     ctx.fillStyle = palette.night > 0.45 ? "rgba(8, 12, 18, 0.45)" : "rgba(38, 42, 48, 0.28)";
-    ctx.fillRect(210, -rw * 0.2, 260, rw * 0.4);
-    ctx.fillRect(len - 470, -rw * 0.2, 260, rw * 0.4);
+    ctx.fillRect(240, -rw * 0.2, 260, rw * 0.4);
+    ctx.fillRect(len - 500, -rw * 0.2, 260, rw * 0.4);
 
     // Continuous white edge lines
-    ctx.strokeStyle = "rgba(246, 249, 255, 0.78)";
-    ctx.lineWidth = 2.6;
+    ctx.strokeStyle = "rgba(246, 249, 255, 0.80)";
+    ctx.lineWidth = 2.4;
     ctx.beginPath();
-    ctx.moveTo(16, -halfW);
-    ctx.lineTo(len - 16, -halfW);
-    ctx.moveTo(16, halfW);
-    ctx.lineTo(len - 16, halfW);
+    ctx.moveTo(8, -halfW);
+    ctx.lineTo(len - 8, -halfW);
+    ctx.moveTo(8, halfW);
+    ctx.lineTo(len - 8, halfW);
     ctx.stroke();
 
-    // Dashed centerline
-    ctx.setLineDash([36, 26]);
-    ctx.lineWidth = 3.4;
+    // Dashed centerline (begins cleanly after runway designators)
+    ctx.setLineDash([36, 28]);
+    ctx.lineWidth = 3.0;
     ctx.beginPath();
-    ctx.moveTo(190, 0);
-    ctx.lineTo(len - 190, 0);
+    ctx.moveTo(215, 0);
+    ctx.lineTo(len - 215, 0);
     ctx.stroke();
     ctx.setLineDash([]);
 
-    // Threshold piano-key stripes at both ends
-    ctx.fillStyle = "rgba(248, 251, 255, 0.90)";
-    for (const endX of [24, len - 72]) {
+    // Threshold piano-key stripes at both ends (ICAO standard 8+ bars)
+    ctx.fillStyle = "rgba(248, 251, 255, 0.92)";
+    for (const endX of [16, len - 64]) {
       for (let k = -4; k <= 4; k++) {
         if (k === 0) continue;
-        ctx.fillRect(endX, k * (rw * 0.095) - 1.9, 48, 3.8);
+        ctx.fillRect(endX, k * (rw * 0.095) - 1.7, 46, 3.4);
       }
     }
 
-    // Touchdown aiming blocks + TDZ bars
+    // Touchdown aiming blocks + crisp TDZ pairs (well clear of centerline)
     for (const tdX of [330, len - 392]) {
-      ctx.fillRect(tdX, -rw * 0.25, 62, 10);
-      ctx.fillRect(tdX, rw * 0.25 - 10, 62, 10);
+      ctx.fillRect(tdX, -rw * 0.30, 58, 9);
+      ctx.fillRect(tdX, rw * 0.30 - 9, 58, 9);
     }
-    for (const tdzX of [460, 560, len - 500, len - 600]) {
-      ctx.fillRect(tdzX, -rw * 0.22, 26, 4.5);
-      ctx.fillRect(tdzX, rw * 0.22 - 4.5, 26, 4.5);
+    for (const tdzX of [450, 550, len - 490, len - 590]) {
+      ctx.fillRect(tdzX, -rw * 0.26, 24, 3.8);
+      ctx.fillRect(tdzX, rw * 0.26 - 3.8, 24, 3.8);
     }
 
-    // Painted runway designation numbers (15L / 33R / 16L / 34R etc.)
-    ctx.fillStyle = "rgba(248, 251, 255, 0.92)";
-    ctx.font = '700 24px "IBM Plex Mono", monospace';
-    ctx.textAlign = "center";
-    ctx.textBaseline = "middle";
-    if (r.endLabelA) {
+    // Painted ICAO stacked runway designations (e.g. "16" above "R") facing approaching pilots
+    const drawDesignator = (label: string, xPos: number, rotRad: number): void => {
+      if (!label) return;
+      const m = label.match(/^(\d+)([LRC]?)$/);
+      const num = m ? m[1] : label;
+      const side = m ? m[2] : "";
       ctx.save();
-      ctx.translate(128, 0);
-      ctx.rotate(Math.PI / 2);
-      ctx.fillText(r.endLabelA, 0, 0);
+      ctx.translate(xPos, 0);
+      ctx.rotate(rotRad);
+      ctx.fillStyle = "rgba(248, 251, 255, 0.92)";
+      ctx.textAlign = "center";
+      ctx.textBaseline = "middle";
+      if (side) {
+        ctx.font = '700 22px "IBM Plex Mono", monospace';
+        ctx.fillText(num, 0, -11);
+        ctx.font = '700 17px "IBM Plex Mono", monospace';
+        ctx.fillText(side, 0, 12);
+      } else {
+        ctx.font = '700 24px "IBM Plex Mono", monospace';
+        ctx.fillText(num, 0, 0);
+      }
       ctx.restore();
-    }
-    if (r.endLabelB) {
-      ctx.save();
-      ctx.translate(len - 128, 0);
-      ctx.rotate(-Math.PI / 2);
-      ctx.fillText(r.endLabelB, 0, 0);
-      ctx.restore();
-    }
+    };
+    drawDesignator(r.endLabelA, 124, Math.PI / 2);
+    drawDesignator(r.endLabelB, len - 124, -Math.PI / 2);
 
     ctx.restore();
   }

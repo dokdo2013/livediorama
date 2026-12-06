@@ -51,6 +51,7 @@ export class AviationEntityStore {
 
   setSampleFlights(seeds: readonly SampleFlightSeed[]): void {
     this.samples = [];
+    const prepared: Array<{ seed: SampleFlightSeed; cumDist: number[]; totalLenM: number; rawCycleSec: number }> = [];
     for (const seed of seeds) {
       if (!seed.waypoints || seed.waypoints.length < 2) continue;
       const cumDist: number[] = [0];
@@ -61,8 +62,36 @@ export class AviationEntityStore {
       }
       const totalLenM = cumDist[cumDist.length - 1] || 1000;
       const effMps = Math.max(8, seed.speedKt * 0.514444 * (seed.mode === "taxi" ? 0.65 : 0.45));
-      const cycleSec = Math.max(55, totalLenM / effMps);
-      this.samples.push({ seed, cumDist, totalLenM, cycleSec });
+      const rawCycleSec = Math.max(60, totalLenM / effMps);
+      prepared.push({ seed, cumDist, totalLenM, rawCycleSec });
+    }
+
+    // Lock a shared deterministic cycleSec and evenly spaced slots per (runway, mode) group
+    // so scheduled aircraft on the same runway never drift in phase or overtake/collide.
+    const groups = new Map<string, typeof prepared>();
+    for (const item of prepared) {
+      const key = `${item.seed.runway ?? "RWY"}|${item.seed.mode}`;
+      const list = groups.get(key) ?? [];
+      list.push(item);
+      groups.set(key, list);
+    }
+
+    for (const list of groups.values()) {
+      const sharedCycleSec =
+        list.reduce((sum, it) => sum + it.rawCycleSec, 0) / Math.max(1, list.length);
+      list.sort((a, b) => a.seed.phaseOffset - b.seed.phaseOffset);
+      const count = list.length;
+      const basePhase = list[0]?.seed.phaseOffset ?? 0;
+      for (let idx = 0; idx < count; idx++) {
+        const it = list[idx];
+        const spacedOffset = count > 1 ? (basePhase + idx / count) % 1 : it.seed.phaseOffset;
+        this.samples.push({
+          seed: { ...it.seed, phaseOffset: spacedOffset },
+          cumDist: it.cumDist,
+          totalLenM: it.totalLenM,
+          cycleSec: sharedCycleSec,
+        });
+      }
     }
   }
 
@@ -109,13 +138,31 @@ export class AviationEntityStore {
     if (cs.startsWith("TWB")) return "T'way Air";
     if (cs.startsWith("ABL")) return "Air Busan";
     if (cs.startsWith("APZ")) return "Air Premia";
+    if (cs.startsWith("UAL") || cs.startsWith("SKW")) return "United Airlines";
+    if (cs.startsWith("DAL") || cs.startsWith("EDV")) return "Delta Air Lines";
+    if (cs.startsWith("AAL")) return "American Airlines";
+    if (cs.startsWith("ASA")) return "Alaska Airlines";
+    if (cs.startsWith("SWA")) return "Southwest Airlines";
+    if (cs.startsWith("JBU")) return "JetBlue";
+    if (cs.startsWith("ACA")) return "Air Canada";
+    if (cs.startsWith("BAW")) return "British Airways";
+    if (cs.startsWith("VIR")) return "Virgin Atlantic";
+    if (cs.startsWith("EZY")) return "easyJet";
+    if (cs.startsWith("AFR")) return "Air France";
+    if (cs.startsWith("KLM")) return "KLM";
+    if (cs.startsWith("DLH") || cs.startsWith("DLA")) return "Lufthansa";
+    if (cs.startsWith("SWR")) return "SWISS";
     if (cs.startsWith("UAE")) return "Emirates";
-    if (cs.startsWith("DLH")) return "Lufthansa";
+    if (cs.startsWith("FDB")) return "flydubai";
+    if (cs.startsWith("QTR")) return "Qatar Airways";
+    if (cs.startsWith("ETD")) return "Etihad Airways";
     if (cs.startsWith("THY")) return "Turkish Airlines";
     if (cs.startsWith("ANA")) return "ANA";
     if (cs.startsWith("JAL")) return "Japan Airlines";
     if (cs.startsWith("SIA")) return "Singapore Airlines";
     if (cs.startsWith("CPA")) return "Cathay Pacific";
+    if (cs.startsWith("QFA")) return "Qantas";
+    if (cs.startsWith("ELY")) return "El Al";
     if (cs.startsWith("FDX") || cs.startsWith("UPS") || cs.startsWith("GTI")) return "Cargo";
     return "International";
   }
@@ -196,6 +243,13 @@ export class AviationEntityStore {
         const altM = Math.max(0, Math.round(p0[2] + (p1[2] - p0[2]) * f));
         const heading = bearingDegrees(p0[0], p0[1], p1[0], p1[1]) ?? 335;
         const w = this.projection.lonLatToWorld(lon, lat);
+        // ATC separation guard: suppress sample aircraft if it would intrude near an active aircraft
+        const tooClose = out.some(
+          (other) =>
+            Math.hypot(other.x - w.x, other.y - w.y) < 520 &&
+            Math.abs(other.altitudeM - altM) < 150
+        );
+        if (tooClose) continue;
         const onGround = altM <= 2 || seed.mode === "taxi";
         const vrate =
           seed.mode === "arrival" && !onGround

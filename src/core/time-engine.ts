@@ -9,6 +9,13 @@ export class TimeEngine {
   replayProgress = 0.22;
   recordedAtMs: number = Date.now();
   themeMode: ThemeMode = "auto";
+  tzOffsetMin = 540;
+  tzLabel = "KST";
+
+  setTimezone(offsetMin: number, label: string): void {
+    this.tzOffsetMin = offsetMin;
+    this.tzLabel = label;
+  }
 
   setMode(mode: "live" | "replay"): void {
     if (mode !== "live" && mode !== "replay") return;
@@ -52,13 +59,17 @@ export class TimeEngine {
     return startMs + this.replayProgress * REPLAY_WINDOW_SEC * 1000;
   }
 
-  getKstTimeString(includeSeconds = true): string {
-    const kst = new Date(this.getDisplayEpochMs() + 9 * 3600 * 1000);
-    const hh = String(kst.getUTCHours()).padStart(2, "0");
-    const mm = String(kst.getUTCMinutes()).padStart(2, "0");
+  getLocalTimeString(includeSeconds = true): string {
+    const local = new Date(this.getDisplayEpochMs() + this.tzOffsetMin * 60 * 1000);
+    const hh = String(local.getUTCHours()).padStart(2, "0");
+    const mm = String(local.getUTCMinutes()).padStart(2, "0");
     if (!includeSeconds) return `${hh}:${mm}`;
-    const ss = String(kst.getUTCSeconds()).padStart(2, "0");
+    const ss = String(local.getUTCSeconds()).padStart(2, "0");
     return `${hh}:${mm}:${ss}`;
+  }
+
+  getKstTimeString(includeSeconds = true): string {
+    return this.getLocalTimeString(includeSeconds);
   }
 
   getLightingState(): LightingState {
@@ -66,8 +77,8 @@ export class TimeEngine {
     if (this.themeMode === "dusk") return { night: 0.42, dusk: 0.85, phase: "dusk" };
     if (this.themeMode === "night") return { night: 0.92, dusk: 0.12, phase: "night" };
 
-    const kst = new Date(this.getDisplayEpochMs() + 9 * 3600 * 1000);
-    const hour = kst.getUTCHours() + kst.getUTCMinutes() / 60;
+    const local = new Date(this.getDisplayEpochMs() + this.tzOffsetMin * 60 * 1000);
+    const hour = local.getUTCHours() + local.getUTCMinutes() / 60;
 
     if (hour >= 8 && hour <= 16.5) {
       return { night: 0, dusk: 0, phase: "day" };

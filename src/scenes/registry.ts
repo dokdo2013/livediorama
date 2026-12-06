@@ -913,6 +913,46 @@ export function isSceneId(value: string | null | undefined): value is LiveSceneI
   return typeof value === "string" && value in SCENE_MAP;
 }
 
+/** Resolve local standard/seasonal timezone offset & short label for any global hub. */
+export function getSceneTimezone(
+  scene: Pick<SceneManifest, "countryCode" | "defaultCenter">
+): { offsetMin: number; label: string } {
+  switch (scene.countryCode) {
+    case "KR":
+      return { offsetMin: 540, label: "KST" };
+    case "JP":
+      return { offsetMin: 540, label: "JST" };
+    case "SG":
+      return { offsetMin: 480, label: "SGT" };
+    case "HK":
+      return { offsetMin: 480, label: "HKT" };
+    case "AU":
+      return { offsetMin: 660, label: "AEDT" };
+    case "AE":
+      return { offsetMin: 240, label: "GST" };
+    case "NL":
+    case "CH":
+    case "DE":
+    case "FR":
+      return { offsetMin: 60, label: "CET" };
+    case "GB":
+      return { offsetMin: 0, label: "GMT" };
+    case "PA":
+      return { offsetMin: -300, label: "EST" };
+    case "US":
+      return scene.defaultCenter.lon > -95
+        ? { offsetMin: -300, label: "EST" }
+        : { offsetMin: -480, label: "PST" };
+    default: {
+      const approxHours = Math.round(scene.defaultCenter.lon / 15);
+      return {
+        offsetMin: approxHours * 60,
+        label: approxHours >= 0 ? `UTC+${approxHours}` : `UTC${approxHours}`,
+      };
+    }
+  }
+}
+
 /**
  * Global multi-domain catalog powering the World Atlas Explorer.
  * Includes Live maritime dioramas plus Rail and Aviation blueprints ready for contribution.

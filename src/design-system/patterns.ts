@@ -42,6 +42,15 @@ export interface SceneSwitcherProps {
   scenes: readonly SceneOption[];
   activeSceneId: SceneId;
   ariaLabel: string;
+  domainFilter?: DioramaDomain | "all";
+  domainLabels?: {
+    all: string;
+    maritime: string;
+    rail: string;
+    transit: string;
+    aviation: string;
+  };
+  onDomainFilterChange?: (domain: DioramaDomain | "all") => void;
   onSelect?: (sceneId: SceneId) => void;
 }
 
@@ -49,8 +58,32 @@ export function createSceneSwitcher(props: SceneSwitcherProps): HTMLDivElement {
   const wrap = document.createElement("div");
   wrap.className = "ld-scene-switcher";
 
+  if (props.domainLabels && props.onDomainFilterChange) {
+    const activeDom = props.domainFilter ?? "all";
+    const filterBar = createSegmentedControl<DioramaDomain | "all">({
+      items: [
+        { value: "all", label: `${props.domainLabels.all} ${props.scenes.length}` },
+        { value: "maritime", icon: "harbor", ariaLabel: props.domainLabels.maritime, title: props.domainLabels.maritime },
+        { value: "rail", icon: "train", ariaLabel: props.domainLabels.rail, title: props.domainLabels.rail },
+        { value: "transit", icon: "bus", ariaLabel: props.domainLabels.transit, title: props.domainLabels.transit },
+        { value: "aviation", icon: "plane", ariaLabel: props.domainLabels.aviation, title: props.domainLabels.aviation },
+      ],
+      value: activeDom,
+      ariaLabel: props.ariaLabel,
+      fullWidth: true,
+      onChange: props.onDomainFilterChange,
+    });
+    filterBar.classList.add("ld-scene-switcher__domains");
+    wrap.appendChild(filterBar);
+  }
+
+  const visibleScenes =
+    props.domainFilter && props.domainFilter !== "all"
+      ? props.scenes.filter((s) => s.domain === props.domainFilter)
+      : props.scenes;
+
   const seg = createSegmentedControl<SceneId>({
-    items: props.scenes.map((s) => ({
+    items: visibleScenes.map((s) => ({
       value: s.id,
       label: s.label,
       icon: s.domain ? domainIcon(s.domain) : "harbor",
@@ -62,6 +95,7 @@ export function createSceneSwitcher(props: SceneSwitcherProps): HTMLDivElement {
     fullWidth: true,
     onChange: props.onSelect,
   });
+  seg.classList.add("ld-scene-switcher__grid");
 
   wrap.appendChild(seg);
   return wrap;
@@ -85,6 +119,14 @@ export interface ScenePanelProps {
   scenes: readonly SceneOption[];
   activeSceneId: SceneId;
   sceneSwitcherAriaLabel: string;
+  domainFilter?: DioramaDomain | "all";
+  domainLabels?: {
+    all: string;
+    maritime: string;
+    rail: string;
+    transit: string;
+    aviation: string;
+  };
   clockText: string;
   weatherText: string;
   stats: {
@@ -110,6 +152,7 @@ export interface ScenePanelProps {
     open?: boolean;
   };
   onSceneSelect?: (sceneId: SceneId) => void;
+  onDomainFilterChange?: (domain: DioramaDomain | "all") => void;
   onOpenWorldAtlas?: () => void;
   onToggleTv?: () => void;
   onOpenCollection?: () => void;
@@ -168,6 +211,9 @@ export function createScenePanel(props: ScenePanelProps): HTMLDivElement {
       scenes: props.scenes,
       activeSceneId: props.activeSceneId,
       ariaLabel: props.sceneSwitcherAriaLabel,
+      domainFilter: props.domainFilter,
+      domainLabels: props.domainLabels,
+      onDomainFilterChange: props.onDomainFilterChange,
       onSelect: props.onSceneSelect,
     })
   );

@@ -1327,46 +1327,58 @@ export class HarborMapLayer {
       ctx.restore();
     }
 
-    // Buoys and lights as upright markers
+    // Buoys and lights as upright markers (only lighted navaids cast night halos;
+    // unlit mooring/anchorage buoys stay subtle so dense harbors like Sydney stay crisp)
     ctx.save();
     for (const sm of this.seamarks) {
       const { sx, sy } = camera.worldToScreen(sm.x, sm.y);
       if (sx < -80 || sx > camera.viewportW + 80 || sy < -80 || sy > camera.viewportH + 80) continue;
+      const isLighted =
+        Boolean(sm.color) ||
+        /light|beacon|buoy_lateral|buoy_cardinal|buoy_safe_water|buoy_isolated/i.test(sm.kind);
+      if (!isLighted) {
+        if (camera.zoom < 0.34) continue;
+        ctx.fillStyle = palette.night > 0.45 ? "rgba(148, 174, 200, 0.36)" : "rgba(75, 95, 115, 0.36)";
+        ctx.beginPath();
+        ctx.arc(sx, sy, Math.max(1.2, Math.min(2.2, 3.2 * camera.zoom)), 0, Math.PI * 2);
+        ctx.fill();
+        continue;
+      }
       const blink = Math.sin(nowSec * 2.4 + sm.phase) > 0.25;
       const isRed = /red/i.test(sm.color);
       const isGreen = /green/i.test(sm.color);
       const col = isRed ? "#ff4d4f" : isGreen ? "#32d777" : "#ffe066";
-      const r = Math.max(2.4, Math.min(5, 9 * camera.zoom));
+      const r = Math.max(2.0, Math.min(4.2, 7.5 * camera.zoom));
       const lampY = sy - r * 2.2 * (camera.lift > 0.01 ? 1 : 0);
 
       if (camera.lift > 0.01) {
         ctx.fillStyle = "rgba(8, 22, 34, 0.3)";
         ctx.beginPath();
-        ctx.ellipse(sx, sy, r * 1.2, r * 0.6, 0, 0, Math.PI * 2);
+        ctx.ellipse(sx, sy, r * 1.1, r * 0.55, 0, 0, Math.PI * 2);
         ctx.fill();
         ctx.strokeStyle = shade(col, 0.6);
-        ctx.lineWidth = Math.max(1, r * 0.5);
+        ctx.lineWidth = Math.max(1, r * 0.45);
         ctx.beginPath();
         ctx.moveTo(sx, sy);
         ctx.lineTo(sx, lampY);
         ctx.stroke();
       }
 
-      ctx.fillStyle = blink ? col : "rgba(180,190,200,0.6)";
+      ctx.fillStyle = blink ? col : "rgba(180,190,200,0.55)";
       ctx.beginPath();
       ctx.arc(sx, lampY, r, 0, Math.PI * 2);
       ctx.fill();
 
       if (blink && (palette.night > 0.25 || camera.zoom > 0.22)) {
-        const glowR = r * (palette.night > 0.4 ? 6.5 : 3.2);
+        const glowR = r * (palette.night > 0.4 ? 4.4 : 2.5);
         const g = ctx.createRadialGradient(sx, lampY, 0, sx, lampY, glowR);
         g.addColorStop(
           0,
           isRed
-            ? "rgba(255,77,79,0.75)"
+            ? "rgba(255,77,79,0.68)"
             : isGreen
-              ? "rgba(50,215,119,0.75)"
-              : "rgba(255,224,102,0.75)"
+              ? "rgba(50,215,119,0.68)"
+              : "rgba(255,224,102,0.58)"
         );
         g.addColorStop(1, "rgba(0,0,0,0)");
         ctx.fillStyle = g;

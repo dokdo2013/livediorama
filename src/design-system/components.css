@@ -579,10 +579,22 @@
 .ld-scene-switcher {
   display: flex;
   flex-direction: column;
-  gap: 6px;
+  gap: 5px;
 }
 
-.ld-scene-switcher .ld-segmented {
+.ld-scene-switcher__domains {
+  display: grid;
+  grid-template-columns: 1.5fr repeat(4, 1fr);
+  gap: 2px;
+}
+
+.ld-scene-switcher__domains .ld-segmented__item {
+  min-height: 24px;
+  padding: 0 5px;
+  font-size: var(--text-label-sm);
+}
+
+.ld-scene-switcher__grid {
   display: grid;
   grid-template-columns: repeat(2, minmax(0, 1fr));
   gap: 3px;
@@ -590,12 +602,12 @@
   overflow-y: auto;
 }
 
-.ld-scene-switcher .ld-segmented__item {
+.ld-scene-switcher__grid .ld-segmented__item {
   justify-content: flex-start;
   padding: 0 8px;
 }
 
-.ld-scene-switcher .ld-segmented__item:last-child:nth-child(odd) {
+.ld-scene-switcher__grid .ld-segmented__item:last-child:nth-child(odd) {
   grid-column: 1 / -1;
 }
 
