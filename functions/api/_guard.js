@@ -14,29 +14,40 @@ const RATE_LIMIT_PER_MIN = 80;
 const RATE_WINDOW_MS = 60_000;
 const ipHits = new Map();
 
+/*
+ * Scene allowlist (server-side only). Optional per-scene upstream hints:
+ * - faAirport: ICAO for FlightAware AeroAPI airport boards (aviation scenes)
+ * - tomtom: false when TomTom Flow Segment has no coverage (measured 2026-12: Korea, Japan, Panama
+ *   return 400 "Point too far from nearest existing segment")
+ * - trafficProbes: extra [lat, lon] arterial points tried when the scene centre is not a road segment
+ * - seoulLinks: Seoul TOPIS standard link IDs (Seoul Open Data Plaza TrafficInfo / LinkInfo)
+ * - itsBbox: "minX,minY,maxX,maxY" (lon/lat) for Korea National ITS trafficInfo
+ * - krFreeFlowKmh: nominal uncongested reference speed for Korean feeds that only report current speed
+ * - ferryFeed: Transport for NSW GTFS-RT ferry vehicle positions merged into AIS
+ */
 export const SCENE_ALLOWLIST = {
-  "busan-north-port": { domain: "maritime", lat: 35.102, lon: 129.055, aisBbox: "35.055,129.015,35.135,129.135", weather: "RKPK" },
-  "busan-new-port": { domain: "maritime", lat: 35.068, lon: 128.815, aisBbox: "34.965,128.75,35.105,128.89", weather: "RKPK", berths: true },
-  "seoul-station": { domain: "rail", lat: 37.5547, lon: 126.9707, weather: "RKSS", railFeed: "seoul-metro" },
-  "seoul-express-bus": { domain: "transit", lat: 37.5049, lon: 127.0049, weather: "RKSS" },
-  "incheon-airport": { domain: "aviation", lat: 37.460, lon: 126.442, dist: 24, weather: "RKSI" },
+  "busan-north-port": { domain: "maritime", lat: 35.102, lon: 129.055, aisBbox: "35.055,129.015,35.135,129.135", weather: "RKPK", tomtom: false, itsBbox: "129.025,35.090,129.075,35.125", krFreeFlowKmh: 55 },
+  "busan-new-port": { domain: "maritime", lat: 35.068, lon: 128.815, aisBbox: "34.965,128.75,35.105,128.89", weather: "RKPK", berths: true, tomtom: false, itsBbox: "128.780,35.060,128.860,35.110", krFreeFlowKmh: 60 },
+  "seoul-station": { domain: "rail", lat: 37.5547, lon: 126.9707, weather: "RKSS", railFeed: "seoul-metro", tomtom: false, seoulLinks: ["1010002900", "1010003000", "1020022900", "1020023000"], itsBbox: "126.962,37.548,126.980,37.562", krFreeFlowKmh: 45 },
+  "seoul-express-bus": { domain: "transit", lat: 37.5049, lon: 127.0049, weather: "RKSS", tomtom: false, seoulLinks: ["1210026400", "1210026500", "1210026800", "1210026900"], itsBbox: "126.996,37.498,127.014,37.511", krFreeFlowKmh: 50 },
+  "incheon-airport": { domain: "aviation", lat: 37.460, lon: 126.442, dist: 24, weather: "RKSI", faAirport: "RKSI" },
   "rotterdam-port": { domain: "maritime", lat: 51.904, lon: 4.462, aisBbox: "51.880,4.405,51.922,4.510", weather: "EHRD" },
-  "tokyo-station": { domain: "rail", lat: 35.6812, lon: 139.7671, weather: "RJTT", railFeed: "tokyo-odpt" },
-  "san-francisco-airport": { domain: "aviation", lat: 37.618, lon: -122.376, dist: 24, weather: "KSFO" },
-  "london-heathrow": { domain: "aviation", lat: 51.471, lon: -0.461, dist: 24, weather: "EGLL" },
-  "dubai-airport": { domain: "aviation", lat: 25.253, lon: 55.366, dist: 24, weather: "OMDB" },
+  "tokyo-station": { domain: "rail", lat: 35.6812, lon: 139.7671, weather: "RJTT", railFeed: "tokyo-odpt", tomtom: false },
+  "san-francisco-airport": { domain: "aviation", lat: 37.618, lon: -122.376, dist: 24, weather: "KSFO", faAirport: "KSFO" },
+  "london-heathrow": { domain: "aviation", lat: 51.471, lon: -0.461, dist: 24, weather: "EGLL", faAirport: "EGLL" },
+  "dubai-airport": { domain: "aviation", lat: 25.253, lon: 55.366, dist: 24, weather: "OMDB", faAirport: "OMDB" },
   "singapore-strait": { domain: "maritime", lat: 1.262, lon: 103.815, aisBbox: "1.225,103.745,1.300,103.875", weather: "WSSS" },
-  "port-of-los-angeles": { domain: "maritime", lat: 33.736, lon: -118.248, aisBbox: "33.700,-118.305,33.775,-118.175", weather: "KLGB" },
-  "panama-canal": { domain: "maritime", lat: 8.996, lon: -79.591, aisBbox: "8.940,-79.640,9.045,-79.545", weather: "MPTO" },
+  "port-of-los-angeles": { domain: "maritime", lat: 33.736, lon: -118.248, aisBbox: "33.700,-118.305,33.775,-118.175", weather: "KLGB", trafficProbes: [[33.7598, -118.2563], [33.7563, -118.2848], [33.7700, -118.2650]] },
+  "panama-canal": { domain: "maritime", lat: 8.996, lon: -79.591, aisBbox: "8.940,-79.640,9.045,-79.545", weather: "MPTO", tomtom: false },
   "zurich-hb": { domain: "rail", lat: 47.3779, lon: 8.5402, weather: "LSZH", railFeed: "sbb-zurich" },
   "new-york-gct": { domain: "rail", lat: 40.7527, lon: -73.9772, weather: "KLGA", railFeed: "mta-gct" },
-  "shinjuku-busta": { domain: "transit", lat: 35.6885, lon: 139.7007, weather: "RJTT" },
-  "tokyo-haneda": { domain: "aviation", lat: 35.548, lon: 139.784, dist: 24, weather: "RJTT" },
-  "paris-cdg": { domain: "aviation", lat: 49.009, lon: 2.560, dist: 24, weather: "LFPG" },
-  "frankfurt-airport": { domain: "aviation", lat: 50.038, lon: 8.560, dist: 24, weather: "EDDF" },
-  "new-york-jfk": { domain: "aviation", lat: 40.642, lon: -73.781, dist: 24, weather: "KJFK" },
+  "shinjuku-busta": { domain: "transit", lat: 35.6885, lon: 139.7007, weather: "RJTT", tomtom: false },
+  "tokyo-haneda": { domain: "aviation", lat: 35.548, lon: 139.784, dist: 24, weather: "RJTT", faAirport: "RJTT" },
+  "paris-cdg": { domain: "aviation", lat: 49.009, lon: 2.560, dist: 24, weather: "LFPG", faAirport: "LFPG" },
+  "frankfurt-airport": { domain: "aviation", lat: 50.038, lon: 8.560, dist: 24, weather: "EDDF", faAirport: "EDDF" },
+  "new-york-jfk": { domain: "aviation", lat: 40.642, lon: -73.781, dist: 24, weather: "KJFK", faAirport: "KJFK" },
   "hamburg-port": { domain: "maritime", lat: 53.532, lon: 9.960, aisBbox: "53.495,9.895,53.560,10.020", weather: "EDDH" },
-  "sydney-harbour": { domain: "maritime", lat: -33.854, lon: 151.215, aisBbox: "-33.880,151.175,-33.825,151.260", weather: "YSSY" },
+  "sydney-harbour": { domain: "maritime", lat: -33.854, lon: 151.215, aisBbox: "-33.880,151.175,-33.825,151.260", weather: "YSSY", ferryFeed: "tfnsw-sydneyferries" },
   "hong-kong-port": { domain: "maritime", lat: 22.295, lon: 114.165, aisBbox: "22.270,114.100,22.350,114.200", weather: "VHHH" },
   "london-st-pancras": { domain: "rail", lat: 51.5319, lon: -0.1263, weather: "EGLL", railFeed: "tfl-stpancras" },
 };

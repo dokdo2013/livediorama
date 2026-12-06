@@ -8,6 +8,7 @@ import {
   type RenderedCorridorVehicle,
 } from "../core/corridor-entities";
 import { AviationEntityStore, type RenderedAircraft } from "../core/aviation-entities";
+import { describeFlightRoute, type FlightRouteRowId } from "../core/flight-route";
 import { OpenWatersAisAdapter } from "../adapters/openwaters-ais";
 import { loadSampleReplay } from "../adapters/replay-adapter";
 import { fetchHarborWeather } from "../adapters/weather-metar";
@@ -70,6 +71,7 @@ import {
   type TimeBarHandle,
 } from "../design-system/patterns";
 import { createAboutModal, createCollectionModal } from "../design-system/modals";
+import type { IconName } from "../design-system/icons";
 import type { StatusBadgeVariant } from "../design-system/primitives";
 import type {
   AppViewMode,
@@ -1525,6 +1527,10 @@ export class LiveDioramaApp {
       ac.altitudeM,
       ac.speedKt,
       ac.phase,
+      ac.route?.status ?? "",
+      ac.route?.estimatedIn ?? "",
+      ac.route?.actualOut ?? "",
+      ac.route?.gateDestination ?? "",
     ].join("|");
     if (!force && key === this.lastVesselCardRenderKey) return;
     this.lastVesselCardRenderKey = key;
@@ -1538,18 +1544,48 @@ export class LiveDioramaApp {
             ? t("flightPhaseClimb")
             : t("flightPhaseCruise");
 
+    const routeRows = describeFlightRoute(
+      ac.route,
+      {
+        terminal: t("flightTerminal"),
+        gate: t("flightGate"),
+        scheduled: t("flightTimeScheduled"),
+        estimated: t("flightTimeEstimated"),
+        actual: t("flightTimeActual"),
+      },
+      getLang() === "ko" ? "ko-KR" : "en-GB",
+      ac.registration
+    );
+    const routeFieldMeta: Record<FlightRouteRowId, { term: string; icon: IconName; mono?: boolean }> = {
+      route: { term: t("busRoute"), icon: "track" },
+      departure: { term: t("flightDeparture"), icon: "clock", mono: true },
+      originGate: { term: t("flightOriginGate"), icon: "destination" },
+      arrival: { term: t("flightArrival"), icon: "clock", mono: true },
+      destinationGate: { term: t("flightDestinationGate"), icon: "destination" },
+      status: { term: t("flightStatus"), icon: "info" },
+      aircraft: { term: t("flightAircraftReg"), icon: "id", mono: true },
+    };
+    const routeFields = routeRows.map((row) => ({ ...routeFieldMeta[row.id], value: row.value }));
+    const hasLiveRoute = routeRows.some((row) => row.id === "route");
+    const flightNumber = ac.route?.flightNumber;
+    const subtitleParts = [ac.airline, flightNumber && flightNumber !== ac.callsign ? flightNumber : null, ac.aircraftType]
+      .filter((v): v is string => Boolean(v));
+
     this.hudBottomRight.innerHTML = "";
     this.hudBottomRight.appendChild(
       createEntityInspectorCard({
         name: ac.callsign,
-        subtitle: `${ac.airline} · ${ac.aircraftType}`,
+        subtitle: subtitleParts.join(" · "),
         icon: "aviation",
         fields: [
           { term: t("flightAltitude"), value: ac.onGround ? "GND (0m)" : `${ac.altitudeM} m`, icon: "layers", mono: true },
           { term: t("flightGroundSpeed"), value: `${ac.speedKt} ${t("knots")}`, icon: "speed", mono: true },
           { term: t("vesselCourse"), value: `${Math.round(ac.heading)}°`, icon: "heading", mono: true },
           { term: t("flightPhase"), value: phaseText, icon: "live" },
-          { term: t("busRoute"), value: ac.route ?? ac.runway ?? "RKSI", icon: "destination" },
+          ...(hasLiveRoute
+            ? []
+            : [{ term: t("busRoute"), value: ac.scheduleRoute ?? ac.runway ?? "RKSI", icon: "destination" as IconName }]),
+          ...routeFields,
           {
             term: t("flightSquawk"),
             value: ac.source === "adsb" ? `${ac.icao24.toUpperCase()} · ADS-B` : t("modeScheduleBadge"),
@@ -1625,6 +1661,7 @@ export class LiveDioramaApp {
     const cog = vessel.cog != null ? Math.round(vessel.cog) : hdg;
     const trackCount = vessel.track?.length ?? 0;
     const isBerthSchedule = vessel.source === "berth_schedule";
+    const isFerryFeed = vessel.source === "gtfs_rt" && vessel.id.startsWith("tfnsw-");
     const key = [
       vessel.id,
       getLang(),
@@ -1645,7 +1682,9 @@ export class LiveDioramaApp {
         categoryLabel: shipCategoryLabel(vessel.shipType),
         flagAndMmsi: isBerthSchedule
           ? `${vessel.terminal ?? ""} ${vessel.berth ?? ""}${vessel.carrier ? ` · ${vessel.carrier}` : ""}`
-          : `${vessel.flag || "--"} · ${vessel.mmsi}`,
+          : isFerryFeed
+            ? `${vessel.flag || "AU"} · ${t("ferryFeedSource")}`
+            : `${vessel.flag || "--"} · ${vessel.mmsi}`,
         speedText: `${(vessel.sog || 0).toFixed(1)} ${t("knots")}`,
         courseText: `${hdg}° / ${cog}°`,
         dimensionsText: `${Math.round(length)}${t("meters")} × ${Math.round(beam)}${t("meters")}`,
@@ -1653,7 +1692,9 @@ export class LiveDioramaApp {
         statusText: navStatusLabel(vessel.navStatus),
         trackText: isBerthSchedule
           ? t("berthScheduleSource")
-          : trackCount >= 2
+          : isFerryFeed
+            ? t("ferryFeedSource")
+            : trackCount >= 2
             ? t("trackPointsCount", { n: trackCount })
             : t("aisSource"),
         following: this.followingId === vessel.id,

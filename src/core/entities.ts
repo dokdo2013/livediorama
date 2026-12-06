@@ -158,7 +158,7 @@ export class VesselStore {
         existing.shipType = v.shipType || existing.shipType;
         existing.navStatus = v.navStatus ?? existing.navStatus;
         existing.seen = v.seen || existing.seen;
-        existing.source = "ais";
+        existing.source = v.source ?? "ais";
         existing.updatedAt = now;
         if (v.track && v.track.length >= 2) {
           existing.track = v.track;
@@ -166,7 +166,7 @@ export class VesselStore {
       } else {
         this.liveVessels.set(v.id, {
           ...v,
-          source: "ais",
+          source: v.source ?? "ais",
           x: pos.x,
           y: pos.y,
           targetX: pos.x,
@@ -177,7 +177,7 @@ export class VesselStore {
           wake: [[pos.x, pos.y]],
         });
       }
-      this.recordSpotted({ ...v, source: "ais" });
+      this.recordSpotted({ ...v, source: v.source ?? "ais" });
     }
 
     for (const [id, v] of this.liveVessels.entries()) {

@@ -2,6 +2,22 @@
 
 Notable changes to LiveDiorama are recorded here. Entries summarize the repository's v0.1, v0.2, and v0.3 implementation milestones; dates and release tags are omitted where no published release metadata is established.
 
+## Unreleased
+
+### Added
+
+- FlightAware AeroAPI hybrid enrichment for the 8 airport scenes. Live ADS-B aircraft now carry a `route` object: origin/destination (ICAO, IATA, city, name, time zone), terminals, gates, status, registration, aircraft type, scheduled/estimated/actual gate times, IATA flight number, and operator. `/api/flights` also reports `enrichment: { provider, matched, total }`. Airport boards and per-callsign lookups are cached for 2 h, failed lookups for 30 min, with at most 3 lookups per poll and 190 per day, for a worst case of $88.97 per month.
+- Aircraft inspector card rows for route (ICN → JFK with cities), departure/arrival local times, gates and terminals, flight status, and type/registration. Rows without data are hidden. A Storybook `AircraftCardRoute` story was added.
+- Korean road flow: Seoul TOPIS link speeds (Seoul Open Data Plaza TrafficInfo) for Seoul Station and the Express Bus Terminal, and Korea National ITS trafficInfo bbox speeds for Busan North Port and Busan New Port. Stale upstream samples are rejected.
+- Transport for NSW Sydney Ferries GTFS-RT vehicle positions merged into the Sydney Harbour AIS feed (`tfnsw-<vehicle id>`, no synthetic MMSI, AIS duplicates removed).
+- Unit tests for FlightAware normalization and matching, TomTom validity, Seoul/ITS parsing, the GTFS-RT VehiclePosition decoder, ferry dedupe, Seoul subway ETA correction, and route formatting.
+
+### Changed
+
+- TomTom flow now discards invalid segments (free-flow ≤ 0, implausible current speed) and averages nearby arterial probes, which fixes the Port of Los Angeles 0/0 reading. Scenes without TomTom coverage (Korea, Japan, Panama) skip the call.
+- The GTFS-RT protobuf reader moved to a shared `functions/api/_gtfsrt.js` module.
+- Seoul subway arrivals correct `barvlDt = 0` using `arvlMsg2`, `arvlCd`, and the time elapsed since `recptnDt`.
+
 ## v0.3.0
 
 ### Added

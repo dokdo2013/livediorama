@@ -279,7 +279,7 @@ export class AviationEntityStore {
           verticalRateFpm: vrate,
           onGround,
           source: "schedule",
-          route: seed.route,
+          scheduleRoute: seed.route,
           runway: seed.runway,
           phase: this.classifyPhase(onGround, altM, vrate),
           airline: seed.airline,

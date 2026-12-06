@@ -6,54 +6,7 @@
  * - new-york-gct: Official MTA GTFS-RT binary protobuf (Subway 4/5/6/7 + Metro-North Grand Central)
  */
 import { edgeCachedJson, getAllowedScene, jsonError } from "./_guard.js";
-
-/* --- Minimal zero-dependency GTFS-RT Protobuf wire reader (for official MTA feeds) --- */
-function readVarint(buf, pos) {
-  let val = 0;
-  let shift = 0;
-  while (pos < buf.length) {
-    const b = buf[pos++];
-    val += (b & 0x7f) * Math.pow(2, shift);
-    if ((b & 0x80) === 0) return [val, pos];
-    shift += 7;
-    if (shift > 53) break;
-  }
-  return [val, pos];
-}
-
-function iterateFields(buf, start, end, onField) {
-  let pos = start;
-  while (pos < end) {
-    const [tag, p1] = readVarint(buf, pos);
-    pos = p1;
-    const field = tag >>> 3;
-    const wire = tag & 7;
-    if (wire === 0) {
-      const [v, p2] = readVarint(buf, pos);
-      pos = p2;
-      onField(field, wire, v, 0, 0);
-    } else if (wire === 1) {
-      onField(field, wire, 0, pos, pos + 8);
-      pos += 8;
-    } else if (wire === 2) {
-      const [len, p2] = readVarint(buf, pos);
-      pos = p2;
-      const sliceEnd = Math.min(end, pos + len);
-      onField(field, wire, len, pos, sliceEnd);
-      pos = sliceEnd;
-    } else if (wire === 5) {
-      onField(field, wire, 0, pos, pos + 4);
-      pos += 4;
-    } else {
-      break;
-    }
-  }
-}
-
-const textDec = new TextDecoder();
-function readStr(buf, s, e) {
-  return textDec.decode(buf.subarray(s, e));
-}
+import { iterateFields, readStr } from "./_gtfsrt.js";
 
 function parseMtaGtfsRt(bytes, stopPrefixes, routeMap, providerTag) {
   const nowSec = Math.floor(Date.now() / 1000);
@@ -257,6 +210,56 @@ async function fetchNycMta() {
   };
 }
 
+/**
+ * Seoul realtimeStationArrival ETA (seconds) at request time.
+ * barvlDt is the predicted seconds-to-arrival measured at recptnDt (KST); it is frequently 0 for
+ * trains still several stations away, so fall back to the human message (arvlMsg2: "3분 20초 후",
+ * "[4]번째 전역 (...)", "전역 도착", "당역 진입") and finally the arrival code (arvlCd).
+ */
+export function seoulArrivalEtaSec(row, nowMs = Date.now()) {
+  const barvl = Number(row?.barvlDt);
+  const msg = String(row?.arvlMsg2 || "").trim();
+  let base = null;
+  let relativeToReception = false;
+  if (Number.isFinite(barvl) && barvl > 0) {
+    base = barvl;
+    relativeToReception = true;
+  } else if (msg) {
+    const mm = msg.match(/(\d+)\s*분(?:\s*(\d+)\s*초)?/);
+    const ss = msg.match(/^(\d+)\s*초/);
+    const nth = msg.match(/\[(\d+)\]\s*번째\s*전역/);
+    if (mm) {
+      base = Number(mm[1]) * 60 + Number(mm[2] || 0);
+      relativeToReception = true;
+    } else if (ss) {
+      base = Number(ss[1]);
+      relativeToReception = true;
+    } else if (nth) {
+      base = Number(nth[1]) * 120;
+    } else if (/전역\s*(도착|출발|진입)/.test(msg)) {
+      base = /도착/.test(msg) ? 120 : /진입/.test(msg) ? 150 : 90;
+    } else if (/(당역|도착|진입)/.test(msg)) {
+      base = 0;
+    }
+  }
+  if (base == null) {
+    const code = Number(row?.arvlCd);
+    const byCode = { 0: 30, 1: 0, 2: 0, 3: 90, 4: 150, 5: 120 };
+    base = Object.prototype.hasOwnProperty.call(byCode, code) ? byCode[code] : 0;
+  }
+  if (relativeToReception) {
+    const rec = String(row?.recptnDt || "").trim();
+    const m = rec.match(/^(\d{4})-(\d{2})-(\d{2})[ T](\d{2}):(\d{2}):(\d{2})/);
+    if (m) {
+      // recptnDt is Korea Standard Time (UTC+9, no DST)
+      const recMs = Date.UTC(+m[1], +m[2] - 1, +m[3], +m[4] - 9, +m[5], +m[6]);
+      const elapsed = (nowMs - recMs) / 1000;
+      if (elapsed > 0 && elapsed < 900) base -= elapsed;
+    }
+  }
+  return Math.max(0, Math.round(base));
+}
+
 async function fetchSeoulMetro(apiKey) {
   if (!apiKey) return { provider: "Seoul Open Data (key pending)", trains: [] };
   const url = `http://swopenapi.seoul.go.kr/api/subway/${encodeURIComponent(apiKey)}/json/realtimeStationArrival/0/16/%EC%84%9C%EC%9A%B8`;
@@ -284,11 +287,12 @@ async function fetchSeoulMetro(apiKey) {
       name: `${lineCode} #${num} (${dest})`,
       destination: dest,
       platform: String(r.updnLine || "Seoul Station").trim(),
-      etaSec: Math.max(0, Math.round(Number(r.barvlDt || 0))),
+      etaSec: seoulArrivalEtaSec(r),
       delayMin: 0,
       source: "gtfs_rt",
     };
   });
+  trains.sort((a, b) => a.etaSec - b.etaSec);
   return { provider: "Seoul Open Data Plaza (Live Subway)", trains };
 }
 

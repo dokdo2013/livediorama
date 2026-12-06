@@ -20,16 +20,18 @@ export function normalizeGeoJsonVessels(geojson: unknown): VesselRecord[] {
     const p = f.properties ?? {};
     const c = f.geometry?.coordinates;
     if (!Array.isArray(c) || c.length < 2) continue;
-    const rawMmsi = p.mmsi ?? f.id;
+    const isFerryFeed = p.source === "tfnsw_gtfs_rt";
+    const rawMmsi = isFerryFeed ? 0 : (p.mmsi ?? f.id);
     const mmsi = Number(rawMmsi);
-    if (!Number.isFinite(mmsi) || mmsi <= 0) continue;
+    const feedId = isFerryFeed ? String(f.id ?? "").trim() : "";
+    if (isFerryFeed ? !feedId.startsWith("tfnsw-") : !Number.isFinite(mmsi) || mmsi <= 0) continue;
 
     const rawHdg = p.heading != null ? Number(p.heading) : null;
     out.push({
-      id: String(mmsi),
-      mmsi,
+      id: isFerryFeed ? feedId : String(mmsi),
+      mmsi: isFerryFeed ? 0 : mmsi,
       imo: p.imo != null ? Number(p.imo) : null,
-      name: String(p.name || `VESSEL ${mmsi}`).trim(),
+      name: String(p.name || (isFerryFeed ? feedId : `VESSEL ${mmsi}`)).trim(),
       callsign: String(p.callsign || "").trim(),
       flag: String(p.flag || ""),
       shipType: Number(p.type) || 0,
@@ -44,6 +46,7 @@ export function normalizeGeoJsonVessels(geojson: unknown): VesselRecord[] {
       cog: p.cog != null ? Number(p.cog) : null,
       heading: rawHdg != null && rawHdg !== 511 && Number.isFinite(rawHdg) ? rawHdg : null,
       seen: typeof p.seen === "string" ? p.seen : null,
+      source: isFerryFeed ? "gtfs_rt" : "ais",
     });
   }
   return out;

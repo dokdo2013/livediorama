@@ -2,6 +2,7 @@ import type { Meta, StoryObj } from "@storybook/html";
 import {
   createCatalogSceneCard,
   createControlDock,
+  createEntityInspectorCard,
   createLoadingCover,
   createMapLabelSpecimen,
   createMonitorOverlay,
@@ -12,6 +13,9 @@ import {
   createWorldAtlasPanel,
 } from "../src/design-system/patterns";
 import { createPanel } from "../src/design-system/primitives";
+import type { IconName } from "../src/design-system/icons";
+import type { FlightRouteInfo } from "../src/adapters/adsb-flights";
+import { describeFlightRoute, type FlightRouteRowId } from "../src/core/flight-route";
 import { GLOBAL_SCENE_CATALOG } from "../src/scenes/registry";
 import { pickLocale, t } from "../src/i18n";
 import type { Locale } from "../src/types/diorama";
@@ -223,6 +227,74 @@ export const VesselCardCargo: StoryObj = {
           destination: t("vesselDestination", null, loc),
           status: t("vesselStatus", null, loc),
           track: t("trackPoints", null, loc),
+          follow: t("followVessel", null, loc),
+          following: t("followingVessel", null, loc),
+          close: t("close", null, loc),
+        },
+      })
+    );
+    return wrap;
+  },
+};
+
+const SAMPLE_FLIGHT_ROUTE: FlightRouteInfo = {
+  origin: { icao: "RKSI", iata: "ICN", city: "Seoul", name: "Incheon Int'l", timezone: "Asia/Seoul" },
+  destination: { icao: "KJFK", iata: "JFK", city: "New York", name: "John F Kennedy Intl", timezone: "America/New_York" },
+  terminalOrigin: "2",
+  gateOrigin: "233",
+  terminalDestination: "1",
+  gateDestination: "5",
+  status: "En Route / On Time",
+  registration: "HL8208",
+  aircraftType: "B77W",
+  scheduledOut: "2026-12-07T01:00:00Z",
+  estimatedOut: "2026-12-07T01:05:00Z",
+  actualOut: "2026-12-07T01:12:00Z",
+  scheduledIn: "2026-12-07T15:10:00Z",
+  estimatedIn: "2026-12-07T14:52:00Z",
+  actualIn: null,
+  flightNumber: "KE81",
+  operator: "KE",
+};
+
+export const AircraftCardRoute: StoryObj = {
+  render: (_args, { globals }) => {
+    const loc = getStoryLocale(globals);
+    const rows = describeFlightRoute(
+      SAMPLE_FLIGHT_ROUTE,
+      {
+        terminal: t("flightTerminal", null, loc),
+        gate: t("flightGate", null, loc),
+        scheduled: t("flightTimeScheduled", null, loc),
+        estimated: t("flightTimeEstimated", null, loc),
+        actual: t("flightTimeActual", null, loc),
+      },
+      loc === "ko" ? "ko-KR" : "en-GB"
+    );
+    const rowMeta: Record<FlightRouteRowId, { term: string; icon: IconName; mono?: boolean }> = {
+      route: { term: t("busRoute", null, loc), icon: "track" },
+      departure: { term: t("flightDeparture", null, loc), icon: "clock", mono: true },
+      originGate: { term: t("flightOriginGate", null, loc), icon: "destination" },
+      arrival: { term: t("flightArrival", null, loc), icon: "clock", mono: true },
+      destinationGate: { term: t("flightDestinationGate", null, loc), icon: "destination" },
+      status: { term: t("flightStatus", null, loc), icon: "info" },
+      aircraft: { term: t("flightAircraftReg", null, loc), icon: "id", mono: true },
+    };
+    const wrap = document.createElement("div");
+    wrap.style.width = "316px";
+    wrap.appendChild(
+      createEntityInspectorCard({
+        name: "KAL081",
+        subtitle: "Korean Air · KE81 · B77W",
+        icon: "aviation",
+        fields: [
+          { term: t("flightAltitude", null, loc), value: "3200 m", icon: "layers", mono: true },
+          { term: t("flightGroundSpeed", null, loc), value: `286 ${t("knots", null, loc)}`, icon: "speed", mono: true },
+          { term: t("flightPhase", null, loc), value: t("flightPhaseClimb", null, loc), icon: "live" },
+          ...rows.map((row) => ({ ...rowMeta[row.id], value: row.value })),
+        ],
+        following: false,
+        labels: {
           follow: t("followVessel", null, loc),
           following: t("followingVessel", null, loc),
           close: t("close", null, loc),

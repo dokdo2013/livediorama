@@ -110,4 +110,14 @@ scripts/               지도 가공과 샘플 기록 도구
 2. **직접 제작한 씬 시각 리소스와 번역 문구: [CC BY-SA 4.0](https://creativecommons.org/licenses/by-sa/4.0/).** LiveDiorama 기여자를 표시하고 라이선스 링크와 변경 사항을 밝히며, 수정 저작물에 같은 라이선스를 적용하세요. 외부 데이터에는 원출처의 조건이 적용됩니다.
 3. **외부 데이터: 각 제공처 조건 적용.** 지도 형상은 © [OpenStreetMap contributors](https://www.openstreetmap.org/copyright), ODbL입니다. AIS와 기록 AIS 데이터는 [Open Waters](https://openwaters.io/ais/)·[AISHub](https://www.aishub.net)를 출처로 표시하며 사용량 제한과 상업 이용 조건을 따릅니다. 공식 접안 스케줄의 출처는 PNIT·PNC·HPNT이며, 무료 조회가 무제한 재배포 허가를 뜻하지는 않습니다. 기상 관측은 [NOAA / Aviation Weather Center](https://aviationweather.gov/) METAR(RKPK 포함)를 사용합니다.
 
+### 실시간 데이터 출처
+
+API 키는 Cloudflare Pages 환경 변수에서만 읽습니다. 키가 없으면 해당 피드는 정직하게 폴백하며(`live: false` 또는 `route: null`), 데이터를 지어내지 않습니다. 모든 `/api/*`는 동일 출처·HMAC 쿠키·씬 허용 목록 장벽 뒤에서만 동작합니다.
+
+- **항공기 위치:** [adsb.fi](https://adsb.fi), [adsb.lol](https://adsb.lol), [OpenSky Network](https://opensky-network.org)(15초).
+- **항공편 노선·게이트·시각:** [FlightAware AeroAPI](https://www.flightaware.com/commercial/aeroapi/)(`FLIGHTAWARE_API_KEY`). 공항 보드와 콜사인별 조회를 각각 2시간 캐시하고, 개별 조회는 한 번 갱신에 최대 3건, 하루 최대 190건입니다. 월 최악 비용은 $88.97로 Standard 최소 요금 $100 안입니다(계산식은 `functions/api/_flightaware.js`). Data courtesy of FlightAware.
+- **도로 소통:** [TomTom Traffic Flow](https://developer.tomtom.com/traffic-api)(`TOMTOM_API_KEY`)를 쓰고, 씬 중심점이 도로가 아니면 인근 간선도로 지점을 대신 조회합니다. 한국·일본·파나마는 TomTom 소통 커버리지가 없습니다. 서울역과 고속터미널은 [서울 열린데이터광장](https://data.seoul.go.kr) 실시간 도로소통(TOPIS 링크 속도, `SEOUL_OPENAPI_KEY`)을 씁니다. 부산 두 씬과 서울 대체 경로는 [국가교통정보센터](https://www.its.go.kr/opendata/) 교통소통정보(`ITS_API_KEY`)를 씁니다. 런던은 [TfL](https://tfl.gov.uk) Road API를 씁니다. 일본은 시간대 기반 폴백을 유지합니다.
+- **시드니 하버 페리:** [Transport for NSW Open Data](https://opendata.transport.nsw.gov.au) Sydney Ferries GTFS-RT 차량 위치(`TFNSW_API_KEY`, CC BY 4.0)를 AIS와 병합합니다. AIS와 겹치는 선박은 제거하며, MMSI를 만들어 넣지 않습니다.
+- **철도:** SBB / transport.opendata.ch, TfL, MTA GTFS-RT, 서울 열린데이터광장 실시간 지하철 도착(`SEOUL_API_KEY`), ODPT 도쿄(`ODPT_API_KEY`).
+
 LiveDiorama는 시각화 도구이며 항해용이 아닙니다. 접안 스케줄이나 기록 샘플을 현재 실측 위치로 해석하지 마세요.

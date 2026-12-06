@@ -2,8 +2,12 @@
  * Cloudflare Pages Function: /api/flights?scene=<aviation_scene_id>
  * Viewport-only, scene-allowlisted, edge-coalesced live ADS-B aggregator (15s TTL).
  * Rejects arbitrary global lat/lon queries so paid/free ADS-B quotas cannot be scraped externally.
+ * When env.FLIGHTAWARE_API_KEY is set, each aircraft gains a `route` object (origin/destination,
+ * gates, terminals, times) from FlightAware AeroAPI (see _flightaware.js for the budget math).
+ * Enrichment never blocks positions: failures leave `route: null`.
  */
 import { edgeCachedJson, getAllowedScene, jsonError } from "./_guard.js";
+import { enrichWithFlightAware, loadAirportBoard } from "./_flightaware.js";
 
 const FEET_TO_M = 0.3048;
 const KT_TO_MPS = 0.514444;
@@ -47,6 +51,7 @@ function normalizeAdsbExchangeLike(data, feedTag) {
       icao24: hex,
       callsign,
       aircraftType: String(a.t || "JET").trim().toUpperCase(),
+      registration: a.r ? String(a.r).trim().toUpperCase() : null,
       lon: Number(a.lon.toFixed(5)),
       lat: Number(a.lat.toFixed(5)),
       altitudeM: altM,
@@ -83,6 +88,7 @@ function normalizeOpenSky(data) {
       icao24: hex,
       callsign,
       aircraftType: "JET",
+      registration: null,
       lon: Number(lon.toFixed(5)),
       lat: Number(lat.toFixed(5)),
       altitudeM: altM,
@@ -107,9 +113,13 @@ export async function onRequestGet(context) {
   }
 
   const { lat, lon, dist } = cfg;
-  const cacheKeyUrl = `https://livediorama.internal/flights-v3/${encodeURIComponent(sceneId)}`;
+  const faKey = (context.env && context.env.FLIGHTAWARE_API_KEY) || "";
+  const faAirport = faKey && cfg.faAirport ? cfg.faAirport : "";
+  const cacheKeyUrl = `https://livediorama.internal/flights-v4/${encodeURIComponent(sceneId)}/${faAirport ? "fa" : "adsb"}`;
 
   return edgeCachedJson(context, cacheKeyUrl, 15, async () => {
+    // Airport board loads in parallel with ADS-B (edge-cached for BOARD_TTL_SEC, never throws)
+    const boardPromise = faAirport ? loadAirportBoard(context, faAirport, faKey).catch(() => []) : null;
     const byHex = new Map();
     const sourcesOk = [];
 
@@ -171,11 +181,22 @@ export async function onRequestGet(context) {
       }
     }
 
+    const aircraft = [...byHex.values()].slice(0, 120);
+    let enrichment = null;
+    if (faAirport) {
+      enrichment = await enrichWithFlightAware(context, aircraft, faAirport, faKey, boardPromise);
+    } else {
+      for (const a of aircraft) a.route = null;
+    }
+
     return {
       recordedAt: new Date().toISOString(),
       sourcesOk,
-      attribution: "Live ADS-B via adsb.fi, adsb.lol & OpenSky Network",
-      aircraft: [...byHex.values()].slice(0, 120),
+      attribution: faAirport
+        ? "Live ADS-B via adsb.fi, adsb.lol & OpenSky Network · Flight schedules and routes by FlightAware AeroAPI"
+        : "Live ADS-B via adsb.fi, adsb.lol & OpenSky Network",
+      enrichment,
+      aircraft,
     };
   });
 }

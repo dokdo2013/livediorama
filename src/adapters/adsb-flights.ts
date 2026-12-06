@@ -1,11 +1,52 @@
 import { viewportApiFetch } from "./api-client";
 
+/** Airport reference from FlightAware AeroAPI (missing values are null). */
+export interface FlightAirportInfo {
+  icao: string | null;
+  iata: string | null;
+  city: string | null;
+  name: string | null;
+  /** IANA time zone (e.g. "Asia/Seoul") used to show local gate times */
+  timezone?: string | null;
+}
+
+/** Schedule/route context attached by /api/flights when FlightAware AeroAPI is configured. */
+export interface FlightRouteInfo {
+  origin: FlightAirportInfo | null;
+  destination: FlightAirportInfo | null;
+  terminalOrigin: string | null;
+  gateOrigin: string | null;
+  terminalDestination: string | null;
+  gateDestination: string | null;
+  status: string | null;
+  registration: string | null;
+  aircraftType: string | null;
+  scheduledOut: string | null;
+  estimatedOut: string | null;
+  actualOut: string | null;
+  scheduledIn: string | null;
+  estimatedIn: string | null;
+  actualIn: string | null;
+  /** IATA flight number (ident_iata), e.g. "KE81" */
+  flightNumber: string | null;
+  operator: string | null;
+  cancelled?: boolean;
+  diverted?: boolean;
+}
+
+export interface FlightEnrichmentSummary {
+  provider: string;
+  matched: number;
+  total: number;
+  error?: string;
+}
+
 export interface AircraftRecord {
   id: string;
   icao24: string;
   callsign: string;
   aircraftType: string;
-  registration?: string;
+  registration?: string | null;
   lon: number;
   lat: number;
   altitudeM: number;
@@ -15,7 +56,10 @@ export interface AircraftRecord {
   verticalRateFpm: number;
   onGround: boolean;
   source: "adsb" | "schedule";
-  route?: string;
+  /** FlightAware route context for live aircraft (null when unmatched or not configured) */
+  route?: FlightRouteInfo | null;
+  /** Timetable replay route label (e.g. "ICN-NRT") for schedule seeds */
+  scheduleRoute?: string;
   runway?: string;
 }
 
@@ -23,6 +67,7 @@ export interface LiveFlightsPayload {
   recordedAt: string;
   sourcesOk?: string[];
   attribution: string;
+  enrichment?: FlightEnrichmentSummary | null;
   aircraft: AircraftRecord[];
 }
 

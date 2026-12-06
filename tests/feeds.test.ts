@@ -1,0 +1,317 @@
+import { describe, expect, it } from "vitest";
+// Pages Functions are plain JS (no .d.ts); imports are typed `any` on purpose.
+// @ts-ignore -- JS module without declarations
+import * as fa from "../functions/api/_flightaware.js";
+// @ts-ignore -- JS module without declarations
+import * as road from "../functions/api/_roadflow.js";
+// @ts-ignore -- JS module without declarations
+import * as gtfs from "../functions/api/_gtfsrt.js";
+// @ts-ignore -- JS module without declarations
+import * as ferries from "../functions/api/_ferries.js";
+// @ts-ignore -- JS module without declarations
+import { seoulArrivalEtaSec } from "../functions/api/rail.js";
+import {
+  describeFlightRoute,
+  formatGateLine,
+  formatLocalTime,
+  formatRouteLine,
+} from "../src/core/flight-route";
+import type { FlightRouteInfo } from "../src/adapters/adsb-flights";
+
+const NOW = Date.parse("2026-12-07T03:00:00Z");
+
+function faFlight(over: Record<string, unknown>): Record<string, unknown> {
+  return {
+    ident: "KAL081",
+    ident_icao: "KAL081",
+    ident_iata: "KE81",
+    operator: "KAL",
+    operator_icao: "KAL",
+    operator_iata: "KE",
+    registration: "HL8208",
+    aircraft_type: "B77W",
+    status: "En Route / On Time",
+    origin: { code: "RKSI", code_icao: "RKSI", code_iata: "ICN", city: "Seoul", name: "Incheon Int'l", timezone: "Asia/Seoul" },
+    destination: { code: "KJFK", code_icao: "KJFK", code_iata: "JFK", city: "New York", name: "John F Kennedy Intl", timezone: "America/New_York" },
+    terminal_origin: "2",
+    gate_origin: "233",
+    terminal_destination: "1",
+    gate_destination: null,
+    scheduled_out: "2026-12-07T01:00:00Z",
+    estimated_out: "2026-12-07T01:05:00Z",
+    actual_out: "2026-12-07T01:12:00Z",
+    actual_off: "2026-12-07T01:30:00Z",
+    actual_on: null,
+    scheduled_in: "2026-12-07T15:10:00Z",
+    estimated_in: "2026-12-07T14:52:00Z",
+    actual_in: null,
+    cancelled: false,
+    diverted: false,
+    ...over,
+  };
+}
+
+describe("FlightAware AeroAPI enrichment", () => {
+  it("normalizes a BaseFlight into the public route schema with nulls for missing values", () => {
+    const leg = fa.normalizeFaFlight(faFlight({}));
+    const route = fa.publicRoute(leg);
+    expect(route.origin).toEqual({ icao: "RKSI", iata: "ICN", city: "Seoul", name: "Incheon Int'l", timezone: "Asia/Seoul" });
+    expect(route.destination.iata).toBe("JFK");
+    expect(route.terminalOrigin).toBe("2");
+    expect(route.gateOrigin).toBe("233");
+    expect(route.gateDestination).toBeNull();
+    expect(route.flightNumber).toBe("KE81");
+    expect(route.operator).toBe("KE");
+    expect(route.aircraftType).toBe("B77W");
+    expect(route.registration).toBe("HL8208");
+    expect(route.actualIn).toBeNull();
+    expect(Object.keys(route).some((k: string) => k.startsWith("_"))).toBe(false);
+  });
+
+  it("indexes an airport board and matches ADS-B aircraft by callsign, then by registration", () => {
+    const board = {
+      arrivals: [faFlight({ ident: "UAL892", ident_icao: "UAL892", registration: "N2747U", actual_on: "2026-12-07T02:40:00Z", actual_in: "2026-12-07T02:50:00Z" })],
+      departures: [faFlight({})],
+      scheduled_arrivals: [],
+      scheduled_departures: [faFlight({ ident: "AAR201", ident_icao: "AAR201", registration: "HL7625", actual_out: null, actual_off: null, scheduled_out: "2026-12-07T03:20:00Z" })],
+    };
+    const legs = fa.normalizeAirportBoard(board);
+    expect(legs.length).toBe(3);
+    const index = fa.indexLegs(legs);
+
+    const byCallsign = fa.matchAircraft({ callsign: " kal081 ", registration: null }, index, NOW);
+    expect(byCallsign?.destination?.iata).toBe("JFK");
+
+    const byReg = fa.matchAircraft({ callsign: "N2747U", registration: "N-2747U" }, index, NOW);
+    expect(byReg?._ident).toBe("UAL892");
+
+    expect(fa.matchAircraft({ callsign: "DAL1", registration: "N1" }, index, NOW)).toBeNull();
+  });
+
+  it("prefers the airborne leg over other legs of the same ident", () => {
+    const yesterday = fa.normalizeFaFlight(
+      faFlight({ actual_off: "2026-12-06T01:30:00Z", actual_on: "2026-12-06T14:40:00Z", actual_in: "2026-12-06T14:50:00Z", scheduled_out: "2026-12-06T01:00:00Z" })
+    );
+    const airborne = fa.normalizeFaFlight(faFlight({}));
+    const tomorrow = fa.normalizeFaFlight(faFlight({ actual_out: null, actual_off: null, scheduled_out: "2026-12-08T01:00:00Z" }));
+    expect(fa.pickBestLeg([yesterday, tomorrow, airborne], NOW)).toBe(airborne);
+    expect(fa.pickBestLeg([], NOW)).toBeNull();
+  });
+
+  it("attaches route (or null) to every aircraft and picks lookup candidates nearest the field first", () => {
+    const index = fa.indexLegs(fa.normalizeAirportBoard({ departures: [faFlight({})] }));
+    const aircraft: Array<Record<string, unknown>> = [
+      { callsign: "KAL081", registration: null, onGround: false, altitudeM: 3000 },
+      { callsign: "AAR111", registration: null, onGround: false, altitudeM: 900 },
+      { callsign: "JJA7C", registration: null, onGround: true, altitudeM: 0 },
+      { callsign: "HL1234", registration: "HL1234", onGround: false, altitudeM: 500 },
+      { callsign: "71BE2A", registration: null, onGround: false, altitudeM: 500 },
+    ];
+    expect(fa.lookupCandidates(aircraft, index, NOW)).toEqual(["JJA7C", "AAR111"]);
+    const extra = new Map([["AAR111", fa.normalizeFaFlight(faFlight({ ident_icao: "AAR111", ident_iata: "OZ111" }))]]);
+    const matched = fa.attachRoutes(aircraft, index, extra, NOW);
+    expect(matched).toBe(2);
+    expect((aircraft[0].route as { gateOrigin: string }).gateOrigin).toBe("233");
+    expect((aircraft[1].route as { flightNumber: string }).flightNumber).toBe("OZ111");
+    expect(aircraft[2].route).toBeNull();
+    expect(aircraft[0].registration).toBe("HL8208");
+    expect(fa.isAirlineCallsign("HL1234")).toBe(false);
+    expect(fa.isAirlineCallsign("BAW12A")).toBe(true);
+  });
+
+  it("keeps the worst-case monthly AeroAPI spend under the $90 budget", () => {
+    expect(fa.BOARD_TTL_SEC).toBe(7200);
+    expect(fa.LOOKUPS_PER_REQUEST).toBe(3);
+    expect(fa.worstCaseMonthlyUsd()).toBe(88.97);
+    expect(fa.worstCaseMonthlyUsd()).toBeLessThanOrEqual(90);
+  });
+});
+
+describe("Road flow helpers", () => {
+  it("rejects TomTom segments with zero free-flow or bogus current speed", () => {
+    expect(road.validTomTomSegment({ currentSpeed: 0, freeFlowSpeed: 0, confidence: 0.5 })).toBeNull();
+    expect(road.validTomTomSegment({ currentSpeed: 300, freeFlowSpeed: 50, confidence: 1 })).toBeNull();
+    expect(road.validTomTomSegment({ currentSpeed: 0, freeFlowSpeed: 60, confidence: 0.3 })).toBeNull();
+    expect(road.validTomTomSegment({ currentSpeed: Number.NaN, freeFlowSpeed: 60 })).toBeNull();
+    const ok = road.validTomTomSegment({ currentSpeed: 24, freeFlowSpeed: 35, confidence: 0.66 });
+    expect(ok).toEqual({ currentSpeedKmh: 24, freeFlowSpeedKmh: 35, confidence: 0.66, roadClosure: false });
+  });
+
+  it("averages valid TomTom probe samples and ignores invalid ones", () => {
+    const flow = road.aggregateTomTom([
+      road.validTomTomSegment({ currentSpeed: 0, freeFlowSpeed: 0 }),
+      road.validTomTomSegment({ currentSpeed: 24, freeFlowSpeed: 35, confidence: 0.6 }),
+      road.validTomTomSegment({ currentSpeed: 70, freeFlowSpeed: 70, confidence: 1 }),
+    ]);
+    expect(flow.live).toBe(true);
+    expect(flow.provider).toBe("TomTom Live Traffic");
+    expect(flow.samples).toBe(2);
+    expect(flow.currentSpeedKmh).toBe(47);
+    expect(flow.freeFlowSpeedKmh).toBe(53);
+    expect(road.aggregateTomTom([null, null])).toBeNull();
+  });
+
+  it("parses Seoul TOPIS TrafficInfo XML rows", () => {
+    const xml =
+      '<?xml version="1.0" encoding="UTF-8"?><TrafficInfo><list_total_count>1</list_total_count>' +
+      "<RESULT><CODE>INFO-000</CODE></RESULT><row><link_id>1010002900</link_id><prcs_spd>21</prcs_spd>" +
+      "<prcs_trv_time>92</prcs_trv_time></row></TrafficInfo>";
+    expect(road.parseSeoulTrafficXml(xml)).toEqual([{ linkId: "1010002900", speedKmh: 21, travelTimeSec: 92 }]);
+    const flow = road.flowFromKoreanSpeeds(road.parseSeoulTrafficXml(xml), 45, "Seoul TOPIS (Seoul Open Data Plaza)");
+    expect(flow.currentSpeedKmh).toBe(21);
+    expect(flow.freeFlowSpeedKmh).toBe(45);
+    expect(flow.speedFactor).toBeCloseTo(0.47, 2);
+    expect(road.flowFromKoreanSpeeds([], 45, "x")).toBeNull();
+  });
+
+  it("parses Korea ITS trafficInfo and drops stale (e.g. sample-key 2020) items", () => {
+    const now = Date.parse("2026-12-07T03:00:00Z"); // 12:00 KST
+    const json = JSON.stringify({
+      header: { resultCode: 0, resultMsg: "SUCCESS" },
+      body: {
+        totalCount: 2,
+        items: [
+          { roadName: "충장대로", linkId: "1", speed: "38", createdDate: "20261207115500" },
+          { roadName: "중앙대로", linkId: "2", speed: "52", createdDate: "20201130144001" },
+        ],
+      },
+    });
+    expect(road.parseItsTraffic(json, now)).toEqual([{ linkId: "1", speedKmh: 38, roadName: "충장대로" }]);
+    const xml =
+      "<response><body><items><item><roadName>남문로</roadName><linkId>9</linkId><speed>73</speed>" +
+      "<createdDate>20201130144001</createdDate></item></items></body></response>";
+    expect(road.parseItsTraffic(xml, now)).toEqual([]);
+  });
+});
+
+/* --- tiny protobuf encoder for GTFS-RT fixtures --- */
+function varint(n: number): number[] {
+  const out: number[] = [];
+  let v = n;
+  while (v >= 0x80) {
+    out.push((v % 0x80) | 0x80);
+    v = Math.floor(v / 0x80);
+  }
+  out.push(v);
+  return out;
+}
+function tag(field: number, wire: number): number[] {
+  return varint(field * 8 + wire);
+}
+function lenField(field: number, payload: number[]): number[] {
+  return [...tag(field, 2), ...varint(payload.length), ...payload];
+}
+function strField(field: number, s: string): number[] {
+  return lenField(field, [...new TextEncoder().encode(s)]);
+}
+function floatField(field: number, v: number): number[] {
+  const b = new Uint8Array(4);
+  new DataView(b.buffer).setFloat32(0, v, true);
+  return [...tag(field, 5), ...b];
+}
+function varintField(field: number, v: number): number[] {
+  return [...tag(field, 0), ...varint(v)];
+}
+function vehicleEntity(id: string, label: string, lat: number, lon: number, ts: number): number[] {
+  const trip = [...strField(1, "trip-1"), ...strField(5, "F1")];
+  const pos = [...floatField(1, lat), ...floatField(2, lon), ...floatField(3, 270), ...floatField(5, 5.5)];
+  const veh = [...strField(1, id), ...strField(2, label)];
+  const vp = [...lenField(1, trip), ...lenField(2, pos), ...varintField(5, ts), ...lenField(8, veh)];
+  return lenField(2, [...strField(1, `e-${id}`), ...lenField(4, vp)]);
+}
+
+describe("GTFS-RT VehiclePosition parser and TfNSW ferries", () => {
+  const ts = Math.floor(NOW / 1000) - 30;
+  const header = lenField(1, [...strField(1, "2.0"), ...varintField(3, ts)]);
+  const bytes = new Uint8Array([
+    ...header,
+    ...vehicleEntity("1001", "Freshwater", -33.8568, 151.2153, ts),
+    ...vehicleEntity("1002", "May Gibbs", -33.861, 151.21, ts),
+  ]);
+
+  it("decodes lat, lon, bearing, speed, label and route_id", () => {
+    const list = gtfs.parseVehiclePositions(bytes);
+    expect(list.length).toBe(2);
+    const first = list[0];
+    expect(first.vehicleId).toBe("1001");
+    expect(first.label).toBe("Freshwater");
+    expect(first.routeId).toBe("F1");
+    expect(first.tripId).toBe("trip-1");
+    expect(first.lat).toBeCloseTo(-33.8568, 4);
+    expect(first.lon).toBeCloseTo(151.2153, 4);
+    expect(first.bearing).toBeCloseTo(270, 3);
+    expect(first.speedMps).toBeCloseTo(5.5, 3);
+    expect(first.timestamp).toBe(ts);
+    expect(first.entityId).toBe("e-1001");
+  });
+
+  it("maps ferries to AIS-shaped features without fake MMSI and dedupes against AIS", () => {
+    const features = ferries.ferryFeaturesFromPositions(gtfs.parseVehiclePositions(bytes), "-33.880,151.175,-33.825,151.260", NOW);
+    expect(features.length).toBe(2);
+    expect(features[0].id).toBe("tfnsw-1001");
+    expect(features[0].properties.mmsi).toBeNull();
+    expect(features[0].properties.source).toBe("tfnsw_gtfs_rt");
+    expect(features[0].properties.sog).toBeCloseTo(10.7, 1);
+    const ais = [
+      { id: 503000001, geometry: { coordinates: [151.3, -33.9] }, properties: { name: "FRESHWATER", type: 60 } },
+      { id: 503000002, geometry: { coordinates: [151.2101, -33.8611] }, properties: { name: "OTHER", type: 69 } },
+    ];
+    expect(ferries.dedupeFerriesAgainstAis(features, ais)).toEqual([]);
+    expect(ferries.dedupeFerriesAgainstAis(features, []).length).toBe(2);
+  });
+});
+
+describe("Seoul subway ETA correction", () => {
+  const now = Date.parse("2026-12-07T03:00:30Z"); // 12:00:30 KST
+  it("uses barvlDt minus elapsed time since recptnDt", () => {
+    expect(seoulArrivalEtaSec({ barvlDt: "120", recptnDt: "2026-12-07 12:00:00" }, now)).toBe(90);
+  });
+  it("falls back to arvlMsg2 when barvlDt is 0", () => {
+    expect(seoulArrivalEtaSec({ barvlDt: "0", arvlMsg2: "3분 20초 후 (남영)", recptnDt: "2026-12-07 12:00:00" }, now)).toBe(170);
+    expect(seoulArrivalEtaSec({ barvlDt: "0", arvlMsg2: "[4]번째 전역 (용산)" }, now)).toBe(480);
+    expect(seoulArrivalEtaSec({ barvlDt: "0", arvlMsg2: "서울 진입" }, now)).toBe(0);
+    expect(seoulArrivalEtaSec({ barvlDt: "0", arvlMsg2: "", arvlCd: "5" }, now)).toBe(120);
+  });
+});
+
+describe("Aircraft card route formatting", () => {
+  const route: FlightRouteInfo = {
+    origin: { icao: "RKSI", iata: "ICN", city: "Seoul", name: "Incheon", timezone: "Asia/Seoul" },
+    destination: { icao: "KJFK", iata: "JFK", city: "New York", name: "JFK", timezone: "America/New_York" },
+    terminalOrigin: "2",
+    gateOrigin: "233",
+    terminalDestination: null,
+    gateDestination: null,
+    status: "En Route / On Time",
+    registration: null,
+    aircraftType: "B77W",
+    scheduledOut: "2026-12-07T01:00:00Z",
+    estimatedOut: null,
+    actualOut: "2026-12-07T01:12:00Z",
+    scheduledIn: "2026-12-07T15:10:00Z",
+    estimatedIn: "2026-12-07T14:52:00Z",
+    actualIn: null,
+    flightNumber: "KE81",
+    operator: "KE",
+  };
+  const labels = { terminal: "Terminal", gate: "Gate", scheduled: "Sched", estimated: "Est", actual: "Actual" };
+
+  it("formats route, gates and local times", () => {
+    expect(formatRouteLine(route)).toBe("ICN → JFK (Seoul → New York)");
+    expect(formatGateLine("2", "233", labels)).toBe("Terminal 2 · Gate 233");
+    expect(formatGateLine(null, null, labels)).toBeNull();
+    expect(formatLocalTime("2026-12-07T01:00:00Z", "Asia/Seoul", "en-GB")).toBe("10:00");
+    expect(formatLocalTime("2026-12-07T15:10:00Z", "America/New_York", "en-GB")).toBe("10:10");
+    expect(formatLocalTime("2026-12-07T01:00:00Z", null, "en-GB")).toBe("01:00 UTC");
+    expect(formatLocalTime(null, "Asia/Seoul", "en-GB")).toBeNull();
+  });
+
+  it("builds rows in order and hides rows without data", () => {
+    const rows = describeFlightRoute(route, labels, "en-GB", "HL8208");
+    expect(rows.map((r) => r.id)).toEqual(["route", "departure", "originGate", "arrival", "status", "aircraft"]);
+    expect(rows.find((r) => r.id === "departure")?.value).toBe("Sched 10:00 · Actual 10:12");
+    expect(rows.find((r) => r.id === "arrival")?.value).toBe("Sched 10:10 · Est 09:52");
+    expect(rows.find((r) => r.id === "aircraft")?.value).toBe("B77W · HL8208");
+    expect(describeFlightRoute(null, labels, "en-GB")).toEqual([]);
+  });
+});

@@ -1,41 +1,87 @@
 /**
  * Cloudflare Pages Function: /api/traffic?scene=<scene_id>
  * Viewport-only, edge-coalesced (180s TTL) live city road traffic congestion feed:
- * 1. TomTom Traffic Flow Segment API (when env.TOMTOM_API_KEY is configured — 2,500 free/day + pay-as-you-go)
- * 2. Transport for London (TfL Road API, keyless official live road status for london-st-pancras)
- * 3. Graceful non-fabricated fallback (live: false, neutral speedFactor: 1) when no key is set.
+ * 1. TomTom Traffic Flow Segment API (env.TOMTOM_API_KEY). Scene centre first; when the centre is
+ *    not a valid road segment (free-flow ≤ 0, bogus current speed) the scene's trafficProbes
+ *    (nearby arterial points) are tried and valid samples are averaged. Scenes without TomTom
+ *    coverage (Korea, Japan, Panama: 400 "Point too far from nearest existing segment") skip it.
+ * 2. Korea: Seoul Open Data Plaza TrafficInfo (env.SEOUL_OPENAPI_KEY, TOPIS link speeds) for
+ *    seoul-station / seoul-express-bus, and Korea National ITS trafficInfo (env.ITS_API_KEY,
+ *    bbox mean speed) for the Busan scenes (also a Seoul fallback).
+ * 3. Transport for London (TfL Road API, keyless official live road status for london-st-pancras)
+ * 4. Honest non-fabricated fallback (live: false, provider "time-of-day", neutral speedFactor: 1).
+ *    Japan has no free official real-time road-speed API wired here, so it stays on this fallback.
  */
 import { edgeCachedJson, getAllowedScene, jsonError } from "./_guard.js";
+import {
+  aggregateTomTom,
+  flowFromKoreanSpeeds,
+  parseItsTraffic,
+  parseSeoulTrafficXml,
+  validTomTomSegment,
+} from "./_roadflow.js";
 
-async function fetchTomTomFlow(lat, lon, apiKey) {
+async function fetchTomTomSegment(lat, lon, apiKey) {
   const url =
     `https://api.tomtom.com/traffic/services/4/flowSegmentData/absolute/10/json` +
     `?point=${lat.toFixed(5)},${lon.toFixed(5)}&unit=KMPH&key=${encodeURIComponent(apiKey)}`;
-  const res = await fetch(url, {
-    headers: { Accept: "application/json" },
-    signal: AbortSignal.timeout(4500),
-  });
-  if (!res.ok) throw new Error(`tomtom_${res.status}`);
-  const data = await res.json();
-  const seg = data?.flowSegmentData;
-  if (!seg || typeof seg.currentSpeed !== "number" || typeof seg.freeFlowSpeed !== "number") {
+  try {
+    const res = await fetch(url, {
+      headers: { Accept: "application/json" },
+      signal: AbortSignal.timeout(4500),
+    });
+    if (!res.ok) return null;
+    const data = await res.json();
+    return validTomTomSegment(data?.flowSegmentData);
+  } catch {
     return null;
   }
-  const free = Math.max(10, seg.freeFlowSpeed);
-  const curr = Math.max(4, seg.currentSpeed);
-  const ratio = Math.max(0.22, Math.min(1.15, curr / free));
-  const congestion = Math.max(0, Math.min(1, 1 - ratio));
-  return {
-    live: true,
-    provider: "TomTom Live Traffic",
-    currentSpeedKmh: Math.round(curr),
-    freeFlowSpeedKmh: Math.round(free),
-    speedFactor: Number(ratio.toFixed(2)),
-    congestion: Number(congestion.toFixed(2)),
-    densityBoost: Number((1 + congestion * 0.48).toFixed(2)),
-    roadClosure: Boolean(seg.roadClosure),
-    confidence: typeof seg.confidence === "number" ? seg.confidence : null,
-  };
+}
+
+async function fetchTomTomFlow(cfg, apiKey) {
+  const centre = await fetchTomTomSegment(cfg.lat, cfg.lon, apiKey);
+  if (centre) return aggregateTomTom([centre]);
+  const probes = Array.isArray(cfg.trafficProbes) ? cfg.trafficProbes.slice(0, 3) : [];
+  if (probes.length === 0) return null;
+  const samples = await Promise.all(probes.map(([la, lo]) => fetchTomTomSegment(la, lo, apiKey)));
+  return aggregateTomTom(samples);
+}
+
+async function fetchSeoulTopis(cfg, apiKey) {
+  const links = Array.isArray(cfg.seoulLinks) ? cfg.seoulLinks.slice(0, 4) : [];
+  if (!apiKey || links.length === 0) return null;
+  // Seoul Open Data Plaza TrafficInfo only serves XML for this dataset (json → ERROR-301).
+  const results = await Promise.all(
+    links.map(async (linkId) => {
+      try {
+        const res = await fetch(
+          `http://openapi.seoul.go.kr:8088/${encodeURIComponent(apiKey)}/xml/TrafficInfo/1/5/${encodeURIComponent(linkId)}`,
+          { headers: { Accept: "application/xml" }, signal: AbortSignal.timeout(4500) }
+        );
+        if (!res.ok) return [];
+        return parseSeoulTrafficXml(await res.text());
+      } catch {
+        return [];
+      }
+    })
+  );
+  return flowFromKoreanSpeeds(results.flat(), cfg.krFreeFlowKmh, "Seoul TOPIS (Seoul Open Data Plaza)");
+}
+
+async function fetchKoreaIts(cfg, apiKey) {
+  if (!apiKey || !cfg.itsBbox) return null;
+  const [minX, minY, maxX, maxY] = String(cfg.itsBbox).split(",");
+  const url =
+    `https://openapi.its.go.kr:9443/trafficInfo?apiKey=${encodeURIComponent(apiKey)}` +
+    `&type=all&minX=${minX}&maxX=${maxX}&minY=${minY}&maxY=${maxY}&getType=json`;
+  try {
+    const res = await fetch(url, { headers: { Accept: "application/json" }, signal: AbortSignal.timeout(5000) });
+    if (!res.ok) return null;
+    const samples = parseItsTraffic(await res.text());
+    return flowFromKoreanSpeeds(samples, cfg.krFreeFlowKmh, "Korea National ITS (its.go.kr)");
+  } catch {
+    return null;
+  }
 }
 
 async function fetchTflRoadStatus() {
@@ -82,32 +128,43 @@ export async function onRequestGet(context) {
     return jsonError(400, "traffic_not_applicable");
   }
 
-  const hasTomTom = Boolean(context.env && context.env.TOMTOM_API_KEY);
-  const cacheKeyUrl = `https://livediorama.internal/traffic-v1/${encodeURIComponent(sceneId)}/${hasTomTom ? "tt" : "free"}`;
+  const env = context.env || {};
+  const useTomTom = Boolean(env.TOMTOM_API_KEY) && cfg.tomtom !== false;
+  const hasSeoul = Boolean(env.SEOUL_OPENAPI_KEY) && Array.isArray(cfg.seoulLinks);
+  const hasIts = Boolean(env.ITS_API_KEY) && Boolean(cfg.itsBbox);
+  const variant = [useTomTom ? "tt" : "", hasSeoul ? "seoul" : "", hasIts ? "its" : ""].filter(Boolean).join("-") || "free";
+  const cacheKeyUrl = `https://livediorama.internal/traffic-v2/${encodeURIComponent(sceneId)}/${variant}`;
 
   try {
     return await edgeCachedJson(context, cacheKeyUrl, 180, async () => {
-      if (hasTomTom) {
-        try {
-          const tt = await fetchTomTomFlow(cfg.lat, cfg.lon, context.env.TOMTOM_API_KEY);
-          if (tt) {
-            return { scene: sceneId, recordedAt: new Date().toISOString(), ...tt };
-          }
-        } catch {
-          // fall through to regional free feed or neutral fallback
-        }
+      const stamp = () => ({ scene: sceneId, recordedAt: new Date().toISOString() });
+
+      if (useTomTom) {
+        const tt = await fetchTomTomFlow(cfg, env.TOMTOM_API_KEY);
+        if (tt) return { ...stamp(), ...tt };
+      }
+
+      if (hasSeoul) {
+        const seoul = await fetchSeoulTopis(cfg, env.SEOUL_OPENAPI_KEY);
+        if (seoul) return { ...stamp(), ...seoul };
+      }
+
+      if (hasIts) {
+        const its = await fetchKoreaIts(cfg, env.ITS_API_KEY);
+        if (its) return { ...stamp(), ...its };
       }
 
       if (sceneId === "london-st-pancras") {
-        const tfl = await fetchTflRoadStatus();
-        if (tfl) {
-          return { scene: sceneId, recordedAt: new Date().toISOString(), ...tfl };
+        try {
+          const tfl = await fetchTflRoadStatus();
+          if (tfl) return { ...stamp(), ...tfl };
+        } catch {
+          // fall through to neutral fallback
         }
       }
 
       return {
-        scene: sceneId,
-        recordedAt: new Date().toISOString(),
+        ...stamp(),
         live: false,
         provider: "time-of-day",
         currentSpeedKmh: null,

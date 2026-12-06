@@ -110,4 +110,14 @@ Three separate sets of terms apply. See [LICENSE-ASSETS.md](./LICENSE-ASSETS.md)
 2. **Original scene visuals and localization copy: [CC BY-SA 4.0](https://creativecommons.org/licenses/by-sa/4.0/).** Credit LiveDiorama contributors, link the license, indicate changes, and share adaptations under the same license. Third-party data retains its own terms.
 3. **External data: upstream terms apply.** Map geometry credits © [OpenStreetMap contributors](https://www.openstreetmap.org/copyright), under ODbL. AIS and recorded AIS data credit [Open Waters](https://openwaters.io/ais/) and [AISHub](https://www.aishub.net), subject to their usage limits and commercial-use conditions. Official berth schedules credit PNIT, PNC, and HPNT; zero-cost access does not grant unrestricted redistribution. Weather observations come from [NOAA / Aviation Weather Center](https://aviationweather.gov/) METAR, including RKPK.
 
+### Live data sources and attribution
+
+API keys are read only from Cloudflare Pages environment variables. When a key is absent, the matching feed falls back honestly (`live: false` or `route: null`); nothing is fabricated. Every `/api/*` route stays behind the same-origin, HMAC-cookie, scene-allowlist barrier.
+
+- **Aircraft positions:** [adsb.fi](https://adsb.fi), [adsb.lol](https://adsb.lol), [OpenSky Network](https://opensky-network.org) (15 s).
+- **Flight routes, gates, and times:** [FlightAware AeroAPI](https://www.flightaware.com/commercial/aeroapi/) (`FLIGHTAWARE_API_KEY`). Airport boards are cached for 2 h and per-callsign lookups for 2 h, with at most 3 lookups per poll and 190 per day. The worst-case month is $88.97 against the $100 Standard minimum (the calculation is in `functions/api/_flightaware.js`). Data courtesy of FlightAware.
+- **Road flow:** [TomTom Traffic Flow](https://developer.tomtom.com/traffic-api) (`TOMTOM_API_KEY`) with nearby-arterial probes when the scene centre is not a road. Korea, Japan, and Panama have no TomTom flow coverage. For Seoul Station and the Express Bus Terminal, LiveDiorama uses Seoul TOPIS link speeds from the [Seoul Open Data Plaza](https://data.seoul.go.kr) TrafficInfo API (`SEOUL_OPENAPI_KEY`). For Busan (and as a Seoul fallback), it uses the [Korea National ITS](https://www.its.go.kr/opendata/) trafficInfo API (`ITS_API_KEY`). London uses the [TfL](https://tfl.gov.uk) Road API. Japan stays on the time-of-day fallback.
+- **Sydney Harbour ferries:** [Transport for NSW Open Data](https://opendata.transport.nsw.gov.au) Sydney Ferries GTFS-RT vehicle positions (`TFNSW_API_KEY`, CC BY 4.0), merged with AIS. AIS duplicates are removed, and no MMSI is invented.
+- **Rail:** SBB / transport.opendata.ch, TfL, MTA GTFS-RT, Seoul Open Data Plaza realtime subway arrivals (`SEOUL_API_KEY`), and ODPT Tokyo (`ODPT_API_KEY`).
+
 LiveDiorama is a visualization, not a navigation tool. Scheduled berth occupancy and recorded samples must not be treated as current measured positions.
