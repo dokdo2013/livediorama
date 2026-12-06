@@ -138,10 +138,11 @@ export const SEOUL_STATION_SCENE: SceneManifest = {
   id: "seoul-station",
   region: "kr-seoul",
   // Depths of the underground levels are approximate (station boxes are not surveyed in the map data).
+  // The Seoullo deck uses the representative 16 m (MVRDV); "7017" in its name is the years 1970/2017.
   stationLevels: {
     hub: { lon: 126.9707, lat: 37.5545, radiusM: 360 },
     levels: [
-      { id: "deck", floor: "RF", label: ["Seoullo 7017 walkway", "서울로 7017 고가보행길"], z: 17, color: "#4f9a5c", kind: "deck", anchor: { lon: 126.9712, lat: 37.5567 } },
+      { id: "deck", floor: "RF", label: ["Seoullo 7017 walkway", "서울로 7017 고가보행길"], z: 16, color: "#4f9a5c", kind: "deck", anchor: { lon: 126.9712, lat: 37.5567 } },
       { id: "concourse", floor: "2F", label: ["KTX concourse over the tracks", "KTX 대합실 (선로 위 역사)"], z: 9, color: "#0E4DA4", kind: "concourse", anchor: { lon: 126.9707, lat: 37.5549 } },
       { id: "ground", floor: "1F", label: ["Surface platforms 1 to 14", "지상 승강장 1~14번"], z: 0, color: "#5F5E5A", kind: "ground", anchor: { lon: 126.9712, lat: 37.5528 } },
       { id: "line1", floor: "B2", label: ["Subway Line 1", "지하철 1호선"], z: -10, color: "#0052A4", kind: "underground", match: "line 1\\b|subway line 1" },
