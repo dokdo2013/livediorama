@@ -2,7 +2,7 @@
 
 ## Status
 
-- Before: 0/10, no actual render, URL fell back to Busan North Port. PR #30 preview review: **6/10** (TinySFO = 10). Follow-up PR (fix/changi-followup): see "Follow-up 2026-12-07" below.
+- Before: 0/10, no actual render, URL fell back to Busan North Port. PR #30 preview review: **6/10** (TinySFO = 10). Follow-up PR #35 preview review: **7/10**, see "Follow-up 2026-12-07" below.
 - Real `SceneManifest`, `LiveSceneId`, catalog live entry and OSM bundle now resolve `?scene=singapore-changi`.
 - Shared AirportMapLayer, static caches, stand planner and model tower table, no new animation loop.
 - Shared `/api/flights?scene=singapore-changi` allowlist + ADS-B relay scene tuple; WSSS weather and optional AeroAPI airport enrichment. Empty sample-flights asset, no invented movements labelled live. Actual live reception awaits preview/production validation.
@@ -48,3 +48,12 @@ Review of PR #30 preview (6/10) listed Jewel massing, tower scale, bridges/stand
 5. **Labels.** Terminal labels moved to the pole of inaccessibility of each OSM outline (≥85 m inside every wall). Tower label shortened to "Changi Control Tower" (height in the callout). Labels that would land on a large baked landmark (Jewel's dome) move to their own foot. Runway labels named exactly `Runway <ref>` follow the view along the centre line, so 02R/20L is named where it is visible. Jewel label sits above the dome (height + 14 m).
 6. **Night lighting.** Taxiway lamps (shared, all airports, baked in the static ground layer, sampled once): green centre-line lamps every 30 m, blue edge lamps every 60 m at ±12.5 m, skipped on aprons. Terminal roof lights read warm at night. Jewel dome glows with a ground halo. Tower cab glow and a steady red obstruction lamp (`cabZ`). The "unknown white dot" was the 20C approach-light flasher sitting alone on the extended centre line (confirmed against the night capture: a row of dim dots ending at the flasher on the 02C/20C extension); approach lights now draw steady white barrettes with a soft sequenced flasher.
 7. **Log.** "Running 4-runway airfield timetable replay" was a shared string; it no longer names a runway count, and scenes with an empty timetable (Changi) log "Live ADS-B only, no timetable replay".
+
+### Review of PR #35 preview: 7/10
+
+Captures `/private/tmp/sin-fu-{wide,tower,t3,night}.png` (day 0.62 / 2.0 / 1.5, night 0.9), read-only Claude review against TinySFO = 10.
+
+- Fixed: Jewel torus and oculus, Jewel night glow, T1/T3 labels inside their roofs, 02R/20L label, taxiway intrusion, 4-runway log, tower cab light.
+- Partly: one long bridge (~85 px in the tower view) and two near-touching wing pairs remain within the planner's clearance; blue edge lamps read, green centre lamps blend with the yellow line; approach lights still read as a row of dots; tower label tail touches the Jewel outline.
+- Tower height: the reviewer again read the cab as lower than Jewel's crown. That is perspective (Jewel is 117 m behind the tower, so its far rim rises higher on screen); the model is 78 m and Jewel 37 m on the same scale (test `scales every airport tower model by the same metre rule`).
+- Remaining (top 5): fragmented apron polygons with ground gaps; no terminal window or landside street lighting at night; Rain Vortex water column barely visible and diagrid reads irregular; one long bridge, two near wing pairs, one stand without a clear bridge; HUD counter 0 vs parked aircraft, log in KST vs SGT clock, "TIMETABLE LIVE" badge vs live-only log.
