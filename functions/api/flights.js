@@ -122,6 +122,10 @@ export async function onRequestGet(context) {
     const boardPromise = faAirport ? loadAirportBoard(context, faAirport, faKey).catch(() => []) : null;
     const byHex = new Map();
     const sourcesOk = [];
+    const sourcesErr = {};
+    const noteErr = (tag, res, err) => {
+      sourcesErr[tag] = res ? `http_${res.status}` : String((err && err.name) || "error").slice(0, 40);
+    };
 
     // 1. Primary: opendata.adsb.fi
     try {
@@ -136,9 +140,9 @@ export async function onRequestGet(context) {
         const parsed = normalizeAdsbExchangeLike(await res.json(), "adsb.fi");
         for (const a of parsed) byHex.set(a.icao24, a);
         sourcesOk.push("adsb.fi");
-      }
-    } catch {
-      // fallback
+      } else noteErr("adsb.fi", res);
+    } catch (err) {
+      noteErr("adsb.fi", null, err);
     }
 
     // 2. Secondary: adsb.lol
@@ -155,13 +159,33 @@ export async function onRequestGet(context) {
           const parsed = normalizeAdsbExchangeLike(await res.json(), "adsb.lol");
           for (const a of parsed) if (!byHex.has(a.icao24)) byHex.set(a.icao24, a);
           sourcesOk.push("adsb.lol");
-        }
-      } catch {
-        // fallback
+        } else noteErr("adsb.lol", res);
+      } catch (err) {
+        noteErr("adsb.lol", null, err);
       }
     }
 
-    // 3. Tertiary: OpenSky Network
+    // 3. airplanes.live (free community ADS-B, same readsb v2 schema, radius in nm, max 250)
+    if (byHex.size < 3) {
+      try {
+        const res = await fetch(
+          `https://api.airplanes.live/v2/point/${lat.toFixed(4)}/${lon.toFixed(4)}/${Math.min(250, Math.round(dist))}`,
+          {
+            headers: { "User-Agent": "LiveDiorama/1.0 (https://diorama24.live)", Accept: "application/json" },
+            signal: AbortSignal.timeout(3500),
+          }
+        );
+        if (res.ok) {
+          const parsed = normalizeAdsbExchangeLike(await res.json(), "airplanes.live");
+          for (const a of parsed) if (!byHex.has(a.icao24)) byHex.set(a.icao24, a);
+          sourcesOk.push("airplanes.live");
+        } else noteErr("airplanes.live", res);
+      } catch (err) {
+        noteErr("airplanes.live", null, err);
+      }
+    }
+
+    // 4. Last resort: OpenSky Network
     if (byHex.size < 2) {
       try {
         const dLat = dist * 0.017;
@@ -175,9 +199,9 @@ export async function onRequestGet(context) {
           const parsed = normalizeOpenSky(await res.json());
           for (const a of parsed) if (!byHex.has(a.icao24)) byHex.set(a.icao24, a);
           sourcesOk.push("opensky");
-        }
-      } catch {
-        // graceful empty
+        } else noteErr("opensky", res);
+      } catch (err) {
+        noteErr("opensky", null, err);
       }
     }
 
@@ -192,9 +216,10 @@ export async function onRequestGet(context) {
     return {
       recordedAt: new Date().toISOString(),
       sourcesOk,
+      sourcesErr,
       attribution: faAirport
-        ? "Live ADS-B via adsb.fi, adsb.lol & OpenSky Network · Flight schedules and routes by FlightAware AeroAPI"
-        : "Live ADS-B via adsb.fi, adsb.lol & OpenSky Network",
+        ? "Live ADS-B via adsb.fi, adsb.lol, airplanes.live & OpenSky Network · Flight schedules and routes by FlightAware AeroAPI"
+        : "Live ADS-B via adsb.fi, adsb.lol, airplanes.live & OpenSky Network",
       enrichment,
       aircraft,
     };
