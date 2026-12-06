@@ -104,7 +104,10 @@ export async function onRequestGet(context) {
   try {
     const res = await fetch(
       `https://api.adsb.lol/v2/point/${lat.toFixed(4)}/${lon.toFixed(4)}/${Math.round(distNm)}`,
-      { headers: { "User-Agent": "LiveDiorama/0.5 (https://diorama24.live)" } }
+      {
+        headers: { "User-Agent": "LiveDiorama/0.5 (https://diorama24.live)" },
+        signal: AbortSignal.timeout(3500),
+      }
     );
     if (res.ok) {
       const json = await res.json();
@@ -116,7 +119,7 @@ export async function onRequestGet(context) {
     // fallback below
   }
 
-  // 2. Supplement / Fallback: OpenSky Network bbox
+  // 2. Supplement / Fallback: OpenSky Network bbox (bounded timeout so edge never stalls)
   if (byHex.size < 4) {
     try {
       const dLat = distNm * 0.017;
@@ -124,6 +127,7 @@ export async function onRequestGet(context) {
       const osUrl = `https://opensky-network.org/api/states/all?lamin=${(lat - dLat).toFixed(3)}&lomin=${(lon - dLon).toFixed(3)}&lamax=${(lat + dLat).toFixed(3)}&lomax=${(lon + dLon).toFixed(3)}`;
       const res = await fetch(osUrl, {
         headers: { "User-Agent": "LiveDiorama/0.5 (https://diorama24.live)" },
+        signal: AbortSignal.timeout(3500),
       });
       if (res.ok) {
         const json = await res.json();
