@@ -34,6 +34,7 @@ import { AmbientLife } from "../renderer/diorama/ambient";
 import { drawCallout, type CalloutTarget } from "../renderer/diorama/callout";
 import { shadowCast, sunPosition } from "../renderer/diorama/sun";
 import { VesselRenderer, getEffectiveDimensions } from "../renderer/vessel-sprites";
+import { isStopped, solveMoving, type ShipInput, type ShipPose } from "../renderer/berth-solver";
 import { CorridorSpriteRenderer, hudObstacleRects } from "../renderer/corridor-sprites";
 import { AircraftSpriteRenderer } from "../renderer/aircraft-sprites";
 import { AtmosphereLayer, parseWeatherPhenomena } from "../renderer/atmosphere";
@@ -207,7 +208,10 @@ export class LiveDioramaApp {
   private compassHeading = NaN;
   private readonly achievements = new Achievements();
   /** Stopped ships snapped parallel to their quay, keyed by vessel and rough position. */
-  private readonly berthFix = new Map<string, { key: string; fix: { x: number; y: number; heading: number } | null }>();
+  /** Stopped ships solved together; reused until any of them gets a new AIS position. */
+  private berthGroup: { key: string; poses: Map<string, ShipPose> } | null = null;
+  /** Moving ships: offset off land, re-checked only after the ship has moved a few metres. */
+  private readonly movingFix = new Map<string, { key: string; dx: number; dy: number; heading: number | null; beam?: number }>();
   private weather: HarborWeather | null = null;
   private liveTraffic: LiveTrafficFlow | null = null;
   /** OSM bus corridors from the scene sample, reused as paths for official bus records */
@@ -521,7 +525,8 @@ export class LiveDioramaApp {
         getRegionStyle(this.scene.region)
       );
       this.levels = null;
-      this.berthFix.clear();
+      this.berthGroup = null;
+      this.movingFix.clear();
       const sceneCenter = this.projection.lonLatToWorld(
         this.scene.defaultCenter.lon,
         this.scene.defaultCenter.lat
@@ -1253,25 +1258,73 @@ export class LiveDioramaApp {
     ctx.restore();
   }
 
-  /** Stopped ships lie parallel to their quay and clear of the wall. */
-  private alignBerthed(vessels: RenderedVessel[]): void {
+  /**
+   * Display poses: stopped ships alongside their quay, hulls clear of land and of each other;
+   * moving ships where AIS puts them unless the hull would cross land. The store keeps the raw
+   * AIS positions; this returns display copies.
+   */
+  private alignBerthed(vessels: RenderedVessel[]): RenderedVessel[] {
     const map = this.mapLayer;
-    if (!map) return;
+    if (!map || vessels.length === 0) return vessels;
+    const stopped: ShipInput[] = [];
+    const keys: string[] = [];
+    const inputs = new Map<string, ShipInput>();
     for (const v of vessels) {
-      if ((v.sog ?? 0) > 0.5) continue;
-      const key = `${Math.round(v.x / 6)}|${Math.round(v.y / 6)}|${Math.round(v.heading / 20)}`;
-      let cached = this.berthFix.get(v.id);
-      if (!cached || cached.key !== key) {
-        const dims = getEffectiveDimensions(v);
-        cached = { key, fix: map.berthAlign(v.x, v.y, v.heading, dims.beam) };
-        this.berthFix.set(v.id, cached);
-      }
-      if (cached.fix) {
-        v.x = cached.fix.x;
-        v.y = cached.fix.y;
-        v.heading = cached.fix.heading;
+      const dims = getEffectiveDimensions(v);
+      const input: ShipInput = {
+        id: v.id,
+        x: v.x,
+        y: v.y,
+        heading: v.heading || 0,
+        length: dims.length,
+        beam: dims.beam,
+        sog: v.sog ?? 0,
+        navStatus: v.navStatus,
+      };
+      inputs.set(v.id, input);
+      if (isStopped(input)) {
+        stopped.push(input);
+        keys.push(
+          `${v.id}:${Math.round(v.x / 8)}:${Math.round(v.y / 8)}:${Math.round(input.heading / 15)}:${dims.length}:${dims.beam}:${v.navStatus ?? ""}`
+        );
       }
     }
+    const groupKey = keys.sort().join("|");
+    if (!this.berthGroup || this.berthGroup.key !== groupKey) {
+      this.berthGroup = { key: groupKey, poses: map.solveVesselPoses(stopped) };
+    }
+    const poses = this.berthGroup.poses;
+    const live = new Set<string>();
+    const out = vessels.map((v) => {
+      const input = inputs.get(v.id)!;
+      if (isStopped(input)) {
+        const pose = poses.get(v.id);
+        if (!pose || pose.how === "kept") return v;
+        const shown: RenderedVessel = { ...v, x: pose.x, y: pose.y, heading: pose.heading };
+        if (pose.beam) shown.displayBeam = pose.beam;
+        return shown;
+      }
+      live.add(v.id);
+      const key = `${Math.round(v.x / 6)}|${Math.round(v.y / 6)}|${Math.round(input.heading / 10)}|${input.length}|${input.beam}`;
+      let fix = this.movingFix.get(v.id);
+      if (!fix || fix.key !== key) {
+        const pose = solveMoving(map.shoreIndex, input);
+        fix = {
+          key,
+          dx: pose.x - input.x,
+          dy: pose.y - input.y,
+          heading: Math.abs(pose.heading - input.heading) > 1e-6 ? pose.heading : null,
+          beam: pose.beam,
+        };
+        this.movingFix.set(v.id, fix);
+      }
+      if (fix.dx === 0 && fix.dy === 0 && fix.heading === null) return v;
+      const shown: RenderedVessel = { ...v, x: v.x + fix.dx, y: v.y + fix.dy, heading: fix.heading ?? v.heading };
+      if (fix.beam) shown.displayBeam = fix.beam;
+      return shown;
+    });
+    for (const id of this.movingFix.keys()) if (!live.has(id)) this.movingFix.delete(id);
+    return out;
   }
 
   private renderTimeBar(force = false): void {
@@ -2908,8 +2961,7 @@ export class LiveDioramaApp {
       return;
     }
 
-    const vessels: RenderedVessel[] = this.vesselStore.update(dtSec, this.timeEngine);
-    this.alignBerthed(vessels);
+    const vessels: RenderedVessel[] = this.alignBerthed(this.vesselStore.update(dtSec, this.timeEngine));
 
     if (this.surfaceMode === "monitor" && this.tvDirector.enabled) {
       const focusId = this.tvDirector.update(vessels, this.camera, this.scene);
@@ -2986,6 +3038,8 @@ export class LiveDioramaApp {
         reducedMotion: prefersReducedMotion,
         wxOverride: this.wxOverride,
       });
+      // Ship names last: above cranes, sheds, bridge pylons and weather.
+      this.vesselRenderer.drawLabels(this.ctx, palette);
       if (this.inspect) {
         if (nowMs > this.inspectUntilMs) this.inspect = null;
         else drawCallout(this.ctx, cam, palette, this.inspect, nowSec);

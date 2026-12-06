@@ -10,6 +10,10 @@ SLOTS = [
     ("hatch", "#6d7378", "solid"), ("dark", "#22262b", "dark"),
     ("c0", "#c84b3e", "solid"), ("c1", "#2d6a9f", "solid"), ("c2", "#d89228", "solid"),
     ("c3", "#357a5c", "solid"), ("c4", "#4b5a72", "solid"), ("c5", "#b75e3c", "solid"),
+    # Funnel marks, one shape each, painted the funnel colour unless a livery sets them
+    # (Maersk's white seven-pointed star, a disc logo field, a band).
+    ("star", "#1f3a6e", "solid"), ("disc", "#1f3a6e", "solid"), ("band", "#1f3a6e", "solid"),
+    ("balcony", "#2a3f55", "glass"),
 ]
 
 
@@ -84,9 +88,49 @@ def bridge(m, x0, x1, half_ship, z, glass_all_round=True):
     return z + 3.4
 
 
-def funnel(m, x, z, h, r, y=0.0):
+def funnel(m, x, z, h, r, y=0.0, marks=True):
     m.cyl("funnel", (x, y, z), (x - h * 0.08, y, z + h), r, r * 0.8, seg=14)
     m.cyl("funnelTop", (x - h * 0.08, y, z + h), (x - h * 0.09, y, z + h + r * 0.35), r * 0.8, r * 0.72, seg=14)
+    if marks:
+        funnel_marks(m, x, z, h, r, y)
+
+
+def funnel_marks(m, x, z, h, r, y=0.0):
+    """Logo shapes on both funnel sides: a band near the top, a disc and a seven-pointed star."""
+    k = 0.58
+    zc = z + h * k
+    xc = x - h * 0.08 * k
+    rc = r + (r * 0.8 - r) * k
+    zb = z + h * 0.84
+    m.cyl("band", (x - h * 0.08 * 0.80, y, z + h * 0.80), (x - h * 0.08 * 0.9, y, z + h * 0.9), r * 0.83 + 0.04, r * 0.81 + 0.04, seg=14)
+    for s in (1, -1):
+        y0 = y + s * (rc - 0.05)
+        y1 = y + s * (rc + 0.06)
+        m.cyl("disc", (xc, y0, zc), (xc, y1, zc), min(rc * 0.72, h * 0.3), seg=16, smooth=False)
+        star_y(m, "star", xc, zc, min(rc * 0.62, h * 0.26), y + s * (rc + 0.07), y + s * (rc + 0.12))
+
+
+def star_y(m, slot, xc, zc, R, y0, y1, points=7, inner=0.45):
+    """A thin seven-pointed star in the XZ plane between y0 and y1 (fan from the centre)."""
+    import bmesh
+    from mathutils import Vector
+    import math
+    bm = bmesh.new()
+    outline = []
+    for i in range(points * 2):
+        a = math.pi / 2 + i * math.pi / points
+        rr = R if i % 2 == 0 else R * inner
+        outline.append((xc + rr * math.cos(a), zc + rr * math.sin(a)))
+    for yy in (y0, y1):
+        c = bm.verts.new(Vector((xc, yy, zc)))
+        ring = [bm.verts.new(Vector((px, yy, pz))) for px, pz in outline]
+        for i in range(len(ring)):
+            try:
+                bm.faces.new((c, ring[i], ring[(i + 1) % len(ring)]))
+            except ValueError:
+                pass
+    bmesh.ops.recalc_face_normals(bm, faces=bm.faces)
+    m.add_bm(bm, slot, smooth=False)
 
 
 def stacks(m, rnd, hull, x0, x1, max_tiers, base=0.6):
@@ -277,6 +321,114 @@ def small_craft(name="ship-small", L=15.0, B=4.4, D=1.3):
     return finish(m, L, B, D, "ship")
 
 
+def roro():
+    """Ro-ro freight ferry (DFDS Seaways class): bridge and accommodation forward, open
+    trailer deck aft, stern ramp. Belgia Seaways: 195 m x 26 m."""
+    L, B, D = 195.0, 26.0, 9.0
+    m = Model("ship-roro", SLOTS)
+    h = Hull(m, L, B, D, bow=0.20, stern=0.05, sheer=1.4, stern_cut=0.12)
+    # Closed freight decks (two tiers of hull side) under an open weather deck
+    m.box("house", -L / 2 + 2, L / 2 - 0.20 * L, -B / 2 + 0.2, B / 2 - 0.2, D - 0.2, D + 6.0)     # upper hull: superstructure colour (DFDS white)
+    m.box("deck", -L / 2 + 2.5, L / 2 - 0.21 * L, -B / 2 + 0.6, B / 2 - 0.6, D + 6.0, D + 6.3)
+    hx1 = L / 2 - 0.20 * L
+    top = house(m, hx1 - 26, hx1, B / 2 - 0.8, D + 6.0, 3, deck_h=2.8)
+    bridge(m, hx1 - 12, hx1 + 0.5, B / 2 + 0.6, top)
+    funnel(m, hx1 - 22, top, 7.0, 2.2, y=-B * 0.28)
+    funnel(m, hx1 - 22, top, 7.0, 2.2, y=B * 0.28)
+    # Trailers on the weather deck, in lanes
+    rnd = random.Random(19)
+    lanes = 7
+    x = -L / 2 + 6
+    while x + 13.6 < hx1 - 30:
+        for i in range(lanes):
+            if rnd.random() < 0.25:
+                continue
+            y = (i - (lanes - 1) / 2) * 3.3
+            m.box(f"c{rnd.randint(0, 5)}", x, x + 13.6, y - 1.25, y + 1.25, D + 6.3, D + 6.3 + 2.7)
+        x += 14.6
+    m.box("dark", -L / 2 - 0.3, -L / 2 + 0.3, -B * 0.36, B * 0.36, 1.4, D + 5.5)          # stern ramp
+    mooring_gear(m, h, L)
+    return finish(m, L, B, D, "ship")
+
+
+def pctc():
+    """Pure car and truck carrier: a slab-sided box to the top deck, bridge at the bow end of
+    the roof, funnel aft. Typical 200 m x 32 m, 30 m air draft."""
+    L, B, D = 200.0, 32.0, 8.0
+    m = Model("ship-pctc", SLOTS)
+    h = Hull(m, L, B, D, bow=0.16, stern=0.05, sheer=0.8, stern_cut=0.1)
+    hb = B / 2 - 0.1
+    secs = []
+    for x in (-L / 2 + 1.0, -L / 2 + 3, L / 2 - 0.16 * L, L / 2 - 0.08 * L, L / 2 - 0.035 * L):
+        w = hb if x < L / 2 - 0.16 * L else hb * (1 - ((x - (L / 2 - 0.16 * L)) / (0.13 * L)) ** 2 * 0.55)
+        secs.append([(x, -w, D - 0.4), (x, -w, D + 22.0), (x, w, D + 22.0), (x, w, D - 0.4)])
+    m.loft("house", secs, smooth=False)
+    m.box("band", -L / 2 + 1.0, L / 2 - 0.06 * L, -hb - 0.06, hb + 0.06, D + 2.0, D + 4.0)    # hull band
+    m.box("deck", -L / 2 + 1.5, L / 2 - 0.05 * L, -hb + 0.4, hb - 0.4, D + 22.0, D + 22.4)
+    xb = L / 2 - 0.10 * L
+    bridge(m, xb - 10, xb, hb + 0.3, D + 22.0)
+    funnel(m, -L / 2 + 16, D + 22.0, 5.0, 2.4)
+    m.box("dark", -L / 2 + 0.6, -L / 2 + 1.1, -B * 0.25, B * 0.25, 1.0, D + 6.0)               # stern ramp
+    m.box("dark", -L * 0.05, -L * 0.05 + 20, hb, hb + 0.3, 1.2, D + 4.5)                         # side ramp
+    return finish(m, L, B, D, "ship")
+
+
+def cruise():
+    """Cruise ship: tall white superstructure of balcony decks the length of the hull, lifeboats
+    along the promenade, funnel aft. Typical 300 m x 37 m."""
+    L, B, D = 300.0, 37.0, 10.0
+    m = Model("ship-cruise", SLOTS)
+    h = Hull(m, L, B, D, bow=0.18, stern=0.04, sheer=1.0, stern_cut=0.08)
+    x0, x1 = -L / 2 + 6, L / 2 - 0.13 * L
+    decks = 12
+    for d in range(decks):
+        za = D + d * 2.9
+        ins = 0.0 if d < 9 else (d - 8) * 1.5
+        a, b = x0 + ins * 2 + (6 if d < 2 else 0), x1 - ins * 3 - max(0, d - 6) * 2.0
+        hw = B / 2 - 0.4 - ins
+        m.box("house", a, b, -hw, hw, za, za + 2.9)
+        if d >= 3:                                                               # balcony glazing
+            for s in (1, -1):
+                m.box("balcony", a + 1.5, b - 1.5, s * (hw - 0.02), s * (hw + 0.06), za + 0.9, za + 2.2)
+        else:
+            m.box("glass", a + 2, b - 2, -hw - 0.05, hw + 0.05, za + 1.1, za + 1.9)
+    topz = D + decks * 2.9
+    bridge(m, x1 - 22, x1 - 12, B / 2 + 1.2, D + 9 * 2.9)
+    for s in (1, -1):                                                            # lifeboats
+        for i in range(10):
+            xb = -L * 0.32 + i * 15
+            m.box("crane", xb, xb + 11, s * (B / 2 - 0.2), s * (B / 2 + 1.6), D + 2 * 2.9 + 0.3, D + 2 * 2.9 + 3.0, bevel=0.6)
+    funnel(m, -L * 0.30, topz, 10.0, 4.5)
+    m.box("deck", -L * 0.12, L * 0.08, -B / 2 + 4, B / 2 - 4, topz, topz + 0.4)
+    m.box("disc", -L * 0.05, L * 0.03, -6, 6, topz + 0.4, topz + 0.9)            # pool deck
+    mooring_gear(m, h, L)
+    return finish(m, L, B, D, "ship")
+
+
+def barge():
+    """Inland motor cargo vessel (Rhine / Elbe class Va): long low hull, hatch covers, wheelhouse
+    and accommodation aft. 110 m x 11.4 m."""
+    L, B, D = 110.0, 11.4, 3.2
+    m = Model("ship-barge", SLOTS)
+    h = Hull(m, L, B, D, bow=0.06, stern=0.05, sheer=0.6, fine=1.4, stern_cut=0.2)
+    x0, x1 = -L / 2 + 14, L / 2 - 6
+    m.box("hull", x0, x1, -B / 2 + 0.15, B / 2 - 0.15, D - 0.1, D + 1.0)                         # hold coaming
+    n = int((x1 - x0) // 6.5)
+    for i in range(n):
+        a = x0 + i * (x1 - x0) / n
+        b = a + (x1 - x0) / n - 0.25
+        m.box("hatch", a, b, -B / 2 + 0.6, B / 2 - 0.6, D + 1.0, D + 1.6, bevel=0.1)
+    m.box("house", -L / 2 + 2, -L / 2 + 12.5, -B / 2 + 0.7, B / 2 - 0.7, D, D + 2.6, bevel=0.15)
+    m.box("house", -L / 2 + 7, -L / 2 + 11.5, -2.4, 2.4, D + 2.6, D + 5.2, bevel=0.15)            # wheelhouse
+    m.box("glass", -L / 2 + 11.45, -L / 2 + 11.55, -2.1, 2.1, D + 3.6, D + 4.8)
+    for s in (1, -1):
+        m.box("glass", -L / 2 + 7.4, -L / 2 + 11.1, s * 2.37, s * 2.45, D + 3.6, D + 4.8)
+    m.cyl("mast", (-L / 2 + 9.0, 0, D + 5.2), (-L / 2 + 9.0, 0, D + 7.0), 0.1, seg=6)
+    m.box("mast", L / 2 - 4.5, L / 2 - 4.2, -1.2, 1.2, D, D + 2.0)                                # bow mast
+    m.box("dark", -L / 2 + 13, -L / 2 + 13.4, -B / 2 + 0.5, B / 2 - 0.5, D, D + 0.6)
+    return finish(m, L, B, D, "ship")
+
+
 def build():
     container_large()
     container_feeder()
@@ -287,3 +439,7 @@ def build():
     tug()
     fishing()
     small_craft()
+    roro()
+    pctc()
+    cruise()
+    barge()
