@@ -29,6 +29,7 @@ import {
   nearestOnPolys,
   planRoofCells,
   planStands,
+  retractedBridge,
   type RoofCell,
 } from "./diorama/airfield";
 import { resolveNonOverlappingLabels, type LabelCandidate } from "./vessel-sprites";
@@ -209,6 +210,8 @@ export class AirportMapLayer {
   private readonly stands: ParkedGateStand[] = [];
   /** Boarding bridges to draw as raised tubes: mapped ones plus derived links. */
   private readonly bridgeLines: Pt[][] = [];
+  /** Bridge lines whose first span is a fixed link: it enters the wall through a doorway, with no rotunda there. */
+  private readonly fixedLinkLines = new Set<readonly Pt[]>();
   /** Per bridge: the building it leaves and the outward direction there (decides what it is painted over). */
   private bridgeAnchors: Array<{ b: number; ox: number; oy: number }> | null = null;
   /** Pure, bounded apron geometry planned once, reused by the static render cache. */
@@ -414,7 +417,12 @@ export class AirportMapLayer {
 
     const occupied: ParkedGateStand[] = [];
     for (const p of plans) {
-      for (const bridge of p.bridges) this.bridgeLines.push(bridge);
+      for (const bridge of p.bridges) {
+        // An empty stand's apron-drive tunnel is parked retracted, not reaching into the air.
+        const line = p.occupied ? bridge : retractedBridge(bridge);
+        this.bridgeLines.push(line);
+        if (p.source === "linked") this.fixedLinkLines.add(line);
+      }
       const r = p.seed;
       let livery = paletteSet[Math.floor(r * paletteSet.length) % paletteSet.length];
       if (isIcn && p.y < t2ThresholdY - 250) {
@@ -1115,8 +1123,8 @@ export class AirportMapLayer {
       drawPrism(ctx, ring, BRIDGE_Z0, BRIDGE_Z1, up, view, cast, style);
     }
 
-    // Rotundas at both ends and at real bends only
-    for (let i = 0; i < line.length; i++) {
+    // Rotundas at both ends and at real bends only (a fixed link meets the wall without one)
+    for (let i = this.fixedLinkLines.has(line) ? 1 : 0; i < line.length; i++) {
       const p = line[i];
       if (i > 0 && i < line.length - 1) {
         const a = line[i - 1];

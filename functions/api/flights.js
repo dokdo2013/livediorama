@@ -14,6 +14,20 @@ import { enrichWithFlightAware, loadAirportBoard } from "./_flightaware.js";
 const FEET_TO_M = 0.3048;
 const KT_TO_MPS = 0.514444;
 
+/**
+ * ADS-B identification is 8 six-bit characters in which 0 decodes to "@" (and
+ * spaces pad). A transponder with no flight ID set reports "@@@@@@@@", which a
+ * label then draws as a row of circled glyphs. Keep letters and digits only.
+ */
+export function cleanCallsign(value) {
+  return String(value ?? "").toUpperCase().replace(/[^A-Z0-9]/g, "");
+}
+
+/** Registration marks keep their dash (D-AIMA, HL8001); anything else is dropped. */
+export function cleanRegistration(value) {
+  return String(value ?? "").toUpperCase().replace(/[^A-Z0-9-]/g, "").replace(/^-+|-+$/g, "");
+}
+
 function normalizeAdsbExchangeLike(data, feedTag) {
   const list = Array.isArray(data?.aircraft)
     ? data.aircraft
@@ -26,7 +40,7 @@ function normalizeAdsbExchangeLike(data, feedTag) {
     if (a.t === "TWR" || a.t === "GND" || a.category === "C1" || a.category === "C2") continue;
     const hex = String(a.hex || "").trim().toLowerCase();
     if (!hex) continue;
-    const callsign = String(a.flight || a.r || hex).trim().toUpperCase();
+    const callsign = cleanCallsign(a.flight) || cleanRegistration(a.r) || hex.toUpperCase();
     const onGround = a.alt_baro === "ground" || a.alt_geom === "ground";
     const altFt =
       typeof a.alt_baro === "number"
@@ -53,7 +67,7 @@ function normalizeAdsbExchangeLike(data, feedTag) {
       icao24: hex,
       callsign,
       aircraftType: String(a.t || "JET").trim().toUpperCase(),
-      registration: a.r ? String(a.r).trim().toUpperCase() : null,
+      registration: cleanRegistration(a.r) || null,
       lon: Number(a.lon.toFixed(5)),
       lat: Number(a.lat.toFixed(5)),
       altitudeM: altM,

@@ -1,6 +1,6 @@
 import { LocalProjection, bearingDegrees, distanceMeters } from "./projection";
 import type { TimeEngine } from "./time-engine";
-import type { AircraftRecord, SampleFlightSeed } from "../adapters/adsb-flights";
+import { cleanCallsign, type AircraftRecord, type SampleFlightSeed } from "../adapters/adsb-flights";
 
 export type FlightPhase = "ground" | "approach" | "climb" | "cruise";
 
@@ -113,7 +113,8 @@ export class AviationEntityStore {
         continue;
       }
       freshIds.add(a.id);
-      this.liveMap.set(a.id, { record: a, receivedAtMs: now });
+      const callsign = cleanCallsign(a.callsign, a.registration, a.icao24);
+      this.liveMap.set(a.id, { record: callsign === a.callsign ? a : { ...a, callsign }, receivedAtMs: now });
     }
     // Prune stale aircraft older than 90s
     for (const [id, st] of this.liveMap.entries()) {

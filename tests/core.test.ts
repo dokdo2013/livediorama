@@ -1,4 +1,5 @@
 import { describe, expect, it } from "vitest";
+import { cleanCallsign } from "../src/adapters/adsb-flights";
 import { LocalProjection, distanceMeters, bearingDegrees, lerpAngleDeg } from "../src/core/projection";
 import { DioramaCamera } from "../src/core/camera";
 import { AmbientTraffic, laneSlots, vehicleModel } from "../src/renderer/diorama/traffic";
@@ -560,6 +561,27 @@ describe("Multi-domain live scenes & CorridorEntityStore", () => {
     expect(list[0].callsign).toBe("KAL081");
     expect(list[0].airline).toBe("Korean Air");
     expect(list[0].phase).toBe("approach");
+  });
+
+  it("never labels a live aircraft with the ADS-B six-bit '@' padding (Incheon '@@@@@@@' label)", () => {
+    const proj = new LocalProjection(INCHEON_AIRPORT_SCENE.bbox);
+    const store = new AviationEntityStore(proj);
+    const te = new TimeEngine();
+    te.setMode("live");
+    const base = {
+      aircraftType: "B77W", lon: 126.445, lat: 37.458, altitudeM: 0, speedKt: 0, speedMps: 0,
+      heading: 0, verticalRateFpm: 0, onGround: true, source: "adsb" as const,
+    };
+    store.ingestLiveAircraft([
+      { ...base, id: "71be02", icao24: "71be02", callsign: "@@@@@@@@", registration: "HL8001" },
+      { ...base, id: "71be03", icao24: "71be03", callsign: "@@@@@@@" },
+      { ...base, id: "71be04", icao24: "71be04", callsign: "KAL123@@" },
+    ]);
+    const byId = new Map(store.update(te).map((a) => [a.id, a.callsign]));
+    expect(byId.get("71be02")).toBe("HL8001");
+    expect(byId.get("71be03")).toBe("71BE03");
+    expect(byId.get("71be04")).toBe("KAL123");
+    expect(cleanCallsign(" ksa 7 ")).toBe("KSA7");
   });
 
   it("enforces deterministic ATC runway separation so flights with different speeds never collide", () => {
