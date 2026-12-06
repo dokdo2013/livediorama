@@ -21,6 +21,10 @@ import { resolvePalette } from "../renderer/palette";
 import { HarborMapLayer } from "../renderer/map-layer";
 import { UrbanMapLayer, type UrbanMapData } from "../renderer/urban-map-layer";
 import { StaticLayerCache } from "../renderer/diorama/static-cache";
+import { AmbientTraffic, vehicleLabel } from "../renderer/diorama/traffic";
+import { AmbientLife } from "../renderer/diorama/ambient";
+import { drawCallout, type CalloutTarget } from "../renderer/diorama/callout";
+import { shadowCast, sunPosition } from "../renderer/diorama/sun";
 import { VesselRenderer, getEffectiveDimensions } from "../renderer/vessel-sprites";
 import { CorridorSpriteRenderer } from "../renderer/corridor-sprites";
 import { AtmosphereLayer } from "../renderer/atmosphere";
@@ -140,6 +144,13 @@ export class LiveDioramaApp {
   private urbanMapLayer: UrbanMapLayer | null = null;
   private readonly staticLayer = new StaticLayerCache();
   private dpr = 1;
+  private traffic: AmbientTraffic | null = null;
+  private ambient: AmbientLife | null = null;
+  /** Map feature or vehicle the user pointed at (info callout). */
+  private inspect: CalloutTarget | null = null;
+  private inspectUntilMs = Infinity;
+  /** True while a right-button or shift drag is turning/tilting the model. */
+  private rotating = false;
   private weather: HarborWeather | null = null;
 
   private selectedId: string | null = null;
@@ -389,15 +400,26 @@ export class LiveDioramaApp {
         if (!mapRes.ok) throw new Error(`Map HTTP ${mapRes.status}`);
         const mapData = (await mapRes.json()) as OsmMapData;
 
-        this.mapLayer = new HarborMapLayer(mapData, this.projection, this.scene);
-        this.staticLayer.invalidate();
-        this.vesselStore.setReplayDataset(replay.vessels);
-        if (berthData && berthData.berths.length > 0) {
-          this.vesselStore.setBerthSchedule(berthData.berths);
-        }
-        this.timeEngine.setRecordedAt(replay.recordedAt);
-        this.weather = replay.weather;
-        this.resetCameraToScene();
+      this.mapLayer = new HarborMapLayer(mapData, this.projection, this.scene);
+      this.staticLayer.invalidate();
+      this.traffic = new AmbientTraffic(this.mapLayer.roadChains, this.mapLayer.railChains);
+      const sceneCenter = this.projection.lonLatToWorld(
+        this.scene.defaultCenter.lon,
+        this.scene.defaultCenter.lat
+      );
+      this.ambient = new AmbientLife(
+        this.mapLayer.cranes.map((c): [number, number] => [c.x, c.y]),
+        [sceneCenter.x, sceneCenter.y],
+        Math.max(this.projection.worldBounds.width, this.projection.worldBounds.height)
+      );
+      this.inspect = null;
+      this.vesselStore.setReplayDataset(replay.vessels);
+      if (berthData && berthData.berths.length > 0) {
+        this.vesselStore.setBerthSchedule(berthData.berths);
+      }
+      this.timeEngine.setRecordedAt(replay.recordedAt);
+      this.weather = replay.weather;
+      this.resetCameraToScene();
 
         if (announce) {
           this.feed.pushSystem("logSceneSwitched", { scene: this.getSceneName() });
@@ -1307,6 +1329,7 @@ export class LiveDioramaApp {
       this.dragStart = { x: e.clientX, y: e.clientY };
       this.dragLast = { x: e.clientX, y: e.clientY };
       this.draggedDist = 0;
+      this.rotating = this.appView !== "world" && (e.button === 2 || e.shiftKey);
       this.canvas.classList.add("is-dragging");
       try {
         this.canvas.setPointerCapture(e.pointerId);
@@ -1327,6 +1350,12 @@ export class LiveDioramaApp {
         if (this.appView === "world") {
           this.worldAtlas.panByScreen(dx, dy);
         } else {
+          if (this.rotating) {
+            // Right-button or shift drag: turn the model and change the tilt.
+            this.camera.rotateBy(dx * 0.3);
+            this.camera.tiltBy(dy * 0.18);
+            return;
+          }
           if (this.draggedDist > 5) {
             this.followingId = null;
             if (this.surfaceMode === "monitor") this.tvDirector.stop();
@@ -1341,14 +1370,20 @@ export class LiveDioramaApp {
         const hit = this.worldAtlas.pick(e.clientX - rect.left, e.clientY - rect.top);
         this.worldHovered = hit;
         this.canvas.classList.toggle("is-pointer", Boolean(hit));
-      } else if (this.isMaritimeScene()) {
-        const hit = this.vesselRenderer.pick(e.clientX - rect.left, e.clientY - rect.top);
-        this.hoveredId = hit;
-        this.canvas.classList.toggle("is-pointer", Boolean(hit));
-      } else {
+      } else if (!this.isMaritimeScene()) {
         const hit = this.corridorRenderer.pick(e.clientX - rect.left, e.clientY - rect.top);
         this.hoveredId = hit;
         this.canvas.classList.toggle("is-pointer", Boolean(hit));
+      } else {
+        const px = e.clientX - rect.left;
+        const py = e.clientY - rect.top;
+        const hit = this.vesselRenderer.pick(px, py);
+        this.hoveredId = hit;
+        const other =
+          !hit &&
+          (this.traffic?.pick(px, py) ??
+            this.mapLayer?.pickFeature(this.camera, px, py, this.weather?.windKt ?? 0));
+        this.canvas.classList.toggle("is-pointer", Boolean(hit || other));
       }
     });
 
@@ -1390,26 +1425,48 @@ export class LiveDioramaApp {
         return;
       }
 
-      if (this.isMaritimeScene()) {
-        const hit = this.vesselRenderer.pick(e.clientX - rect.left, e.clientY - rect.top);
-        if (hit) {
-          this.selectVessel(hit, false);
-        } else {
-          this.selectedId = null;
-          this.followingId = null;
-          this.renderVesselCard(true);
-        }
-      } else {
+      if (!this.isMaritimeScene()) {
         const hit = this.corridorRenderer.pick(e.clientX - rect.left, e.clientY - rect.top);
-        if (hit) {
-          this.selectedId = hit;
-          this.renderVesselCard(true);
-        } else {
-          this.selectedId = null;
-          this.followingId = null;
-          this.renderVesselCard(true);
-        }
+        this.inspect = null;
+        this.selectedId = hit ?? null;
+        if (!hit) this.followingId = null;
+        this.renderVesselCard(true);
+        return;
       }
+      const px = e.clientX - rect.left;
+      const py = e.clientY - rect.top;
+      const hit = this.vesselRenderer.pick(px, py);
+      this.inspect = null;
+      this.inspectUntilMs = Infinity;
+      if (hit) {
+        this.selectVessel(hit, false);
+      } else {
+        const car = this.traffic?.pick(px, py);
+        if (car) {
+          const at = this.camera.screenToWorld(car.sx, car.sy);
+          this.inspect = {
+            title: vehicleLabel(car.kind),
+            detail: ["Simulated traffic, not live data", "시뮬레이션 교통(실시간 데이터 아님)"],
+            x: at.wx,
+            y: at.wy,
+            z: 0,
+          };
+          this.inspectUntilMs = performance.now() + 3500;
+        } else {
+          this.inspect =
+            this.mapLayer?.pickFeature(this.camera, px, py, this.weather?.windKt ?? 0) ?? null;
+        }
+        this.selectedId = null;
+        this.followingId = null;
+        this.renderVesselCard(true);
+      }
+    });
+
+    this.canvas.addEventListener("contextmenu", (e) => e.preventDefault());
+    this.canvas.addEventListener("dblclick", (e) => {
+      if (this.appView === "world") return;
+      const rect = this.canvas.getBoundingClientRect();
+      this.camera.zoomAtScreen(1.8, e.clientX - rect.left, e.clientY - rect.top);
     });
 
     this.canvas.addEventListener("pointercancel", (e) => {
@@ -1438,8 +1495,20 @@ export class LiveDioramaApp {
   private bindGlobalEvents(): void {
     window.addEventListener("resize", () => this.resizeCanvas());
     window.addEventListener("keydown", (e) => {
+      const tag = (e.target as HTMLElement | null)?.tagName ?? "";
+      const typing = tag === "INPUT" || tag === "TEXTAREA" || tag === "SELECT";
+      if (!typing && !e.metaKey && !e.ctrlKey && !e.altKey && this.appView !== "world" && !this.activeModal) {
+        const k = e.key.toLowerCase();
+        if (k === "q") this.camera.rotateBy(-15);
+        else if (k === "e") this.camera.rotateBy(15);
+        else if (k === "r") this.camera.tiltBy(-6);
+        else if (k === "f") this.camera.tiltBy(6);
+        else if (k === "0") this.camera.resetView();
+      }
       if (e.key === "Escape") {
-        if (this.activeModal) {
+        if (this.inspect) {
+          this.inspect = null;
+        } else if (this.activeModal) {
           this.activeModal = null;
           this.renderModal();
         } else if (this.appView === "world") {
@@ -1519,7 +1588,7 @@ export class LiveDioramaApp {
       if (this.urbanMapLayer) {
         const urban = this.urbanMapLayer;
         urban.drawBackdrop(this.ctx, this.camera, palette);
-        const staticKey = `${this.scene.id}|${Math.round(lighting.night * 24)}|${Math.round(lighting.dusk * 24)}`;
+        const staticKey = `${this.scene.id}|${Math.round(lighting.night * 24)}|${Math.round(lighting.dusk * 24)}|${this.camera.headingDeg.toFixed(1)}|${this.camera.tiltDeg.toFixed(1)}`;
         this.staticLayer.draw(this.ctx, this.camera, this.dpr, staticKey, nowMs, (bakeCtx, bakeCamera) =>
           urban.drawStatic(bakeCtx, bakeCamera, palette)
         );
@@ -1574,18 +1643,50 @@ export class LiveDioramaApp {
       mapLayer.drawSea(this.ctx, this.camera, palette, nowSec);
       // Static land layer comes from an off-screen bake; lighting is quantized so
       // the bake is reused between visible lighting steps.
-      const staticKey = `${this.scene.id}|${Math.round(lighting.night * 24)}|${Math.round(lighting.dusk * 24)}`;
-      this.staticLayer.draw(this.ctx, this.camera, this.dpr, staticKey, nowMs, (bakeCtx, bakeCamera) =>
-        mapLayer.drawStatic(bakeCtx, bakeCamera, palette)
+      // Shadows follow the real sun for the scene's place and displayed time.
+      const cast = shadowCast(
+        sunPosition(
+          this.timeEngine.getDisplayEpochMs(),
+          this.scene.defaultCenter.lat,
+          this.scene.defaultCenter.lon
+        )
       );
-      this.vesselRenderer.draw(this.ctx, this.camera, vessels, palette, {
+      const cam = this.camera;
+      const staticKey = [
+        this.scene.id,
+        Math.round(lighting.night * 24),
+        Math.round(lighting.dusk * 24),
+        cast.dx.toFixed(2),
+        cast.dy.toFixed(2),
+        cam.headingDeg.toFixed(1),
+        cam.tiltDeg.toFixed(1),
+      ].join("|");
+      this.staticLayer.draw(this.ctx, cam, this.dpr, staticKey, nowMs, (bakeCtx, bakeCamera) =>
+        mapLayer.drawStatic(bakeCtx, bakeCamera, palette, cast)
+      );
+      const reducedMotion =
+        typeof window !== "undefined" &&
+        window.matchMedia("(prefers-reduced-motion: reduce)").matches;
+      const windDir = this.weather?.windDir ?? null;
+      const windKt = this.weather?.windKt ?? null;
+      const traffic = reducedMotion ? null : this.traffic;
+      const ambient = reducedMotion ? null : this.ambient;
+      ambient?.drawCloudShadows(this.ctx, cam, palette, nowSec, windDir, windKt);
+      traffic?.draw(this.ctx, cam, palette, nowSec, "ground");
+      this.vesselRenderer.draw(this.ctx, cam, vessels, palette, {
         selectedId: this.selectedId,
         hoveredId: this.hoveredId,
         nowSec,
       });
-      mapLayer.drawProps(this.ctx, this.camera, palette, nowSec, this.weather?.windKt ?? 0);
-      mapLayer.drawOverhead(this.ctx, this.camera, palette, nowSec);
-      this.atmosphere.draw(this.ctx, this.camera, palette, this.weather, nowSec);
+      ambient?.drawSmoke(this.ctx, cam, palette, nowSec, vessels, windDir, windKt);
+      mapLayer.drawProps(this.ctx, cam, palette, nowSec, windKt ?? 0);
+      mapLayer.drawOverhead(this.ctx, cam, palette, nowSec, cast, () =>
+        traffic?.draw(this.ctx, cam, palette, nowSec, "deck")
+      );
+      mapLayer.drawBeacons(this.ctx, cam, palette, nowSec);
+      ambient?.drawGulls(this.ctx, cam, palette, nowSec);
+      ambient?.drawBeams(this.ctx, cam, palette, nowSec, mapLayer.beamLights);
+      this.atmosphere.draw(this.ctx, cam, palette, this.weather, nowSec);
       this.seasonalOverlay.drawScene(
         this.ctx,
         this.camera,
@@ -1597,6 +1698,10 @@ export class LiveDioramaApp {
         this.weather?.windKt ?? 0,
         prefersReducedMotion
       );
+      if (this.inspect) {
+        if (nowMs > this.inspectUntilMs) this.inspect = null;
+        else drawCallout(this.ctx, cam, palette, this.inspect, nowSec);
+      }
     }
 
     if (nowMs - this.lastEventObserveMs > 2200 && vessels.length > 0) {

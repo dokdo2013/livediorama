@@ -6,12 +6,16 @@ import {
   centroid,
   estimateBuildingHeight,
   hash01,
+  heightScale,
   openRing,
   pointInPolygon,
   shade,
   signedArea,
   type Pt,
 } from "./diorama/geometry";
+import { buildChain, offsetPolyline, stitchPolylines, type Chain } from "./diorama/polyline";
+import { flashOn } from "./diorama/ambient";
+import type { ShadowCast } from "./diorama/sun";
 import type {
   LandmarkDef,
   OsmMapData,
@@ -54,6 +58,32 @@ interface Prism {
   area: number;
   /** Fixed top color (container stacks); buildings use the palette. */
   color?: string;
+  name?: string;
+  nameKo?: string;
+  kind?: string;
+  levels?: number;
+  /** True when the height comes from map data rather than an estimate. */
+  surveyed?: boolean;
+}
+
+interface Tree {
+  x: number;
+  y: number;
+  h: number;
+  r: number;
+  tone: number;
+}
+
+/** Something on the map the user pointed at. */
+export interface InspectTarget {
+  id: string;
+  title: [string, string];
+  detail: [string, string];
+  x: number;
+  y: number;
+  /** Height of the anchor above ground (meters, before exaggeration). */
+  z: number;
+  ring?: Pt[];
 }
 
 interface QuayCrane {
@@ -70,6 +100,10 @@ interface ProjectedBridgeSpan {
   p2: WorldPoint;
   approachNE: WorldPoint;
 }
+
+/** Carriageway width by road class (meters). */
+const ROAD_WIDTH_M = (kind: string | undefined): number =>
+  kind === "motorway" || kind === "trunk" ? 15 : kind === "primary" ? 11 : kind === "tertiary" ? 6 : 8.5;
 
 const TEU_COLORS = ["#c84b3e", "#2d6a9f", "#d89228", "#357a5c", "#4b5a72", "#b75e3c"];
 
@@ -89,6 +123,14 @@ export class HarborMapLayer {
   readonly cranes: QuayCrane[];
   readonly buildingPrisms: Prism[];
   readonly stackPrisms: Prism[];
+  readonly yardLights: Array<{ x: number; y: number; r: number }>;
+  /** Roads and bridges joined into long drivable chains (bridge parts carry a deck height). */
+  readonly roadChains: Chain[];
+  readonly railChains: Chain[];
+  readonly trees: Tree[];
+  readonly streetLamps: Pt[];
+  readonly tallBeacons: Array<{ x: number; y: number; h: number; phase: number }>;
+  readonly beamLights: Array<{ x: number; y: number; color: string; phase: number }>;
   readonly seamarks: ProjectedSeamark[];
   readonly bridgeSpan: ProjectedBridgeSpan | null;
   readonly containerStacks: ContainerStack[];
@@ -148,6 +190,11 @@ export class HarborMapLayer {
         cx,
         cy,
         area: Math.abs(area),
+        name: b.name,
+        nameKo: b.nameKo,
+        kind: b.kind,
+        levels: b.levels,
+        surveyed: Boolean((b.height && b.height > 1) || (b.levels && b.levels > 0)),
         h: estimateBuildingHeight(
           { height: b.height, levels: b.levels, kind: b.kind },
           Math.abs(area),
@@ -173,6 +220,10 @@ export class HarborMapLayer {
 
     this.containerStacks = [];
     this.stackPrisms = [];
+    this.yardLights = scene.containerYards.map((ys) => {
+      const o = projection.lonLatToWorld(ys.lon, ys.lat);
+      return { x: o.x, y: o.y, r: Math.max(ys.cols * 34, ys.rows * 18) * 0.75 + 60 };
+    });
     scene.containerYards.forEach((ys, si) => {
       const origin = projection.lonLatToWorld(ys.lon, ys.lat);
       const cos = Math.cos(ys.ang);
@@ -199,11 +250,81 @@ export class HarborMapLayer {
     });
 
     this.channelPts = projPts(scene.channelCoords);
-  }
 
-  /** Height exaggeration: miniature models read better slightly taller when zoomed out. */
-  private heightScale(zoom: number): number {
-    return 1 + 1.2 * Math.max(0, Math.min(1, 1.2 - zoom));
+    const driveKinds = new Set(["motorway", "trunk", "primary", "secondary"]);
+    const deckHeight = (kind: string): number =>
+      kind === "motorway" || kind === "trunk" ? 20 : kind === "primary" ? 12 : 8;
+    this.roadChains = stitchPolylines([
+      ...this.roads
+        .filter((r) => driveKinds.has(r.kind ?? ""))
+        .map((r) => ({ pts: r.pts, kind: r.kind ?? "primary", elevated: false })),
+      ...this.bridges.map((b) => ({
+        pts: b.pts,
+        kind: driveKinds.has(b.kind ?? "") ? (b.kind as string) : "secondary",
+        elevated: true,
+      })),
+    ]).map((line) => buildChain(line, deckHeight(line.kind)));
+    this.railChains = stitchPolylines(
+      this.railways.map((r) => ({ pts: r.pts, kind: "rail", elevated: false })),
+      2.5,
+      35
+    ).map((line) => buildChain(line, 0));
+
+    // Trees: a jittered grid inside parks, stable across reloads.
+    this.trees = [];
+    for (const lu of this.landuse) {
+      if (lu.kind !== "park" && lu.kind !== "recreation_ground") continue;
+      if (this.trees.length > 2600) break;
+      let minX = Infinity;
+      let maxX = -Infinity;
+      let minY = Infinity;
+      let maxY = -Infinity;
+      for (const p of lu.pts) {
+        minX = Math.min(minX, p[0]);
+        maxX = Math.max(maxX, p[0]);
+        minY = Math.min(minY, p[1]);
+        maxY = Math.max(maxY, p[1]);
+      }
+      const step = Math.max(15, Math.sqrt(((maxX - minX) * (maxY - minY)) / 260));
+      for (let y = minY; y <= maxY; y += step) {
+        for (let x = minX; x <= maxX; x += step) {
+          const r1 = hash01(x, y);
+          const r2 = hash01(y + 3, x - 7);
+          if (r1 < 0.22) continue;
+          const tx = x + (r1 - 0.5) * step * 0.9;
+          const ty = y + (r2 - 0.5) * step * 0.9;
+          if (!pointInPolygon(tx, ty, lu.pts)) continue;
+          this.trees.push({ x: tx, y: ty, h: 6 + r2 * 7, r: 3.4 + r1 * 2.8, tone: 0.9 + r2 * 0.22 });
+        }
+      }
+    }
+
+    // Street lamps along the bigger roads, alternating sides.
+    this.streetLamps = [];
+    for (const chain of this.roadChains) {
+      if (chain.kind === "secondary" || this.streetLamps.length > 1800) continue;
+      const side = offsetPolyline(chain.pts, chain.kind === "primary" ? 7 : 9.5);
+      const other = offsetPolyline(chain.pts, chain.kind === "primary" ? -7 : -9.5);
+      let next = 20;
+      let flip = false;
+      for (let v = 0; v < chain.pts.length; v++) {
+        if (chain.cum[v] < next || chain.z[v] > 0.5) continue;
+        next = chain.cum[v] + 55;
+        this.streetLamps.push(flip ? side[v] : other[v]);
+        flip = !flip;
+      }
+    }
+
+    this.tallBeacons = this.buildingPrisms
+      .filter((p) => p.h >= 60)
+      .sort((a, b) => b.h - a.h)
+      .slice(0, 40)
+      .map((p) => ({ x: p.cx, y: p.cy, h: p.h, phase: hash01(p.cx, p.cy) }));
+
+    this.beamLights = this.seamarks
+      .filter((sm) => /light_(major|minor)|lighthouse/.test(sm.kind ?? ""))
+      .slice(0, 5)
+      .map((sm) => ({ x: sm.x, y: sm.y, color: sm.color ?? "", phase: sm.phase }));
   }
 
   private isLand(x: number, y: number): boolean {
@@ -328,9 +449,14 @@ export class HarborMapLayer {
    * Everything that never moves: terrain, yards, roads, shadows, extruded
    * buildings and container stacks. Painted into the static cache, not per frame.
    */
-  drawStatic(ctx: CanvasRenderingContext2D, camera: DioramaCamera, palette: ResolvedMapPalette): void {
+  drawStatic(
+    ctx: CanvasRenderingContext2D,
+    camera: DioramaCamera,
+    palette: ResolvedMapPalette,
+    cast: ShadowCast
+  ): void {
     const up = camera.upVector();
-    const hs = this.heightScale(camera.zoom);
+    const hs = heightScale(camera.zoom);
     const tilted = camera.lift > 0.01;
 
     ctx.save();
@@ -472,13 +598,12 @@ export class HarborMapLayer {
       if (!major && !tertiary && camera.zoom < 0.12) return false;
       return true;
     });
-    const roadWidth = (kind: string | undefined): number =>
-      kind === "motorway" || kind === "trunk" ? 10 : kind === "tertiary" ? 4 : 6;
+    const roadWidth = ROAD_WIDTH_M;
     ctx.lineJoin = "round";
     ctx.strokeStyle = palette.roadCasing;
     for (const rd of visibleRoads) {
       this.tracePath(ctx, rd.pts, false);
-      ctx.lineWidth = roadWidth(rd.kind) * 1.5;
+      ctx.lineWidth = roadWidth(rd.kind) + 3;
       ctx.stroke();
     }
     for (const rd of visibleRoads) {
@@ -488,18 +613,107 @@ export class HarborMapLayer {
       ctx.lineWidth = roadWidth(rd.kind);
       ctx.stroke();
     }
-    if (camera.zoom > 0.8) {
+    // Lane paint: yellow center line, dashed white dividers on multi-lane roads
+    if (camera.zoom > 0.55) {
+      const paintAlpha = palette.night > 0.5 ? 0.45 : 0.85;
       ctx.lineCap = "butt";
-      ctx.strokeStyle = palette.roadCasing;
-      ctx.lineWidth = 0.7;
-      ctx.setLineDash([4, 5]);
+      ctx.lineWidth = 0.45;
+      ctx.strokeStyle = `rgba(232, 196, 84, ${paintAlpha})`;
       for (const rd of visibleRoads) {
         if (rd.kind === "tertiary") continue;
         this.tracePath(ctx, rd.pts, false);
         ctx.stroke();
       }
+      ctx.strokeStyle = `rgba(255, 255, 255, ${paintAlpha})`;
+      ctx.lineWidth = 0.35;
+      ctx.setLineDash([3, 5]);
+      for (const rd of visibleRoads) {
+        if (rd.kind !== "motorway" && rd.kind !== "trunk") continue;
+        for (const d of [3.3, -3.3]) {
+          this.tracePath(ctx, offsetPolyline(rd.pts, d), false);
+          ctx.stroke();
+        }
+      }
       ctx.setLineDash([]);
+      ctx.lineWidth = 0.3;
+      for (const rd of visibleRoads) {
+        if (rd.kind === "tertiary") continue;
+        const half = roadWidth(rd.kind) / 2 - 0.5;
+        for (const d of [half, -half]) {
+          this.tracePath(ctx, offsetPolyline(rd.pts, d), false);
+          ctx.stroke();
+        }
+      }
       ctx.lineCap = "round";
+    }
+
+    // 9b. Night: warm floodlight pools over the container yards
+    if (palette.night > 0.3) {
+      for (const yard of this.yardLights) {
+        const g = ctx.createRadialGradient(yard.x, yard.y, yard.r * 0.1, yard.x, yard.y, yard.r);
+        g.addColorStop(0, `rgba(255, 206, 128, ${0.3 * palette.night})`);
+        g.addColorStop(1, "rgba(255, 206, 128, 0)");
+        ctx.fillStyle = g;
+        ctx.beginPath();
+        ctx.arc(yard.x, yard.y, yard.r, 0, Math.PI * 2);
+        ctx.fill();
+      }
+    }
+
+    // 9c. Night: street lamp pools along the bigger roads
+    if (palette.night > 0.3 && camera.zoom > 0.25) {
+      const lampR = 17;
+      const lampUp = 8 * hs;
+      const bulbs: Pt[] = [];
+      for (const lamp of this.streetLamps) {
+        const c = camera.worldToScreen(lamp[0], lamp[1]);
+        if (c.sx < -40 || c.sx > camera.viewportW + 40 || c.sy < -40 || c.sy > camera.viewportH + 40) continue;
+        const g = ctx.createRadialGradient(lamp[0], lamp[1], 1, lamp[0], lamp[1], lampR);
+        g.addColorStop(0, `rgba(255, 214, 150, ${0.34 * palette.night})`);
+        g.addColorStop(1, "rgba(255, 214, 150, 0)");
+        ctx.fillStyle = g;
+        ctx.beginPath();
+        ctx.arc(lamp[0], lamp[1], lampR, 0, Math.PI * 2);
+        ctx.fill();
+        bulbs.push([lamp[0] + up.ux * lampUp, lamp[1] + up.uy * lampUp]);
+      }
+      ctx.fillStyle = `rgba(255, 236, 190, ${0.9 * palette.night})`;
+      ctx.beginPath();
+      for (const b of bulbs) {
+        ctx.moveTo(b[0] + 1.1, b[1]);
+        ctx.arc(b[0], b[1], 1.1, 0, Math.PI * 2);
+      }
+      ctx.fill();
+    }
+
+    // 9d. Park trees (canopies are round on screen, so they are drawn as counter-squashed ellipses)
+    if (camera.zoom > 0.28 && this.trees.length > 0) {
+      const squash = 1 / camera.pitch;
+      ctx.fillStyle = palette.night > 0.5 ? "rgba(2, 8, 16, 0.3)" : "rgba(32, 44, 60, 0.16)";
+      const seen: Tree[] = [];
+      ctx.beginPath();
+      for (const t of this.trees) {
+        const c = camera.worldToScreen(t.x, t.y);
+        if (c.sx < -40 || c.sx > camera.viewportW + 40 || c.sy < -40 || c.sy > camera.viewportH + 60) continue;
+        seen.push(t);
+        const ox = t.x + cast.dx * t.h * 0.7;
+        const oy = t.y + cast.dy * t.h * 0.7;
+        ctx.moveTo(ox + t.r, oy);
+        ctx.arc(ox, oy, t.r, 0, Math.PI * 2);
+      }
+      ctx.fill();
+      seen.sort((a, b) => camera.depthOf(a.x, a.y) - camera.depthOf(b.x, b.y));
+      for (const t of seen) {
+        const h = t.h * hs;
+        ctx.fillStyle = shade(palette.park, 0.58 * t.tone);
+        ctx.beginPath();
+        ctx.ellipse(t.x + up.ux * h * 0.5, t.y + up.uy * h * 0.5, t.r, t.r * squash, -camera.rotation, 0, Math.PI * 2);
+        ctx.fill();
+        ctx.fillStyle = shade(palette.park, 0.78 * t.tone);
+        ctx.beginPath();
+        ctx.ellipse(t.x + up.ux * h, t.y + up.uy * h, t.r * 0.72, t.r * 0.72 * squash, -camera.rotation, 0, Math.PI * 2);
+        ctx.fill();
+      }
     }
 
     // 10. Extruded blocks: buildings and container stacks, shadows first
@@ -509,14 +723,27 @@ export class HarborMapLayer {
 
     if (prisms.length > 0) {
       if (tilted) {
-        this.fillPrismShadows(ctx, camera, prisms, hs, palette);
+        this.fillPrismShadows(ctx, camera, prisms, hs, palette, cast);
         prisms.sort((a, b) => camera.depthOf(a.cx, a.cy) - camera.depthOf(b.cx, b.cy));
       }
       const viewer = camera.towardViewer();
       const right = camera.screenRight();
       const night = palette.night > 0.6;
+      const litAlpha = Math.min(0.9, palette.night * 0.95);
+      const showWindows = tilted && palette.night > 0.3 && camera.zoom > 0.3;
       for (const p of prisms) {
         const isStack = p.color !== undefined;
+        // Skip blocks outside the baked area.
+        const c = camera.worldToScreen(p.cx, p.cy);
+        const slack = (Math.sqrt(p.area) * 1.5 + p.h * hs) * camera.zoom + 40;
+        if (
+          c.sx < -slack ||
+          c.sx > camera.viewportW + slack ||
+          c.sy < -slack ||
+          c.sy > camera.viewportH + slack
+        ) {
+          continue;
+        }
         const top = isStack ? (night ? "#36465c" : (p.color as string)) : palette.building;
         const wall = isStack ? shade(top, 0.72) : palette.buildingShadow;
         const h = p.h * hs;
@@ -543,6 +770,50 @@ export class HarborMapLayer {
             ctx.closePath();
             ctx.fillStyle = shade(wall, 0.92 + side * 0.16);
             ctx.fill();
+
+            // Container tiers read as horizontal seams on the stack wall
+            if (isStack && camera.zoom > 0.55) {
+              const tiers = Math.round(p.h / 4.6);
+              ctx.strokeStyle = shade(top, 0.5);
+              ctx.lineWidth = 0.3;
+              ctx.beginPath();
+              for (let tier = 1; tier < tiers; tier++) {
+                const k = (h * tier) / tiers;
+                ctx.moveTo(a[0] + up.ux * k, a[1] + up.uy * k);
+                ctx.lineTo(b[0] + up.ux * k, b[1] + up.uy * k);
+              }
+              ctx.stroke();
+            }
+
+            // Lit windows at night: a stable random subset per wall, one fill per wall.
+            if (showWindows && !isStack && len > 9 && p.h > 7) {
+              const cols = Math.min(40, Math.floor(len / 6));
+              const rows = Math.min(30, Math.floor(p.h / 3.3));
+              if (cols > 0 && rows > 0) {
+                const dz = (p.h * hs) / rows;
+                ctx.beginPath();
+                for (let r = 0; r < rows; r++) {
+                  for (let col = 0; col < cols; col++) {
+                    if (hash01(a[0] + col * 7.3, a[1] + r * 3.1) > 0.36) continue;
+                    const t0 = (col + 0.22) / cols;
+                    const t1 = (col + 0.78) / cols;
+                    const z0 = (r + 0.3) * dz;
+                    const z1 = (r + 0.78) * dz;
+                    const x0 = a[0] + ex * t0;
+                    const y0 = a[1] + ey * t0;
+                    const x1 = a[0] + ex * t1;
+                    const y1 = a[1] + ey * t1;
+                    ctx.moveTo(x0 + up.ux * z0, y0 + up.uy * z0);
+                    ctx.lineTo(x1 + up.ux * z0, y1 + up.uy * z0);
+                    ctx.lineTo(x1 + up.ux * z1, y1 + up.uy * z1);
+                    ctx.lineTo(x0 + up.ux * z1, y0 + up.uy * z1);
+                    ctx.closePath();
+                  }
+                }
+                ctx.fillStyle = `rgba(255, 214, 140, ${litAlpha})`;
+                ctx.fill();
+              }
+            }
           }
         } else {
           ctx.save();
@@ -589,19 +860,16 @@ export class HarborMapLayer {
     camera: DioramaCamera,
     prisms: readonly Prism[],
     hs: number,
-    palette: ResolvedMapPalette
+    palette: ResolvedMapPalette,
+    cast: ShadowCast
   ): void {
-    const right = camera.screenRight();
-    const viewer = camera.towardViewer();
-    // Sun from the upper-left of the screen: shadows fall to the lower-right.
-    const sx = right.vx * 0.62 + viewer.vx * 0.5;
-    const sy = right.vy * 0.62 + viewer.vy * 0.5;
-
+    void camera;
+    const castLen = Math.hypot(cast.dx, cast.dy) || 1;
     ctx.beginPath();
     for (const p of prisms) {
-      const reach = Math.min(p.h * hs * 0.75, 90);
-      const ox = sx * reach;
-      const oy = sy * reach;
+      const reach = Math.min(p.h * hs * castLen, 150) / castLen;
+      const ox = cast.dx * reach;
+      const oy = cast.dy * reach;
       const ring = p.ring;
       const n = ring.length;
       ctx.moveTo(ring[0][0] + ox, ring[0][1] + oy);
@@ -626,7 +894,10 @@ export class HarborMapLayer {
         ctx.closePath();
       }
     }
-    ctx.fillStyle = palette.night > 0.5 ? "rgba(2, 8, 16, 0.42)" : "rgba(32, 44, 60, 0.2)";
+    ctx.fillStyle =
+      palette.night > 0.5
+        ? `rgba(2, 8, 16, ${0.42 * cast.strength})`
+        : `rgba(32, 44, 60, ${0.24 * cast.strength})`;
     ctx.fill("nonzero");
   }
 
@@ -639,7 +910,7 @@ export class HarborMapLayer {
     windKt = 0
   ): void {
     if (camera.zoom <= 0.1 || this.cranes.length === 0) return;
-    const hs = Math.min(1.7, this.heightScale(camera.zoom));
+    const hs = Math.min(1.7, heightScale(camera.zoom));
     const cranesActive = windKt < 30;
     const detailed = camera.zoom > 0.2;
     const margin = 160 * camera.zoom + 60;
@@ -723,6 +994,19 @@ export class HarborMapLayer {
       line(apex, P(BACK, 0, H));
       ctx.stroke();
 
+      // Obstruction light on the apex
+      if (palette.night > 0.25 && flashOn(nowSec, 1.4, 0.45, (idx * 0.37) % 1)) {
+        const br = Math.max(2, 5 * camera.zoom);
+        ctx.fillStyle = "rgba(255, 60, 50, 0.95)";
+        ctx.beginPath();
+        ctx.arc(apex.sx, apex.sy, br, 0, Math.PI * 2);
+        ctx.fill();
+        ctx.fillStyle = "rgba(255, 60, 50, 0.25)";
+        ctx.beginPath();
+        ctx.arc(apex.sx, apex.sy, br * 3.2, 0, Math.PI * 2);
+        ctx.fill();
+      }
+
       // Trolley, hoist rope and spreader
       const cycle = cranesActive ? (Math.sin(nowSec * 0.32 + idx * 1.37) + 1) / 2 : 0.15;
       const ta = -GAUGE * 0.5 + cycle * (REACH * 0.85 + GAUGE * 0.5);
@@ -763,39 +1047,87 @@ export class HarborMapLayer {
     ctx: CanvasRenderingContext2D,
     camera: DioramaCamera,
     palette: ResolvedMapPalette,
-    nowSec: number
+    nowSec: number,
+    cast: ShadowCast,
+    afterDecks?: () => void
   ): void {
-    const viewer = camera.towardViewer();
-    const right = camera.screenRight();
-
     ctx.save();
     camera.applyGroundTransform(ctx);
     ctx.lineCap = "round";
     ctx.lineJoin = "round";
-    for (const br of this.bridges) {
-      const major = br.kind === "motorway" || br.kind === "trunk";
-      ctx.save();
-      ctx.translate(viewer.vx * 14 + right.vx * 8, viewer.vy * 14 + right.vy * 8);
-      this.tracePath(ctx, br.pts, false);
-      ctx.strokeStyle = "rgba(8, 18, 28, 0.25)";
-      ctx.lineWidth = major ? 20 : 12;
-      ctx.stroke();
-      ctx.restore();
-
-      this.tracePath(ctx, br.pts, false);
-      ctx.strokeStyle = palette.roadCasing;
-      ctx.lineWidth = major ? 20 : 12;
-      ctx.stroke();
-      ctx.strokeStyle = palette.bridgeDeck;
-      ctx.lineWidth = major ? 14 : 8;
-      ctx.stroke();
+    // Bridges and viaducts as raised decks on piers
+    const up = camera.upVector();
+    const hsDeck = heightScale(camera.zoom);
+    for (const chain of this.roadChains) {
+      const c = camera.worldToScreen(chain.cx, chain.cy);
+      const slack = (chain.radius + 80) * camera.zoom;
+      if (c.sx < -slack || c.sx > camera.viewportW + slack || c.sy < -slack || c.sy > camera.viewportH + slack) continue;
+      const w = ROAD_WIDTH_M(chain.kind) + 2;
+      let v = 0;
+      while (v < chain.edgeBridge.length) {
+        if (!chain.edgeBridge[v]) {
+          v++;
+          continue;
+        }
+        let e = v;
+        while (e < chain.edgeBridge.length && chain.edgeBridge[e]) e++;
+        const trace = (ox: number, oy: number, k: number): void => {
+          ctx.beginPath();
+          for (let q = v; q <= e; q++) {
+            const z = chain.z[q] * hsDeck * k;
+            const x = chain.pts[q][0] + ox * z;
+            const y = chain.pts[q][1] + oy * z;
+            if (q === v) ctx.moveTo(x, y);
+            else ctx.lineTo(x, y);
+          }
+        };
+        // Shadow on the water / ground below
+        ctx.lineCap = "butt";
+        trace(cast.dx, cast.dy, 1);
+        ctx.strokeStyle = `rgba(8, 18, 28, ${0.24 * cast.strength})`;
+        ctx.lineWidth = w;
+        ctx.stroke();
+        // Piers
+        ctx.strokeStyle = shade(palette.bridgeDeck, 0.66);
+        ctx.lineWidth = 3.2;
+        ctx.beginPath();
+        for (let q = v + 2; q < e - 1; q += 3) {
+          const z = chain.z[q] * hsDeck;
+          if (z < 5) continue;
+          ctx.moveTo(chain.pts[q][0], chain.pts[q][1]);
+          ctx.lineTo(chain.pts[q][0] + up.ux * z, chain.pts[q][1] + up.uy * z);
+        }
+        ctx.stroke();
+        // Girder (deck side), deck surface, center line
+        ctx.lineCap = "round";
+        trace(up.ux, up.uy, 0.9);
+        ctx.strokeStyle = shade(palette.roadCasing, 0.82);
+        ctx.lineWidth = w;
+        ctx.stroke();
+        trace(up.ux, up.uy, 1);
+        ctx.strokeStyle = palette.roadCasing;
+        ctx.lineWidth = w;
+        ctx.stroke();
+        ctx.strokeStyle = palette.bridgeDeck;
+        ctx.lineWidth = w - 3;
+        ctx.stroke();
+        if (camera.zoom > 0.55) {
+          ctx.strokeStyle = "rgba(232, 196, 84, 0.8)";
+          ctx.lineWidth = 0.45;
+          ctx.stroke();
+        }
+        v = e;
+      }
     }
+    ctx.restore();
+    afterDecks?.();
+    ctx.save();
     ctx.restore();
 
     // Cable-stayed pylons stand upright in screen space
     if (this.bridgeSpan) {
       const { p1, p2, approachSW, approachNE } = this.bridgeSpan;
-      const hs = Math.min(1.5, this.heightScale(camera.zoom));
+      const hs = Math.min(1.5, heightScale(camera.zoom));
       const towerH = (camera.lift > 0.01 ? 150 : 44) * hs;
       ctx.save();
       ctx.lineCap = "round";
@@ -838,6 +1170,13 @@ export class HarborMapLayer {
         ctx.stroke();
         ctx.fillStyle = shade(palette.bridgeTower, 0.82);
         ctx.fillRect(top.sx, top.sy, wTop / 2, (foot.sy - top.sy) * 0.98);
+
+        if (palette.night > 0.25 && flashOn(nowSec, 1.4, 0.45, (pt.x * 0.013) % 1)) {
+          ctx.fillStyle = "rgba(255, 60, 50, 0.95)";
+          ctx.beginPath();
+          ctx.arc(top.sx, top.sy - 2, Math.max(2, 5 * camera.zoom), 0, Math.PI * 2);
+          ctx.fill();
+        }
 
         if (palette.night > 0.3) {
           const gy = (top.sy + foot.sy) / 2;
@@ -944,5 +1283,111 @@ export class HarborMapLayer {
       ctx.fillText(label, sx, sy);
     }
     ctx.restore();
+  }
+
+  /** Red obstruction lights blinking on the tallest buildings at night. */
+  drawBeacons(
+    ctx: CanvasRenderingContext2D,
+    camera: DioramaCamera,
+    palette: ResolvedMapPalette,
+    nowSec: number
+  ): void {
+    if (palette.night < 0.25 || camera.zoom < 0.11) return;
+    const hs = heightScale(camera.zoom);
+    const r = Math.max(1.6, 4 * camera.zoom);
+    ctx.save();
+    for (const b of this.tallBeacons) {
+      if (!flashOn(nowSec, 1.6, 0.5, b.phase)) continue;
+      const p = camera.worldToScreen(b.x, b.y, b.h * hs);
+      if (p.sx < -20 || p.sx > camera.viewportW + 20 || p.sy < -20 || p.sy > camera.viewportH + 20) continue;
+      ctx.fillStyle = "rgba(255, 60, 50, 0.95)";
+      ctx.beginPath();
+      ctx.arc(p.sx, p.sy, r, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.fillStyle = "rgba(255, 60, 50, 0.22)";
+      ctx.beginPath();
+      ctx.arc(p.sx, p.sy, r * 3.4, 0, Math.PI * 2);
+      ctx.fill();
+    }
+    ctx.restore();
+  }
+
+  /** What map feature (crane, buoy, building) is under a screen point, nearest to the viewer first. */
+  pickFeature(camera: DioramaCamera, sx: number, sy: number, windKt = 0): InspectTarget | null {
+    const hs = heightScale(camera.zoom);
+    if (camera.zoom > 0.1) {
+      const craneHs = Math.min(1.7, hs);
+      for (let i = 0; i < this.cranes.length; i++) {
+        const cr = this.cranes[i];
+        const a = camera.worldToScreen(cr.x, cr.y);
+        const b = camera.worldToScreen(cr.x, cr.y, 60 * craneHs);
+        if (Math.abs(sx - a.sx) < Math.max(10, 16 * camera.zoom) && sy <= a.sy + 6 && sy >= b.sy - 6) {
+          const stowed = windKt >= 30;
+          return {
+            id: `crane-${i}`,
+            title: ["Ship-to-shore gantry crane", "안벽 컨테이너 크레인"],
+            detail: stowed
+              ? ["Stowed: wind 30 kt or more", "강풍(30kt 이상)으로 작업 중지"]
+              : ["Work cycle is simulated", "작업 동작은 시뮬레이션"],
+            x: cr.x,
+            y: cr.y,
+            z: 68 * craneHs / hs,
+          };
+        }
+      }
+    }
+    for (let i = 0; i < this.seamarks.length; i++) {
+      const sm = this.seamarks[i];
+      const p = camera.worldToScreen(sm.x, sm.y);
+      if (Math.hypot(sx - p.sx, sy - p.sy - 4) < 11) {
+        const kind = (sm.kind ?? "seamark").replace(/_/g, " ");
+        return {
+          id: `seamark-${i}`,
+          title: [sm.name || "Navigation mark", sm.name || "항로표지"],
+          detail: [`${kind}${sm.color ? ` · ${sm.color}` : ""}`, `${kind}${sm.color ? ` · ${sm.color}` : ""}`],
+          x: sm.x,
+          y: sm.y,
+          z: 6,
+        };
+      }
+    }
+    if (camera.zoom <= 0.11) return null;
+    const g = camera.screenToWorld(sx, sy);
+    const up = camera.upVector();
+    let best: Prism | null = null;
+    let bestDepth = -Infinity;
+    for (const p of this.buildingPrisms) {
+      const h = p.h * hs;
+      const reach = Math.sqrt(p.area) * 1.6 + h * Math.hypot(up.ux, up.uy) + 10;
+      if (Math.abs(g.wx - p.cx) > reach || Math.abs(g.wy - p.cy) > reach) continue;
+      let hit = false;
+      for (const k of [1, 0.75, 0.5, 0.25, 0]) {
+        if (pointInPolygon(g.wx - up.ux * h * k, g.wy - up.uy * h * k, p.ring)) {
+          hit = true;
+          break;
+        }
+      }
+      if (!hit) continue;
+      const depth = camera.depthOf(p.cx, p.cy);
+      if (depth > bestDepth) {
+        bestDepth = depth;
+        best = p;
+      }
+    }
+    if (!best) return null;
+    const kind = !best.kind || best.kind === "yes" ? "building" : best.kind.replace(/_/g, " ");
+    const meters = Math.round(best.h);
+    const floors = best.levels ? ` · ${Math.round(best.levels)}F` : "";
+    return {
+      id: `building-${Math.round(best.cx)}-${Math.round(best.cy)}`,
+      title: [best.name || `Building (${kind})`, best.nameKo || best.name || `건물 (${kind})`],
+      detail: best.surveyed
+        ? [`${meters} m${floors} · OpenStreetMap`, `${meters} m${floors} · OpenStreetMap`]
+        : [`about ${meters} m · estimated height`, `약 ${meters} m · 추정 높이`],
+      x: best.cx,
+      y: best.cy,
+      z: best.h,
+      ring: best.ring,
+    };
   }
 }

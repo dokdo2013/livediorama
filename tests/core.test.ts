@@ -1,6 +1,16 @@
 import { describe, expect, it } from "vitest";
 import { LocalProjection, distanceMeters, bearingDegrees, lerpAngleDeg } from "../src/core/projection";
 import { DioramaCamera } from "../src/core/camera";
+import { AmbientTraffic, laneSlots, vehicleModel } from "../src/renderer/diorama/traffic";
+import {
+  buildChain,
+  cumulativeLengths,
+  offsetPolyline,
+  pointAlong,
+  stitchPolylines,
+} from "../src/renderer/diorama/polyline";
+import { shadowCast, sunPosition } from "../src/renderer/diorama/sun";
+import { flashOn } from "../src/renderer/diorama/ambient";
 import { planStaticLayer } from "../src/renderer/diorama/static-cache";
 import {
   estimateBuildingHeight,
@@ -532,5 +542,106 @@ describe("Multi-domain live scenes & CorridorEntityStore", () => {
     const bus = list.find((v) => v.id === "bus-101")!;
     expect(ktx.carSegments.length).toBeGreaterThanOrEqual(4);
     expect(bus.carSegments.length).toBe(1);
+  });
+});
+
+describe("Roads, lanes and ambient traffic", () => {
+  it("interpolates position and direction along a polyline", () => {
+    const pts: [number, number][] = [
+      [0, 0],
+      [100, 0],
+      [100, 50],
+    ];
+    const cum = cumulativeLengths(pts);
+    expect(cum).toEqual([0, 100, 150]);
+    const mid = pointAlong(pts, cum, 50);
+    expect(mid.x).toBeCloseTo(50, 8);
+    expect(mid.dx).toBeCloseTo(1, 8);
+    const turn = pointAlong(pts, cum, 125);
+    expect(turn.x).toBeCloseTo(100, 8);
+    expect(turn.y).toBeCloseTo(25, 8);
+    expect(turn.dy).toBeCloseTo(1, 8);
+  });
+
+  it("stitches split ways into one road and raises bridge decks with ramps", () => {
+    const lines = stitchPolylines([
+      { pts: [[0, 0], [200, 0]], kind: "trunk", elevated: false },
+      { pts: [[600, 0], [200, 0]], kind: "trunk", elevated: true },
+      { pts: [[600, 0], [900, 0]], kind: "trunk", elevated: false },
+      { pts: [[200, 0], [200, 300]], kind: "trunk", elevated: false },
+    ]);
+    expect(lines.length).toBe(2);
+    const main = lines.find((l) => l.pts.length >= 4);
+    expect(main).toBeDefined();
+    const chain = buildChain(main!, 20);
+    expect(chain.length).toBeCloseTo(900, 6);
+    expect(chain.hasDeck).toBe(true);
+    expect(Math.max(...chain.z)).toBeCloseTo(20, 6);
+    expect(chain.z[0]).toBe(0);
+    expect(chain.z[chain.z.length - 1]).toBe(0);
+    const side = offsetPolyline([[0, 0], [10, 0]], 2);
+    expect(side[0][1]).toBeCloseTo(2, 8);
+  });
+
+  it("keeps a vehicle's slot identity as time advances", () => {
+    const a = laneSlots(1000, 10, 100, 0, 0);
+    const b = laneSlots(1000, 10, 100, 0, 1);
+    expect(a.length).toBe(11);
+    const s3a = a.find((s) => s.slot === 3);
+    const s3b = b.find((s) => s.slot === 3);
+    expect(s3b!.along - s3a!.along).toBeCloseTo(10, 8);
+  });
+
+  it("builds lanes only for drivable chains", () => {
+    const mk = (len: number, kind: string) =>
+      buildChain({ pts: [[0, 0], [len, 0]], kind, edgeElevated: [false] }, 0);
+    const t = new AmbientTraffic([mk(60, "primary"), mk(900, "motorway")], [mk(1200, "rail")]);
+    expect(t.laneCount).toBe(5);
+    expect(vehicleModel("truck", "#c84b3e").boxes.length).toBeGreaterThan(2);
+  });
+});
+
+describe("Sun, shadows and user view control", () => {
+  it("puts the Busan sun in the south at local noon and below the horizon at midnight", () => {
+    const noon = sunPosition(Date.UTC(2026, 5, 21, 3, 25), 35.1, 129.07);
+    expect(noon.elevationDeg).toBeGreaterThan(70);
+    const night = sunPosition(Date.UTC(2026, 5, 21, 15, 25), 35.1, 129.07);
+    expect(night.elevationDeg).toBeLessThan(-20);
+    const morning = sunPosition(Date.UTC(2026, 11, 6, 0, 30), 35.1, 129.07);
+    expect(morning.azimuthDeg).toBeGreaterThan(90);
+    expect(morning.azimuthDeg).toBeLessThan(180);
+    const cast = shadowCast(morning);
+    // Morning sun in the south-east: shadows fall to the north-west (x west, y north = negative).
+    expect(cast.dx).toBeLessThan(0);
+    expect(cast.dy).toBeLessThan(0);
+  });
+
+  it("rotates and tilts toward a target and returns to the house view", () => {
+    const proj = new LocalProjection(BUSAN_NORTH_PORT_SCENE.bbox);
+    const cam = new DioramaCamera(proj.worldBounds);
+    cam.setViewport(1280, 720);
+    cam.setView({ headingDeg: 328, tiltDeg: 45 });
+    cam.fitDefault(0, 0);
+    cam.rotateBy(90);
+    cam.tiltBy(100);
+    expect(cam.isViewModified()).toBe(true);
+    expect(cam.isSettled()).toBe(false);
+    cam.update(0.1, true);
+    expect(cam.headingDeg).toBeCloseTo(418, 6);
+    expect(cam.tiltDeg).toBe(60);
+    const s = cam.worldToScreen(500, -300);
+    const w = cam.screenToWorld(s.sx, s.sy);
+    expect(w.wx).toBeCloseTo(500, 6);
+    expect(w.wy).toBeCloseTo(-300, 6);
+    cam.resetView();
+    cam.update(0.1, true);
+    expect(cam.isViewModified()).toBe(false);
+    expect(cam.tiltDeg).toBe(45);
+  });
+
+  it("flashes lamps for the configured part of the period", () => {
+    expect(flashOn(0.1, 1, 0.3)).toBe(true);
+    expect(flashOn(0.5, 1, 0.3)).toBe(false);
+    expect(flashOn(0.5, 1, 0.3, 0.6)).toBe(true);
   });
 });
