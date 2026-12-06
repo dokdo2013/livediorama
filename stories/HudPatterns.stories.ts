@@ -131,6 +131,7 @@ export const ControlDock: StoryObj = {
     return createControlDock({
       locale: loc,
       themeMode: "auto",
+      seasonActive: true,
       labels: {
         localeAria: t("localeAria", null, loc),
         themeAria: t("themeAria", null, loc),
@@ -141,7 +142,9 @@ export const ControlDock: StoryObj = {
         zoomIn: t("zoomIn", null, loc),
         zoomOut: t("zoomOut", null, loc),
         recenter: t("resetView", null, loc),
+        seasonToggle: t("seasonChristmasOn", null, loc),
       },
+      onToggleSeason: () => {},
     });
   },
 };
@@ -324,12 +327,22 @@ export const WorldAtlasExplorer: StoryObj = {
           all: t("domainAll", null, loc),
           maritime: t("domainMaritime", null, loc),
           rail: t("domainRail", null, loc),
+          transit: t("domainTransit", null, loc),
           aviation: t("domainAviation", null, loc),
         },
         statusLabels: {
           live: t("statusLive", null, loc),
           blueprint: t("statusBlueprint", null, loc),
         },
+        regionAriaLabel: t("atlasRegionAria", null, loc),
+        regions: [
+          { id: "global", label: loc === "ko" ? "세계 전체" : "Global" },
+          { id: "americas", label: loc === "ko" ? "미주" : "Americas" },
+          { id: "europe", label: loc === "ko" ? "유럽" : "Europe" },
+          { id: "east-asia", label: loc === "ko" ? "동아시아" : "East Asia" },
+          { id: "korea", label: loc === "ko" ? "한국" : "Korea" },
+        ],
+        onSelectRegion: () => {},
         scenes: GLOBAL_SCENE_CATALOG.map((s) => ({
           id: s.id,
           domain: s.domain,

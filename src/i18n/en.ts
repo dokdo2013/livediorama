@@ -144,6 +144,7 @@ export const en = {
   domainAll: "All",
   domainMaritime: "Maritime",
   domainRail: "Rail",
+  domainTransit: "Bus",
   domainAviation: "Aviation",
   statusLive: "LIVE",
   statusBlueprint: "BLUEPRINT",
@@ -153,7 +154,15 @@ export const en = {
   aisSource: "Live AIS",
   vesselSource: "Source",
   vesselBerth: "Terminal / Berth",
-  logBerthSynced: "Synced {n} berthed ships from official terminal schedules (PNIT/PNC/HPNT)",
+  logBerthSynced: "Synced {n} berthed ships from official terminal schedules (PNIT/PNC/HPNT/BNCT)",
+
+  // Seasonality & Atlas UX
+  seasonToggleLabel: "Holiday Season",
+  seasonChristmasOn: "Christmas Decor: On",
+  seasonChristmasOff: "Christmas Decor: Off",
+  atlasRegionAria: "Jump to region",
+  atlasClickToEnter: "Click pin to open diorama",
+  atlasClickToZoom: "Click cluster to zoom in",
 } as const;
 
 export type MessageKey = keyof typeof en;

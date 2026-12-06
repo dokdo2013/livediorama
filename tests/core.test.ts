@@ -9,6 +9,8 @@ import {
   signedArea,
 } from "../src/renderer/diorama/geometry";
 import { TimeEngine, resolveHudTheme } from "../src/core/time-engine";
+import { detectActiveSeason, resolveSeasonState } from "../src/core/seasonality";
+import { WorldAtlasRenderer } from "../src/renderer/world-atlas";
 import { sampleTrackAt, VesselStore } from "../src/core/entities";
 import { normalizeGeoJsonVessels } from "../src/adapters/openwaters-ais";
 import { resolveNonOverlappingLabels } from "../src/renderer/vessel-sprites";
@@ -243,7 +245,30 @@ describe("Berth schedule hybrid merger & multi-domain architecture", () => {
     const domains = new Set(GLOBAL_SCENE_CATALOG.map((s) => s.domain));
     expect(domains.has("maritime")).toBe(true);
     expect(domains.has("rail")).toBe(true);
+    expect(domains.has("transit")).toBe(true);
     expect(domains.has("aviation")).toBe(true);
+    expect(GLOBAL_SCENE_CATALOG.length).toBeGreaterThanOrEqual(15);
+
+    expect(
+      summarizeEntity({
+        domain: "transit",
+        id: "bus-101",
+        name: "Gyeongbu Premium #101",
+        lon: 127.0049,
+        lat: 37.5049,
+        heading: 180,
+        speedMps: 12,
+        altitudeM: 0,
+        level: 0,
+        source: "schedule",
+        operator: "Kumho Express",
+        routeName: "Seoul → Busan",
+        busClass: "premium",
+        bay: "Bay 12",
+        destination: "Busan",
+        status: "boarding",
+      })
+    ).toContain("Bay 12");
 
     expect(
       summarizeEntity({
@@ -415,5 +440,26 @@ describe("Diorama geometry helpers", () => {
     expect(pointInPolygon(15, 5, ring)).toBe(false);
     expect(shade("#808080", 0.5)).toBe("rgb(64,64,64)");
     expect(shade("rgb(100,100,100)", 2)).toBe("rgb(255,255,255)");
+  });
+});
+
+describe("Seasonality & Atlantic-centered World Atlas", () => {
+  it("activates Christmas season automatically in December and respects overrides", () => {
+    expect(detectActiveSeason(new Date("2026-12-06T12:00:00+09:00"))).toBe("christmas");
+    expect(detectActiveSeason(new Date("2026-07-15T12:00:00+09:00"))).toBe("none");
+    expect(resolveSeasonState("none", new Date("2026-12-24T12:00:00+09:00")).isFestive).toBe(false);
+    expect(resolveSeasonState("christmas", new Date("2026-07-15T12:00:00+09:00")).isFestive).toBe(true);
+  });
+
+  it("centers the World Atlas on the Atlantic and supports deep zoom up to 140 px/deg", () => {
+    const atlas = new WorldAtlasRenderer();
+    atlas.setViewport(1280, 800);
+    atlas.resetView();
+    expect(atlas.centerLon).toBeLessThan(0);
+    atlas.focusOn(127.8, 36.3, 120);
+    atlas.update(10);
+    expect(atlas.targetZoom).toBe(120);
+    atlas.focusRegion("korea");
+    expect(atlas.targetZoom).toBeGreaterThan(30);
   });
 });

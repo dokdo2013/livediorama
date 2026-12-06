@@ -146,6 +146,7 @@ export const ko: Record<MessageKey, string> = {
   domainAll: "전체",
   domainMaritime: "항만·해상",
   domainRail: "철도·역사",
+  domainTransit: "고속버스",
   domainAviation: "공항·항공",
   statusLive: "라이브",
   statusBlueprint: "설계도",
@@ -155,5 +156,13 @@ export const ko: Record<MessageKey, string> = {
   aisSource: "실시간 AIS",
   vesselSource: "데이터 출처",
   vesselBerth: "터미널 / 선석",
-  logBerthSynced: "공식 터미널 선석배정(PNIT·PNC·HPNT) {n}척 동기화됨",
+  logBerthSynced: "공식 터미널 선석배정(PNIT·PNC·HPNT·BNCT) {n}척 동기화됨",
+
+  // Seasonality & Atlas UX
+  seasonToggleLabel: "시즌 연출",
+  seasonChristmasOn: "크리스마스 연출 켜짐",
+  seasonChristmasOff: "크리스마스 연출 꺼짐",
+  atlasRegionAria: "권역 바로가기",
+  atlasClickToEnter: "핀을 눌러 바로 입장",
+  atlasClickToZoom: "클러스터를 눌러 확대",
 };

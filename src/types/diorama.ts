@@ -3,20 +3,30 @@ export type ThemeMode = ThemeName | "auto";
 export type Locale = "en" | "ko";
 export type SurfaceMode = "explore" | "monitor";
 export type AppViewMode = "scene" | "world";
-export type DioramaDomain = "maritime" | "rail" | "aviation";
+export type DioramaDomain = "maritime" | "rail" | "aviation" | "transit";
 export type SceneStatus = "live" | "blueprint";
+export type SeasonId = "none" | "christmas";
+export type SeasonPreference = "auto" | "christmas" | "none";
 export type LiveSceneId = "busan-north-port" | "busan-new-port";
 export type BlueprintSceneId =
   | "seoul-station"
+  | "seoul-express-bus"
   | "incheon-airport"
   | "san-francisco-airport"
   | "tokyo-station"
+  | "shinjuku-busta"
   | "rotterdam-port"
-  | "singapore-strait";
+  | "singapore-strait"
+  | "london-heathrow"
+  | "zurich-hb"
+  | "new-york-gct"
+  | "port-of-los-angeles"
+  | "panama-canal"
+  | "dubai-airport";
 export type SceneId = LiveSceneId;
 export type CatalogSceneId = LiveSceneId | BlueprintSceneId;
 export type ReplaySpeed = 60 | 180 | 360;
-export type DataSourceOrigin = "ais" | "berth_schedule" | "replay" | "gtfs_rt" | "adsb";
+export type DataSourceOrigin = "ais" | "berth_schedule" | "replay" | "gtfs_rt" | "adsb" | "schedule";
 export type BerthStatus = "berthed" | "scheduled" | "departed";
 
 export type ShipCategory =
@@ -177,7 +187,26 @@ export interface AviationEntity {
   runway?: string;
 }
 
-export type DioramaEntity = MaritimeEntity | RailEntity | AviationEntity;
+export interface TransitEntity {
+  domain: "transit";
+  id: string;
+  name: string;
+  lon: number;
+  lat: number;
+  heading: number;
+  speedMps: number;
+  altitudeM: number;
+  level: number;
+  source: DataSourceOrigin;
+  operator: string;
+  routeName: string;
+  busClass: "premium" | "honors" | "general";
+  bay: string;
+  destination: string;
+  status: "boarding" | "departing" | "arriving" | "parking";
+}
+
+export type DioramaEntity = MaritimeEntity | RailEntity | AviationEntity | TransitEntity;
 
 export interface SpottedVessel {
   id: string;
@@ -270,6 +299,17 @@ export interface OsmMapData {
 export interface WorldAtlasData {
   attribution: string;
   polygons: [number, number][][];
+  borders?: [number, number][][];
+}
+
+export interface SeasonalAnchor {
+  lon: number;
+  lat: number;
+  kind: "tree" | "garland";
+  scale?: number;
+  /** Optional second coordinate when kind === "garland" (string of lights). */
+  toLon?: number;
+  toLat?: number;
 }
 
 export interface ContainerYardSeed {
@@ -321,6 +361,7 @@ export interface SceneManifest {
   containerYards: ContainerYardSeed[];
   extraCranes?: [number, number][];
   bridgeSpan?: BridgeSpanConfig;
+  seasonalAnchors?: SeasonalAnchor[];
   zones: HarborZoneDef[];
   defaultZoneKey: string;
 }

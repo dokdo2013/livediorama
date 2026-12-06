@@ -34,6 +34,7 @@ export interface SceneOption {
   id: SceneId;
   label: string;
   code: string;
+  domain?: DioramaDomain;
   disabled?: boolean;
 }
 
@@ -52,7 +53,7 @@ export function createSceneSwitcher(props: SceneSwitcherProps): HTMLDivElement {
     items: props.scenes.map((s) => ({
       value: s.id,
       label: s.label,
-      icon: "harbor",
+      icon: s.domain ? domainIcon(s.domain) : "harbor",
       disabled: s.disabled,
       title: `${s.label} (${s.code})`,
     })),
@@ -302,6 +303,7 @@ export function createScenePanel(props: ScenePanelProps): HTMLDivElement {
 export interface ControlDockProps {
   locale: Locale;
   themeMode: ThemeMode;
+  seasonActive?: boolean;
   labels: {
     localeAria: string;
     themeAria: string;
@@ -312,12 +314,14 @@ export interface ControlDockProps {
     zoomIn: string;
     zoomOut: string;
     recenter: string;
+    seasonToggle?: string;
   };
   onLocaleChange?: (locale: Locale) => void;
   onThemeChange?: (mode: ThemeMode) => void;
   onZoomIn?: () => void;
   onZoomOut?: () => void;
   onRecenter?: () => void;
+  onToggleSeason?: () => void;
 }
 
 export function createControlDock(props: ControlDockProps): HTMLDivElement {
@@ -373,9 +377,12 @@ export function createControlDock(props: ControlDockProps): HTMLDivElement {
     })
   );
 
-  // 3. Map Controls
+  // 3. Map Controls (+ optional Seasonal Decor Toggle)
+  const hasSeason = Boolean(props.onToggleSeason && props.labels.seasonToggle);
   const mapGroup = document.createElement("div");
-  mapGroup.className = "ld-control-dock__map-group";
+  mapGroup.className = hasSeason
+    ? "ld-control-dock__map-group ld-control-dock__map-group--4"
+    : "ld-control-dock__map-group";
   mapGroup.appendChild(
     createIconButton({
       icon: "zoom-in",
@@ -397,6 +404,16 @@ export function createControlDock(props: ControlDockProps): HTMLDivElement {
       onClick: props.onRecenter,
     })
   );
+  if (hasSeason && props.labels.seasonToggle) {
+    mapGroup.appendChild(
+      createIconButton({
+        icon: "snowflake",
+        ariaLabel: props.labels.seasonToggle,
+        active: Boolean(props.seasonActive),
+        onClick: props.onToggleSeason,
+      })
+    );
+  }
   dock.appendChild(mapGroup);
 
   return dock;
@@ -521,8 +538,98 @@ export function createTimeBar(props: TimeBarProps): TimeBarHandle {
 }
 
 /* -------------------------------------------------------------------------- */
-/* VesselCard                                                                 */
+/* EntityInspectorCard (Shared Multi-Domain Telemetry Card) & VesselCard      */
 /* -------------------------------------------------------------------------- */
+
+export interface EntityInspectorField {
+  term: string;
+  value: string;
+  icon: IconName;
+  mono?: boolean;
+}
+
+export interface EntityInspectorCardProps {
+  name: string;
+  subtitle: string;
+  icon: IconName;
+  fields: readonly EntityInspectorField[];
+  following: boolean;
+  labels: {
+    follow: string;
+    following: string;
+    close: string;
+  };
+  onToggleFollow?: () => void;
+  onClose?: () => void;
+}
+
+export function createEntityInspectorCard(props: EntityInspectorCardProps): HTMLDivElement {
+  const card = createPanel(true, "ld-vessel-card");
+
+  const header = document.createElement("div");
+  header.className = "ld-vessel-card__header";
+
+  const ident = document.createElement("div");
+  ident.className = "ld-vessel-card__ident";
+
+  const iconBox = document.createElement("div");
+  iconBox.className = "ld-vessel-card__icon-box";
+  iconBox.appendChild(createIconElement(props.icon, { size: "md" }));
+  ident.appendChild(iconBox);
+
+  const textCol = document.createElement("div");
+  textCol.style.minWidth = "0";
+  const h2 = document.createElement("h2");
+  h2.className = "ld-vessel-card__name";
+  h2.textContent = props.name;
+  h2.title = props.name;
+  const sub = document.createElement("div");
+  sub.className = "ld-vessel-card__sub";
+  sub.textContent = props.subtitle;
+  textCol.appendChild(h2);
+  textCol.appendChild(sub);
+  ident.appendChild(textCol);
+
+  header.appendChild(ident);
+  header.appendChild(
+    createIconButton({
+      icon: "close",
+      ariaLabel: props.labels.close,
+      variant: "ghost",
+      onClick: props.onClose,
+    })
+  );
+  card.appendChild(header);
+
+  const grid = document.createElement("div");
+  grid.className = "ld-vessel-card__grid";
+  for (const field of props.fields) {
+    grid.appendChild(
+      createDataRow({
+        term: field.term,
+        value: field.value,
+        icon: field.icon,
+        mono: field.mono,
+      })
+    );
+  }
+  card.appendChild(grid);
+
+  const footer = document.createElement("div");
+  footer.className = "ld-vessel-card__footer";
+  footer.appendChild(
+    createButton({
+      label: props.following ? props.labels.following : props.labels.follow,
+      icon: props.following ? "unfollow" : "follow",
+      variant: props.following ? "solid" : "default",
+      active: props.following,
+      onClick: props.onToggleFollow,
+    })
+  );
+  card.appendChild(footer);
+
+  return card;
+}
 
 export interface VesselCardProps {
   name: string;
@@ -552,107 +659,27 @@ export interface VesselCardProps {
 }
 
 export function createVesselCard(props: VesselCardProps): HTMLDivElement {
-  const card = createPanel(true, "ld-vessel-card");
-
-  const header = document.createElement("div");
-  header.className = "ld-vessel-card__header";
-
-  const ident = document.createElement("div");
-  ident.className = "ld-vessel-card__ident";
-
-  const iconBox = document.createElement("div");
-  iconBox.className = "ld-vessel-card__icon-box";
-  iconBox.appendChild(createIconElement(shipCategoryIcon(props.category), { size: "md" }));
-  ident.appendChild(iconBox);
-
-  const textCol = document.createElement("div");
-  textCol.style.minWidth = "0";
-  const h2 = document.createElement("h2");
-  h2.className = "ld-vessel-card__name";
-  h2.textContent = props.name;
-  h2.title = props.name;
-  const sub = document.createElement("div");
-  sub.className = "ld-vessel-card__sub";
-  sub.textContent = `${props.categoryLabel} · ${props.flagAndMmsi}`;
-  textCol.appendChild(h2);
-  textCol.appendChild(sub);
-  ident.appendChild(textCol);
-
-  header.appendChild(ident);
-  header.appendChild(
-    createIconButton({
-      icon: "close",
-      ariaLabel: props.labels.close,
-      variant: "ghost",
-      onClick: props.onClose,
-    })
-  );
-  card.appendChild(header);
-
-  const grid = document.createElement("div");
-  grid.className = "ld-vessel-card__grid";
-  grid.appendChild(
-    createDataRow({
-      term: props.labels.speed,
-      value: props.speedText,
-      icon: "underway",
-      mono: true,
-    })
-  );
-  grid.appendChild(
-    createDataRow({
-      term: props.labels.course,
-      value: props.courseText,
-      icon: "heading",
-      mono: true,
-    })
-  );
-  grid.appendChild(
-    createDataRow({
-      term: props.labels.dimensions,
-      value: props.dimensionsText,
-      icon: "ruler",
-      mono: true,
-    })
-  );
-  grid.appendChild(
-    createDataRow({
-      term: props.labels.destination,
-      value: props.destinationText,
-      icon: "destination",
-    })
-  );
-  grid.appendChild(
-    createDataRow({
-      term: props.labels.status,
-      value: props.statusText,
-      icon: "anchor",
-    })
-  );
-  grid.appendChild(
-    createDataRow({
-      term: props.labels.track,
-      value: props.trackText,
-      icon: "track",
-      mono: true,
-    })
-  );
-  card.appendChild(grid);
-
-  const footer = document.createElement("div");
-  footer.className = "ld-vessel-card__footer";
-  footer.appendChild(
-    createButton({
-      label: props.following ? props.labels.following : props.labels.follow,
-      icon: props.following ? "unfollow" : "follow",
-      variant: props.following ? "solid" : "default",
-      active: props.following,
-      onClick: props.onToggleFollow,
-    })
-  );
-  card.appendChild(footer);
-
-  return card;
+  return createEntityInspectorCard({
+    name: props.name,
+    subtitle: `${props.categoryLabel} · ${props.flagAndMmsi}`,
+    icon: shipCategoryIcon(props.category),
+    fields: [
+      { term: props.labels.speed, value: props.speedText, icon: "underway", mono: true },
+      { term: props.labels.course, value: props.courseText, icon: "heading", mono: true },
+      { term: props.labels.dimensions, value: props.dimensionsText, icon: "ruler", mono: true },
+      { term: props.labels.destination, value: props.destinationText, icon: "destination" },
+      { term: props.labels.status, value: props.statusText, icon: "anchor" },
+      { term: props.labels.track, value: props.trackText, icon: "track", mono: true },
+    ],
+    following: props.following,
+    labels: {
+      follow: props.labels.follow,
+      following: props.labels.following,
+      close: props.labels.close,
+    },
+    onToggleFollow: props.onToggleFollow,
+    onClose: props.onClose,
+  });
 }
 
 /* -------------------------------------------------------------------------- */
@@ -825,10 +852,16 @@ export function createMapLabelSpecimen(props: MapLabelSpecimenProps): HTMLSpanEl
 /* WorldAtlasPanel & CatalogSceneCard (Global Multi-Domain Explorer)          */
 /* -------------------------------------------------------------------------- */
 
-function domainIcon(domain: DioramaDomain): IconName {
+export function domainIcon(domain: DioramaDomain): IconName {
   if (domain === "rail") return "rail";
   if (domain === "aviation") return "aviation";
+  if (domain === "transit") return "bus";
   return "harbor";
+}
+
+export interface WorldAtlasRegionOption {
+  id: string;
+  label: string;
 }
 
 export interface WorldAtlasSceneItem {
@@ -853,15 +886,19 @@ export interface WorldAtlasPanelProps {
     all: string;
     maritime: string;
     rail: string;
+    transit?: string;
     aviation: string;
   };
   statusLabels: {
     live: string;
     blueprint: string;
   };
+  regions?: readonly WorldAtlasRegionOption[];
+  regionAriaLabel?: string;
   scenes: readonly WorldAtlasSceneItem[];
   onBack?: () => void;
   onDomainFilterChange?: (domain: DioramaDomain | "all") => void;
+  onSelectRegion?: (regionId: string) => void;
   onSelectScene?: (id: CatalogSceneId) => void;
 }
 
@@ -899,20 +936,59 @@ export function createWorldAtlasPanel(props: WorldAtlasPanelProps): HTMLDivEleme
   sub.textContent = props.subtitle;
   panel.appendChild(sub);
 
+  const domainItems: Array<{
+    value: DioramaDomain | "all";
+    label?: string;
+    icon?: IconName;
+    ariaLabel?: string;
+    title?: string;
+  }> = [
+    { value: "all", label: props.domainLabels.all },
+    { value: "maritime", icon: "harbor", ariaLabel: props.domainLabels.maritime, title: props.domainLabels.maritime },
+    { value: "rail", icon: "rail", ariaLabel: props.domainLabels.rail, title: props.domainLabels.rail },
+  ];
+  if (props.domainLabels.transit) {
+    domainItems.push({
+      value: "transit",
+      icon: "bus",
+      ariaLabel: props.domainLabels.transit,
+      title: props.domainLabels.transit,
+    });
+  }
+  domainItems.push({
+    value: "aviation",
+    icon: "aviation",
+    ariaLabel: props.domainLabels.aviation,
+    title: props.domainLabels.aviation,
+  });
+
   panel.appendChild(
     createSegmentedControl<DioramaDomain | "all">({
       ariaLabel: props.domainLabels.aria,
       value: props.domainFilter,
       fullWidth: true,
-      items: [
-        { value: "all", label: props.domainLabels.all },
-        { value: "maritime", icon: "harbor", ariaLabel: props.domainLabels.maritime, title: props.domainLabels.maritime },
-        { value: "rail", icon: "rail", ariaLabel: props.domainLabels.rail, title: props.domainLabels.rail },
-        { value: "aviation", icon: "aviation", ariaLabel: props.domainLabels.aviation, title: props.domainLabels.aviation },
-      ],
+      items: domainItems,
       onChange: props.onDomainFilterChange,
     })
   );
+
+  if (props.regions && props.regions.length > 0 && props.onSelectRegion) {
+    const regionRow = document.createElement("div");
+    regionRow.className = "ld-atlas-regions";
+    if (props.regionAriaLabel) {
+      regionRow.setAttribute("role", "group");
+      regionRow.setAttribute("aria-label", props.regionAriaLabel);
+    }
+    for (const r of props.regions) {
+      const chip = document.createElement("button");
+      chip.type = "button";
+      chip.className = "ld-region-chip";
+      chip.textContent = r.label;
+      chip.addEventListener("click", () => props.onSelectRegion?.(r.id));
+      regionRow.appendChild(chip);
+    }
+    panel.appendChild(regionRow);
+  }
 
   const list = document.createElement("div");
   list.className = "ld-atlas-list";

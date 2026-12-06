@@ -47,10 +47,24 @@ export const AVIATION_DOMAIN: DomainPluginDescriptor = {
   },
 };
 
+export const TRANSIT_DOMAIN: DomainPluginDescriptor = {
+  domain: "transit",
+  icon: "bus",
+  labelEn: "Express Bus",
+  labelKo: "고속버스·터미널",
+  verticalAxisUnit: "terminal concourse & ramps (0m)",
+  supportedSources: ["KOBUS / TAGO Express Schedule", "Seoul TOPIS", "OpenStreetMap"],
+  describeEntity(entity: DioramaEntity): string {
+    if (entity.domain !== "transit") return entity.name;
+    return `${entity.operator} · ${entity.routeName} (${entity.bay})`;
+  },
+};
+
 export const DOMAIN_PLUGINS: Record<DioramaDomain, DomainPluginDescriptor> = {
   maritime: MARITIME_DOMAIN,
   rail: RAIL_DOMAIN,
   aviation: AVIATION_DOMAIN,
+  transit: TRANSIT_DOMAIN,
 };
 
 export function summarizeEntity(entity: DioramaEntity): string {
@@ -61,6 +75,8 @@ export function summarizeEntity(entity: DioramaEntity): string {
       return RAIL_DOMAIN.describeEntity(entity);
     case "aviation":
       return AVIATION_DOMAIN.describeEntity(entity);
+    case "transit":
+      return TRANSIT_DOMAIN.describeEntity(entity);
     default:
       return assertNever(entity);
   }

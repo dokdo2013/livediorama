@@ -1,6 +1,12 @@
 import { LocalProjection } from "../core/projection";
 import { DioramaCamera, HOUSE_VIEW } from "../core/camera";
 import { TimeEngine, resolveHudTheme } from "../core/time-engine";
+import {
+  cycleSeasonPreference,
+  loadInitialSeasonPreference,
+  resolveSeasonState,
+  saveSeasonPreference,
+} from "../core/seasonality";
 import { VesselStore } from "../core/entities";
 import { OpenWatersAisAdapter } from "../adapters/openwaters-ais";
 import { loadSampleReplay } from "../adapters/replay-adapter";
@@ -11,7 +17,13 @@ import { HarborMapLayer } from "../renderer/map-layer";
 import { StaticLayerCache } from "../renderer/diorama/static-cache";
 import { VesselRenderer, getEffectiveDimensions } from "../renderer/vessel-sprites";
 import { AtmosphereLayer } from "../renderer/atmosphere";
-import { WorldAtlasRenderer } from "../renderer/world-atlas";
+import { SeasonalOverlayRenderer } from "../renderer/seasonal-overlay";
+import {
+  ATLAS_REGION_PRESETS,
+  WorldAtlasRenderer,
+  type AtlasRegionId,
+  type WorldAtlasPickResult,
+} from "../renderer/world-atlas";
 import {
   getLang,
   navStatusLabel,
@@ -53,6 +65,7 @@ import type {
   ReplaySpeed,
   SceneId,
   SceneManifest,
+  SeasonPreference,
   SurfaceMode,
   ThemeMode,
   ThemeName,
@@ -98,7 +111,8 @@ export class LiveDioramaApp {
   private worldAtlasLoaded = false;
   private worldDomainFilter: DioramaDomain | "all" = "all";
   private worldSelectedId: CatalogSceneId | null = "busan-new-port";
-  private worldHoveredId: CatalogSceneId | null = null;
+  private worldHovered: WorldAtlasPickResult | null = null;
+  private seasonPref: SeasonPreference = loadInitialSeasonPreference();
 
   private scene: SceneManifest;
   private projection: LocalProjection;
@@ -107,6 +121,7 @@ export class LiveDioramaApp {
   private readonly vesselStore: VesselStore;
   private readonly vesselRenderer: VesselRenderer;
   private readonly atmosphere = new AtmosphereLayer();
+  private readonly seasonalOverlay = new SeasonalOverlayRenderer();
   private readonly feed = new HarborEventFeed();
   private readonly tvDirector = new TvDirector();
 
@@ -399,6 +414,11 @@ export class LiveDioramaApp {
       } else {
         url.searchParams.set("scene", this.scene.id);
       }
+      if (this.seasonPref === "auto") {
+        url.searchParams.delete("season");
+      } else {
+        url.searchParams.set("season", this.seasonPref);
+      }
       window.history.replaceState({}, "", url.toString());
     } catch {
       // ignore
@@ -490,11 +510,13 @@ export class LiveDioramaApp {
   }
 
   private renderStaticHud(): void {
+    const seasonState = resolveSeasonState(this.seasonPref);
     this.hudTopRight.innerHTML = "";
     this.hudTopRight.appendChild(
       createControlDock({
         locale: getLang(),
         themeMode: this.timeEngine.themeMode,
+        seasonActive: seasonState.isFestive,
         labels: {
           localeAria: t("localeAria"),
           themeAria: t("themeAria"),
@@ -505,6 +527,9 @@ export class LiveDioramaApp {
           zoomIn: t("zoomIn"),
           zoomOut: t("zoomOut"),
           recenter: t("resetView"),
+          seasonToggle: seasonState.isFestive
+            ? t("seasonChristmasOn")
+            : t("seasonChristmasOff"),
         },
         onLocaleChange: (loc: Locale) => setLang(loc),
         onThemeChange: (mode: ThemeMode) => {
@@ -515,14 +540,14 @@ export class LiveDioramaApp {
         },
         onZoomIn: () => {
           if (this.appView === "world") {
-            this.worldAtlas.zoomAtScreen(1.38, this.worldAtlas.viewportW / 2, this.worldAtlas.viewportH / 2);
+            this.worldAtlas.zoomAtScreen(1.55, this.worldAtlas.viewportW / 2, this.worldAtlas.viewportH / 2);
           } else {
             this.camera.zoomAtScreen(1.32, this.camera.viewportW / 2, this.camera.viewportH / 2);
           }
         },
         onZoomOut: () => {
           if (this.appView === "world") {
-            this.worldAtlas.zoomAtScreen(0.72, this.worldAtlas.viewportW / 2, this.worldAtlas.viewportH / 2);
+            this.worldAtlas.zoomAtScreen(0.65, this.worldAtlas.viewportW / 2, this.worldAtlas.viewportH / 2);
           } else {
             this.camera.zoomAtScreen(0.75, this.camera.viewportW / 2, this.camera.viewportH / 2);
           }
@@ -535,6 +560,13 @@ export class LiveDioramaApp {
             this.resetCameraToScene();
             this.renderVesselCard(true);
           }
+        },
+        onToggleSeason: () => {
+          const cur = resolveSeasonState(this.seasonPref);
+          this.seasonPref = cycleSeasonPreference(this.seasonPref, cur.active);
+          saveSeasonPreference(this.seasonPref);
+          this.syncUrlParams();
+          this.renderStaticHud();
         },
       })
     );
@@ -645,12 +677,18 @@ export class LiveDioramaApp {
             all: t("domainAll"),
             maritime: t("domainMaritime"),
             rail: t("domainRail"),
+            transit: t("domainTransit"),
             aviation: t("domainAviation"),
           },
           statusLabels: {
             live: t("statusLive"),
             blueprint: t("statusBlueprint"),
           },
+          regionAriaLabel: t("atlasRegionAria"),
+          regions: ATLAS_REGION_PRESETS.map((r) => ({
+            id: r.id,
+            label: pickLocale(r.labelEn, r.labelKo),
+          })),
           scenes: filtered.map((s) => ({
             id: s.id,
             domain: s.domain,
@@ -665,11 +703,18 @@ export class LiveDioramaApp {
             this.worldDomainFilter = domain;
             this.renderWorldAtlasHud(true);
           },
+          onSelectRegion: (regionId) => {
+            this.worldAtlas.focusRegion(regionId as AtlasRegionId);
+          },
           onSelectScene: (id) => {
             const entry = GLOBAL_SCENE_CATALOG.find((s) => s.id === id);
             if (!entry) return;
+            if (entry.status === "live" && isSceneId(entry.id)) {
+              void this.enterLiveScene(entry.id);
+              return;
+            }
             this.worldSelectedId = id;
-            this.worldAtlas.focusOn(entry.coords.lon, entry.coords.lat, 6.2);
+            this.worldAtlas.focusOn(entry.coords.lon, entry.coords.lat, 24);
             this.renderWorldAtlasHud(true);
           },
         })
@@ -767,6 +812,7 @@ export class LiveDioramaApp {
               id: s.id,
               label: this.getSceneShort(s),
               code: s.code,
+              domain: s.domain,
             })),
             activeSceneId: this.scene.id,
             sceneSwitcherAriaLabel: t("sceneSwitcherLabel"),
@@ -1109,7 +1155,7 @@ export class LiveDioramaApp {
       const rect = this.canvas.getBoundingClientRect();
       if (this.appView === "world") {
         const hit = this.worldAtlas.pick(e.clientX - rect.left, e.clientY - rect.top);
-        this.worldHoveredId = hit;
+        this.worldHovered = hit;
         this.canvas.classList.toggle("is-pointer", Boolean(hit));
       } else {
         const hit = this.vesselRenderer.pick(e.clientX - rect.left, e.clientY - rect.top);
@@ -1134,11 +1180,19 @@ export class LiveDioramaApp {
       const rect = this.canvas.getBoundingClientRect();
       if (this.appView === "world") {
         const hit = this.worldAtlas.pick(e.clientX - rect.left, e.clientY - rect.top);
-        if (hit) {
-          this.worldSelectedId = hit;
-          const entry = GLOBAL_SCENE_CATALOG.find((s) => s.id === hit);
+        if (hit?.kind === "cluster") {
+          this.worldAtlas.focusOn(hit.lon, hit.lat, hit.suggestedZoom);
+          return;
+        }
+        if (hit?.kind === "scene") {
+          const entry = GLOBAL_SCENE_CATALOG.find((s) => s.id === hit.id);
+          if (entry && entry.status === "live" && isSceneId(entry.id)) {
+            void this.enterLiveScene(entry.id);
+            return;
+          }
+          this.worldSelectedId = hit.id;
           if (entry) {
-            this.worldAtlas.focusOn(entry.coords.lon, entry.coords.lat, 6.2);
+            this.worldAtlas.focusOn(entry.coords.lon, entry.coords.lat, Math.max(this.worldAtlas.zoom, 22));
           }
           this.renderWorldAtlasHud(true);
         } else {
@@ -1222,15 +1276,32 @@ export class LiveDioramaApp {
     this.applyThemeAttribute(hudTheme);
 
     const palette = resolvePalette(lighting);
+    const seasonState = resolveSeasonState(this.seasonPref);
+    const prefersReducedMotion =
+      typeof window !== "undefined" &&
+      window.matchMedia("(prefers-reduced-motion: reduce)").matches;
 
     if (this.appView === "world") {
       this.worldAtlas.update(dtSec);
       this.worldAtlas.draw(this.ctx, palette, GLOBAL_SCENE_CATALOG, {
         domainFilter: this.worldDomainFilter,
         selectedId: this.worldSelectedId,
-        hoveredId: this.worldHoveredId,
+        hovered: this.worldHovered,
         nowSec,
+        enterHintText: t("atlasClickToEnter"),
+        zoomHintText: t("atlasClickToZoom"),
+        liveLabel: t("statusLive"),
+        blueprintLabel: t("statusBlueprint"),
       });
+      this.seasonalOverlay.drawWorldAtlasSnow(
+        this.ctx,
+        this.worldAtlas.viewportW,
+        this.worldAtlas.viewportH,
+        seasonState,
+        nowSec,
+        palette.night,
+        prefersReducedMotion
+      );
       requestAnimationFrame(this.frameLoop);
       return;
     }
@@ -1247,9 +1318,6 @@ export class LiveDioramaApp {
       }
     }
 
-    const prefersReducedMotion =
-      typeof window !== "undefined" &&
-      window.matchMedia("(prefers-reduced-motion: reduce)").matches;
     this.camera.update(dtSec, prefersReducedMotion);
 
     if (this.mapLayer) {
@@ -1269,6 +1337,17 @@ export class LiveDioramaApp {
       mapLayer.drawProps(this.ctx, this.camera, palette, nowSec, this.weather?.windKt ?? 0);
       mapLayer.drawOverhead(this.ctx, this.camera, palette, nowSec);
       this.atmosphere.draw(this.ctx, this.camera, palette, this.weather, nowSec);
+      this.seasonalOverlay.drawScene(
+        this.ctx,
+        this.camera,
+        this.projection,
+        this.scene.seasonalAnchors,
+        palette,
+        seasonState,
+        nowSec,
+        this.weather?.windKt ?? 0,
+        prefersReducedMotion
+      );
     }
 
     if (nowMs - this.lastEventObserveMs > 2200 && vessels.length > 0) {

@@ -60,6 +60,12 @@ const ICON_PATHS = {
     '<rect x="6" y="4.5" width="12" height="11.5" rx="2.5"/><path d="M6 10.5h12"/><circle cx="9.2" cy="13.2" r="0.8" fill="currentColor" stroke="none"/><circle cx="14.8" cy="13.2" r="0.8" fill="currentColor" stroke="none"/><path d="M8.5 16L6.5 19.5"/><path d="M15.5 16l2 3.5"/><path d="M7.5 18.5h9"/>',
   aviation:
     '<path d="M12 3.5v16.5"/><path d="M4 13l8-4 8 4"/><path d="M8.5 19.5l3.5-2 3.5 2"/>',
+  bus:
+    '<rect x="4.5" y="5" width="15" height="12.5" rx="2.5"/><path d="M4.5 11.5h15"/><path d="M8.5 5v6.5"/><path d="M15.5 5v6.5"/><circle cx="8" cy="14.6" r="0.9" fill="currentColor" stroke="none"/><circle cx="16" cy="14.6" r="0.9" fill="currentColor" stroke="none"/><path d="M7 17.5v2"/><path d="M17 17.5v2"/>',
+  snowflake:
+    '<path d="M12 3.5v17"/><path d="M4.6 7.8l14.8 8.4"/><path d="M19.4 7.8L4.6 16.2"/><path d="M10 5.5l2 2 2-2"/><path d="M10 18.5l2-2 2 2"/><path d="M6.5 11l1.5-2.2-2.6-.5"/><path d="M17.5 13l-1.5 2.2 2.6.5"/>',
+  "pine-tree":
+    '<path d="M12 3.5l4.8 6.2h-2.2l3.4 5.3h-2.5l3 4.5H5.5l3-4.5H6l3.4-5.3H7.2L12 3.5z"/><path d="M12 19.5v2"/>',
   layers:
     '<path d="M12 4.5L4 8.5l8 4 8-4-8-4z"/><path d="M4 12.5l8 4 8-4"/><path d="M4 16.5l8 4 8-4"/>',
   "chevron-down": '<path d="M6.5 9.5L12 15l5.5-5.5"/>',
@@ -133,7 +139,20 @@ export const ICON_GROUPS: ReadonlyArray<{ title: string; icons: IconName[] }> = 
   },
   {
     title: "Locale, Domains & Scene",
-    icons: ["globe", "scene-switch", "harbor", "rail", "aviation", "layers", "chevron-down", "chevron-right", "check"],
+    icons: [
+      "globe",
+      "scene-switch",
+      "harbor",
+      "rail",
+      "aviation",
+      "bus",
+      "snowflake",
+      "pine-tree",
+      "layers",
+      "chevron-down",
+      "chevron-right",
+      "check",
+    ],
   },
   {
     title: "App Utilities",
