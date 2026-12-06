@@ -124,10 +124,9 @@ export const BUSAN_NEW_PORT_SCENE: SceneManifest = {
     [128.8145, 35.0680],
     [128.810, 35.0672],
     [128.806, 35.0665],
-    // DGT (T7) Automated West Quay
-    [128.7848, 35.0788],
-    [128.7845, 35.0806],
-    [128.7832, 35.0822],
+    // The former "DGT west quay" points (128.783-128.785) stood on PNIT's west face, a tug berth
+    // without STS cranes (2026-12-07 satellite review). DGT's own quay has no surveyed positions,
+    // so none are drawn rather than guessed: docs/fidelity/maritime-cranes.md.
   ],
   zones: [
     { key: "zoneNewNorthTerminal", lon: 128.810, lat: 35.0775, radiusM: 2200 },

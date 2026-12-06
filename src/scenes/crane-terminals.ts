@@ -1,0 +1,332 @@
+import type { LiveSceneId } from "../types/diorama";
+
+/**
+ * Container terminals and quay-crane paint schemes per maritime scene.
+ *
+ * Terminal rings are simplified convex hulls of the OpenStreetMap terminal areas (ODbL) named in
+ * `osm`, or small boxes around a terminal's quay when OSM has no terminal area (marked
+ * `osm: null`, see docs/fidelity/maritime-cranes.md). A crane inside a ring takes its size and
+ * livery; untagged or portal-tagged OSM cranes only become ship-to-shore cranes inside a ring.
+ *
+ * Liveries are only set where a photo or operator source backs them. Everything else keeps the
+ * theme's default crane colour.
+ */
+
+export type StsSize = "large" | "medium";
+
+export interface CraneLivery {
+  key: string;
+  legs: string;
+  boom: string;
+  frame: string;
+  /** Warning band on the upper A-frame. */
+  stripe: string;
+  house: string;
+  source: string;
+}
+
+export interface CraneTerminal {
+  key: string;
+  name: string;
+  /** OSM element of the terminal area, or null for a hand-drawn quay box. */
+  osm: string | null;
+  ring: readonly [number, number][];
+  size: StsSize;
+  livery?: CraneLivery;
+}
+
+export interface SceneCranePolicy {
+  /** False where the scene has no working container quay: no ship-to-shore cranes at all. */
+  sts: boolean;
+  /** Size of ship-to-shore cranes outside every listed terminal. */
+  defaultSize: StsSize;
+  terminals: readonly CraneTerminal[];
+  /** Paint of heritage (museum, monument) cranes, when a photo shows it. */
+  heritageLivery?: CraneLivery;
+}
+
+const BUSAN_RED_WHITE: CraneLivery = {
+  key: "bpt-red",
+  legs: "#c63b33",
+  boom: "#c63b33",
+  frame: "#c63b33",
+  stripe: "#f1efe9",
+  house: "#f1efe9",
+  source: "Sinseondae photo 2018 (red frame, white details), Busan Port Authority terminal pages",
+};
+
+const BUSAN_BLUE_RED: CraneLivery = {
+  key: "bpt-blue",
+  legs: "#2f5d9e",
+  boom: "#2f5d9e",
+  frame: "#c8403a",
+  stripe: "#f1efe9",
+  house: "#f1efe9",
+  source: "Busan Harbor Bridge terminal photo 2018 (blue legs, red-white striped top)",
+};
+
+const PNIT: CraneLivery = {
+  key: "pnit",
+  legs: "#eeede8",
+  boom: "#eeede8",
+  frame: "#c8372f",
+  stripe: "#eeede8",
+  house: "#c8372f",
+  source: "PNIT terminal photos (white structure, red top)",
+};
+
+const PNC: CraneLivery = {
+  key: "pnc",
+  legs: "#eeede8",
+  boom: "#eeede8",
+  frame: "#8ec3e6",
+  stripe: "#eeede8",
+  house: "#8ec3e6",
+  source: "PNC terminal photos (white structure, light blue top)",
+};
+
+const HHLA: CraneLivery = {
+  key: "hhla",
+  legs: "#22579e",
+  boom: "#e47a2a",
+  frame: "#22579e",
+  stripe: "#e47a2a",
+  house: "#e9e9e4",
+  source: "Wikimedia Commons Port_of_Hamburg (Burchardkai: blue legs, orange boom)",
+};
+
+const EUROGATE: CraneLivery = {
+  key: "eurogate",
+  legs: "#e0782f",
+  boom: "#e0782f",
+  frame: "#e0782f",
+  stripe: "#f2f0ea",
+  house: "#f2f0ea",
+  source: "Wikimedia Commons Port_of_Hamburg (Eurogate cranes, orange)",
+};
+
+const PSA: CraneLivery = {
+  key: "psa",
+  legs: "#71877c",
+  boom: "#e6e9e6",
+  frame: "#71877c",
+  stripe: "#e6e9e6",
+  house: "#e6e9e6",
+  source: "Esri satellite, Pasir Panjang and Keppel (grey-green and white cranes)",
+};
+
+const HAMBURG_HERITAGE: CraneLivery = {
+  key: "hh-heritage",
+  legs: "#e8e6df",
+  boom: "#e8e6df",
+  frame: "#e8e6df",
+  stripe: "#e8e6df",
+  house: "#e8e6df",
+  source: "Wikimedia Commons Elbphilharmonie (white historic cranes on Kaiserhöft/Sandtorkai)",
+};
+
+export const CRANE_POLICIES: Partial<Record<LiveSceneId, SceneCranePolicy>> = {
+  "busan-north-port": {
+    sts: true,
+    defaultSize: "medium",
+    terminals: [
+      {
+        key: "sinseondae",
+        name: "Sinseondae Terminal (BPT)",
+        osm: null,
+        ring: [[129.0915, 35.0930], [129.0985, 35.0930], [129.0985, 35.1090], [129.0915, 35.1090]],
+        size: "medium",
+        livery: BUSAN_RED_WHITE,
+      },
+      {
+        key: "gamman",
+        name: "Gamman and Sin-Gamman Terminals",
+        osm: null,
+        ring: [[129.0660, 35.1010], [129.0915, 35.1010], [129.0915, 35.1100], [129.0660, 35.1100]],
+        size: "medium",
+        livery: BUSAN_BLUE_RED,
+      },
+    ],
+  },
+  "busan-new-port": {
+    sts: true,
+    defaultSize: "large",
+    terminals: [
+      {
+        key: "pnit",
+        name: "PNIT (Terminal 1)",
+        osm: null,
+        ring: [[128.7835, 35.0740], [128.7975, 35.0740], [128.7975, 35.0830], [128.7835, 35.0830]],
+        size: "large",
+        livery: PNIT,
+      },
+      {
+        key: "pnc",
+        name: "PNC (Terminal 2)",
+        osm: null,
+        ring: [[128.7975, 35.0740], [128.8195, 35.0740], [128.8195, 35.0830], [128.7975, 35.0830]],
+        size: "large",
+        livery: PNC,
+      },
+      {
+        key: "dgt",
+        name: "Dongwon Global Terminal",
+        osm: "w864163962",
+        ring: [[128.75158, 35.08223], [128.76663, 35.06684], [128.76921, 35.06522], [128.77062, 35.06442], [128.77288, 35.065], [128.77914, 35.0822], [128.77911, 35.08297], [128.76475, 35.0953], [128.75561, 35.09422]],
+        size: "large",
+      },
+    ],
+  },
+  "hamburg-port": {
+    sts: true,
+    defaultSize: "large",
+    heritageLivery: HAMBURG_HERITAGE,
+    terminals: [
+      {
+        key: "ctb",
+        name: "Container Terminal Burchardkai (HHLA)",
+        osm: "r15625871",
+        ring: [[9.90545, 53.53908], [9.90901, 53.53477], [9.92913, 53.52589], [9.9294, 53.52581], [9.93078, 53.52698], [9.93137, 53.52801], [9.93158, 53.5298], [9.93128, 53.53164], [9.93098, 53.53268], [9.9298, 53.53506], [9.92919, 53.53597], [9.92843, 53.53657], [9.92112, 53.53955], [9.90546, 53.53961]],
+        size: "large",
+        livery: HHLA,
+      },
+      {
+        key: "ctt",
+        name: "Container Terminal Tollerort (HHLA)",
+        osm: "w131265593",
+        ring: [[9.94094, 53.53898], [9.9419, 53.52758], [9.94327, 53.5266], [9.94506, 53.52617], [9.95295, 53.52823], [9.95356, 53.5284], [9.95038, 53.53493], [9.94722, 53.53885], [9.94635, 53.53888], [9.94392, 53.53897]],
+        size: "large",
+        livery: HHLA,
+      },
+      {
+        key: "cta",
+        name: "Container Terminal Altenwerder (HHLA)",
+        osm: "r8448069",
+        ring: [[9.92397, 53.50338], [9.924, 53.503], [9.92441, 53.49779], [9.92447, 53.49759], [9.92752, 53.49748], [9.93429, 53.49724], [9.93503, 53.49722], [9.93547, 53.49723], [9.9379, 53.49747], [9.9379, 53.49768], [9.93677, 53.5115], [9.93487, 53.51145], [9.9274, 53.50945], [9.92679, 53.50883]],
+        size: "large",
+        livery: HHLA,
+      },
+      {
+        key: "eurogate",
+        name: "Eurogate Container Terminal Hamburg",
+        osm: "r9203441",
+        ring: [[9.88817, 53.53428], [9.90646, 53.52699], [9.92152, 53.521], [9.92202, 53.5209], [9.9225, 53.52094], [9.92306, 53.52105], [9.92346, 53.52123], [9.92417, 53.52173], [9.92682, 53.52473], [9.91517, 53.52963], [9.90074, 53.53521], [9.89175, 53.53537], [9.89025, 53.53527], [9.88843, 53.53446]],
+        size: "large",
+        livery: EUROGATE,
+      },
+    ],
+  },
+  "singapore-strait": {
+    sts: true,
+    defaultSize: "large",
+    terminals: [
+      {
+        key: "ppt",
+        name: "Pasir Panjang Container Terminal (PSA)",
+        osm: "r15401088",
+        ring: [[103.75015, 1.28048], [103.77853, 1.25918], [103.78547, 1.255], [103.79534, 1.27164], [103.79311, 1.27408], [103.77326, 1.28679], [103.76355, 1.29266], [103.76025, 1.2914], [103.75302, 1.28532]],
+        size: "large",
+        livery: PSA,
+      },
+      {
+        key: "keppel",
+        name: "Keppel Terminal (PSA)",
+        osm: "w75483216",
+        ring: [[103.82391, 1.26306], [103.84593, 1.26157], [103.84674, 1.26236], [103.84612, 1.26722], [103.84255, 1.27085], [103.84105, 1.27222], [103.83988, 1.27233], [103.83908, 1.2723], [103.83285, 1.27145], [103.83209, 1.2713], [103.82891, 1.26907], [103.82856, 1.26871], [103.82428, 1.26389], [103.82407, 1.26364]],
+        size: "medium",
+        livery: PSA,
+      },
+      {
+        key: "brani",
+        name: "Brani Terminal (PSA)",
+        osm: "w428878457",
+        ring: [[103.82419, 1.2601], [103.82438, 1.25965], [103.82474, 1.25912], [103.82527, 1.2586], [103.82594, 1.2581], [103.8264, 1.25783], [103.82671, 1.2577], [103.82874, 1.25709], [103.83691, 1.25609], [103.84052, 1.25685], [103.84243, 1.25775], [103.84249, 1.2579], [103.83613, 1.26384], [103.83047, 1.26364]],
+        size: "medium",
+        livery: PSA,
+      },
+      {
+        key: "tanjong-pagar",
+        name: "Tanjong Pagar Terminal (PSA)",
+        osm: "r18007975",
+        ring: [[103.84255, 1.27085], [103.84571, 1.26684], [103.8512, 1.26074], [103.85127, 1.26075], [103.85209, 1.26148], [103.85159, 1.27327], [103.8509, 1.27341], [103.84408, 1.27243], [103.84384, 1.27226]],
+        size: "medium",
+        livery: PSA,
+      },
+    ],
+  },
+  "port-of-los-angeles": {
+    sts: true,
+    defaultSize: "large",
+    terminals: [
+      {
+        key: "pier400",
+        name: "APM Terminals Pier 400",
+        osm: "r9256990",
+        ring: [[-118.26046, 33.7241], [-118.25777, 33.717], [-118.25773, 33.71691], [-118.25765, 33.71686], [-118.25754, 33.71683], [-118.25396, 33.71632], [-118.24751, 33.71842], [-118.23724, 33.72776], [-118.23818, 33.7299], [-118.24027, 33.73324], [-118.2408, 33.73363], [-118.24173, 33.73372], [-118.25822, 33.72892]],
+        size: "large",
+      },
+      {
+        key: "pier300",
+        name: "Pier 300",
+        osm: "w666016405",
+        ring: [[-118.2639, 33.74205], [-118.26354, 33.73155], [-118.26044, 33.73121], [-118.24795, 33.73484], [-118.24421, 33.7362], [-118.24412, 33.73643], [-118.2452, 33.73884], [-118.25313, 33.74214], [-118.25562, 33.74307], [-118.26017, 33.7435]],
+        size: "large",
+      },
+      {
+        key: "evergreen",
+        name: "Evergreen Container Terminal",
+        osm: "r14285488",
+        ring: [[-118.27475, 33.74068], [-118.27447, 33.73596], [-118.27369, 33.73598], [-118.27179, 33.73711], [-118.26585, 33.74183], [-118.26568, 33.74906], [-118.26579, 33.74919], [-118.26644, 33.74978], [-118.26859, 33.74964], [-118.26999, 33.7486]],
+        size: "large",
+      },
+      {
+        key: "yusen",
+        name: "Yusen Container Terminal",
+        osm: "r14285489",
+        ring: [[-118.26859, 33.74964], [-118.26782, 33.74892], [-118.26555, 33.74896], [-118.2653, 33.74897], [-118.25197, 33.7559], [-118.25452, 33.76071], [-118.2578, 33.75954]],
+        size: "large",
+      },
+      {
+        key: "china-shipping",
+        name: "China Shipping Container Terminal",
+        osm: "w667263478",
+        ring: [[-118.28984, 33.75475], [-118.28953, 33.75388], [-118.28805, 33.7525], [-118.28749, 33.75221], [-118.28036, 33.74984], [-118.27391, 33.74995], [-118.27319, 33.75044], [-118.27726, 33.75639], [-118.28984, 33.75489]],
+        size: "large",
+      },
+      {
+        key: "yang-ming",
+        name: "Yang Ming Container Terminal",
+        osm: "w667288015",
+        ring: [[-118.28953, 33.75556], [-118.28854, 33.75521], [-118.28777, 33.75517], [-118.2838, 33.75615], [-118.27749, 33.7587], [-118.27559, 33.7608], [-118.28003, 33.76921], [-118.28919, 33.75642]],
+        size: "large",
+      },
+      {
+        key: "trapac",
+        name: "TraPac Container Terminal",
+        osm: "w667288516",
+        ring: [[-118.27997, 33.76839], [-118.27401, 33.75743], [-118.27215, 33.757], [-118.27175, 33.75719], [-118.26428, 33.76585], [-118.26439, 33.76646], [-118.26504, 33.76754], [-118.26549, 33.76799], [-118.26926, 33.7703], [-118.27047, 33.77054], [-118.27681, 33.77023], [-118.27852, 33.77012], [-118.27915, 33.76997], [-118.28003, 33.76921]],
+        size: "large",
+      },
+    ],
+  },
+  "panama-canal": {
+    sts: true,
+    defaultSize: "large",
+    terminals: [
+      {
+        key: "balboa",
+        name: "Port of Balboa",
+        osm: "w330811048",
+        ring: [[-79.57078, 8.9645], [-79.56702, 8.9478], [-79.56677, 8.94783], [-79.56575, 8.94843], [-79.56547, 8.94877], [-79.55512, 8.96227], [-79.56279, 8.96673], [-79.5705, 8.96474]],
+        size: "large",
+      },
+    ],
+  },
+  // Sydney Harbour's OSM cranes are building-site tower cranes, boat hoists and one portal
+  // crane; Glebe Island and White Bay no longer work container ships.
+  "sydney-harbour": { sts: false, defaultSize: "medium", terminals: [] },
+  "rotterdam-port": { sts: true, defaultSize: "large", terminals: [] },
+  "hong-kong-port": { sts: true, defaultSize: "large", terminals: [] },
+};
+
+export const DEFAULT_CRANE_POLICY: SceneCranePolicy = { sts: true, defaultSize: "large", terminals: [] };

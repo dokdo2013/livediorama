@@ -39,6 +39,20 @@ import {
 } from "./diorama/cable-stayed";
 import { quantisePpm, sharedModelSprites } from "./models/sprites";
 import type { ShadowCast } from "./diorama/sun";
+import {
+  CRANE_NIGHT_LIFT,
+  CRANE_SPECS,
+  HARBOUR_CRANE,
+  HERITAGE_SCALE,
+  planCranes,
+  type CraneInput,
+  type CranePlanStats,
+  type PlannedCrane,
+  type ProjectedTerminal,
+} from "./crane-plan";
+import { CRANE_SURVEY, type SurveyedCraneCode } from "../scenes/crane-survey";
+import { CRANE_POLICIES, DEFAULT_CRANE_POLICY } from "../scenes/crane-terminals";
+import { MAP_PALETTE_HEX } from "../design-system/tokens";
 import type {
   LandmarkDef,
   OsmMapData,
@@ -113,14 +127,6 @@ export interface InspectTarget {
   noExaggeration?: boolean;
 }
 
-interface QuayCrane {
-  x: number;
-  y: number;
-  /** Unit vector pointing from the quay toward the water. */
-  dx: number;
-  dy: number;
-}
-
 interface ProjectedBridgeSpan {
   approachSW: WorldPoint;
   p1: WorldPoint;
@@ -147,7 +153,9 @@ export class HarborMapLayer {
   readonly bridges: ProjectedPoly[];
   readonly railways: ProjectedPoly[];
   readonly buildings: ProjectedPoly[];
-  readonly cranes: QuayCrane[];
+  readonly cranes: PlannedCrane[];
+  /** What the crane planner kept, merged and dropped (tests and docs). */
+  craneStats: CranePlanStats = { input: 0, dropped: {}, kinds: { sts: 0, harbour: 0, heritage: 0 } };
   readonly buildingPrisms: Prism[];
   readonly stackPrisms: Prism[];
   readonly yardLights: Array<{ x: number; y: number; r: number }>;
@@ -215,15 +223,6 @@ export class HarborMapLayer {
     this.railways = mapLayer(L.railways);
     this.buildings = mapLayer(L.buildings);
 
-    const osmCranes = (L.cranes ?? []).map((c) => projection.lonLatToWorld(c.pt[0], c.pt[1]));
-    const extraCranes = (scene.extraCranes ?? []).map(([lon, lat]) =>
-      projection.lonLatToWorld(lon, lat)
-    );
-    this.cranes = [...osmCranes, ...extraCranes].map((c) => {
-      const dir = this.waterDirectionAt(c.x, c.y);
-      return { x: c.x, y: c.y, dx: dir[0], dy: dir[1] };
-    });
-
     this.buildingPrisms = [];
     (L.buildings ?? []).forEach((b, i) => {
       const ring = openRing(this.buildings[i].pts);
@@ -250,6 +249,8 @@ export class HarborMapLayer {
         ),
       });
     });
+
+    this.cranes = this.planSceneCranes(mapData, scene);
 
     this.seamarks = (L.seamarks ?? []).map((s, i) => {
       const p = projection.lonLatToWorld(s.pt[0], s.pt[1]);
@@ -400,6 +401,126 @@ export class HarborMapLayer {
       .map((sm) => ({ x: sm.x, y: sm.y, color: sm.color ?? "", phase: sm.phase }));
   }
 
+  /**
+   * Classify, merge and align the scene's cranes once (see crane-plan.ts). Map points are matched
+   * to the OSM tag survey by position, so the map files never need a crane-type field.
+   */
+  private planSceneCranes(mapData: OsmMapData, scene: SceneManifest): PlannedCrane[] {
+    const projection = this.projection;
+    // Each importer reduces a crane way to a different point (centroid, middle node), so a map
+    // point matches a surveyed way anywhere on or inside its outline. Nodes win ties.
+    const survey = (CRANE_SURVEY[scene.id] ?? []).map((row) => {
+      const p = projection.lonLatToWorld(row[0], row[1]);
+      const flat: readonly number[] = row.length === 5 ? row[4] : [];
+      const outline: Pt[] = [];
+      for (let i = 0; i + 1 < flat.length; i += 2) {
+        const q = projection.lonLatToWorld(flat[i], flat[i + 1]);
+        outline.push([q.x, q.y]);
+      }
+      // Oriented box of the outline: the longest side and the width across it.
+      let long = 0;
+      let rowAxis: Pt | undefined;
+      for (let i = 0; i < outline.length; i++) {
+        for (let j = i + 1; j < outline.length; j++) {
+          const dx = outline[j][0] - outline[i][0];
+          const dy = outline[j][1] - outline[i][1];
+          const d = Math.hypot(dx, dy);
+          if (d > long) {
+            long = d;
+            rowAxis = [dx / d, dy / d];
+          }
+        }
+      }
+      let wide = 0;
+      if (rowAxis) {
+        const nx = -rowAxis[1];
+        const ny = rowAxis[0];
+        let lo = Infinity;
+        let hi = -Infinity;
+        for (const o of outline) {
+          const t = o[0] * nx + o[1] * ny;
+          lo = Math.min(lo, t);
+          hi = Math.max(hi, t);
+        }
+        wide = hi - lo;
+      }
+      return { x: p.x, y: p.y, code: row[2], outline, wide, long, rowAxis };
+    });
+    const MATCH_M = 12;
+    const distTo = (s: (typeof survey)[number], x: number, y: number): number => {
+      const o = s.outline;
+      if (o.length < 2) return Math.hypot(s.x - x, s.y - y);
+      const closed = o.length > 3 && o[0][0] === o[o.length - 1][0] && o[0][1] === o[o.length - 1][1];
+      if (closed && pointInPolygon(x, y, o)) return 1;
+      let best = Infinity;
+      for (let i = 0; i + 1 < o.length; i++) {
+        const [ax, ay] = o[i];
+        const ex = o[i + 1][0] - ax;
+        const ey = o[i + 1][1] - ay;
+        const len2 = ex * ex + ey * ey;
+        const t = len2 > 0 ? Math.max(0, Math.min(1, ((x - ax) * ex + (y - ay) * ey) / len2)) : 0;
+        best = Math.min(best, Math.hypot(x - ax - ex * t, y - ay - ey * t));
+      }
+      return best + 1;
+    };
+    const matchAt = (
+      x: number,
+      y: number
+    ): { code: SurveyedCraneCode | undefined; wide: number; long: number; rowAxis?: Pt } => {
+      let best = MATCH_M;
+      let hit: { code: SurveyedCraneCode | undefined; wide: number; long: number; rowAxis?: Pt } = {
+        code: undefined,
+        wide: 0,
+        long: 0,
+      };
+      for (const s of survey) {
+        const d = distTo(s, x, y);
+        if (d <= best) {
+          best = d;
+          hit = { code: s.code, wide: s.wide, long: s.long, rowAxis: s.rowAxis };
+        }
+      }
+      return hit;
+    };
+    const inputs: CraneInput[] = [];
+    for (const c of mapData.layers.cranes ?? []) {
+      const p = projection.lonLatToWorld(c.pt[0], c.pt[1]);
+      inputs.push({ x: p.x, y: p.y, ...matchAt(p.x, p.y) });
+    }
+    // Registry extras come from the operators' berth lists: container quay cranes.
+    for (const [lon, lat] of scene.extraCranes ?? []) {
+      const p = projection.lonLatToWorld(lon, lat);
+      inputs.push({ x: p.x, y: p.y, code: "c" });
+    }
+    const policy = CRANE_POLICIES[scene.id] ?? DEFAULT_CRANE_POLICY;
+    const terminals: ProjectedTerminal[] = policy.terminals.map((t) => ({
+      key: t.key,
+      size: t.size,
+      livery: t.livery,
+      ring: t.ring.map(([lon, lat]): Pt => {
+        const p = projection.lonLatToWorld(lon, lat);
+        return [p.x, p.y];
+      }),
+    }));
+    const stats: CranePlanStats = { input: 0, dropped: {}, kinds: { sts: 0, harbour: 0, heritage: 0 } };
+    const planned = planCranes(inputs, policy, terminals, {
+      waterDir: (x, y) => this.waterDirectionAt(x, y),
+      isWater: (x, y) => this.isWater(x, y),
+      inBuilding: (x, y) => this.buildingPrisms.some((b) => pointInPolygon(x, y, b.ring)),
+      quayEdge: (x, y) => this.quayEdgeAt(x, y),
+    }, stats);
+    this.craneStats = stats;
+    return planned;
+  }
+
+  /** Inside mapped water. Scenes without land polygons only know their water polygons. */
+  private isWater(x: number, y: number): boolean {
+    for (const wp of this.waterPolygons) {
+      if (pointInPolygon(x, y, wp.pts)) return true;
+    }
+    return this.landPolygons.length > 0 && !this.isLand(x, y);
+  }
+
   private isLand(x: number, y: number): boolean {
     for (const wp of this.waterPolygons) {
       if (pointInPolygon(x, y, wp.pts) && !wp.holes?.some((h) => pointInPolygon(x, y, h))) return false;
@@ -411,6 +532,56 @@ export class HarborMapLayer {
       if (pier.closed && pointInPolygon(x, y, pier.pts)) return true;
     }
     return false;
+  }
+
+  /**
+   * Nearest point on the quay edge around a point, with the normal pointing toward the water.
+   * The quay edge is the water boundary: mapped coastlines, land polygon outlines and pier
+   * outlines. Used to pull a crane whose OSM point stands inland onto the quay it works.
+   */
+  private quayEdgeAt(x: number, y: number): { x: number; y: number; nx: number; ny: number; d: number } | null {
+    let best = Infinity;
+    let px = 0;
+    let py = 0;
+    let nx = 0;
+    let ny = 1;
+    let found = false;
+    const scan = (pts: [number, number][], closed: boolean): void => {
+      const n = pts.length;
+      const last = closed ? n : n - 1;
+      for (let i = 0; i < last; i++) {
+        const a = pts[i];
+        const b = pts[(i + 1) % n];
+        const ex = b[0] - a[0];
+        const ey = b[1] - a[1];
+        const len2 = ex * ex + ey * ey;
+        if (len2 < 1) continue;
+        const t = Math.max(0, Math.min(1, ((x - a[0]) * ex + (y - a[1]) * ey) / len2));
+        const qx = a[0] + ex * t;
+        const qy = a[1] + ey * t;
+        const d2 = (x - qx) * (x - qx) + (y - qy) * (y - qy);
+        if (d2 < best) {
+          best = d2;
+          px = qx;
+          py = qy;
+          const len = Math.sqrt(len2);
+          nx = ey / len;
+          ny = -ex / len;
+          found = true;
+        }
+      }
+    };
+    for (const c of this.coastlines) scan(c.pts, Boolean(c.closed));
+    for (const lp of this.landPolygons) scan(lp.pts, true);
+    for (const pier of this.piers) scan(pier.pts, Boolean(pier.closed));
+    for (const wp of this.waterPolygons) scan(wp.pts, Boolean(wp.closed));
+    if (!found) return null;
+    // Point the normal at the water side.
+    if (this.isLand(px + nx * 25, py + ny * 25) && !this.isLand(px - nx * 25, py - ny * 25)) {
+      nx = -nx;
+      ny = -ny;
+    }
+    return { x: px, y: py, nx, ny, d: Math.sqrt(best) };
   }
 
   /** Unit vector from a quay-side point toward open water (perpendicular to the nearest quay edge). */
@@ -1097,7 +1268,7 @@ export class HarborMapLayer {
     ctx.fill("nonzero");
   }
 
-  /** Animated standing props (ship-to-shore gantry cranes), drawn every frame above vessels. */
+  /** Animated standing props (quay cranes), drawn every frame above vessels. */
   drawProps(
     ctx: CanvasRenderingContext2D,
     camera: DioramaCamera,
@@ -1106,10 +1277,11 @@ export class HarborMapLayer {
     windKt = 0
   ): void {
     if (camera.zoom <= 0.1 || this.cranes.length === 0) return;
-    const hs = Math.min(1.7, heightScale(camera.zoom));
+    const hs = Math.round(Math.min(1.7, heightScale(camera.zoom)) * 10) / 10;
     const cranesActive = windKt < 30;
-    const detailed = camera.zoom > 0.2;
-    const margin = 160 * camera.zoom + 60;
+    const margin = 220 * camera.zoom + 60;
+    const night = palette.night > 0.35;
+    const ppm = quantisePpm(Math.min(4, Math.max(0.35, camera.zoom * 2)));
 
     const order = this.cranes
       .map((cr, idx) => ({ cr, idx, depth: camera.depthOf(cr.x, cr.y) }))
@@ -1118,9 +1290,6 @@ export class HarborMapLayer {
     ctx.save();
     ctx.lineCap = "round";
     ctx.lineJoin = "round";
-    const legW = Math.max(1.1, 2.6 * camera.zoom);
-    const boomW = Math.max(1.6, 4.4 * camera.zoom);
-
     for (const { cr, idx } of order) {
       const base = camera.worldToScreen(cr.x, cr.y);
       if (
@@ -1131,113 +1300,206 @@ export class HarborMapLayer {
       ) {
         continue;
       }
-      // Local frame: a = toward water, b = along the quay, z = up (meters).
-      const tx = -cr.dy;
-      const ty = cr.dx;
-      const P = (a: number, b: number, z: number): { sx: number; sy: number } =>
-        camera.worldToScreen(cr.x + cr.dx * a + tx * b, cr.y + cr.dy * a + ty * b, z * hs);
-      const line = (p: { sx: number; sy: number }, q: { sx: number; sy: number }): void => {
-        ctx.moveTo(p.sx, p.sy);
-        ctx.lineTo(q.sx, q.sy);
-      };
-
-      const GAUGE = 15;
-      const HALF_W = 12;
-      const H = 44;
-      const APEX = 68;
-      const REACH = 66;
-      const BACK = -34;
-
-      // Ground shadow of the boom
-      ctx.strokeStyle = palette.night > 0.5 ? "rgba(2,8,16,0.35)" : "rgba(32,44,60,0.18)";
-      ctx.lineWidth = boomW * 1.4;
-      ctx.beginPath();
-      line(P(BACK + 16, 14, 0), P(REACH + 16, 14, 0));
-      ctx.stroke();
-
-      // Legs and portal beams
-      ctx.strokeStyle = shade(palette.crane, 0.82);
-      ctx.lineWidth = legW;
-      ctx.beginPath();
-      for (const a of [-GAUGE, GAUGE]) {
-        for (const b of [-HALF_W, HALF_W]) line(P(a, b, 0), P(a, b, H));
-      }
-      if (detailed) {
-        for (const a of [-GAUGE, GAUGE]) line(P(a, -HALF_W, H * 0.45), P(a, HALF_W, H * 0.45));
-        for (const b of [-HALF_W, HALF_W]) {
-          line(P(-GAUGE, b, H * 0.45), P(GAUGE, b, H * 0.45));
-          line(P(-GAUGE, b, H), P(GAUGE, b, H));
-        }
-      }
-      ctx.stroke();
-
-      // Boom
-      ctx.strokeStyle = palette.crane;
-      ctx.lineWidth = boomW;
-      ctx.beginPath();
-      line(P(BACK, 0, H), P(REACH, 0, H));
-      ctx.stroke();
-
-      // A-frame and stays
-      ctx.strokeStyle = shade(palette.crane, 0.9);
-      ctx.lineWidth = Math.max(0.9, legW * 0.6);
-      ctx.beginPath();
-      const apex = P(GAUGE * 0.4, 0, APEX);
-      line(P(GAUGE, 0, H), apex);
-      line(P(-GAUGE * 0.4, 0, H), apex);
-      line(apex, P(REACH * 0.92, 0, H));
-      line(apex, P(REACH * 0.5, 0, H));
-      line(apex, P(BACK, 0, H));
-      ctx.stroke();
-
-      // Obstruction light on the apex
-      if (palette.night > 0.25 && flashOn(nowSec, 1.4, 0.45, (idx * 0.37) % 1)) {
-        const br = Math.max(2, 5 * camera.zoom);
-        ctx.fillStyle = "rgba(255, 60, 50, 0.95)";
-        ctx.beginPath();
-        ctx.arc(apex.sx, apex.sy, br, 0, Math.PI * 2);
-        ctx.fill();
-        ctx.fillStyle = "rgba(255, 60, 50, 0.25)";
-        ctx.beginPath();
-        ctx.arc(apex.sx, apex.sy, br * 3.2, 0, Math.PI * 2);
-        ctx.fill();
-      }
-
-      // Trolley, hoist rope and spreader
-      const cycle = cranesActive ? (Math.sin(nowSec * 0.32 + idx * 1.37) + 1) / 2 : 0.15;
-      const ta = -GAUGE * 0.5 + cycle * (REACH * 0.85 + GAUGE * 0.5);
-      const hoist = cranesActive ? (Math.sin(nowSec * 0.64 + idx * 2.1) + 1) / 2 : 0;
-      const spreaderZ = H - 6 - hoist * (H - 20);
-      const trolley = P(ta, 0, H);
-      const spreader = P(ta, 0, spreaderZ);
-      if (detailed) {
-        ctx.strokeStyle = shade(palette.crane, 0.6);
-        ctx.lineWidth = Math.max(0.7, legW * 0.35);
-        ctx.beginPath();
-        line(trolley, spreader);
-        ctx.stroke();
-        const sw = Math.max(3, 13 * camera.zoom);
-        ctx.fillStyle = "#f5efe6";
-        ctx.fillRect(spreader.sx - sw / 2, spreader.sy - sw * 0.16, sw, sw * 0.32);
-      }
-      const tw = Math.max(2.5, 7 * camera.zoom);
-      ctx.fillStyle = "#f5efe6";
-      ctx.fillRect(trolley.sx - tw / 2, trolley.sy - tw * 0.7, tw, tw * 0.7);
-
-      if (palette.night > 0.35) {
-        const lamp = P(REACH * 0.45, 0, H);
-        const r = Math.max(22, 90 * camera.zoom);
-        const glow = ctx.createRadialGradient(lamp.sx, lamp.sy, 1, lamp.sx, lamp.sy, r);
-        glow.addColorStop(0, `rgba(255, 224, 150, ${0.46 * palette.night})`);
-        glow.addColorStop(1, "rgba(255, 224, 150, 0)");
-        ctx.fillStyle = glow;
-        ctx.beginPath();
-        ctx.arc(lamp.sx, lamp.sy, r, 0, Math.PI * 2);
-        ctx.fill();
-      }
+      if (cr.kind === "sts") this.drawStsCrane(ctx, camera, palette, cr, idx, base, hs, ppm, night, nowSec, cranesActive);
+      else this.drawSmallCrane(ctx, camera, palette, cr, base, hs, ppm, night);
     }
     ctx.restore();
   }
+
+  private craneColors(cr: PlannedCrane): { key: string; colors: Record<string, string> } {
+    const lv = cr.livery;
+    if (lv) {
+      return {
+        key: lv.key,
+        colors: { legs: lv.legs, boom: lv.boom, frame: lv.frame, stripe: lv.stripe, house: lv.house },
+      };
+    }
+    // Fixed hex (not the theme-interpolated rgb) so baked sprites are shared across the day.
+    const c = MAP_PALETTE_HEX.day.crane;
+    return { key: "default", colors: { legs: c, boom: c, frame: c, stripe: "#f2f0ea", house: "#f2f0ea" } };
+  }
+
+  /** Ship-to-shore crane: baked model sprite plus a live trolley, hoist and lights. */
+  private drawStsCrane(
+    ctx: CanvasRenderingContext2D,
+    camera: DioramaCamera,
+    palette: ResolvedMapPalette,
+    cr: PlannedCrane,
+    idx: number,
+    base: { sx: number; sy: number },
+    hs: number,
+    ppm: number,
+    night: boolean,
+    nowSec: number,
+    cranesActive: boolean
+  ): void {
+    const spec = CRANE_SPECS[cr.size];
+    const G = spec.gauge / 2;
+    const H = spec.girderZ;
+    const TIP = G + spec.outreach;
+    const BACK = -G - spec.backreach;
+    const APEX_X = G - 5;
+    // Local frame: a = toward water, b = along the quay, z = up (meters).
+    const tx = -cr.dy;
+    const ty = cr.dx;
+    const P = (a: number, b: number, z: number): { sx: number; sy: number } =>
+      camera.worldToScreen(cr.x + cr.dx * a + tx * b, cr.y + cr.dy * a + ty * b, z * hs);
+    const line = (p: { sx: number; sy: number }, q: { sx: number; sy: number }): void => {
+      ctx.moveTo(p.sx, p.sy);
+      ctx.lineTo(q.sx, q.sy);
+    };
+    const { key, colors } = this.craneColors(cr);
+    const d = camera.toScreenGround(cr.dx, cr.dy);
+    const baked = sharedModelSprites().get(spec.model, {
+      angle: Math.atan2(d.y, d.x),
+      pitch: camera.pitch,
+      lift: camera.lift,
+      ppm,
+      scale: [1, 1, hs],
+      colors,
+      livery: key,
+      night,
+      nightLift: CRANE_NIGHT_LIFT,
+    });
+    const legW = Math.max(1.1, 2.4 * camera.zoom);
+    if (baked) {
+      const r = baked.radius * camera.zoom;
+      ctx.drawImage(baked.sprite as CanvasImageSource, base.sx - r, base.sy - r, r * 2, r * 2);
+    } else {
+      // Loading or no WebGL: the same crane in strokes.
+      const dim = (c: string): string => (night ? shade(c, 0.82) : c);
+      ctx.strokeStyle = night ? "rgba(2,8,16,0.35)" : "rgba(32,44,60,0.18)";
+      ctx.lineWidth = Math.max(1.6, 4.4 * camera.zoom) * 1.4;
+      ctx.beginPath();
+      line(P(BACK + 16, 14, 0), P(TIP + 16, 14, 0));
+      ctx.stroke();
+      ctx.strokeStyle = dim(colors.legs);
+      ctx.lineWidth = legW;
+      ctx.beginPath();
+      for (const a of [-G, G]) {
+        for (const b of [-spec.halfW, spec.halfW]) line(P(a, b, 0), P(a, b, H));
+        line(P(a, -spec.halfW, H * 0.3), P(a, spec.halfW, H * 0.3));
+      }
+      for (const b of [-spec.halfW, spec.halfW]) line(P(-G, b, H), P(G, b, H));
+      ctx.stroke();
+      ctx.strokeStyle = dim(colors.boom);
+      ctx.lineWidth = Math.max(1.6, 4 * camera.zoom);
+      ctx.beginPath();
+      line(P(BACK, 0, H + 1.6), P(TIP, 0, H + 1.6));
+      ctx.stroke();
+      ctx.strokeStyle = dim(colors.frame);
+      ctx.lineWidth = Math.max(0.9, legW * 0.6);
+      ctx.beginPath();
+      const apex = P(APEX_X, 0, spec.apexZ);
+      line(P(G, 0, H + 3), apex);
+      line(P(-G, 0, H + 3), apex);
+      line(apex, P(G + spec.outreach * 0.92, 0, H + 3));
+      line(apex, P(G + spec.outreach * 0.42, 0, H + 3));
+      line(apex, P(BACK + 6, 0, H + 9));
+      ctx.stroke();
+    }
+
+    // Obstruction light on the apex and the boom tip.
+    if (palette.night > 0.25 && flashOn(nowSec, 1.4, 0.45, (idx * 0.37) % 1)) {
+      const br = Math.max(2, 4 * camera.zoom);
+      for (const p of [P(APEX_X, 0, spec.apexZ + 1), P(TIP - 1, 0, H + 3.4)]) {
+        ctx.fillStyle = "rgba(255, 60, 50, 0.95)";
+        ctx.beginPath();
+        ctx.arc(p.sx, p.sy, br, 0, Math.PI * 2);
+        ctx.fill();
+        ctx.fillStyle = "rgba(255, 60, 50, 0.25)";
+        ctx.beginPath();
+        ctx.arc(p.sx, p.sy, br * 3.2, 0, Math.PI * 2);
+        ctx.fill();
+      }
+    }
+
+    // Trolley runs from over the landside lanes to the boom tip; the spreader hangs below it.
+    const cycle = cranesActive ? (Math.sin(nowSec * 0.32 + idx * 1.37) + 1) / 2 : 0.15;
+    const ta = -G + 2 + cycle * (TIP - 6 + G - 2);
+    const hoist = cranesActive ? (Math.sin(nowSec * 0.64 + idx * 2.1) + 1) / 2 : 0;
+    const spreaderZ = H - 6 - hoist * (H - 20);
+    const trolley = P(ta, 0, H);
+    const spreader = P(ta, 0, spreaderZ);
+    if (camera.zoom > 0.2) {
+      ctx.strokeStyle = night ? "rgba(30,34,40,0.9)" : "rgba(40,44,50,0.85)";
+      ctx.lineWidth = Math.max(0.7, legW * 0.35);
+      ctx.beginPath();
+      line(trolley, spreader);
+      ctx.stroke();
+      const sw = Math.max(3, 12 * camera.zoom);
+      ctx.fillStyle = "#e9b23b";
+      ctx.fillRect(spreader.sx - sw / 2, spreader.sy - sw * 0.16, sw, sw * 0.32);
+    }
+    const tw = Math.max(2.5, 7 * camera.zoom);
+    ctx.fillStyle = night ? "#8a8a84" : "#f5efe6";
+    ctx.fillRect(trolley.sx - tw / 2, trolley.sy - tw * 0.7, tw, tw * 0.7);
+
+    if (palette.night > 0.35) {
+      // Boom floodlights over the ship's bays.
+      const lamp = P(G + spec.outreach * 0.3, 0, H);
+      const r = Math.max(22, 90 * camera.zoom);
+      const glow = ctx.createRadialGradient(lamp.sx, lamp.sy, 1, lamp.sx, lamp.sy, r);
+      glow.addColorStop(0, `rgba(255, 224, 150, ${0.46 * palette.night})`);
+      glow.addColorStop(1, "rgba(255, 224, 150, 0)");
+      ctx.fillStyle = glow;
+      ctx.beginPath();
+      ctx.arc(lamp.sx, lamp.sy, r, 0, Math.PI * 2);
+      ctx.fill();
+    }
+  }
+
+  /** Harbour portal crane or a preserved historic crane: small level-luffing jib crane. */
+  private drawSmallCrane(
+    ctx: CanvasRenderingContext2D,
+    camera: DioramaCamera,
+    palette: ResolvedMapPalette,
+    cr: PlannedCrane,
+    base: { sx: number; sy: number },
+    hs: number,
+    ppm: number,
+    night: boolean
+  ): void {
+    const k = cr.kind === "heritage" ? HERITAGE_SCALE : 1;
+    const { key, colors } = this.craneColors(cr);
+    const d = camera.toScreenGround(cr.dx, cr.dy);
+    const baked = sharedModelSprites().get(HARBOUR_CRANE.model, {
+      angle: Math.atan2(d.y, d.x),
+      pitch: camera.pitch,
+      lift: camera.lift,
+      ppm,
+      scale: [k, k, k * hs],
+      colors: { legs: colors.legs, boom: colors.boom, house: colors.house },
+      livery: key,
+      night,
+      nightLift: CRANE_NIGHT_LIFT,
+    });
+    if (baked) {
+      const r = baked.radius * camera.zoom;
+      ctx.drawImage(baked.sprite as CanvasImageSource, base.sx - r, base.sy - r, r * 2, r * 2);
+      return;
+    }
+    const tx = -cr.dy;
+    const ty = cr.dx;
+    const P = (a: number, b: number, z: number): { sx: number; sy: number } =>
+      camera.worldToScreen(cr.x + (cr.dx * a + tx * b) * k, cr.y + (cr.dy * a + ty * b) * k, z * k * hs);
+    const w = Math.max(0.8, 1.4 * camera.zoom);
+    ctx.strokeStyle = palette.night > 0.35 ? shade(colors.legs, 0.82) : colors.legs;
+    ctx.lineWidth = w;
+    ctx.beginPath();
+    for (const [a, b] of [[-3, -3], [3, -3], [-3, 3], [3, 3]]) {
+      const p = P(a, b, 0);
+      const q = P(a * 0.55, b * 0.55, HARBOUR_CRANE.portalZ);
+      ctx.moveTo(p.sx, p.sy);
+      ctx.lineTo(q.sx, q.sy);
+    }
+    const j0 = P(1.6, 0, HARBOUR_CRANE.portalZ + 2);
+    const j1 = P(HARBOUR_CRANE.reach, 0, HARBOUR_CRANE.jibZ);
+    ctx.moveTo(j0.sx, j0.sy);
+    ctx.lineTo(j1.sx, j1.sy);
+    ctx.stroke();
+  }
+
 
   drawOverhead(
     ctx: CanvasRenderingContext2D,
@@ -1786,18 +2048,30 @@ export class HarborMapLayer {
       for (let i = 0; i < this.cranes.length; i++) {
         const cr = this.cranes[i];
         const a = camera.worldToScreen(cr.x, cr.y);
-        const b = camera.worldToScreen(cr.x, cr.y, 60 * craneHs);
-        if (Math.abs(sx - a.sx) < Math.max(10, 16 * camera.zoom) && sy <= a.sy + 6 && sy >= b.sy - 6) {
+        const sts = cr.kind === "sts";
+        const top = sts
+          ? CRANE_SPECS[cr.size].apexZ
+          : HARBOUR_CRANE.jibZ * (cr.kind === "heritage" ? HERITAGE_SCALE : 1);
+        const b = camera.worldToScreen(cr.x, cr.y, top * craneHs);
+        const halfPx = (sts ? 16 : 8) * camera.zoom;
+        if (Math.abs(sx - a.sx) < Math.max(sts ? 10 : 6, halfPx) && sy <= a.sy + 6 && sy >= b.sy - 6) {
           const stowed = windKt >= 30;
+          const title: [string, string] = sts
+            ? ["Ship-to-shore gantry crane", "안벽 컨테이너 크레인"]
+            : cr.kind === "heritage"
+              ? ["Historic harbour crane", "보존된 옛 항만 크레인"]
+              : ["Harbour portal crane", "항만 포털 크레인"];
           return {
             id: `crane-${i}`,
-            title: ["Ship-to-shore gantry crane", "안벽 컨테이너 크레인"],
-            detail: stowed
-              ? ["Stowed: wind 30 kt or more", "강풍(30kt 이상)으로 작업 중지"]
-              : ["Work cycle is simulated", "작업 동작은 시뮬레이션"],
+            title,
+            detail: !sts
+              ? ["Mapped in OpenStreetMap", "OpenStreetMap에 등록된 크레인"]
+              : stowed
+                ? ["Stowed: wind 30 kt or more", "강풍(30kt 이상)으로 작업 중지"]
+                : ["Work cycle is simulated", "작업 동작은 시뮬레이션"],
             x: cr.x,
             y: cr.y,
-            z: 68 * craneHs / hs,
+            z: (top * craneHs) / hs,
           };
         }
       }
