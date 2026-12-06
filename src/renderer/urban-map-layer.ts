@@ -23,6 +23,7 @@ import {
 } from "./diorama/polyline";
 import { drawApartmentNumber, drawRoofDetails, regionalRoofColor } from "./diorama/roofs";
 import type { ShadowCast } from "./diorama/sun";
+import { overTrackBuildings } from "./diorama/over-track";
 import { GENERIC_REGION, type RegionStyle } from "../regions";
 import type { InspectTarget } from "./map-layer";
 import type { GeoBBox, LandmarkDef, OsmPolygon } from "../types/diorama";
@@ -101,6 +102,8 @@ interface ExtrudedUrbanBuilding {
   nameKo: string;
   levels?: number;
   surveyed: boolean;
+  /** Spans surface tracks/platforms: painted after trains and canopies (see over-track.ts). */
+  overTrack?: boolean;
 }
 
 interface ProjectedPoint {
@@ -153,6 +156,7 @@ export class UrbanMapLayer {
   private readonly region: RegionStyle;
   private readonly crosswalks: Crosswalk[];
   private readonly busStops: ProjectedPoint[];
+  private overTrackCount = 0;
   /** Roads and road bridges joined into drivable chains for the ambient traffic layer. */
   readonly roadChains: Chain[];
 
@@ -220,6 +224,15 @@ export class UrbanMapLayer {
         };
       });
 
+    if (this.domain === "rail") {
+      const flags = overTrackBuildings(
+        this.buildings.map((b) => b.pts),
+        [...this.surfaceTracks, ...this.platforms].map((t) => t.pts)
+      );
+      this.buildings.forEach((b, i) => (b.overTrack = flags[i]));
+      this.overTrackCount = flags.filter(Boolean).length;
+    }
+
     this.signals = (data.layers.signals ?? []).map((s) => {
       const p = projection.lonLatToWorld(s.pt[0], s.pt[1]);
       return { x: p.x, y: p.y, kind: s.kind ?? "signal", name: s.name ?? "" };
@@ -249,6 +262,11 @@ export class UrbanMapLayer {
     });
   }
 
+  /** True when some building spans the tracks and needs the separate roof pass. */
+  get hasOverTrackRoofs(): boolean {
+    return this.overTrackCount > 0;
+  }
+
   /** Backdrop fill before the static baked layer. */
   drawBackdrop(ctx: CanvasRenderingContext2D, camera: DioramaCamera, palette: ResolvedMapPalette): void {
     ctx.fillStyle = palette.land;
@@ -261,11 +279,12 @@ export class UrbanMapLayer {
     camera: DioramaCamera,
     palette: ResolvedMapPalette,
     cast?: ShadowCast,
-    /** "ground": flat map plus shadows. "blocks": only the buildings, on a transparent layer drawn over ground vehicles. */
-    part: "all" | "ground" | "blocks" = "all"
+    /** "ground": flat map plus shadows. "blocks": buildings beside the tracks, drawn over ground vehicles.
+     * "roofs": over-track concourses only, drawn after trains, canopies and signals. */
+    part: "all" | "ground" | "blocks" | "roofs" = "all"
   ): void {
     ctx.save();
-    if (part !== "blocks") {
+    if (part !== "blocks" && part !== "roofs") {
       ctx.fillStyle = palette.land;
       ctx.fillRect(0, 0, camera.viewportW, camera.viewportH);
     }
@@ -437,7 +456,8 @@ export class UrbanMapLayer {
       camera,
       palette,
       cast,
-      part === "ground" ? "shadows" : part === "blocks" ? "bodies" : "all"
+      part === "ground" ? "shadows" : part === "all" ? "all" : "bodies",
+      part === "blocks" ? (b) => !b.overTrack : part === "roofs" ? (b) => Boolean(b.overTrack) : undefined
     );
 
     ctx.restore();
@@ -445,6 +465,8 @@ export class UrbanMapLayer {
     // Apartment block numbers stay upright, so they are drawn in screen space
     if (part !== "ground" && camera.zoom >= 0.85) {
       for (const b of this.buildings) {
+        if (part === "blocks" && b.overTrack) continue;
+        if (part === "roofs" && !b.overTrack) continue;
         drawApartmentNumber(ctx, camera, this.region, { ring: b.pts, cx: b.cx, cy: b.cy, area: b.area, h: b.height, kind: b.kind }, b.height, palette.night);
       }
     }
@@ -748,7 +770,8 @@ export class UrbanMapLayer {
     camera: DioramaCamera,
     palette: ResolvedMapPalette,
     cast?: ShadowCast,
-    mode: "all" | "shadows" | "bodies" = "all"
+    mode: "all" | "shadows" | "bodies" = "all",
+    include?: (b: ExtrudedUrbanBuilding) => boolean
   ): void {
     const up = camera.upVector();
     const view = camera.towardViewer();
@@ -768,8 +791,12 @@ export class UrbanMapLayer {
     const roofBase = palette.buildingRoof;
     const wallLight = shade(wallBase, 0.94);
     const wallDark = shade(wallBase, 0.74);
+    // Over-track concourse curtain wall: teal glass seen in Korail's official station photo.
+    const hallLight = night > 0.45 ? "#2F4F5A" : "#6E9EA3";
+    const hallDark = night > 0.45 ? "#22394A" : "#4E7C84";
 
     for (const b of sorted) {
+      if (include && !include(b)) continue;
       const h = b.height;
       const ux = up.ux * h;
       const uy = up.uy * h;
@@ -811,7 +838,9 @@ export class UrbanMapLayer {
         const len = Math.hypot(ex, ey) || 1;
         // A wall is lit when it faces away from where its shadow falls.
         const sunDot = -(nx * sunX + ny * sunY) / len;
-        ctx.fillStyle = sunDot > 0 ? wallLight : wallDark;
+        ctx.fillStyle = b.overTrack
+          ? sunDot > 0 ? hallLight : hallDark
+          : sunDot > 0 ? wallLight : wallDark;
         ctx.beginPath();
         ctx.moveTo(a[0], a[1]);
         ctx.lineTo(c[0], c[1]);
@@ -865,7 +894,9 @@ export class UrbanMapLayer {
       }
       ctx.closePath();
       const subject = { ring: pts, cx: b.cx, cy: b.cy, area: b.area, h, kind: b.kind };
-      const baseRoof = b.isLandmark
+      const baseRoof = b.overTrack
+        ? shade(roofBase, night > 0.45 ? 0.96 : 1.02)
+        : b.isLandmark
         ? shade(roofBase, night > 0.45 ? 1.24 : 1.08)
         : shade(roofBase, 0.92 + b.seed * 0.16);
       ctx.fillStyle = b.isLandmark ? baseRoof : regionalRoofColor(this.region, subject, baseRoof, night);

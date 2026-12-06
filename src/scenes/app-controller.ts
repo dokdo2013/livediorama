@@ -180,6 +180,8 @@ export class LiveDioramaApp {
   private readonly staticLayer = new StaticLayerCache();
   /** Buildings on their own layer, drawn over ground vehicles and their light beams. */
   private readonly blockLayer = new StaticLayerCache();
+  /** Over-track station roofs, painted after surface trains and platform canopies. */
+  private readonly roofLayer = new StaticLayerCache();
   private dpr = 1;
   private traffic: AmbientTraffic | null = null;
   private ambient: AmbientLife | null = null;
@@ -332,6 +334,7 @@ export class LiveDioramaApp {
     this.dpr = dpr;
     this.staticLayer.invalidate();
     this.blockLayer.invalidate();
+    this.roofLayer.invalidate();
     this.camera.setViewport(w, h);
     this.worldAtlas.setViewport(w, h);
   }
@@ -344,6 +347,7 @@ export class LiveDioramaApp {
     this.camera.setView(this.scene.view ?? HOUSE_VIEW);
     this.staticLayer.invalidate();
     this.blockLayer.invalidate();
+    this.roofLayer.invalidate();
     this.camera.fitDefault(center.x, center.y, 0.88, this.scene.defaultZoomScale ?? 1.12);
     // Deep link to an exact view: ?at=lon,lat,zoom (zoom in pixels per meter, optional).
     const at = detectInitialAt();
@@ -459,6 +463,7 @@ export class LiveDioramaApp {
     this.camera.setView(this.scene.view ?? HOUSE_VIEW);
     this.staticLayer.invalidate();
     this.blockLayer.invalidate();
+    this.roofLayer.invalidate();
     this.vesselStore.resetForScene(this.projection);
     this.vesselRenderer.setProjection(this.projection);
     this.corridorStore.resetForScene(this.projection);
@@ -484,6 +489,7 @@ export class LiveDioramaApp {
       this.mapLayer = new HarborMapLayer(mapData, this.projection, this.scene);
       this.staticLayer.invalidate();
     this.blockLayer.invalidate();
+    this.roofLayer.invalidate();
       this.traffic = new AmbientTraffic(
         this.mapLayer.roadChains,
         this.mapLayer.railChains,
@@ -537,6 +543,7 @@ export class LiveDioramaApp {
         this.inspect = null;
         this.staticLayer.invalidate();
     this.blockLayer.invalidate();
+    this.roofLayer.invalidate();
         this.aviationStore.setSampleFlights(flightsPayload?.flights ?? []);
         if (flightsPayload?.recordedAt) {
           this.timeEngine.setRecordedAt(flightsPayload.recordedAt);
@@ -568,6 +575,7 @@ export class LiveDioramaApp {
         this.urbanMapLayer = urban;
         this.staticLayer.invalidate();
     this.blockLayer.invalidate();
+    this.roofLayer.invalidate();
         const seeds = corridorPayload?.trains ?? corridorPayload?.buses ?? [];
         this.traffic = new AmbientTraffic(urban.roadChains, [], region);
         const urbanCenter = this.projection.lonLatToWorld(
@@ -2489,14 +2497,31 @@ export class LiveDioramaApp {
         this.blockLayer.draw(this.ctx, this.camera, this.dpr, staticKey, nowMs, (bakeCtx, bakeCamera) =>
           urban.drawStatic(bakeCtx, bakeCamera, palette, cast, "blocks")
         );
+        const surfaceOnly = pulled ? (v: RenderedCorridorVehicle) => !isBelow(v) : (v: RenderedCorridorVehicle) => (v.level ?? 0) >= 0;
+        const roofs = urban.hasOverTrackRoofs;
         this.corridorRenderer.draw(this.ctx, this.camera, corridors, palette, {
           selectedId: this.selectedId,
           hoveredId: this.hoveredId,
           nowSec,
-          only: pulled ? (v) => !isBelow(v) : (v) => (v.level ?? 0) >= 0,
+          only: surfaceOnly,
           append: !pulled,
+          skipLabels: roofs,
         });
         urban.drawProps(this.ctx, this.camera, palette, nowSec);
+        if (roofs) {
+          this.roofLayer.draw(this.ctx, this.camera, this.dpr, staticKey, nowMs, (bakeCtx, bakeCamera) =>
+            urban.drawStatic(bakeCtx, bakeCamera, palette, cast, "roofs")
+          );
+          // Train labels stay readable on top of the concourse roof instead of being clipped by it.
+          this.corridorRenderer.draw(this.ctx, this.camera, corridors, palette, {
+            selectedId: this.selectedId,
+            hoveredId: this.hoveredId,
+            nowSec,
+            only: surfaceOnly,
+            append: true,
+            labelsOnly: true,
+          });
+        }
         urban.drawOverhead(this.ctx, this.camera, palette);
         traffic?.draw(this.ctx, this.camera, palette, this.trafficClockSec, "deck", this.currentDemand());
         if (levels && pulled) {
