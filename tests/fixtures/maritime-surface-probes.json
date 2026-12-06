@@ -1,0 +1,420 @@
+{
+ "_source": "OSM via Overpass, 2026-12-07. surface: hand-picked points checked against Esri imagery. tunnels: midpoints of OSM tunnel=yes road/rail segments that lie in open water (>=60 m of water on all four sides) in the rebuilt map.",
+ "scenes": {
+  "singapore-strait": {
+   "surface": [
+    {
+     "expect": "land",
+     "name": "Sentosa",
+     "lonLat": [
+      103.824,
+      1.251
+     ]
+    },
+    {
+     "expect": "land",
+     "name": "Mount Faber",
+     "lonLat": [
+      103.8186,
+      1.2715
+     ]
+    },
+    {
+     "expect": "land",
+     "name": "Pulau Brani",
+     "lonLat": [
+      103.837,
+      1.261
+     ]
+    },
+    {
+     "expect": "water",
+     "name": "Singapore Strait",
+     "lonLat": [
+      103.79,
+      1.249
+     ]
+    },
+    {
+     "expect": "water",
+     "name": "Keppel channel",
+     "lonLat": [
+      103.829,
+      1.263
+     ]
+    }
+   ],
+   "tunnels": []
+  },
+  "port-of-los-angeles": {
+   "surface": [
+    {
+     "expect": "water",
+     "name": "LA Main Channel",
+     "lonLat": [
+      -118.2755,
+      33.745
+     ]
+    },
+    {
+     "expect": "water",
+     "name": "Long Beach outer harbor",
+     "lonLat": [
+      -118.215,
+      33.73
+     ]
+    },
+    {
+     "expect": "water",
+     "name": "Cerritos Channel",
+     "lonLat": [
+      -118.244,
+      33.7655
+     ]
+    },
+    {
+     "expect": "land",
+     "name": "Pier 400",
+     "lonLat": [
+      -118.2505,
+      33.7265
+     ]
+    },
+    {
+     "expect": "land",
+     "name": "Terminal Island",
+     "lonLat": [
+      -118.26,
+      33.755
+     ]
+    },
+    {
+     "expect": "land",
+     "name": "San Pedro",
+     "lonLat": [
+      -118.288,
+      33.745
+     ]
+    }
+   ],
+   "tunnels": []
+  },
+  "panama-canal": {
+   "surface": [
+    {
+     "expect": "water",
+     "name": "Miraflores Lake",
+     "lonLat": [
+      -79.603,
+      9.012
+     ]
+    },
+    {
+     "expect": "water",
+     "name": "Pacific approach",
+     "lonLat": [
+      -79.5755,
+      8.9685
+     ]
+    },
+    {
+     "expect": "land",
+     "name": "east bank",
+     "lonLat": [
+      -79.57,
+      9.0
+     ]
+    },
+    {
+     "expect": "land",
+     "name": "west bank",
+     "lonLat": [
+      -79.615,
+      8.98
+     ]
+    }
+   ],
+   "tunnels": []
+  },
+  "hamburg-port": {
+   "surface": [
+    {
+     "expect": "water",
+     "name": "Norderelbe",
+     "lonLat": [
+      9.948,
+      53.5425
+     ]
+    },
+    {
+     "expect": "water",
+     "name": "Koehlbrand",
+     "lonLat": [
+      9.9385,
+      53.526
+     ]
+    },
+    {
+     "expect": "land",
+     "name": "Burchardkai",
+     "lonLat": [
+      9.932,
+      53.532
+     ]
+    },
+    {
+     "expect": "land",
+     "name": "HafenCity",
+     "lonLat": [
+      9.995,
+      53.542
+     ]
+    },
+    {
+     "expect": "land",
+     "name": "Altona",
+     "lonLat": [
+      9.945,
+      53.55
+     ]
+    }
+   ],
+   "tunnels": [
+    {
+     "name": "motorway",
+     "way": 3127133,
+     "lonLat": [
+      9.91279,
+      53.5431
+     ]
+    }
+   ]
+  },
+  "sydney-harbour": {
+   "surface": [
+    {
+     "expect": "water",
+     "name": "Port Jackson channel",
+     "lonLat": [
+      151.226,
+      -33.8515
+     ]
+    },
+    {
+     "expect": "water",
+     "name": "Circular Quay basin",
+     "lonLat": [
+      151.2105,
+      -33.8585
+     ]
+    },
+    {
+     "expect": "land",
+     "name": "Sydney CBD",
+     "lonLat": [
+      151.207,
+      -33.8688
+     ]
+    },
+    {
+     "expect": "land",
+     "name": "North Sydney",
+     "lonLat": [
+      151.207,
+      -33.84
+     ]
+    },
+    {
+     "expect": "land",
+     "name": "Bennelong Point",
+     "lonLat": [
+      151.215,
+      -33.8575
+     ]
+    }
+   ],
+   "tunnels": [
+    {
+     "name": "Sydney Harbour Tunnel",
+     "way": 5011620,
+     "lonLat": [
+      151.21355,
+      -33.85539
+     ]
+    },
+    {
+     "name": "subway",
+     "way": 1100743909,
+     "lonLat": [
+      151.20362,
+      -33.85156
+     ]
+    }
+   ]
+  },
+  "hong-kong-port": {
+   "surface": [
+    {
+     "expect": "water",
+     "name": "Victoria Harbour",
+     "lonLat": [
+      114.165,
+      22.2895
+     ]
+    },
+    {
+     "expect": "water",
+     "name": "Rambler Channel",
+     "lonLat": [
+      114.118,
+      22.33
+     ]
+    },
+    {
+     "expect": "land",
+     "name": "Kowloon Nathan Road",
+     "lonLat": [
+      114.172,
+      22.305
+     ]
+    },
+    {
+     "expect": "land",
+     "name": "Central",
+     "lonLat": [
+      114.158,
+      22.28
+     ]
+    },
+    {
+     "expect": "land",
+     "name": "Sham Shui Po",
+     "lonLat": [
+      114.16,
+      22.33
+     ]
+    },
+    {
+     "expect": "land",
+     "name": "Stonecutters Island",
+     "lonLat": [
+      114.138,
+      22.321
+     ]
+    }
+   ],
+   "tunnels": [
+    {
+     "name": "Lantau and Airport Railway",
+     "way": 220134584,
+     "lonLat": [
+      114.15556,
+      22.29624
+     ]
+    },
+    {
+     "name": "MTR Tsuen Wan Line",
+     "way": 249200777,
+     "lonLat": [
+      114.17256,
+      22.29218
+     ]
+    },
+    {
+     "name": "MTR East Rail Line",
+     "way": 263468704,
+     "lonLat": [
+      114.18457,
+      22.28579
+     ]
+    },
+    {
+     "name": "Central Wan Chai Bypass",
+     "way": 288198075,
+     "lonLat": [
+      114.1877,
+      22.28603
+     ]
+    },
+    {
+     "name": "Cross-Harbour Tunnel",
+     "way": 958534955,
+     "lonLat": [
+      114.18188,
+      22.2918
+     ]
+    },
+    {
+     "name": "Western Harbour Crossing",
+     "way": 1195057122,
+     "lonLat": [
+      114.15142,
+      22.2954
+     ]
+    }
+   ]
+  },
+  "rotterdam-port": {
+   "surface": [
+    {
+     "expect": "water",
+     "name": "Nieuwe Maas",
+     "lonLat": [
+      4.452,
+      51.9005
+     ]
+    },
+    {
+     "expect": "water",
+     "name": "Waalhaven",
+     "lonLat": [
+      4.445,
+      51.891
+     ]
+    },
+    {
+     "expect": "land",
+     "name": "Rotterdam centrum",
+     "lonLat": [
+      4.475,
+      51.917
+     ]
+    },
+    {
+     "expect": "land",
+     "name": "Charlois",
+     "lonLat": [
+      4.47,
+      51.885
+     ]
+    }
+   ],
+   "tunnels": [
+    {
+     "name": "Maastunnel",
+     "way": 7514714,
+     "lonLat": [
+      4.46802,
+      51.89949
+     ]
+    },
+    {
+     "name": "rail",
+     "way": 186786245,
+     "lonLat": [
+      4.49943,
+      51.91366
+     ]
+    },
+    {
+     "name": "Erasmuslijn",
+     "way": 207219696,
+     "lonLat": [
+      4.48651,
+      51.91017
+     ]
+    }
+   ]
+  }
+ }
+}

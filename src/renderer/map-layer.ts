@@ -38,6 +38,8 @@ interface ProjectedPoly {
   pts: [number, number][];
   closed?: boolean;
   kind?: string;
+  /** Inner rings (islands inside a water area); painted with the even-odd rule. */
+  holes?: [number, number][][];
 }
 
 interface ProjectedLandmark extends LandmarkDef {
@@ -150,6 +152,8 @@ export class HarborMapLayer {
 
   private readonly region: RegionStyle;
   private crosswalks: Crosswalk[] = [];
+  /** Land rings wound the same way, so one nonzero clip path is their union. */
+  private readonly landClip: [number, number][][];
 
   constructor(mapData: OsmMapData, projection: LocalProjection, scene: SceneManifest) {
     this.projection = projection;
@@ -170,10 +174,15 @@ export class HarborMapLayer {
         closed: g.closed,
         kind: g.kind,
         pts: projPts(g.pts),
+        ...(g.holes?.length ? { holes: g.holes.map(projPts) } : {}),
       }));
 
     const L = mapData.layers;
     this.landPolygons = mapLayer(L.landPolygons);
+    this.landClip = this.landPolygons.map((p) => {
+      const ring = openRing(p.pts);
+      return signedArea(ring) < 0 ? [...ring].reverse() : ring;
+    });
     this.waterPolygons = mapLayer(L.waterPolygons);
     this.coastlines = mapLayer(L.coastlines);
     this.landuse = mapLayer(L.landuse);
@@ -351,7 +360,7 @@ export class HarborMapLayer {
 
   private isLand(x: number, y: number): boolean {
     for (const wp of this.waterPolygons) {
-      if (pointInPolygon(x, y, wp.pts)) return false;
+      if (pointInPolygon(x, y, wp.pts) && !wp.holes?.some((h) => pointInPolygon(x, y, h))) return false;
     }
     for (const lp of this.landPolygons) {
       if (pointInPolygon(x, y, lp.pts)) return true;
@@ -399,6 +408,14 @@ export class HarborMapLayer {
       if (a !== b) return a ? [-nx, -ny] : [nx, ny];
     }
     return [nx, ny];
+  }
+
+  /** Adds a closed ring to the current path without starting a new one. */
+  private traceSubpath(ctx: CanvasRenderingContext2D, pts: [number, number][]): void {
+    if (!pts || pts.length < 3) return;
+    ctx.moveTo(pts[0][0], pts[0][1]);
+    for (let i = 1; i < pts.length; i++) ctx.lineTo(pts[i][0], pts[i][1]);
+    ctx.closePath();
   }
 
   private tracePath(ctx: CanvasRenderingContext2D, pts: [number, number][], close = false): void {
@@ -529,7 +546,14 @@ export class HarborMapLayer {
     }
     ctx.restore();
 
-    // 4. Landuse (parks, port yards, industrial zones)
+    // 4. Landuse (parks, port yards, industrial zones), clipped to the land: OSM
+    //    areas such as a port's industrial zone often span the harbour water too.
+    ctx.save();
+    if (this.landClip.length) {
+      ctx.beginPath();
+      for (const ring of this.landClip) this.traceSubpath(ctx, ring);
+      ctx.clip();
+    }
     for (const lu of this.landuse) {
       this.tracePath(ctx, lu.pts, true);
       if (lu.kind === "park" || lu.kind === "grass" || lu.kind === "recreation_ground") {
@@ -541,12 +565,14 @@ export class HarborMapLayer {
       }
       ctx.fill();
     }
+    ctx.restore();
 
-    // 5. Inland water cutouts
+    // 5. Inland water cutouts (islands inside a water multipolygon stay land)
     for (const wp of this.waterPolygons) {
       this.tracePath(ctx, wp.pts, true);
+      for (const hole of wp.holes ?? []) this.traceSubpath(ctx, hole);
       ctx.fillStyle = palette.seaMid;
-      ctx.fill();
+      ctx.fill("evenodd");
       ctx.strokeStyle = palette.landStroke;
       ctx.lineWidth = Math.max(1.5, 1.0 / camera.zoom);
       ctx.stroke();

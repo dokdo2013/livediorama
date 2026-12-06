@@ -287,6 +287,8 @@ export interface OsmPolygon {
   level?: string;
   /** OSM `covered=yes` (roofed walkway) on bridges, when the map data carries it. */
   covered?: boolean;
+  /** Inner rings cut out of the polygon (islands inside a water multipolygon). */
+  holes?: [number, number][][];
 }
 
 export interface OsmCrane {
