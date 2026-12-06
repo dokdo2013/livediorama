@@ -17,7 +17,7 @@ when the direct adsb.fi call fails.
 - Code and secret: `~/.local/opt/ld-adsb-relay/` (`relay.py`, `secret` 0600, `relay.sock`, logs).
 - launchd: `com.haenu.ld-adsb-relay` (relay) and `com.haenu.ld-adsb-relay-tunnel` (cloudflared).
 - Dedicated Cloudflare Tunnel `ld-adsb-relay`, ingress `ld-relay.haenu.com` -> `unix:.../relay.sock`.
-- Cloudflare Pages env (production and preview): `RELAY_URL=https://ld-relay.haenu.com`, `RELAY_SECRET` (1Password Engineering, "LiveDiorama ADS-B relay (RELAY_SECRET)").
+- Cloudflare Pages env (production and preview, both `secret_text`: with `wrangler.toml` in the repo, plain-text dashboard vars are dropped from deployments): `RELAY_URL=https://ld-relay.haenu.com`, `RELAY_SECRET` (1Password Engineering, "LiveDiorama ADS-B relay (RELAY_SECRET)").
 
 To update the code: copy `relay.py` into `~/.local/opt/ld-adsb-relay/` and run
 `launchctl kickstart -k gui/$(id -u)/com.haenu.ld-adsb-relay`.
