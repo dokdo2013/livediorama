@@ -256,6 +256,7 @@ export const SEOUL_EXPRESS_BUS_SCENE: SceneManifest = {
 
 export const INCHEON_AIRPORT_SCENE: SceneManifest = {
   id: "incheon-airport",
+  region: "kr-seoul",
   domain: "aviation",
   countryCode: "KR",
   code: "RKSI · ICN",
@@ -378,6 +379,40 @@ export const TOKYO_STATION_SCENE: SceneManifest = {
   defaultZoneKey: "zoneTokyoMarunouchi",
 };
 
+export const SAN_FRANCISCO_AIRPORT_SCENE: SceneManifest = {
+  id: "san-francisco-airport",
+  region: "us-ca",
+  domain: "aviation",
+  countryCode: "US",
+  code: "KSFO · SFO",
+  nameEn: "San Francisco Int'l Airport",
+  nameKo: "샌프란시스코 공항",
+  shortEn: "SFO",
+  shortKo: "SFO 공항",
+  bbox: { minLat: 37.596, minLon: -122.410, maxLat: 37.644, maxLon: -122.342 },
+  aisBbox: { minLat: 37.596, minLon: -122.410, maxLat: 37.644, maxLon: -122.342 },
+  defaultCenter: { lon: -122.376, lat: 37.618 },
+  defaultZoomScale: 1.05,
+  view: { headingDeg: 28, tiltDeg: 45 },
+  weatherStation: "KSFO",
+  mapUrl: "/scenes/san-francisco-airport/data/map-osm.json",
+  sampleReplayUrl: "/scenes/san-francisco-airport/data/sample-flights.json",
+  sampleFlightsUrl: "/scenes/san-francisco-airport/data/sample-flights.json",
+  channelCoords: [],
+  containerYards: [],
+  seasonalAnchors: [
+    // International Terminal Forecourt & Terminal 2 Courtyard Trees
+    { lon: -122.3895, lat: 37.6152, kind: "tree", scale: 1.25 },
+    { lon: -122.3832, lat: 37.6156, kind: "tree", scale: 1.1 },
+  ],
+  zones: [
+    { key: "zoneSfoTerminals", lon: -122.386, lat: 37.6156, radiusM: 950 },
+    { key: "zoneSfoRunway28", lon: -122.372, lat: 37.619, radiusM: 1800 },
+    { key: "zoneSfoRunway01", lon: -122.375, lat: 37.617, radiusM: 1600 },
+  ],
+  defaultZoneKey: "zoneSfoTerminals",
+};
+
 export const SCENE_MAP = {
   "busan-north-port": BUSAN_NORTH_PORT_SCENE,
   "busan-new-port": BUSAN_NEW_PORT_SCENE,
@@ -386,6 +421,7 @@ export const SCENE_MAP = {
   "incheon-airport": INCHEON_AIRPORT_SCENE,
   "rotterdam-port": ROTTERDAM_PORT_SCENE,
   "tokyo-station": TOKYO_STATION_SCENE,
+  "san-francisco-airport": SAN_FRANCISCO_AIRPORT_SCENE,
 } as const satisfies Record<LiveSceneId, SceneManifest>;
 
 export const SCENE_LIST: readonly SceneManifest[] = Object.values(SCENE_MAP);
@@ -646,18 +682,18 @@ export const GLOBAL_SCENE_CATALOG: readonly GlobalSceneCatalogEntry[] = [
   {
     id: "san-francisco-airport",
     domain: "aviation",
-    status: "blueprint",
+    status: "live",
     countryCode: "US",
     code: "KSFO · SFO",
-    nameEn: "San Francisco Airport",
+    nameEn: "San Francisco Int'l Airport",
     nameKo: "샌프란시스코 공항",
     shortEn: "SFO",
     shortKo: "SFO 공항",
-    coords: { lon: -122.379, lat: 37.6213 },
-    summaryEn: "Dual parallel bay approaches (28L/28R) honoring the Tiny SFO inspiration.",
-    summaryKo: "Tiny SFO 오마주: 샌프란시스코 만 28L/28R 동시 평행 착륙 디오라마.",
-    feeds: ["OpenSky ADS-B", "FAA SWIM / METAR (KSFO)"],
-    verticalLayers: ["Ground Taxiways", "Crosswind Runways", "Bay Approach (0..2500m MSL)"],
+    coords: { lon: -122.376, lat: 37.618 },
+    summaryEn: "Tiny SFO homage: side-by-side 28L/28R San Francisco Bay approaches, 01L/01R departures, 136 jet bridges, and live KSFO METAR.",
+    summaryKo: "Tiny SFO 오마주: 샌프란시스코만 28L·28R 동시 평행 착륙, 01L·01R 교차 이륙, 136개 탑승교와 실시간 KSFO 기상.",
+    feeds: ["adsb.fi / OpenSky ADS-B", "NOAA METAR (KSFO)", "OpenStreetMap Airfield"],
+    verticalLayers: ["Bay Shoreline & Aprons", "Intersecting Runways 28/01", "Bay Approach (0..2500m MSL)"],
   },
 ];
 

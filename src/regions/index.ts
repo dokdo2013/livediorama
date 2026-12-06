@@ -231,6 +231,39 @@ export const NL_ROTTERDAM: RegionStyle = {
   },
 };
 
+export const US_CALIFORNIA: RegionStyle = {
+  id: "us-ca",
+  label: ["California, USA", "미국 캘리포니아"],
+  driveSide: "right",
+  streetMix: [
+    ...privateCars(72),
+    { kind: "taxi", color: "#F2C94C", accent: "#1F2937", label: ["Bay Area yellow cab", "샌프란시스코 옐로캡"], share: 5 },
+    { kind: "bus", color: "#F5F7FA", accent: "#005DAA", label: ["Airport shuttle / SamTrans", "공항 셔틀 · 시내버스"], share: 9 },
+    { kind: "van", color: "#F2F0EA", label: ["Delivery van", "배송 밴"], share: 7 },
+    { kind: "truck", color: "#E9ECF0", label: ["Freight truck", "화물 트럭"], share: 7 },
+  ],
+  heavyMix: [
+    ...privateCars(64),
+    { kind: "bus", color: "#F5F7FA", accent: "#005DAA", label: ["Express airport coach", "공항 리무진 버스"], share: 8 },
+    ...BOX_TRUCKS.map((v) => ({ ...v, share: 3.5 })),
+    { kind: "tanker", color: "#B3402F", label: ["Jet fuel tanker", "항공유 탱크로리"], share: 4 },
+  ],
+  road: {
+    centerLine: "#F2C14E",
+    laneLine: "#FFFFFF",
+    crosswalks: true,
+  },
+  roofs: {
+    tints: [
+      { color: "#9C8F82", share: 0.24 },
+      { color: "#6F7D8C", share: 0.16 },
+    ],
+    tankShare: 0.02,
+    tankColors: ["#B8C0C8"],
+    apartmentNumbers: false,
+  },
+};
+
 export const GENERIC_REGION: RegionStyle = {
   id: "generic",
   label: ["Generic", "기본"],
@@ -256,6 +289,7 @@ export const REGION_STYLES: Record<string, RegionStyle> = {
   [KR_BUSAN.id]: KR_BUSAN,
   [JP_TOKYO.id]: JP_TOKYO,
   [NL_ROTTERDAM.id]: NL_ROTTERDAM,
+  [US_CALIFORNIA.id]: US_CALIFORNIA,
   [GENERIC_REGION.id]: GENERIC_REGION,
 };
 

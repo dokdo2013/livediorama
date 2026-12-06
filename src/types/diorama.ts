@@ -14,9 +14,9 @@ export type LiveSceneId =
   | "seoul-express-bus"
   | "incheon-airport"
   | "rotterdam-port"
-  | "tokyo-station";
+  | "tokyo-station"
+  | "san-francisco-airport";
 export type BlueprintSceneId =
-  | "san-francisco-airport"
   | "shinjuku-busta"
   | "singapore-strait"
   | "london-heathrow"

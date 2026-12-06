@@ -8,10 +8,12 @@ import {
   estimateBuildingHeight,
   hash01,
   openRing,
+  pointInPolygon,
   shade,
   signedArea,
   type Pt,
 } from "./diorama/geometry";
+import type { CalloutTarget } from "./diorama/callout";
 import { resolveNonOverlappingLabels, type LabelCandidate } from "./vessel-sprites";
 import type { GeoBBox, LandmarkDef, OsmPolygon } from "../types/diorama";
 
@@ -35,6 +37,7 @@ export interface AirportGateFeature {
 export interface AirportMapData {
   scene: string;
   domain: "aviation";
+  tower?: { lon: number; lat: number; height?: number };
   bbox: GeoBBox;
   attribution: string;
   landmarks: LandmarkDef[];
@@ -98,7 +101,7 @@ interface ProjectedLandmark extends LandmarkDef {
   y: number;
 }
 
-const PARKED_LIVERIES: ReadonlyArray<{ fuselage: string; tail: string; heavy: boolean }> = [
+const ICN_LIVERIES: ReadonlyArray<{ fuselage: string; tail: string; heavy: boolean }> = [
   { fuselage: "#5ABCE6", tail: "#0E4DA4", heavy: true },  // Korean Air widebody
   { fuselage: "#5ABCE6", tail: "#0E4DA4", heavy: false }, // Korean Air narrowbody
   { fuselage: "#F4F3EE", tail: "#C93232", heavy: true },  // Asiana widebody
@@ -110,14 +113,27 @@ const PARKED_LIVERIES: ReadonlyArray<{ fuselage: string; tail: string; heavy: bo
   { fuselage: "#ECE7DD", tail: "#4D148C", heavy: true },  // Cargo
 ];
 
+const SFO_LIVERIES: ReadonlyArray<{ fuselage: string; tail: string; heavy: boolean }> = [
+  { fuselage: "#F7F9FC", tail: "#005DAA", heavy: true },  // United Airlines widebody (B77W/B789)
+  { fuselage: "#F7F9FC", tail: "#005DAA", heavy: false }, // United Airlines narrowbody (B738/B38M)
+  { fuselage: "#FFFFFF", tail: "#01426A", heavy: false }, // Alaska Airlines
+  { fuselage: "#F5F8FC", tail: "#003366", heavy: false }, // Delta Air Lines
+  { fuselage: "#FFFFFF", tail: "#C8102E", heavy: false }, // American / Air Canada
+  { fuselage: "#5ABCE6", tail: "#0E4DA4", heavy: true },  // Korean Air (ICN-SFO)
+  { fuselage: "#FFFFFF", tail: "#C89B3C", heavy: true },  // Singapore Airlines (SIN-SFO)
+  { fuselage: "#F5F8FC", tail: "#0B2D6E", heavy: true },  // Lufthansa / ANA / British Airways
+  { fuselage: "#304CB2", tail: "#E51D23", heavy: false }, // Southwest Airlines
+];
+
 /**
- * High-Craft 2.5D Airfield Diorama Renderer (Incheon International Airport & Aviation scenes).
- * Renders multipolygon T1/Concourse/T2 terminal halls with roof rib detailing & glass night glow,
- * 85 elevated jet bridges, 100m central control tower with rotating green/white airport beacon,
- * 4 parallel runways with painted runway numbers, piano-key thresholds, PAPI 4-lamp lights,
+ * High-Craft 2.5D Airfield Diorama Renderer (Incheon, San Francisco & global Aviation scenes).
+ * Renders multipolygon terminal halls with roof rib detailing & glass night glow,
+ * elevated jet bridges, signature control tower with rotating green/white airport beacon,
+ * parallel/crosswind runways with painted runway numbers, piano-key thresholds, PAPI 4-lamp lights,
  * sequenced ALS approach strobes, docked turnaround aircraft, and animated apron GSE vehicles.
  */
 export class AirportMapLayer {
+  private readonly sceneId: string;
   private readonly water: Pt[][];
   private readonly runways: ProjectedRunway[];
   private readonly taxiways: Pt[][];
@@ -131,9 +147,11 @@ export class AirportMapLayer {
   private readonly parkedStands: ParkedGateStand[];
   private readonly gseLoops: GseLoop[];
   private readonly towerPos: Pt;
+  private readonly towerHeight: number;
   private readonly landmarks: ProjectedLandmark[];
 
   constructor(data: AirportMapData, projection: LocalProjection) {
+    this.sceneId = data.scene;
     const toWorld = (pts: [number, number][]): Pt[] =>
       pts.map(([lon, lat]) => {
         const p = projection.lonLatToWorld(lon, lat);
@@ -240,14 +258,25 @@ export class AirportMapLayer {
       return { ...lm, x: p.x, y: p.y };
     });
 
-    // Build realistic docked turnaround aircraft spaced cleanly across T1, Concourse, and T2 gates
+    // Resolve signature ATC Control Tower coordinates & height from scene data or station landmark
+    const towerLm = this.landmarks.find((l) => l.kind === "station");
+    if (data.tower) {
+      const tw = projection.lonLatToWorld(data.tower.lon, data.tower.lat);
+      this.towerPos = [tw.x, tw.y];
+      this.towerHeight = data.tower.height ?? 85;
+    } else if (towerLm) {
+      this.towerPos = [towerLm.x, towerLm.y];
+      this.towerHeight = 100;
+    } else {
+      const tw = projection.lonLatToWorld(126.4482, 37.4525);
+      this.towerPos = [tw.x, tw.y];
+      this.towerHeight = 100;
+    }
+
+    // Build realistic docked turnaround aircraft spaced cleanly across terminal gates
     this.parkedStands = this.buildParkedStands();
 
-    // Central ICN Control Tower position (between T1 and Boarding Concourse)
-    const tw = projection.lonLatToWorld(126.4482, 37.4525);
-    this.towerPos = [tw.x, tw.y];
-
-    // Animated Apron GSE (Ground Support Equipment) loops around T1, Concourse, and T2 aprons
+    // Animated Apron GSE (Ground Support Equipment) loops around terminal aprons
     this.gseLoops = this.buildGseLoops(projection);
   }
 
@@ -269,13 +298,18 @@ export class AirportMapLayer {
       .filter((b) => b.isTerminal)
       .map((b) => [b.cx, b.cy] as Pt);
 
-    // T2 is north of the concourse (smaller y in local meters) and is Korean Air / SkyTeam hub
+    const isIcn = this.sceneId === "incheon-airport";
+    const isSfo = this.sceneId === "san-francisco-airport";
+    const paletteSet = isSfo ? SFO_LIVERIES : ICN_LIVERIES;
+
+    // T2 is north of the concourse (smaller y in local meters) at ICN; T3/Intl G is north at SFO
     const t2ThresholdY =
       this.landmarks.find((l) => l.id === "icn-concourse")?.y ?? -200;
+    const sfoCenterY = this.towerPos[1];
 
     for (let i = 0; i < this.gates.length; i++) {
       const [gx, gy] = this.gates[i];
-      // Enforce >= 72m separation so parked aircraft fill T1, Concourse, and T2 cleanly without overlap
+      // Enforce >= 72m separation so parked aircraft fill terminal gates cleanly without overlap
       if (stands.some((s) => Math.hypot(s.x - gx, s.y - gy) < 72)) continue;
       if (hash01(gx * 0.13, gy * 0.17) < 0.18) continue;
 
@@ -292,13 +326,14 @@ export class AirportMapLayer {
       }
       const ang = Math.atan2(nearCy - gy, nearCx - gx);
       const r = hash01(gx * 0.31, gy * 0.23);
-      // Terminal 2 (north): predominantly Korean Air SkyTeam blue widebodies + Delta/Air France/KLM
-      const isT2 = gy < t2ThresholdY - 250;
-      const livery = isT2
-        ? r < 0.68
-          ? PARKED_LIVERIES[r < 0.45 ? 0 : 1]
-          : PARKED_LIVERIES[7]
-        : PARKED_LIVERIES[Math.floor(r * PARKED_LIVERIES.length)];
+      let livery = paletteSet[Math.floor(r * paletteSet.length)];
+      if (isIcn && gy < t2ThresholdY - 250) {
+        // ICN Terminal 2 (north): predominantly Korean Air SkyTeam blue widebodies + Delta/AF/KLM
+        livery = r < 0.68 ? ICN_LIVERIES[r < 0.45 ? 0 : 1] : ICN_LIVERIES[7];
+      } else if (isSfo && gy < sfoCenterY) {
+        // SFO Terminal 3 & International G (north): United Airlines flagship hub + Star Alliance widebodies
+        livery = r < 0.64 ? SFO_LIVERIES[r < 0.42 ? 0 : 1] : SFO_LIVERIES[r < 0.82 ? 7 : 6];
+      }
 
       stands.push({
         x: gx - Math.cos(ang) * 26,
@@ -314,50 +349,79 @@ export class AirportMapLayer {
   }
 
   private buildGseLoops(projection: LocalProjection): GseLoop[] {
-    const toPts = (coords: [number, number][]): Pt[] =>
-      coords.map(([lon, lat]) => {
-        const p = projection.lonLatToWorld(lon, lat);
-        return [p.x, p.y];
-      });
-    const routes: [number, number][][] = [
-      // T1 North Apron service road
-      [
-        [126.4472, 37.4508],
-        [126.4508, 37.4518],
-        [126.4552, 37.4526],
-        [126.4545, 37.4502],
-        [126.4480, 37.4494],
-        [126.4472, 37.4508],
-      ],
-      // Boarding Concourse perimeter service loop
-      [
-        [126.4418, 37.4556],
-        [126.4455, 37.4576],
-        [126.4492, 37.4566],
-        [126.4456, 37.4546],
-        [126.4418, 37.4556],
-      ],
-      // T2 South & East Apron service loop
-      [
-        [126.4310, 37.4666],
-        [126.4348, 37.4660],
-        [126.4384, 37.4676],
-        [126.4352, 37.4694],
-        [126.4310, 37.4666],
-      ],
-      // Cargo Terminal Ramp service corridor
-      [
-        [126.4478, 37.4658],
-        [126.4518, 37.4674],
-        [126.4535, 37.4702],
-        [126.4492, 37.4692],
-        [126.4478, 37.4658],
-      ],
-    ];
     const colors = ["#F5C542", "#FFFFFF", "#4ADE9B", "#FF9B54"];
+    let worldRoutes: Pt[][] = [];
+
+    if (this.sceneId === "incheon-airport") {
+      const toPts = (coords: [number, number][]): Pt[] =>
+        coords.map(([lon, lat]) => {
+          const p = projection.lonLatToWorld(lon, lat);
+          return [p.x, p.y];
+        });
+      const icnRoutes: [number, number][][] = [
+        // T1 North Apron service road
+        [
+          [126.4472, 37.4508],
+          [126.4508, 37.4518],
+          [126.4552, 37.4526],
+          [126.4545, 37.4502],
+          [126.4480, 37.4494],
+          [126.4472, 37.4508],
+        ],
+        // Boarding Concourse perimeter service loop
+        [
+          [126.4418, 37.4556],
+          [126.4455, 37.4576],
+          [126.4492, 37.4566],
+          [126.4456, 37.4546],
+          [126.4418, 37.4556],
+        ],
+        // T2 South & East Apron service loop
+        [
+          [126.4310, 37.4666],
+          [126.4348, 37.4660],
+          [126.4384, 37.4676],
+          [126.4352, 37.4694],
+          [126.4310, 37.4666],
+        ],
+        // Cargo Terminal Ramp service corridor
+        [
+          [126.4478, 37.4658],
+          [126.4518, 37.4674],
+          [126.4535, 37.4702],
+          [126.4492, 37.4692],
+          [126.4478, 37.4658],
+        ],
+      ];
+      worldRoutes = icnRoutes.map(toPts);
+    } else {
+      // Data-driven apron GSE loops derived from largest terminal building perimeters
+      const terminals = this.buildings
+        .filter((b) => b.isTerminal)
+        .sort((a, b) => Math.abs(signedArea(b.pts)) - Math.abs(signedArea(a.pts)))
+        .slice(-4);
+      for (const b of terminals) {
+        let minX = Infinity, maxX = -Infinity, minY = Infinity, maxY = -Infinity;
+        for (const [x, y] of b.pts) {
+          if (x < minX) minX = x;
+          if (x > maxX) maxX = x;
+          if (y < minY) minY = y;
+          if (y > maxY) maxY = y;
+        }
+        const pad = 28;
+        worldRoutes.push([
+          [minX - pad, minY - pad],
+          [maxX + pad, minY - pad],
+          [maxX + pad, maxY + pad],
+          [minX - pad, maxY + pad],
+          [minX - pad, minY - pad],
+        ]);
+      }
+    }
+
     const loops: GseLoop[] = [];
-    for (let r = 0; r < routes.length; r++) {
-      const pts = toPts(routes[r]);
+    for (let r = 0; r < worldRoutes.length; r++) {
+      const pts = worldRoutes[r];
       for (let k = 0; k < 4; k++) {
         loops.push({
           pts,
@@ -707,7 +771,7 @@ export class AirportMapLayer {
   ): void {
     const [tx, ty] = this.towerPos;
     const up = camera.upVector();
-    const h = 100; // ICN Control Tower is 100.4m tall
+    const h = this.towerHeight;
     const rBase = 12;
     const rCab = 21;
 
@@ -905,8 +969,8 @@ export class AirportMapLayer {
       }
     }
 
-    // 4. Rotating civilian airport beacon on top of 100m Control Tower (alternating green & white flash)
-    const beaconPos = camera.worldToScreen(this.towerPos[0], this.towerPos[1], 112);
+    // 4. Rotating civilian airport beacon on top of Control Tower (alternating green & white flash)
+    const beaconPos = camera.worldToScreen(this.towerPos[0], this.towerPos[1], this.towerHeight + 12);
     const spin = nowSec * 2.2;
     const isGreen = Math.sin(spin) >= 0;
     const flash = Math.pow(Math.abs(Math.sin(spin)), 2.2);
@@ -951,7 +1015,12 @@ export class AirportMapLayer {
     ctx.save();
     ctx.font = '600 11px "IBM Plex Sans", "IBM Plex Sans KR", sans-serif';
     for (const lm of this.landmarks) {
-      const z = lm.kind === "station" ? 116 : lm.kind === "terminal" || lm.kind === "concourse" ? 34 : 6;
+      const z =
+        lm.kind === "station"
+          ? this.towerHeight + 16
+          : lm.kind === "terminal" || lm.kind === "concourse"
+            ? 34
+            : 6;
       const p = camera.worldToScreen(lm.x, lm.y, z);
       if (p.sx < 40 || p.sx > camera.viewportW - 40 || p.sy < 40 || p.sy > camera.viewportH - 40) {
         continue;
@@ -1114,6 +1183,55 @@ export class AirportMapLayer {
         ctx.restore();
       }
     }
+  }
+
+  /** Pick an airfield landmark (Control Tower or extruded terminal/hangar) for callout inspection. */
+  pickFeature(camera: DioramaCamera, px: number, py: number): CalloutTarget | null {
+    // 1. Signature ATC Control Tower
+    const cab = camera.worldToScreen(this.towerPos[0], this.towerPos[1], this.towerHeight);
+    if (Math.hypot(px - cab.sx, py - cab.sy) <= 24) {
+      const lm = this.landmarks.find((l) => l.kind === "station");
+      return {
+        title: lm ? [lm.en, lm.ko] : ["ATC Control Tower", "공항 관제탑"],
+        detail: [
+          `${Math.round(this.towerHeight)}m · Rotating Green/White Beacon`,
+          `높이 ${Math.round(this.towerHeight)}m · 회전 항공등대`,
+        ],
+        x: this.towerPos[0],
+        y: this.towerPos[1],
+        z: this.towerHeight + 8,
+        noExaggeration: true,
+      };
+    }
+
+    // 2. Extruded airport buildings & terminals (nearest to viewer first)
+    const up = camera.upVector();
+    const world = camera.screenToWorld(px, py);
+    const ordered = [...this.buildings].sort(
+      (a, b) => camera.depthOf(b.cx, b.cy) - camera.depthOf(a.cx, a.cy)
+    );
+    for (const b of ordered) {
+      const rx = world.wx - up.ux * b.height;
+      const ry = world.wy - up.uy * b.height;
+      if (pointInPolygon(rx, ry, b.pts) || pointInPolygon(world.wx, world.wy, b.pts)) {
+        const label =
+          b.name || (b.isTerminal ? "Passenger Terminal" : b.kind === "hangar" ? "Aircraft Hangar" : "Airfield Facility");
+        const koType = b.isTerminal ? "여객 터미널" : b.kind === "hangar" ? "항공기 격납고" : "공항 시설";
+        return {
+          title: [label, b.name || koType],
+          detail: [
+            `${b.isTerminal ? "Terminal" : "Airfield structure"} · ~${Math.round(b.height)}m`,
+            `${koType} · 높이 약 ${Math.round(b.height)}m`,
+          ],
+          x: b.cx,
+          y: b.cy,
+          z: b.height,
+          ring: b.pts,
+          noExaggeration: true,
+        };
+      }
+    }
+    return null;
   }
 
   private tracePoly(ctx: CanvasRenderingContext2D, pts: readonly Pt[], closed: boolean): void {

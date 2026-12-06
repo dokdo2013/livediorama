@@ -1796,9 +1796,12 @@ export class LiveDioramaApp {
         this.worldHovered = hit;
         this.canvas.classList.toggle("is-pointer", Boolean(hit));
       } else if (this.isAviationScene()) {
-        const hit = this.aircraftRenderer.pick(e.clientX - rect.left, e.clientY - rect.top);
+        const px = e.clientX - rect.left;
+        const py = e.clientY - rect.top;
+        const hit = this.aircraftRenderer.pick(px, py);
         this.hoveredId = hit;
-        this.canvas.classList.toggle("is-pointer", Boolean(hit));
+        const other = !hit && this.airportMapLayer?.pickFeature(this.camera, px, py);
+        this.canvas.classList.toggle("is-pointer", Boolean(hit || other));
       } else if (!this.isMaritimeScene()) {
         const px = e.clientX - rect.left;
         const py = e.clientY - rect.top;
@@ -1879,10 +1882,17 @@ export class LiveDioramaApp {
       }
 
       if (this.isAviationScene()) {
-        const hit = this.aircraftRenderer.pick(e.clientX - rect.left, e.clientY - rect.top);
+        const px = e.clientX - rect.left;
+        const py = e.clientY - rect.top;
+        const hit = this.aircraftRenderer.pick(px, py);
         this.inspect = null;
+        this.inspectUntilMs = Infinity;
         this.selectedId = hit ?? null;
-        if (!hit) this.followingId = null;
+        if (!hit) {
+          this.followingId = null;
+          this.inspect = this.airportMapLayer?.pickFeature(this.camera, px, py) ?? null;
+          if (this.inspect) this.achievements.unlock("surveyor");
+        }
         this.renderVesselCard(true);
         return;
       }
@@ -2123,6 +2133,13 @@ export class LiveDioramaApp {
           reducedMotion: prefersReducedMotion,
           wxOverride: this.wxOverride,
         });
+        if (this.inspect) {
+          if (nowMs > this.inspectUntilMs) this.inspect = null;
+          else drawCallout(this.ctx, this.camera, palette, this.inspect, nowSec);
+        }
+        if (palette.night > 0.7) this.achievements.unlock("night");
+        this.drawAchievementToast(nowMs, palette.night);
+        this.syncCompass();
       }
 
       if (nowMs - this.lastHudSyncMs > 750) {
