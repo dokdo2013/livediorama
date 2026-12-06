@@ -1,0 +1,19 @@
+"""Build every LiveDiorama vehicle model:  blender -b -P tools/models/build_all.py [-- road rail ships aircraft]"""
+import sys, os, importlib
+
+sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+import ldm
+
+ldm.reset()
+only = sys.argv[sys.argv.index("--") + 1:] if "--" in sys.argv else []
+for mod in ("road", "rail", "ships", "aircraft"):
+    if only and mod not in only:
+        continue
+    try:
+        m = importlib.import_module(mod)
+    except ModuleNotFoundError as e:
+        if e.name == mod:
+            print("skip", mod)
+            continue
+        raise
+    m.build()

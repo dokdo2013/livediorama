@@ -2109,10 +2109,12 @@ export class LiveDioramaApp {
           cast.dy.toFixed(2),
           this.camera.headingDeg.toFixed(1),
           this.camera.tiltDeg.toFixed(1),
+          airport.parkedModelsReady ? "m" : "f",
         ].join("|");
         this.staticLayer.draw(this.ctx, this.camera, this.dpr, staticKey, nowMs, (bakeCtx, bakeCamera) =>
           airport.drawStatic(bakeCtx, bakeCamera, palette, cast)
         );
+        airport.drawParkedModels(this.ctx, this.camera, palette);
         airport.drawProps(this.ctx, this.camera, palette, nowSec);
         this.aircraftRenderer.draw(this.ctx, this.camera, flights, palette, cast, {
           selectedId: this.selectedId,

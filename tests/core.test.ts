@@ -832,3 +832,71 @@ describe("Achievements", () => {
     expect(a.has("grand-tour")).toBe(true);
   });
 });
+
+describe("3D vehicle models (LDM)", () => {
+  it("parses every built model and keeps real-world dimensions", async () => {
+    const fs = await import("node:fs");
+    const path = await import("node:path");
+    const { parseLdm, LDM_STRIDE } = await import("../src/renderer/models/ldm");
+    const dir = path.resolve(__dirname, "../public/models");
+    const files = fs.readdirSync(dir).filter((f) => f.endsWith(".ldm"));
+    expect(files.length).toBeGreaterThanOrEqual(39);
+    const byName = new Map<string, ReturnType<typeof parseLdm>>();
+    for (const f of files) {
+      const raw = fs.readFileSync(path.join(dir, f));
+      const m = parseLdm(raw.buffer.slice(raw.byteOffset, raw.byteOffset + raw.byteLength) as ArrayBuffer);
+      expect(m.vertexCount % 3).toBe(0);
+      expect(m.vertices.byteLength).toBe(m.vertexCount * LDM_STRIDE);
+      expect(m.slots.length).toBeLessThanOrEqual(24);
+      for (let i = 9; i < m.vertices.length; i += LDM_STRIDE) expect(m.vertices[i]).toBeLessThan(m.slots.length);
+      expect(m.min[2]).toBeGreaterThan(-1);
+      byName.set(m.name, m);
+    }
+    expect(byName.get("aircraft-b77w")!.length).toBeCloseTo(73.9, 1);
+    expect(byName.get("aircraft-a388")!.width).toBeCloseTo(79.75, 1);
+    expect(byName.get("truck-container-40")!.height).toBeCloseTo(3.9, 1);
+    expect(byName.get("train-ktx-power")!.length).toBeCloseTo(22.5, 1);
+    expect(byName.get("ship-container-large")!.length).toBe(300);
+  });
+
+  it("maps every vehicle, train, ship and aircraft type to a model that exists", async () => {
+    const fs = await import("node:fs");
+    const path = await import("node:path");
+    const { trafficModel } = await import("../src/renderer/diorama/traffic");
+    const { railModel } = await import("../src/renderer/corridor-sprites");
+    const { shipModel } = await import("../src/renderer/vessel-sprites");
+    const { aircraftModel } = await import("../src/renderer/aircraft-sprites");
+    const { REGION_STYLES } = await import("../src/regions");
+    const have = new Set(fs.readdirSync(path.resolve(__dirname, "../public/models")).map((f) => f.replace(".ldm", "")));
+    const names = new Set<string>();
+    for (const region of Object.values(REGION_STYLES)) {
+      for (const v of [...region.streetMix, ...region.heavyMix]) names.add(trafficModel(v.kind, v.color, v.accent, v.label).name);
+    }
+    for (let i = 0; i < 8; i++) {
+      names.add(trafficModel("ktx", "#fff", undefined, ["", ""], i, 8).name);
+      names.add(trafficModel("freight", "#fff", undefined, ["", ""], i, 8).name);
+      for (const code of ["KTX", "KTX-Eum", "Mugunghwa", "Line 4", "GTX-A", "Tokaido Shinkansen", "Yamanote Line", "Keiyo Line"]) {
+        names.add(railModel(code, i, 8).name);
+      }
+    }
+    for (const cat of ["cargo", "tanker", "passenger", "tug", "fishing", "pleasure", "other"] as const) {
+      for (const len of [15, 50, 110, 180, 320]) for (let seed = 0; seed < 3; seed++) names.add(shipModel(cat, len, seed).name);
+    }
+    for (const t of ["B77W", "A388", "B748", "A359", "B789", "A333", "A321", "B738", "A20N", "E190", ""]) names.add(aircraftModel(t));
+    for (const n of names) expect(have.has(n), n).toBe(true);
+    expect(railModel("KTX", 0, 8)).toEqual({ name: "train-ktx-power", flip: false });
+    expect(railModel("KTX", 7, 8)).toEqual({ name: "train-ktx-power", flip: true });
+    expect(railModel("Tokaido Shinkansen", 3, 8).name).toBe("train-shinkansen-car");
+    expect(railModel("Keiyo Line", 0, 8).name).toBe("train-metro-end");
+    expect(aircraftModel("A388")).toBe("aircraft-a388");
+  });
+
+  it("sizes sprites to cover the model at any heading and shares zoom buckets", async () => {
+    const { spriteRadius, quantisePpm } = await import("../src/renderer/models/sprites");
+    const model = { min: [-10, -2, 0], max: [10, 2, 4] } as never;
+    expect(spriteRadius(model)).toBeGreaterThan(Math.hypot(10, 2) + 4);
+    expect(spriteRadius(model, [2, 1, 1])).toBeGreaterThan(spriteRadius(model));
+    expect(quantisePpm(4.1)).toBe(quantisePpm(3.9));
+    expect(quantisePpm(8)).toBe(8);
+  });
+});

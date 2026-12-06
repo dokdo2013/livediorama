@@ -4,6 +4,45 @@ import { hash01, heightScale } from "./geometry";
 import { paintBoxes, SpriteCache, type ModelBox } from "./boxes";
 import { pointAlong, type Chain } from "./polyline";
 import { GENERIC_REGION, pickVariant, type RegionStyle } from "../../regions";
+import { quantisePpm, sharedModelSprites } from "../models/sprites";
+
+/** Which 3D model and livery a traffic vehicle uses. `part` is the car index within a train. */
+export function trafficModel(
+  kind: VehicleKind,
+  color: string,
+  accent: string | undefined,
+  label: readonly [string, string],
+  part = 0,
+  parts = 1
+): { name: string; colors: Record<string, string>; flip?: boolean } {
+  switch (kind) {
+    case "sedan":
+      return { name: "car-sedan", colors: { body: color } };
+    case "suv":
+      return { name: "car-suv", colors: { body: color } };
+    case "van":
+      return { name: "car-van", colors: { body: color } };
+    case "taxi":
+      return { name: "car-taxi", colors: { body: color, sign: accent ?? "#ffd84a" } };
+    case "bus":
+      return /coach|intercity/i.test(label[0])
+        ? { name: "bus-coach", colors: { body: color, accent: accent ?? "#1e78c8" } }
+        : { name: "bus-city", colors: { body: color, accent: accent ?? "#f4f6f8" } };
+    case "truck":
+      if (/yard tractor/i.test(label[0])) return { name: "truck-container-20", colors: { cab: color, box: "#8c2f2a" } };
+      if (/container/i.test(label[0])) return { name: "truck-container-40", colors: { box: color } };
+      return { name: "truck-box", colors: { box: color } };
+    case "tanker":
+      return { name: "truck-tank", colors: { cab: "#f2f0ea", box: color } };
+    case "ktx":
+      if (part === 0) return { name: "train-ktx-power", colors: {} };
+      if (part === parts - 1) return { name: "train-ktx-power", colors: {}, flip: true };
+      return { name: "train-ktx-car", colors: {} };
+    case "freight":
+      if (part === 0) return { name: "train-loco", colors: { body: "#c83e37", stripe: "#f0ece4", nose: "#1d4e89" } };
+      return { name: "train-container-wagon", colors: { load: color } };
+  }
+}
 
 /**
  * Ambient road and rail traffic. Not live data: every vehicle is a
@@ -139,7 +178,7 @@ const ROAD_CLASS: Record<string, RoadClass> = {
 const LANE_W = 3.3;
 const MIN_ZOOM = 0.22;
 const SPRITE_PPM = 8;
-const HEADING_BUCKETS = 60;
+const HEADING_BUCKETS = 72;
 const FADE_M = 30;
 const TRAIN_CARS = 8;
 const CAR_PITCH_M = 20;
@@ -229,6 +268,7 @@ export class AmbientTraffic {
     const density = 0.4 + 0.6 * (1 - palette.night);
     const viewR = Math.hypot(camera.viewportW, camera.viewportH / camera.pitch) / (2 * camera.zoom);
     const pitchKey = Math.round(camera.pitch * 40);
+    const modelPpm = quantisePpm(Math.min(14, Math.max(4, camera.zoom * big * 2)));
     const lamps: Array<[number, number, number, number]> = [];
 
     interface Item {
@@ -248,7 +288,9 @@ export class AmbientTraffic {
       color: string,
       alpha: number,
       label: [string, string],
-      accent?: string
+      accent?: string,
+      part = 0,
+      parts = 1
     ): void => {
       const chain = lane.chain;
       const s = lane.dir === 1 ? along : chain.length - along;
@@ -268,16 +310,34 @@ export class AmbientTraffic {
       const angle = Math.atan2(fwd.y, fwd.x);
       const bucket = ((Math.round((angle / (Math.PI * 2)) * HEADING_BUCKETS) % HEADING_BUCKETS) + HEADING_BUCKETS) % HEADING_BUCKETS;
       const model = vehicleModel(kind, color, accent);
-      const radius = model.half + 2.2;
-      const sprite = this.sprites.get(`${kind}/${color}/${accent ?? ""}/${bucket}/${pitchKey}`, radius, SPRITE_PPM, (sctx, center) =>
-        paintBoxes(sctx, model.boxes, {
-          angle: (bucket / HEADING_BUCKETS) * Math.PI * 2,
-          pitch: camera.pitch,
-          lift: camera.lift,
-          ppm: SPRITE_PPM,
-          center,
-        })
-      );
+      let radius = model.half + 2.2;
+      let sprite: HTMLCanvasElement | OffscreenCanvas | null = null;
+      // Real 3D model baked for this heading; the box model is only the loading fallback.
+      const spec = trafficModel(kind, color, accent, label, part, parts);
+      const baked = sharedModelSprites().get(spec.name, {
+        angle: angle + (spec.flip ? Math.PI : 0),
+        pitch: camera.pitch,
+        lift: camera.lift,
+        ppm: modelPpm,
+        buckets: HEADING_BUCKETS,
+        colors: spec.colors,
+        livery: `${color}/${accent ?? ""}`,
+        night,
+      });
+      if (baked) {
+        sprite = baked.sprite;
+        radius = baked.radius;
+      } else {
+        sprite = this.sprites.get(`${kind}/${color}/${accent ?? ""}/${bucket}/${pitchKey}`, radius, SPRITE_PPM, (sctx, center) =>
+          paintBoxes(sctx, model.boxes, {
+            angle: (bucket / HEADING_BUCKETS) * Math.PI * 2,
+            pitch: camera.pitch,
+            lift: camera.lift,
+            ppm: SPRITE_PPM,
+            center,
+          })
+        );
+      }
       if (!sprite) return;
       const size = radius * 2 * camera.zoom * big;
       items.push({ depth: camera.depthOf(x, y), sx: scr.sx, sy: scr.sy, sprite, size, alpha });
@@ -304,7 +364,7 @@ export class AmbientTraffic {
               kind === "freight"
                 ? FREIGHT_COLORS[Math.floor(hash01(slot * 5.1 + car, lane.seed) * 9973) % FREIGHT_COLORS.length]
                 : "#f4f5f6";
-            place(lane, a, kind, color, 1, LABELS[kind]);
+            place(lane, a, kind, color, 1, LABELS[kind], undefined, car, TRAIN_CARS);
           }
           continue;
         }

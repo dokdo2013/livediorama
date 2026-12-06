@@ -1,0 +1,16 @@
+# Vehicle models
+
+Every car, bus, truck, train, ship and aircraft in LiveDiorama is a small 3D model built by
+these Blender Python scripts from published real-world dimensions, exported to `public/models/*.ldm`.
+
+    blender -b -P tools/models/build_all.py            # everything
+    blender -b -P tools/models/build_all.py -- ships   # one family (road, rail, ships, aircraft)
+
+- `ldm.py`: mesh helpers (boxes, cylinders, lofts, body shells with paint bands) and the exporter.
+- Axes: +X forward, +Y left, +Z up, meters; z = 0 is the ground or waterline.
+- Faces belong to named material slots (`body`, `stripe`, `hull`, `tail`, ...). The runtime
+  recolors slots per livery, so one model serves every operator.
+- At runtime `src/renderer/models/sprites.ts` renders a model once per heading with the diorama
+  camera's exact tilt and reuses the bitmap.
+
+The built `.ldm` files are committed so CI and contributors do not need Blender.

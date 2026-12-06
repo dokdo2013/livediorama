@@ -1,4 +1,5 @@
 import type { DioramaCamera } from "../core/camera";
+import { quantisePpm, sharedModelSprites } from "./models/sprites";
 import type { RenderedAircraft } from "../core/aviation-entities";
 import type { ResolvedMapPalette } from "./palette";
 import type { ShadowCast } from "./diorama/sun";
@@ -111,6 +112,24 @@ function getAirlineLivery(callsign: string, airline: string): AirlineLivery {
     wings: "#D8E1EA",
     engine: "#C8D3DF",
   };
+}
+
+const AIRCRAFT_MODELS: Array<[RegExp, string]> = [
+  [/^A38/, "aircraft-a388"],
+  [/^B74/, "aircraft-b748"],
+  [/^B77/, "aircraft-b77w"],
+  [/^A35/, "aircraft-a359"],
+  [/^B78/, "aircraft-b789"],
+  [/^(A33|A34|A30|A31[0-9]?$|B76|MD11|IL96)/, "aircraft-a333"],
+  [/^(A321|A21N|B75)/, "aircraft-a321"],
+  [/^(B73|B3[789]M)/, "aircraft-b738"],
+];
+
+/** 3D model for an ICAO type designator (unknown types fall back to an A320-size narrowbody). */
+export function aircraftModel(aircraftType: string): string {
+  const t = aircraftType.toUpperCase();
+  for (const [re, name] of AIRCRAFT_MODELS) if (re.test(t)) return name;
+  return "aircraft-a320";
 }
 
 function isQuadEngine(aircraftType: string): boolean {
@@ -269,7 +288,43 @@ export class AircraftSpriteRenderer {
         ctx.restore();
       }
 
-      // 4. Elevated 2.5D aircraft airframe
+      // 4. Airframe: real 3D model of the type, in the airline's colors
+      const hr = (ac.heading * Math.PI) / 180;
+      const dir = camera.toScreenGround(Math.sin(hr), -Math.cos(hr));
+      const typeModel = aircraftModel(ac.aircraftType);
+      const mdl = sharedModelSprites().library.get(typeModel);
+      const lengthPx = mdl ? Math.max(mdl.length * camera.zoom, size * 1.6) : 0;
+      const plane = mdl
+        ? sharedModelSprites().get(typeModel, {
+            angle: Math.atan2(dir.y, dir.x),
+            pitch: camera.pitch,
+            lift: camera.lift,
+            ppm: quantisePpm(Math.min(8, Math.max(0.6, (lengthPx / mdl.length) * 2))),
+            colors: {
+              fuselage: livery.fuselage,
+              belly: livery.belly,
+              tail: livery.tail,
+              tailAccent: livery.tailAccent,
+              wings: livery.wings,
+              engine: livery.engine,
+            },
+            livery: `${livery.fuselage}${livery.tail}${livery.tailAccent}${livery.engine}`,
+            night: palette.night > 0.35,
+          })
+        : null;
+      if (plane && mdl) {
+        const sz = plane.radius * 2 * (lengthPx / mdl.length);
+        ctx.drawImage(plane.sprite as CanvasImageSource, pos.sx - sz / 2, pos.sy - sz / 2, sz, sz);
+        if (palette.night > 0.18 || !ac.onGround) {
+          // Anti-collision beacon and tail strobe
+          if (Math.sin(opts.nowSec * 4.2 + ac.y * 0.01) > 0.72) {
+            ctx.fillStyle = "rgba(255, 70, 70, 0.92)";
+            ctx.beginPath();
+            ctx.arc(pos.sx, pos.sy - (mdl.height * 0.3 * camera.lift * lengthPx) / mdl.length, 1.8, 0, Math.PI * 2);
+            ctx.fill();
+          }
+        }
+      } else {
       ctx.save();
       ctx.translate(pos.sx, pos.sy);
       ctx.rotate(angRad);
@@ -390,6 +445,7 @@ export class AircraftSpriteRenderer {
       }
 
       ctx.restore();
+      }
 
       // Selection ring
       if (isSelected || isHovered) {
