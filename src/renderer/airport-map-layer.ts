@@ -361,7 +361,7 @@ export class AirportMapLayer {
 
     // Build realistic docked turnaround aircraft spaced cleanly across terminal gates
     this.parkedStands = this.buildParkedStands();
-    this.standSlabs = this.parkedStands.map((st) => planStandSlab(st, this.taxiways));
+    this.standSlabs = this.stands.map((st) => planStandSlab(st, this.taxiways));
     this.standPaint = this.stands.map((stand) =>
       planApronPaint(stand, this.taxiways, this.aprons, this.buildings.map((b) => b.pts)));
 
