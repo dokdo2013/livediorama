@@ -42,15 +42,17 @@ def _sq8(z, h):
 
 def build():
     m = Model('landmark-gru-tower', [
-        ('shaft', '#d4cec2', 'solid'), ('slot', '#4a4540', 'dark'),
-        ('soffit', '#8a847a', 'solid'), ('head', '#cdc7bb', 'solid'),
+        ('shaft', '#ece6da', 'dark'), ('slot', '#4a4540', 'dark'),
+        ('soffit', '#8a847a', 'solid'), ('head', '#e4ded2', 'dark'),
         ('slit', '#2b2b2b', 'dark'), ('rail', '#c8c8c4', 'solid'),
         ('glass', '#1e2a2e', 'glass'), ('mullion', '#3a3f42', 'dark'),
         ('roof', '#d8d3c9', 'solid'), ('plant', '#a9a399', 'solid'),
         ('radome', '#f4f1e9', 'solid'), ('mast', '#8a8f93', 'dark')])
     # Shaft 0-33 m: 6 m square of light weathered concrete, faint panel joints every ~3.3 m.
-    # Base colours are lighter than the photo's shaded tone: the shared sprite light halves
-    # faces turned from the sun, and the photos read as light grey concrete on both faces.
+    # The shared 'solid' light floors faces turned from the sun at 0.50, which kept the shaft's
+    # viewer-facing side charcoal however light the paint. Shaft and head concrete use the flat
+    # 'dark' kind (floor 0.62, as the scene's own building prisms) so both faces read as the light
+    # grey concrete of the photos. Measured preview pixel: (72,69,63) -> (95,92,86) with lighter paint.
     m.loft('shaft', [_sq(0, 3.0), _sq(33.0, 3.0)], smooth=False)
     for sx, sy in [(1, 1), (-1, 1), (-1, -1), (1, -1)]:
         # Dark recessed corner slot (about 1/8 of the face width), full shaft height.
