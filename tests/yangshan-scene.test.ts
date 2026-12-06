@@ -3,6 +3,7 @@ import { describe, expect, it } from "vitest";
 import { SCENE_LIST, GLOBAL_SCENE_CATALOG, getSceneManifest, isSceneId, SHANGHAI_YANGSHAN_SCENE, getSceneTimezone } from "../src/scenes/registry";
 import { LocalProjection } from "../src/core/projection";
 import { HarborMapLayer } from "../src/renderer/map-layer";
+import { parseWeatherPhenomena } from "../src/renderer/atmosphere";
 import type { OsmMapData } from "../src/types/diorama";
 // Same server allowlist used by live AIS, weather and traffic, not a new fake feed.
 // @ts-expect-error Pages Functions are intentionally plain JS.
@@ -96,6 +97,29 @@ describe("Yangshan follow-up: bridge, reclamation, Phase IV, night", () => {
     }
     // Total drawn bays stay bounded (static bake cost).
     expect(layer.stackPrisms.length).toBeLessThan(1400);
+  });
+
+  it("lets ?wx=CLR replace a live mist report (no screen-fixed fog ellipses on a clear preview)", () => {
+    const mist = { station: "ZSPD", tempC: 12, windDir: 40, windKt: 8, visib: 4, wx: "BR", raw: "" };
+    expect(parseWeatherPhenomena(mist).fog).toBe(true);
+    expect(parseWeatherPhenomena(mist, "CLR")).toMatchObject({ fog: false, rain: "none", snow: "none", tag: null });
+  });
+
+  it("does not stack the two quay legs' yard rows on top of each other at the bend", () => {
+    const pts = SHANGHAI_YANGSHAN_SCENE.containerYards.flatMap((s) => {
+      const o = world(s.lon, s.lat);
+      const [px] = s.pitch ?? [34, 18];
+      return Array.from({ length: s.cols }, (_, c) => {
+        const lx = (c - s.cols / 2) * px;
+        return { x: o.x + lx * Math.cos(s.ang), y: o.y + lx * Math.sin(s.ang), ang: s.ang };
+      });
+    });
+    for (let i = 0; i < pts.length; i++) {
+      for (let j = i + 1; j < pts.length; j++) {
+        if (Math.abs(pts[i].ang - pts[j].ang) < 0.01) continue;
+        expect(Math.hypot(pts[i].x - pts[j].x, pts[i].y - pts[j].y)).toBeGreaterThan(30);
+      }
+    }
   });
 
   it("lights yards and raised decks at night from precomputed positions", () => {

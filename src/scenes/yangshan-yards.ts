@@ -3,7 +3,7 @@
 // cranes and landuse (Phases I-III); the bay pattern itself is a rendering pattern.
 import type { ContainerYardSeed } from "../types/diorama";
 
-/** 51 Phase IV blocks and 249 Phase I-III block rows. */
+/** 51 Phase IV blocks and 234 Phase I-III block rows. */
 export const YANGSHAN_YARD_SEEDS: ContainerYardSeed[] = [
   { lon: 122.01169, lat: 30.65795, cols: 6, rows: 1, ang: -1.2566, pitch: [40, 26], stack: [37, 26] }, // p4
   { lon: 122.01215, lat: 30.65789, cols: 6, rows: 1, ang: -1.2566, pitch: [40, 26], stack: [37, 26] }, // p4
@@ -131,21 +131,6 @@ export const YANGSHAN_YARD_SEEDS: ContainerYardSeed[] = [
   { lon: 122.06142, lat: 30.62852, cols: 5, rows: 1, ang: 0.7023, pitch: [52, 20], stack: [48, 20] }, // east
   { lon: 122.06167, lat: 30.62878, cols: 5, rows: 1, ang: 0.7023, pitch: [52, 20], stack: [48, 20] }, // east
   { lon: 122.06193, lat: 30.62905, cols: 5, rows: 1, ang: 0.7023, pitch: [52, 20], stack: [48, 20] }, // east
-  { lon: 122.05928, lat: 30.62522, cols: 5, rows: 1, ang: 0.6511, pitch: [52, 20], stack: [48, 20] }, // east
-  { lon: 122.05952, lat: 30.62549, cols: 5, rows: 1, ang: 0.6511, pitch: [52, 20], stack: [48, 20] }, // east
-  { lon: 122.05976, lat: 30.62576, cols: 5, rows: 1, ang: 0.6511, pitch: [52, 20], stack: [48, 20] }, // east
-  { lon: 122.06000, lat: 30.62604, cols: 5, rows: 1, ang: 0.6511, pitch: [52, 20], stack: [48, 20] }, // east
-  { lon: 122.06024, lat: 30.62631, cols: 5, rows: 1, ang: 0.6511, pitch: [52, 20], stack: [48, 20] }, // east
-  { lon: 122.06048, lat: 30.62658, cols: 5, rows: 1, ang: 0.6511, pitch: [52, 20], stack: [48, 20] }, // east
-  { lon: 122.06073, lat: 30.62686, cols: 5, rows: 1, ang: 0.6511, pitch: [52, 20], stack: [48, 20] }, // east
-  { lon: 122.06097, lat: 30.62713, cols: 5, rows: 1, ang: 0.6511, pitch: [52, 20], stack: [48, 20] }, // east
-  { lon: 122.06121, lat: 30.62740, cols: 5, rows: 1, ang: 0.6511, pitch: [52, 20], stack: [48, 20] }, // east
-  { lon: 122.06145, lat: 30.62768, cols: 5, rows: 1, ang: 0.6511, pitch: [52, 20], stack: [48, 20] }, // east
-  { lon: 122.06169, lat: 30.62795, cols: 5, rows: 1, ang: 0.6511, pitch: [52, 20], stack: [48, 20] }, // east
-  { lon: 122.06193, lat: 30.62822, cols: 5, rows: 1, ang: 0.6511, pitch: [52, 20], stack: [48, 20] }, // east
-  { lon: 122.06217, lat: 30.62850, cols: 5, rows: 1, ang: 0.6511, pitch: [52, 20], stack: [48, 20] }, // east
-  { lon: 122.06241, lat: 30.62877, cols: 5, rows: 1, ang: 0.6511, pitch: [52, 20], stack: [48, 20] }, // east
-  { lon: 122.06265, lat: 30.62904, cols: 5, rows: 1, ang: 0.6511, pitch: [52, 20], stack: [48, 20] }, // east
   { lon: 122.06166, lat: 30.62365, cols: 5, rows: 1, ang: 0.6511, pitch: [52, 20], stack: [48, 20] }, // east
   { lon: 122.06190, lat: 30.62392, cols: 5, rows: 1, ang: 0.6511, pitch: [52, 20], stack: [48, 20] }, // east
   { lon: 122.06214, lat: 30.62420, cols: 5, rows: 1, ang: 0.6511, pitch: [52, 20], stack: [48, 20] }, // east

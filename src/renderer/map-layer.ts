@@ -806,7 +806,12 @@ export class HarborMapLayer {
       } else if (lu.kind === "bare_rock") {
         ctx.fillStyle = shade(palette.land, 0.86);
       } else if (lu.kind === "scrub" || lu.kind === "wood") {
+        // A light tint over the ground: OSM scrub outlines are coarse and straight-edged.
         ctx.fillStyle = shade(palette.park, 0.9);
+        ctx.globalAlpha = 0.4;
+        ctx.fill();
+        ctx.globalAlpha = 1;
+        continue;
       } else {
         ctx.fillStyle = palette.industrial;
       }
@@ -1705,8 +1710,9 @@ export class HarborMapLayer {
     }
     // Night: deck lights of the raised roads (positions are precomputed, nothing is rebuilt here).
     if (palette.night > 0.3 && this.deckLamps.length > 0 && camera.zoom > 0.12) {
-      const halo = Math.max(3.2, 2.2 / camera.zoom);
-      const bulb = Math.max(0.9, 0.7 / camera.zoom);
+      // Sizes in screen pixels (6 px halo, 1.6 px bulb), capped in metres when zoomed in.
+      const halo = Math.min(14, 6 / camera.zoom);
+      const bulb = Math.min(3, 1.6 / camera.zoom);
       const lift = 2.5 * hsDeck;
       const seen: Pt[] = [];
       for (const l of this.deckLamps) {
@@ -1717,7 +1723,7 @@ export class HarborMapLayer {
         if (c.sx < -20 || c.sx > camera.viewportW + 20 || c.sy < -20 || c.sy > camera.viewportH + 20) continue;
         seen.push([x, y]);
       }
-      ctx.fillStyle = `rgba(255, 196, 120, ${0.22 * palette.night})`;
+      ctx.fillStyle = `rgba(255, 196, 120, ${0.3 * palette.night})`;
       ctx.beginPath();
       for (const [x, y] of seen) {
         ctx.moveTo(x + halo, y);

@@ -139,9 +139,11 @@ def main():
         s += pitch
 
     # Phases I-III: rows of blocks parallel to the quay, only around OSM yard gantry cranes.
+    taken = []
     west = [p for p in quay_cranes if p[0] < 122.0575]
     east = [p for p in quay_cranes if p[0] >= 122.0575]
     for group in (west, east):
+        others = list(taken)
         pts = [xy(p) for p in group]
         a = min(pts, key=lambda p: p[0])
         b = max(pts, key=lambda p: p[0])
@@ -159,8 +161,12 @@ def main():
                 hl = cols * bay / 2
                 probes = [(cx + u[0] * t + n[0] * w, cy + u[1] * t + n[1] * w)
                           for t in (-hl, -hl / 2, 0, hl / 2, hl) for w in (-block_w / 2, block_w / 2)]
-                if all(ok(x, y, 100, True) for x, y in probes):
+                centres = [(cx + u[0] * (k - (cols - 1) / 2) * bay, cy + u[1] * (k - (cols - 1) / 2) * bay) for k in range(cols)]
+                # The two quay legs meet at a bend: a row of one leg must not overlap the other's.
+                clear = all(math.hypot(x - ox, y - oy) >= 40 for x, y in centres for ox, oy in others)
+                if clear and all(ok(x, y, 100, True) for x, y in probes):
                     seeds.append(("east", lonlat(cx, cy), cols, 1, u, (bay, block_w), (bay - 4, block_w)))
+                    taken.extend(centres)
                 d += step_d
             s += step_s
 
