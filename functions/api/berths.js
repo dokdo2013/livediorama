@@ -27,6 +27,12 @@ const BERTH_COORDS = {
     T3: [128.8222, 35.0701, 79],
     T4: [128.8186, 35.06948, 79],
   },
+  BNCT: {
+    B1: [128.8154, 35.06893, 79],
+    B2: [128.8124, 35.06841, 79],
+    B3: [128.8094, 35.06789, 79],
+    B4: [128.8064, 35.06737, 79],
+  },
 };
 
 const DEEP_SEA_CARRIERS = new Set([
@@ -54,8 +60,8 @@ function extractRows(html) {
 }
 
 function parseKstIso(s) {
-  const m = /(\d{4}-\d{2}-\d{2})\s+(\d{2}:\d{2})/.exec(s || "");
-  return m ? `${m[1]}T${m[2]}:00+09:00` : null;
+  const m = /(\d{4})[-/](\d{2})[-/](\d{2})\s+(\d{2}:\d{2})/.exec(s || "");
+  return m ? `${m[1]}-${m[2]}-${m[3]}T${m[4]}:00+09:00` : null;
 }
 
 function parseBerthKey(raw) {
@@ -189,6 +195,55 @@ async function parseHpnt() {
   return out;
 }
 
+async function parseBnct() {
+  const now = new Date(Date.now() + 9 * 3600 * 1000);
+  const start = new Date(now.getTime() - 2 * 86400 * 1000).toISOString().slice(0, 10);
+  const end = new Date(now.getTime() + 2 * 86400 * 1000).toISOString().slice(0, 10);
+  const url = `https://info.bnctkorea.com/esvc/vessel/berthScheduleT/list?VVD=&StrDate=${start}&EndDate=${end}`;
+  const res = await fetch(url, {
+    headers: {
+      "User-Agent": "LiveDiorama/0.3 (+https://diorama24.live)",
+      "X-Requested-With": "XMLHttpRequest",
+      Accept: "application/json",
+    },
+    cf: { cacheTtl: 600, cacheEverything: true },
+  });
+  if (!res.ok) throw new Error(`HTTP ${res.status}`);
+  const rows = await res.json();
+  if (!Array.isArray(rows)) return [];
+  const out = [];
+  for (const r of rows) {
+    const berthNum = String(r.BERTHNO || "").trim();
+    const berth = berthNum ? `B${berthNum}` : "";
+    const coord = BERTH_COORDS.BNCT[berth];
+    const name = String(r.VSLNAME || "").trim();
+    const atb = parseKstIso(r.ATBDATE || r.ETBDATE);
+    if (!coord || !name || !atb) continue;
+    const side = String(r.BERTHSIDE || "S").toUpperCase().startsWith("P") ? "P" : "S";
+    const carrier = String(r.OPERATOR || "").trim();
+    const rawLen = Number(r.VSLLENGTH) || 0;
+    const length =
+      rawLen > 5000 ? Math.min(400, Math.round(rawLen / 100)) : estimateLength("", carrier);
+    out.push({
+      id: `berth-BNCT-${berth}-${slug(name)}`,
+      terminal: "BNCT",
+      berth,
+      side,
+      name,
+      carrier,
+      route: String(r.ROUTE || "").trim(),
+      length,
+      beam: Math.round(length * 0.15),
+      lon: coord[0],
+      lat: coord[1],
+      heading: side === "S" ? coord[2] : (coord[2] + 180) % 360,
+      atb,
+      atd: parseKstIso(r.ATDDATE || r.ETDDATE),
+    });
+  }
+  return out;
+}
+
 function selectActiveSlots(calls, nowMs) {
   const bySlot = new Map();
   for (const item of calls) {
@@ -238,10 +293,10 @@ export async function onRequestGet(context) {
     });
   }
 
-  const results = await Promise.allSettled([parsePnit(), parsePnc(), parseHpnt()]);
+  const results = await Promise.allSettled([parsePnit(), parsePnc(), parseHpnt(), parseBnct()]);
   const allCalls = [];
   const sourcesOk = [];
-  const names = ["PNIT", "PNC", "HPNT"];
+  const names = ["PNIT", "PNC", "HPNT", "BNCT"];
   results.forEach((r, idx) => {
     if (r.status === "fulfilled" && r.value.length > 0) {
       sourcesOk.push(names[idx]);
@@ -255,7 +310,7 @@ export async function onRequestGet(context) {
       scene,
       recordedAt: new Date().toISOString(),
       sourcesOk,
-      attribution: "Official Busan New Port Terminal Berth Schedules (PNIT, PNC, HPNT)",
+      attribution: "Official Busan New Port Terminal Berth Schedules (PNIT, PNC, HPNT, BNCT)",
       berths,
     }),
     {

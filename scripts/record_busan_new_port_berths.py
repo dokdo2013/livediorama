@@ -40,6 +40,13 @@ BERTH_COORDS = {
         "T3": (128.8222, 35.07010, 79),
         "T4": (128.8186, 35.06948, 79),
     },
+    # BNCT (Terminal 5, South Quay West, angled 79 deg ENE facing north into basin)
+    "BNCT": {
+        "B1": (128.8154, 35.06893, 79),
+        "B2": (128.8124, 35.06841, 79),
+        "B3": (128.8094, 35.06789, 79),
+        "B4": (128.8064, 35.06737, 79),
+    },
 }
 
 
@@ -62,10 +69,10 @@ def extract_rows(html):
 
 
 def parse_kst_iso(s):
-    m = re.search(r"(\d{4}-\d{2}-\d{2})\s+(\d{2}:\d{2})", s or "")
+    m = re.search(r"(\d{4})[-/](\d{2})[-/](\d{2})\s+(\d{2}:\d{2})", s or "")
     if not m:
         return None
-    return f"{m.group(1)}T{m.group(2)}:00+09:00"
+    return f"{m.group(1)}-{m.group(2)}-{m.group(3)}T{m.group(4)}:00+09:00"
 
 
 def estimate_length_from_bays(bay_str, carrier):
@@ -207,6 +214,48 @@ def parse_hpnt():
     return out
 
 
+def parse_bnct():
+    now = datetime.datetime.now(KST)
+    start = (now - datetime.timedelta(days=2)).strftime("%Y-%m-%d")
+    end = (now + datetime.timedelta(days=2)).strftime("%Y-%m-%d")
+    url = f"https://info.bnctkorea.com/esvc/vessel/berthScheduleT/list?VVD=&StrDate={start}&EndDate={end}"
+    req = urllib.request.Request(url, headers={"User-Agent": UA, "X-Requested-With": "XMLHttpRequest"})
+    with urllib.request.urlopen(req, timeout=15, context=CTX) as r:
+        rows = json.loads(r.read().decode("utf-8", "ignore"))
+    out = []
+    for r in rows if isinstance(rows, list) else []:
+        bnum = str(r.get("BERTHNO") or "").strip()
+        berth = f"B{bnum}" if bnum else ""
+        coord = BERTH_COORDS["BNCT"].get(berth)
+        name = str(r.get("VSLNAME") or "").strip()
+        atb = parse_kst_iso(r.get("ATBDATE") or r.get("ETBDATE"))
+        if not coord or not name or not atb:
+            continue
+        side = "P" if str(r.get("BERTHSIDE") or "S").upper().startswith("P") else "S"
+        carrier = str(r.get("OPERATOR") or "").strip()
+        raw_len = int(float(r.get("VSLLENGTH") or 0))
+        length = min(400, round(raw_len / 100)) if raw_len > 5000 else estimate_length_from_bays("", carrier)
+        lon, lat, base_hdg = coord
+        hdg = base_hdg if side == "S" else (base_hdg + 180) % 360
+        out.append({
+            "id": f"berth-BNCT-{berth}-{re.sub(r'[^A-Z0-9]', '', name.upper())[:14]}",
+            "terminal": "BNCT",
+            "berth": berth,
+            "side": side,
+            "name": name,
+            "carrier": carrier,
+            "route": str(r.get("ROUTE") or "").strip(),
+            "length": length,
+            "beam": round(length * 0.15),
+            "lon": lon,
+            "lat": lat,
+            "heading": hdg,
+            "atb": atb,
+            "atd": parse_kst_iso(r.get("ATDDATE") or r.get("ETDDATE")),
+        })
+    return out
+
+
 def select_active_berth_slots(calls, now_dt):
     """Keep at most one active/nearest vessel per physical berth so ships never stack on top of each other."""
     by_slot = {}
@@ -241,7 +290,7 @@ def select_active_berth_slots(calls, now_dt):
 if __name__ == "__main__":
     now = datetime.datetime.now(KST)
     all_calls = []
-    for label, fn in [("PNIT", parse_pnit), ("PNC", parse_pnc), ("HPNT", parse_hpnt)]:
+    for label, fn in [("PNIT", parse_pnit), ("PNC", parse_pnc), ("HPNT", parse_hpnt), ("BNCT", parse_bnct)]:
         try:
             items = fn()
             print(f"{label}: parsed {len(items)} schedule rows")
@@ -253,7 +302,7 @@ if __name__ == "__main__":
     out = {
         "scene": "busan-new-port",
         "recordedAt": now.isoformat(),
-        "attribution": "Official Busan New Port Terminal Berth Schedules (PNIT, PNC, HPNT)",
+        "attribution": "Official Busan New Port Terminal Berth Schedules (PNIT, PNC, HPNT, BNCT)",
         "berths": active,
     }
     out_path = Path(__file__).resolve().parent.parent / "public/scenes/busan-new-port/data/sample-berths.json"

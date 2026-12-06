@@ -1,8 +1,76 @@
 {
   "scene": "busan-new-port",
-  "recordedAt": "2026-12-06T22:52:12.196061+09:00",
-  "attribution": "Official Busan New Port Terminal Berth Schedules (PNIT, PNC, HPNT)",
+  "recordedAt": "2026-12-06T23:19:16.436298+09:00",
+  "attribution": "Official Busan New Port Terminal Berth Schedules (PNIT, PNC, HPNT, BNCT)",
   "berths": [
+    {
+      "id": "berth-BNCT-B1-PRESIDENTJQADA",
+      "terminal": "BNCT",
+      "berth": "B1",
+      "side": "S",
+      "name": "PRESIDENT JQ ADAMS",
+      "carrier": "APL",
+      "route": "EX1E",
+      "length": 255,
+      "beam": 38,
+      "lon": 128.8154,
+      "lat": 35.06893,
+      "heading": 79,
+      "atb": "2026-12-06T21:25:00+09:00",
+      "atd": "2026-12-09T03:00:00+09:00",
+      "berthStatus": "berthed"
+    },
+    {
+      "id": "berth-BNCT-B2-CNCBANGKOK",
+      "terminal": "BNCT",
+      "berth": "B2",
+      "side": "S",
+      "name": "CNC BANGKOK",
+      "carrier": "APC",
+      "route": "JTVS",
+      "length": 172,
+      "beam": 26,
+      "lon": 128.8124,
+      "lat": 35.06841,
+      "heading": 79,
+      "atb": "2026-12-06T19:25:00+09:00",
+      "atd": "2026-12-07T13:00:00+09:00",
+      "berthStatus": "berthed"
+    },
+    {
+      "id": "berth-BNCT-B3-CONTSHIPWAY",
+      "terminal": "BNCT",
+      "berth": "B3",
+      "side": "S",
+      "name": "CONTSHIP WAY",
+      "carrier": "APC",
+      "route": "NPF",
+      "length": 148,
+      "beam": 22,
+      "lon": 128.8094,
+      "lat": 35.06789,
+      "heading": 79,
+      "atb": "2026-12-07T08:00:00+09:00",
+      "atd": "2026-12-07T21:00:00+09:00",
+      "berthStatus": "scheduled"
+    },
+    {
+      "id": "berth-BNCT-B4-CSCLNEPTUNE",
+      "terminal": "BNCT",
+      "berth": "B4",
+      "side": "S",
+      "name": "CSCL NEPTUNE",
+      "carrier": "CMA",
+      "route": "ACSAE",
+      "length": 366,
+      "beam": 55,
+      "lon": 128.8064,
+      "lat": 35.06737,
+      "heading": 79,
+      "atb": "2026-12-06T16:48:00+09:00",
+      "atd": "2026-12-08T22:00:00+09:00",
+      "berthStatus": "berthed"
+    },
     {
       "id": "berth-HPNT-T1-HMMFOREST",
       "terminal": "HPNT",
@@ -86,7 +154,7 @@
       "heading": 90,
       "atb": "2026-12-06T23:01:00+09:00",
       "atd": "2026-12-07T18:00:00+09:00",
-      "berthStatus": "scheduled"
+      "berthStatus": "berthed"
     },
     {
       "id": "berth-PNC-B6-CLIFFORDMAERSK",
@@ -154,7 +222,7 @@
       "heading": 90,
       "atb": "2026-12-06T23:00:00+09:00",
       "atd": "2026-12-07T17:00:00+09:00",
-      "berthStatus": "scheduled"
+      "berthStatus": "berthed"
     },
     {
       "id": "berth-PNIT-T2-SEASMILE",
