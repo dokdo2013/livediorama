@@ -39,10 +39,14 @@ export interface AirportMapData {
   attribution: string;
   landmarks: LandmarkDef[];
   layers: {
+    coastlines?: OsmPolygon[];
+    water?: OsmPolygon[];
     runways: AirportRunwayFeature[];
     taxiways: AirportTaxiwayFeature[];
     aprons: OsmPolygon[];
+    jetBridges?: OsmPolygon[];
     roads: OsmPolygon[];
+    parking?: OsmPolygon[];
     parks: OsmPolygon[];
     buildings: OsmPolygon[];
     gates: AirportGateFeature[];
@@ -52,6 +56,8 @@ export interface AirportMapData {
 interface ProjectedRunway {
   pts: Pt[];
   ref: string;
+  endLabelA: string;
+  endLabelB: string;
   widthM: number;
   start: Pt;
   end: Pt;
@@ -65,8 +71,26 @@ interface ExtrudedAirportBuilding {
   cy: number;
   height: number;
   kind: string;
+  name: string;
   seed: number;
   isTerminal: boolean;
+  isTower: boolean;
+}
+
+interface ParkedGateStand {
+  x: number;
+  y: number;
+  headingRad: number;
+  tailColor: string;
+  fuselageColor: string;
+  heavy: boolean;
+}
+
+interface GseLoop {
+  pts: Pt[];
+  phase: number;
+  speed: number;
+  color: string;
 }
 
 interface ProjectedLandmark extends LandmarkDef {
@@ -74,19 +98,39 @@ interface ProjectedLandmark extends LandmarkDef {
   y: number;
 }
 
+const PARKED_LIVERIES: ReadonlyArray<{ fuselage: string; tail: string; heavy: boolean }> = [
+  { fuselage: "#5ABCE6", tail: "#0E4DA4", heavy: true },  // Korean Air widebody
+  { fuselage: "#5ABCE6", tail: "#0E4DA4", heavy: false }, // Korean Air narrowbody
+  { fuselage: "#F4F3EE", tail: "#C93232", heavy: true },  // Asiana widebody
+  { fuselage: "#FFFFFF", tail: "#FF5A00", heavy: false }, // Jeju Air
+  { fuselage: "#FFFFFF", tail: "#9CC924", heavy: false }, // Jin Air
+  { fuselage: "#FFFFFF", tail: "#D9232E", heavy: false }, // T'way Air
+  { fuselage: "#FFFFFF", tail: "#C89B3C", heavy: true },  // Emirates / Singapore
+  { fuselage: "#F5F8FC", tail: "#0B2D6E", heavy: true },  // Lufthansa / ANA / Delta
+  { fuselage: "#ECE7DD", tail: "#4D148C", heavy: true },  // Cargo
+];
+
 /**
- * 2.5D Airfield Diorama Renderer (Incheon International Airport & future Aviation scenes).
- * Renders concrete aprons, yellow-centerline taxiways, 4 parallel runways with piano-key
- * threshold markings & animated night approach/edge lights, and sun-shadowed extruded terminals.
+ * High-Craft 2.5D Airfield Diorama Renderer (Incheon International Airport & Aviation scenes).
+ * Renders multipolygon T1/Concourse/T2 terminal halls with roof rib detailing & glass night glow,
+ * 85 elevated jet bridges, 100m central control tower with rotating green/white airport beacon,
+ * 4 parallel runways with painted runway numbers, piano-key thresholds, PAPI 4-lamp lights,
+ * sequenced ALS approach strobes, docked turnaround aircraft, and animated apron GSE vehicles.
  */
 export class AirportMapLayer {
+  private readonly water: Pt[][];
   private readonly runways: ProjectedRunway[];
   private readonly taxiways: Pt[][];
   private readonly aprons: Pt[][];
+  private readonly jetBridges: { pts: Pt[]; closed: boolean }[];
   private readonly roads: Pt[][];
+  private readonly parking: Pt[][];
   private readonly parks: Pt[][];
   private readonly buildings: ExtrudedAirportBuilding[];
   private readonly gates: Pt[];
+  private readonly parkedStands: ParkedGateStand[];
+  private readonly gseLoops: GseLoop[];
+  private readonly towerPos: Pt;
   private readonly landmarks: ProjectedLandmark[];
 
   constructor(data: AirportMapData, projection: LocalProjection) {
@@ -96,6 +140,10 @@ export class AirportMapLayer {
         return [p.x, p.y];
       });
 
+    this.water = (data.layers.water ?? [])
+      .filter((w) => w.pts && w.pts.length >= 4)
+      .map((w) => toWorld(w.pts));
+
     this.runways = (data.layers.runways ?? [])
       .filter((r) => r.pts && r.pts.length >= 2)
       .map((r) => {
@@ -104,10 +152,14 @@ export class AirportMapLayer {
         const end = pts[pts.length - 1];
         const dx = end[0] - start[0];
         const dy = end[1] - start[1];
+        const ref = r.ref ?? "";
+        const [aLbl, bLbl] = this.resolveRunwayEndLabels(ref, dx, dy);
         return {
           pts,
-          ref: r.ref ?? "",
-          widthM: Math.max(45, Math.min(70, r.width ?? 60)),
+          ref,
+          endLabelA: aLbl,
+          endLabelB: bLbl,
+          widthM: Math.max(48, Math.min(68, r.width ?? 60)),
           start,
           end,
           angRad: Math.atan2(dy, dx),
@@ -123,9 +175,17 @@ export class AirportMapLayer {
       .filter((a) => a.pts && a.pts.length >= 4)
       .map((a) => toWorld(a.pts));
 
+    this.jetBridges = (data.layers.jetBridges ?? [])
+      .filter((j) => j.pts && j.pts.length >= 2)
+      .map((j) => ({ pts: toWorld(j.pts), closed: Boolean(j.closed) }));
+
     this.roads = (data.layers.roads ?? [])
       .filter((r) => r.pts && r.pts.length >= 2)
       .map((r) => toWorld(r.pts));
+
+    this.parking = (data.layers.parking ?? [])
+      .filter((p) => p.pts && p.pts.length >= 4)
+      .map((p) => toWorld(p.pts));
 
     this.parks = (data.layers.parks ?? [])
       .filter((p) => p.pts && p.pts.length >= 4)
@@ -138,27 +198,35 @@ export class AirportMapLayer {
         const area = Math.abs(signedArea(ring));
         const [cx, cy] = centroid(ring);
         const kind = (b.kind ?? "yes").toLowerCase();
-        const isTerminal = kind === "terminal" || area > 12000;
+        const name = b.name ?? "";
+        const isTower = kind === "tower" || name.toLowerCase().includes("tower");
+        const isTerminal =
+          kind === "terminal" ||
+          kind === "transportation" ||
+          name.toLowerCase().includes("terminal") ||
+          name.toLowerCase().includes("concourse") ||
+          area > 18000;
         const baseH = estimateBuildingHeight(
           { height: b.height, levels: b.levels, kind },
           area,
           cx,
           cy
         );
-        const height =
-          kind === "tower"
-            ? Math.max(baseH, 92)
-            : isTerminal
-              ? Math.max(baseH, 26)
-              : baseH;
+        const height = isTower
+          ? Math.max(baseH, 98)
+          : isTerminal
+            ? Math.max(baseH, 28)
+            : baseH;
         return {
           pts: ring,
           cx,
           cy,
           height,
           kind,
+          name,
           seed: hash01(cx, cy),
           isTerminal,
+          isTower,
         };
       });
 
@@ -167,14 +235,147 @@ export class AirportMapLayer {
       return [p.x, p.y];
     });
 
+    // Build realistic docked turnaround aircraft spaced cleanly across T1, Concourse, and T2 gates
+    this.parkedStands = this.buildParkedStands();
+
+    // Central ICN Control Tower position (between T1 and Boarding Concourse)
+    const tw = projection.lonLatToWorld(126.4482, 37.4525);
+    this.towerPos = [tw.x, tw.y];
+
+    // Animated Apron GSE (Ground Support Equipment) loops around T1, Concourse, and T2 aprons
+    this.gseLoops = this.buildGseLoops(projection);
+
     this.landmarks = (data.landmarks ?? []).map((lm) => {
       const p = projection.lonLatToWorld(lm.lon, lm.lat);
       return { ...lm, x: p.x, y: p.y };
     });
   }
 
+  private resolveRunwayEndLabels(ref: string, dx: number, dy: number): [string, string] {
+    const parts = ref.split("/").map((s) => s.trim()).filter(Boolean);
+    if (parts.length !== 2) return ["", ""];
+    // Heading from start -> end in compass degrees (0 = North, 90 = East, 180 = South)
+    const compassFromStart = ((Math.atan2(dx, -dy) * 180) / Math.PI + 360) % 360;
+    const numA = parseInt(parts[0], 10) * 10;
+    const numB = parseInt(parts[1], 10) * 10;
+    const diffA = Math.abs((((compassFromStart - numA) + 540) % 360) - 180);
+    const diffB = Math.abs((((compassFromStart - numB) + 540) % 360) - 180);
+    return diffA <= diffB ? [parts[0], parts[1]] : [parts[1], parts[0]];
+  }
+
+  private buildParkedStands(): ParkedGateStand[] {
+    const stands: ParkedGateStand[] = [];
+    const terminalCenters = this.buildings
+      .filter((b) => b.isTerminal)
+      .map((b) => [b.cx, b.cy] as Pt);
+
+    for (let i = 0; i < this.gates.length; i++) {
+      const [gx, gy] = this.gates[i];
+      // Enforce >= 95m separation so parked widebodies never overlap visually
+      if (stands.some((s) => Math.hypot(s.x - gx, s.y - gy) < 95)) continue;
+      // Deterministically occupy ~65% of spaced gates so airport feels authentically busy
+      if (hash01(gx * 0.13, gy * 0.17) < 0.28) continue;
+
+      // Orient nose toward nearest terminal building (as if docked to a jet bridge)
+      let nearCx = gx;
+      let nearCy = gy - 40;
+      let bestD = Infinity;
+      for (const [tx, ty] of terminalCenters) {
+        const d = Math.hypot(tx - gx, ty - gy);
+        if (d < bestD) {
+          bestD = d;
+          nearCx = tx;
+          nearCy = ty;
+        }
+      }
+      const ang = Math.atan2(nearCy - gy, nearCx - gx);
+      const livery =
+        PARKED_LIVERIES[Math.floor(hash01(gx * 0.31, gy * 0.23) * PARKED_LIVERIES.length)];
+      // Stand slightly offset outward from gate node onto apron nose-in position
+      stands.push({
+        x: gx - Math.cos(ang) * 24,
+        y: gy - Math.sin(ang) * 24,
+        headingRad: ang,
+        fuselageColor: livery.fuselage,
+        tailColor: livery.tail,
+        heavy: livery.heavy,
+      });
+      if (stands.length >= 28) break;
+    }
+    return stands;
+  }
+
+  private buildGseLoops(projection: LocalProjection): GseLoop[] {
+    const toPts = (coords: [number, number][]): Pt[] =>
+      coords.map(([lon, lat]) => {
+        const p = projection.lonLatToWorld(lon, lat);
+        return [p.x, p.y];
+      });
+    const routes: [number, number][][] = [
+      // T1 North Apron service road
+      [
+        [126.4472, 37.4508],
+        [126.4508, 37.4518],
+        [126.4552, 37.4526],
+        [126.4545, 37.4502],
+        [126.4480, 37.4494],
+        [126.4472, 37.4508],
+      ],
+      // Boarding Concourse perimeter service loop
+      [
+        [126.4418, 37.4556],
+        [126.4455, 37.4576],
+        [126.4492, 37.4566],
+        [126.4456, 37.4546],
+        [126.4418, 37.4556],
+      ],
+      // T2 South & East Apron service loop
+      [
+        [126.4310, 37.4666],
+        [126.4348, 37.4660],
+        [126.4384, 37.4676],
+        [126.4352, 37.4694],
+        [126.4310, 37.4666],
+      ],
+      // Cargo Terminal Ramp service corridor
+      [
+        [126.4478, 37.4658],
+        [126.4518, 37.4674],
+        [126.4535, 37.4702],
+        [126.4492, 37.4692],
+        [126.4478, 37.4658],
+      ],
+    ];
+    const colors = ["#F5C542", "#FFFFFF", "#4ADE9B", "#FF9B54"];
+    const loops: GseLoop[] = [];
+    for (let r = 0; r < routes.length; r++) {
+      const pts = toPts(routes[r]);
+      for (let k = 0; k < 4; k++) {
+        loops.push({
+          pts,
+          phase: (k * 0.25 + r * 0.11) % 1,
+          speed: 0.009 + ((r + k) % 3) * 0.0028,
+          color: colors[(r + k) % colors.length],
+        });
+      }
+    }
+    return loops;
+  }
+
   drawBackdrop(ctx: CanvasRenderingContext2D, camera: DioramaCamera, palette: ResolvedMapPalette): void {
-    ctx.fillStyle = palette.land;
+    // Subtle coastal island backdrop: West Sea perimeter gradient around Yeongjongdo airfield
+    const grad = ctx.createRadialGradient(
+      camera.viewportW * 0.5,
+      camera.viewportH * 0.5,
+      Math.min(camera.viewportW, camera.viewportH) * 0.28,
+      camera.viewportW * 0.5,
+      camera.viewportH * 0.5,
+      Math.max(camera.viewportW, camera.viewportH) * 0.78
+    );
+    grad.addColorStop(0, palette.land);
+    grad.addColorStop(0.76, palette.land);
+    grad.addColorStop(1, palette.seaMid);
+    ctx.fillStyle = grad;
     ctx.fillRect(0, 0, camera.viewportW, camera.viewportH);
   }
 
@@ -185,29 +386,52 @@ export class AirportMapLayer {
     cast: ShadowCast
   ): void {
     ctx.save();
-    ctx.fillStyle = palette.land;
-    ctx.fillRect(0, 0, camera.viewportW, camera.viewportH);
+    this.drawBackdrop(ctx, camera, palette);
 
     camera.applyGroundTransform(ctx);
 
-    // 1. Airfield grass shoulders / parks
+    // 1. Coastal canals & retention water ponds
+    if (this.water.length > 0) {
+      ctx.fillStyle = palette.seaMid;
+      ctx.strokeStyle = palette.seaShallow;
+      ctx.lineWidth = 2.5;
+      for (const w of this.water) {
+        this.tracePoly(ctx, w, true);
+        ctx.fill();
+        ctx.stroke();
+      }
+    }
+
+    // 2. Airfield grass shoulders & green medians
     ctx.fillStyle = palette.park;
     for (const p of this.parks) {
       this.tracePoly(ctx, p, true);
       ctx.fill();
     }
 
-    // 2. Concrete terminal aprons
+    // 3. Airport parking decks & lots (with subtle bay striping)
+    if (this.parking.length > 0) {
+      ctx.fillStyle = shade(palette.portYard, palette.night > 0.45 ? 0.92 : 0.96);
+      ctx.strokeStyle = palette.landStroke;
+      ctx.lineWidth = 1.4;
+      for (const pk of this.parking) {
+        this.tracePoly(ctx, pk, true);
+        ctx.fill();
+        ctx.stroke();
+      }
+    }
+
+    // 4. Concrete terminal aprons with crisp slab borders
     ctx.fillStyle = palette.portYard;
     ctx.strokeStyle = palette.landStroke;
-    ctx.lineWidth = 2;
+    ctx.lineWidth = 2.2;
     for (const a of this.aprons) {
       this.tracePoly(ctx, a, true);
       ctx.fill();
       ctx.stroke();
     }
 
-    // 3. Airport access highways
+    // 5. Airport access expressways (Yeongjong / Incheon Bridge approaches)
     ctx.lineCap = "round";
     ctx.lineJoin = "round";
     for (const r of this.roads) {
@@ -216,116 +440,390 @@ export class AirportMapLayer {
       ctx.lineWidth = 18;
       ctx.stroke();
       ctx.strokeStyle = palette.roadMajor;
-      ctx.lineWidth = 14;
+      ctx.lineWidth = 13.5;
       ctx.stroke();
     }
 
-    // 4. Taxiway network (asphalt + yellow ICAO center guidelines)
+    // 6. Taxiway network (asphalt shoulders + paved surface + ICAO yellow centerlines)
     ctx.lineCap = "round";
     ctx.lineJoin = "round";
-    ctx.strokeStyle = palette.night > 0.45 ? "#263345" : "#ACA79D";
+    ctx.strokeStyle = palette.night > 0.45 ? "#263345" : "#A6A197";
     ctx.lineWidth = 24;
     for (const t of this.taxiways) {
       this.tracePoly(ctx, t, false);
       ctx.stroke();
     }
-    ctx.strokeStyle = palette.night > 0.45 ? "rgba(245, 198, 72, 0.52)" : "rgba(218, 168, 38, 0.78)";
-    ctx.lineWidth = 2.2;
+    ctx.strokeStyle =
+      palette.night > 0.45 ? "rgba(245, 198, 72, 0.58)" : "rgba(218, 168, 38, 0.85)";
+    ctx.lineWidth = 2.4;
     for (const t of this.taxiways) {
       this.tracePoly(ctx, t, false);
       ctx.stroke();
     }
 
-    // 5. Parallel runways (dark asphalt + shoulders + white centerline + threshold piano keys)
+    // 7. 4 Parallel Runways with painted runway numbers, piano-key thresholds & hold-short bars
     for (const r of this.runways) {
-      const rw = r.widthM;
-      // Blast shoulder
-      this.tracePoly(ctx, r.pts, false);
-      ctx.strokeStyle = palette.night > 0.45 ? "#1D2838" : "#8E8D88";
-      ctx.lineWidth = rw + 16;
-      ctx.stroke();
-
-      // Main runway asphalt
-      ctx.strokeStyle = palette.night > 0.45 ? "#141D2B" : "#4E555E";
-      ctx.lineWidth = rw;
-      ctx.stroke();
-
-      // Runway edge stripes
-      ctx.save();
-      ctx.translate(r.start[0], r.start[1]);
-      ctx.rotate(r.angRad);
-      const len = r.lengthM;
-      const halfW = rw * 0.46;
-
-      ctx.strokeStyle = "rgba(245, 248, 252, 0.72)";
-      ctx.lineWidth = 2.4;
-      ctx.beginPath();
-      ctx.moveTo(18, -halfW);
-      ctx.lineTo(len - 18, -halfW);
-      ctx.moveTo(18, halfW);
-      ctx.lineTo(len - 18, halfW);
-      ctx.stroke();
-
-      // Dashed centerline
-      ctx.setLineDash([36, 26]);
-      ctx.lineWidth = 3.2;
-      ctx.beginPath();
-      ctx.moveTo(120, 0);
-      ctx.lineTo(len - 120, 0);
-      ctx.stroke();
-      ctx.setLineDash([]);
-
-      // Threshold piano-key bars at both ends
-      ctx.fillStyle = "rgba(248, 250, 255, 0.85)";
-      for (const endX of [36, len - 82]) {
-        for (let k = -3; k <= 3; k++) {
-          if (k === 0) continue;
-          ctx.fillRect(endX, k * (rw * 0.115) - 2.2, 46, 4.4);
-        }
-      }
-      // Touchdown aiming blocks
-      for (const tdX of [320, len - 380]) {
-        ctx.fillRect(tdX, -rw * 0.24, 58, 9);
-        ctx.fillRect(tdX, rw * 0.24 - 9, 58, 9);
-      }
-      ctx.restore();
+      this.drawRunway(ctx, r, palette);
     }
 
-    // 6. Gate lead-in dots along terminals
+    // 8. Gate nose-in T-bar lead-in markings
     if (this.gates.length > 0) {
-      ctx.fillStyle = palette.night > 0.45 ? "rgba(255, 214, 118, 0.5)" : "rgba(218, 168, 38, 0.65)";
+      ctx.fillStyle =
+        palette.night > 0.45 ? "rgba(255, 214, 118, 0.58)" : "rgba(218, 168, 38, 0.78)";
       for (const [gx, gy] of this.gates) {
         ctx.beginPath();
-        ctx.arc(gx, gy, 3.2, 0, Math.PI * 2);
+        ctx.arc(gx, gy, 3.0, 0, Math.PI * 2);
         ctx.fill();
       }
     }
 
-    // 7. Sun-shadowed 2.5D extruded terminals, concourse, control tower & hangars
+    // 9. Elevated Jet Bridges (85 real OSM passenger boarding bridges)
+    this.drawJetBridges(ctx, camera, palette, cast);
+
+    // 10. Docked turnaround aircraft parked nose-in at T1 / Concourse / T2 gates
+    this.drawParkedAircraft(ctx, camera, palette, cast);
+
+    // 11. Sun-shadowed 2.5D extruded T1, Concourse, T2, hangars & Control Tower
     this.drawExtrudedBuildings(ctx, camera, palette, cast);
+    this.drawSignatureControlTower(ctx, camera, palette, cast);
 
     ctx.restore();
   }
 
-  /** Animated night runway edge lights, approach strobes (ALS), and taxiway blue/green glow. */
+  private drawRunway(
+    ctx: CanvasRenderingContext2D,
+    r: ProjectedRunway,
+    palette: ResolvedMapPalette
+  ): void {
+    const rw = r.widthM;
+    // Paved blast shoulder
+    this.tracePoly(ctx, r.pts, false);
+    ctx.strokeStyle = palette.night > 0.45 ? "#1F2B3C" : "#898882";
+    ctx.lineWidth = rw + 18;
+    ctx.stroke();
+
+    // Main runway asphalt
+    ctx.strokeStyle = palette.night > 0.45 ? "#131C2A" : "#495059";
+    ctx.lineWidth = rw;
+    ctx.stroke();
+
+    ctx.save();
+    ctx.translate(r.start[0], r.start[1]);
+    ctx.rotate(r.angRad);
+    const len = r.lengthM;
+    const halfW = rw * 0.45;
+
+    // Subtle rubber skid marks in touchdown zones
+    ctx.fillStyle = palette.night > 0.45 ? "rgba(8, 12, 18, 0.45)" : "rgba(38, 42, 48, 0.28)";
+    ctx.fillRect(210, -rw * 0.2, 260, rw * 0.4);
+    ctx.fillRect(len - 470, -rw * 0.2, 260, rw * 0.4);
+
+    // Continuous white edge lines
+    ctx.strokeStyle = "rgba(246, 249, 255, 0.78)";
+    ctx.lineWidth = 2.6;
+    ctx.beginPath();
+    ctx.moveTo(16, -halfW);
+    ctx.lineTo(len - 16, -halfW);
+    ctx.moveTo(16, halfW);
+    ctx.lineTo(len - 16, halfW);
+    ctx.stroke();
+
+    // Dashed centerline
+    ctx.setLineDash([36, 26]);
+    ctx.lineWidth = 3.4;
+    ctx.beginPath();
+    ctx.moveTo(190, 0);
+    ctx.lineTo(len - 190, 0);
+    ctx.stroke();
+    ctx.setLineDash([]);
+
+    // Threshold piano-key stripes at both ends
+    ctx.fillStyle = "rgba(248, 251, 255, 0.90)";
+    for (const endX of [24, len - 72]) {
+      for (let k = -4; k <= 4; k++) {
+        if (k === 0) continue;
+        ctx.fillRect(endX, k * (rw * 0.095) - 1.9, 48, 3.8);
+      }
+    }
+
+    // Touchdown aiming blocks + TDZ bars
+    for (const tdX of [330, len - 392]) {
+      ctx.fillRect(tdX, -rw * 0.25, 62, 10);
+      ctx.fillRect(tdX, rw * 0.25 - 10, 62, 10);
+    }
+    for (const tdzX of [460, 560, len - 500, len - 600]) {
+      ctx.fillRect(tdzX, -rw * 0.22, 26, 4.5);
+      ctx.fillRect(tdzX, rw * 0.22 - 4.5, 26, 4.5);
+    }
+
+    // Painted runway designation numbers (15L / 33R / 16L / 34R etc.)
+    ctx.fillStyle = "rgba(248, 251, 255, 0.92)";
+    ctx.font = '700 24px "IBM Plex Mono", monospace';
+    ctx.textAlign = "center";
+    ctx.textBaseline = "middle";
+    if (r.endLabelA) {
+      ctx.save();
+      ctx.translate(128, 0);
+      ctx.rotate(Math.PI / 2);
+      ctx.fillText(r.endLabelA, 0, 0);
+      ctx.restore();
+    }
+    if (r.endLabelB) {
+      ctx.save();
+      ctx.translate(len - 128, 0);
+      ctx.rotate(-Math.PI / 2);
+      ctx.fillText(r.endLabelB, 0, 0);
+      ctx.restore();
+    }
+
+    ctx.restore();
+  }
+
+  private drawJetBridges(
+    ctx: CanvasRenderingContext2D,
+    camera: DioramaCamera,
+    palette: ResolvedMapPalette,
+    cast: ShadowCast
+  ): void {
+    if (this.jetBridges.length === 0) return;
+    const up = camera.upVector();
+    const liftM = 6;
+    ctx.save();
+    ctx.lineCap = "round";
+    ctx.lineJoin = "round";
+
+    // Shadow on apron
+    ctx.strokeStyle = "rgba(10, 18, 28, 0.26)";
+    ctx.lineWidth = 6.2;
+    ctx.beginPath();
+    for (const jb of this.jetBridges) {
+      for (let i = 0; i < jb.pts.length; i++) {
+        const px = jb.pts[i][0] + cast.dx * liftM;
+        const py = jb.pts[i][1] + cast.dy * liftM;
+        if (i === 0) ctx.moveTo(px, py);
+        else ctx.lineTo(px, py);
+      }
+    }
+    ctx.stroke();
+
+    // Elevated white/silver boarding corridor
+    ctx.translate(up.ux * liftM, up.uy * liftM);
+    ctx.strokeStyle = palette.night > 0.45 ? "#4C6280" : "#DCD7CD";
+    ctx.lineWidth = 5.4;
+    ctx.stroke();
+    ctx.strokeStyle = palette.night > 0.45 ? "#89A9CC" : "#F8F6F0";
+    ctx.lineWidth = 3.2;
+    ctx.beginPath();
+    for (const jb of this.jetBridges) {
+      for (let i = 0; i < jb.pts.length; i++) {
+        if (i === 0) ctx.moveTo(jb.pts[i][0], jb.pts[i][1]);
+        else ctx.lineTo(jb.pts[i][0], jb.pts[i][1]);
+      }
+    }
+    ctx.stroke();
+    ctx.restore();
+  }
+
+  private drawParkedAircraft(
+    ctx: CanvasRenderingContext2D,
+    camera: DioramaCamera,
+    palette: ResolvedMapPalette,
+    cast: ShadowCast
+  ): void {
+    const up = camera.upVector();
+    const liftM = 4.2;
+    for (const s of this.parkedStands) {
+      const sz = s.heavy ? 31 : 22;
+      // Ground shadow
+      ctx.save();
+      ctx.translate(s.x + cast.dx * liftM, s.y + cast.dy * liftM);
+      ctx.rotate(s.headingRad);
+      ctx.fillStyle = `rgba(10, 18, 28, ${(0.28 * cast.strength).toFixed(2)})`;
+      this.traceMiniPlane(ctx, sz);
+      ctx.fill();
+      ctx.restore();
+
+      // Airframe docked at gate
+      ctx.save();
+      ctx.translate(s.x + up.ux * liftM, s.y + up.uy * liftM);
+      ctx.rotate(s.headingRad);
+
+      // Wings
+      ctx.fillStyle = palette.night > 0.45 ? "#899BB0" : "#DCE3EB";
+      this.traceMiniPlane(ctx, sz);
+      ctx.fill();
+
+      // Fuselage
+      ctx.fillStyle = palette.night > 0.45 ? shade(s.fuselageColor, 0.78) : s.fuselageColor;
+      ctx.beginPath();
+      ctx.ellipse(0, 0, sz * 0.85, sz * 0.16, 0, 0, Math.PI * 2);
+      ctx.fill();
+
+      // Tail fin livery
+      ctx.fillStyle = s.tailColor;
+      ctx.fillRect(-sz * 0.84, -sz * 0.09, sz * 0.28, sz * 0.18);
+
+      // Night tail logo floodlight + cabin strip
+      if (palette.night > 0.35) {
+        ctx.fillStyle = `rgba(255, 232, 175, ${(0.55 * palette.night).toFixed(2)})`;
+        ctx.fillRect(-sz * 0.45, -sz * 0.04, sz * 0.85, sz * 0.08);
+      }
+      ctx.restore();
+    }
+  }
+
+  private traceMiniPlane(ctx: CanvasRenderingContext2D, sz: number): void {
+    ctx.beginPath();
+    ctx.moveTo(sz * 0.84, 0);
+    ctx.lineTo(sz * 0.12, -sz * 0.12);
+    ctx.lineTo(-sz * 0.24, -sz * 0.88);
+    ctx.lineTo(-sz * 0.38, -sz * 0.84);
+    ctx.lineTo(-sz * 0.16, -sz * 0.11);
+    ctx.lineTo(-sz * 0.56, -sz * 0.09);
+    ctx.lineTo(-sz * 0.84, -sz * 0.33);
+    ctx.lineTo(-sz * 0.88, 0);
+    ctx.lineTo(-sz * 0.84, sz * 0.33);
+    ctx.lineTo(-sz * 0.56, sz * 0.09);
+    ctx.lineTo(-sz * 0.16, sz * 0.11);
+    ctx.lineTo(-sz * 0.38, sz * 0.84);
+    ctx.lineTo(-sz * 0.24, sz * 0.88);
+    ctx.lineTo(sz * 0.12, sz * 0.12);
+    ctx.closePath();
+  }
+
+  private drawSignatureControlTower(
+    ctx: CanvasRenderingContext2D,
+    camera: DioramaCamera,
+    palette: ResolvedMapPalette,
+    cast: ShadowCast
+  ): void {
+    const [tx, ty] = this.towerPos;
+    const up = camera.upVector();
+    const h = 100; // ICN Control Tower is 100.4m tall
+    const rBase = 12;
+    const rCab = 21;
+
+    ctx.save();
+    // Long dramatic sun shadow of the 100m tower
+    ctx.strokeStyle = `rgba(10, 18, 28, ${(0.36 * cast.strength).toFixed(2)})`;
+    ctx.lineWidth = rBase * 1.4;
+    ctx.lineCap = "round";
+    ctx.beginPath();
+    ctx.moveTo(tx, ty);
+    ctx.lineTo(tx + cast.dx * h, ty + cast.dy * h);
+    ctx.stroke();
+
+    // Concrete tapered shaft
+    ctx.strokeStyle = palette.night > 0.45 ? "#384B66" : "#CFC8BA";
+    ctx.lineWidth = rBase * 1.5;
+    ctx.beginPath();
+    ctx.moveTo(tx, ty);
+    ctx.lineTo(tx + up.ux * (h * 0.86), ty + up.uy * (h * 0.86));
+    ctx.stroke();
+
+    // Elevated glass ATC cab
+    const cabX = tx + up.ux * h;
+    const cabY = ty + up.uy * h;
+    ctx.fillStyle = palette.night > 0.45 ? "#1D384F" : "#779CB5";
+    ctx.beginPath();
+    ctx.arc(cabX, cabY, rCab, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.strokeStyle = palette.night > 0.45 ? "#7CCDE0" : "#F8F6F0";
+    ctx.lineWidth = 2.4;
+    ctx.stroke();
+
+    // Glowing ATC interior at night
+    if (palette.night > 0.3) {
+      ctx.fillStyle = `rgba(110, 224, 210, ${(0.55 * palette.night).toFixed(2)})`;
+      ctx.beginPath();
+      ctx.arc(cabX, cabY, rCab * 0.62, 0, Math.PI * 2);
+      ctx.fill();
+    }
+
+    // Tower roof cap
+    const capX = tx + up.ux * (h + 8);
+    const capY = ty + up.uy * (h + 8);
+    ctx.fillStyle = palette.night > 0.45 ? "#49607E" : "#EFECE4";
+    ctx.beginPath();
+    ctx.arc(capX, capY, rCab * 0.72, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.restore();
+  }
+
+  /**
+   * Animated per-frame lighting & airfield life:
+   * - Apron floodlight pools at night
+   * - Runway edge lights, threshold red/green bars, 4-lamp PAPI, sequenced ALS rabbit strobes
+   * - Rotating green/white ATC tower airport beacon
+   * - Animated miniature GSE apron vehicles with amber hazard beacons
+   */
   drawProps(
     ctx: CanvasRenderingContext2D,
     camera: DioramaCamera,
     palette: ResolvedMapPalette,
     nowSec: number
   ): void {
-    const nightGlow = Math.max(palette.night, palette.dusk * 0.7);
-    if (nightGlow < 0.12) return;
+    const nightGlow = Math.max(palette.night, palette.dusk * 0.72);
+
+    // 1. Animated Apron GSE vehicles (day & night)
+    if (camera.zoom >= 0.16) {
+      ctx.save();
+      for (const gse of this.gseLoops) {
+        const pt = this.sampleLoop(gse.pts, (nowSec * gse.speed + gse.phase) % 1);
+        const p = camera.worldToScreen(pt.x, pt.y, 1.5);
+        if (p.sx < -20 || p.sx > camera.viewportW + 20 || p.sy < -20 || p.sy > camera.viewportH + 20) {
+          continue;
+        }
+        ctx.save();
+        ctx.translate(p.sx, p.sy);
+        ctx.rotate(pt.angRad + camera.rotation);
+        const len = Math.max(4.5, Math.min(9.5, 11 * camera.zoom));
+        const wid = Math.max(2.4, Math.min(4.6, 5 * camera.zoom));
+        ctx.fillStyle = gse.color;
+        ctx.beginPath();
+        ctx.roundRect(-len / 2, -wid / 2, len, wid, 1);
+        ctx.fill();
+        // Blinking amber GSE roof beacon
+        if (Math.sin(nowSec * 8 + gse.phase * 20) > 0.25) {
+          ctx.fillStyle = "#FFC83D";
+          ctx.beginPath();
+          ctx.arc(0, 0, Math.max(1.2, wid * 0.45), 0, Math.PI * 2);
+          ctx.fill();
+        }
+        ctx.restore();
+      }
+      ctx.restore();
+    }
+
+    if (nightGlow < 0.1) return;
 
     ctx.save();
+
+    // 2. Warm apron floodlight pools along terminal stands
+    for (let i = 0; i < this.parkedStands.length; i += 2) {
+      const s = this.parkedStands[i];
+      const p = camera.worldToScreen(s.x, s.y, 0);
+      if (p.sx < -80 || p.sx > camera.viewportW + 80 || p.sy < -80 || p.sy > camera.viewportH + 80) {
+        continue;
+      }
+      const rad = Math.max(20, Math.min(55, 85 * camera.zoom));
+      const g = ctx.createRadialGradient(p.sx, p.sy, 2, p.sx, p.sy, rad);
+      g.addColorStop(0, `rgba(255, 224, 152, ${(0.20 * nightGlow).toFixed(3)})`);
+      g.addColorStop(1, "rgba(255, 224, 152, 0)");
+      ctx.fillStyle = g;
+      ctx.beginPath();
+      ctx.ellipse(p.sx, p.sy, rad, rad * 0.65, 0, 0, Math.PI * 2);
+      ctx.fill();
+    }
+
+    // 3. Runway edge lights, threshold bars, PAPI 4-lamp glide indicators & ALS rabbit strobes
     for (const r of this.runways) {
       const cos = Math.cos(r.angRad);
       const sin = Math.sin(r.angRad);
-      const nx = -sin * (r.widthM * 0.52);
-      const ny = cos * (r.widthM * 0.52);
+      const nx = -sin * (r.widthM * 0.54);
+      const ny = cos * (r.widthM * 0.54);
 
-      // Runway edge lights spaced every ~180m
-      const steps = Math.max(6, Math.floor(r.lengthM / 180));
+      const steps = Math.max(8, Math.floor(r.lengthM / 170));
       for (let i = 0; i <= steps; i++) {
         const t = i / steps;
         const wx = r.start[0] + (r.end[0] - r.start[0]) * t;
@@ -339,36 +837,103 @@ export class AirportMapLayer {
             continue;
           }
           ctx.fillStyle = col;
-          ctx.globalAlpha = 0.25 * nightGlow;
+          ctx.globalAlpha = 0.24 * nightGlow;
           ctx.beginPath();
           ctx.arc(p.sx, p.sy, 4.2, 0, Math.PI * 2);
           ctx.fill();
-          ctx.globalAlpha = 0.9 * nightGlow;
+          ctx.globalAlpha = 0.92 * nightGlow;
           ctx.beginPath();
           ctx.arc(p.sx, p.sy, 1.5, 0, Math.PI * 2);
           ctx.fill();
         }
       }
 
-      // Sequenced rabbit approach lights (flashing toward threshold)
-      const rabbitIdx = Math.floor(nowSec * 9) % 6;
-      for (let k = 1; k <= 6; k++) {
-        const distBack = k * 90;
-        const wx = r.end[0] + cos * distBack;
-        const wy = r.end[1] + sin * distBack;
-        const p = camera.worldToScreen(wx, wy, 2);
-        const isFlash = 6 - k === rabbitIdx;
-        ctx.fillStyle = isFlash ? "#FFFFFF" : "#7CCDE0";
-        ctx.globalAlpha = (isFlash ? 0.95 : 0.35) * nightGlow;
+      // Threshold green/red bar lights
+      for (const endPt of [r.start, r.end]) {
+        for (let k = -2; k <= 2; k++) {
+          const p = camera.worldToScreen(
+            endPt[0] + (-sin * k * r.widthM) * 0.22,
+            endPt[1] + (cos * k * r.widthM) * 0.22,
+            1
+          );
+          ctx.fillStyle = endPt === r.start ? "#4ADE9B" : "#FF6B5E";
+          ctx.globalAlpha = 0.88 * nightGlow;
+          ctx.beginPath();
+          ctx.arc(p.sx, p.sy, 1.7, 0, Math.PI * 2);
+          ctx.fill();
+        }
+      }
+
+      // 4-lamp PAPI (2 white + 2 red on-glidepath) beside touchdown zone
+      const papiBaseX = r.start[0] + cos * 360 - sin * (r.widthM * 0.95);
+      const papiBaseY = r.start[1] + sin * 360 + cos * (r.widthM * 0.95);
+      for (let k = 0; k < 4; k++) {
+        const px = papiBaseX - sin * k * 14;
+        const py = papiBaseY + cos * k * 14;
+        const p = camera.worldToScreen(px, py, 1.5);
+        ctx.fillStyle = k < 2 ? "#FFFFFF" : "#FF4D4F";
+        ctx.globalAlpha = 0.92 * nightGlow;
         ctx.beginPath();
-        ctx.arc(p.sx, p.sy, isFlash ? 3.2 : 1.5, 0, Math.PI * 2);
+        ctx.arc(p.sx, p.sy, 1.8, 0, Math.PI * 2);
         ctx.fill();
       }
+
+      // Sequenced ALS rabbit approach strobes at both approach corridors
+      const rabbitIdx = Math.floor(nowSec * 10) % 7;
+      for (const dir of [-1, 1]) {
+        const anchor = dir === -1 ? r.start : r.end;
+        for (let k = 1; k <= 7; k++) {
+          const dist = k * 85;
+          const wx = anchor[0] + dir * cos * dist;
+          const wy = anchor[1] + dir * sin * dist;
+          const p = camera.worldToScreen(wx, wy, 2);
+          const isFlash = 7 - k === rabbitIdx;
+          ctx.fillStyle = isFlash ? "#FFFFFF" : "#7CCDE0";
+          ctx.globalAlpha = (isFlash ? 0.98 : 0.34) * nightGlow;
+          ctx.beginPath();
+          ctx.arc(p.sx, p.sy, isFlash ? 3.4 : 1.5, 0, Math.PI * 2);
+          ctx.fill();
+        }
+      }
     }
+
+    // 4. Rotating civilian airport beacon on top of 100m Control Tower (alternating green & white flash)
+    const beaconPos = camera.worldToScreen(this.towerPos[0], this.towerPos[1], 112);
+    const spin = nowSec * 2.2;
+    const isGreen = Math.sin(spin) >= 0;
+    const flash = Math.pow(Math.abs(Math.sin(spin)), 2.2);
+    const beaconColor = isGreen ? "#4ADE9B" : "#FFFFFF";
+    const glowR = 14 + flash * 16;
+    const bg = ctx.createRadialGradient(beaconPos.sx, beaconPos.sy, 1, beaconPos.sx, beaconPos.sy, glowR);
+    bg.addColorStop(0, isGreen ? `rgba(74, 222, 155, ${(0.75 * nightGlow * flash).toFixed(3)})` : `rgba(255, 255, 255, ${(0.85 * nightGlow * flash).toFixed(3)})`);
+    bg.addColorStop(1, "rgba(255, 255, 255, 0)");
+    ctx.fillStyle = bg;
+    ctx.beginPath();
+    ctx.arc(beaconPos.sx, beaconPos.sy, glowR, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.globalAlpha = 0.95 * nightGlow;
+    ctx.fillStyle = beaconColor;
+    ctx.beginPath();
+    ctx.arc(beaconPos.sx, beaconPos.sy, 2.4 + flash * 1.4, 0, Math.PI * 2);
+    ctx.fill();
+
     ctx.restore();
   }
 
-  /** Non-overlapping terminal and runway chart labels. */
+  private sampleLoop(pts: readonly Pt[], frac: number): { x: number; y: number; angRad: number } {
+    const segs = pts.length - 1;
+    const scaled = frac * segs;
+    const i = Math.min(segs - 1, Math.floor(scaled));
+    const f = scaled - i;
+    const a = pts[i];
+    const b = pts[i + 1];
+    return {
+      x: a[0] + (b[0] - a[0]) * f,
+      y: a[1] + (b[1] - a[1]) * f,
+      angRad: Math.atan2(b[1] - a[1], b[0] - a[0]),
+    };
+  }
+
   drawOverhead(
     ctx: CanvasRenderingContext2D,
     camera: DioramaCamera,
@@ -378,7 +943,8 @@ export class AirportMapLayer {
     ctx.save();
     ctx.font = '600 11px "IBM Plex Sans", "IBM Plex Sans KR", sans-serif';
     for (const lm of this.landmarks) {
-      const p = camera.worldToScreen(lm.x, lm.y, lm.kind === "terminal" ? 28 : 4);
+      const z = lm.kind === "station" ? 116 : lm.kind === "terminal" || lm.kind === "concourse" ? 34 : 6;
+      const p = camera.worldToScreen(lm.x, lm.y, z);
       if (p.sx < 40 || p.sx > camera.viewportW - 40 || p.sy < 40 || p.sy > camera.viewportH - 40) {
         continue;
       }
@@ -391,7 +957,7 @@ export class AirportMapLayer {
         py: p.sy,
         width: tw,
         height: 19,
-        priority: lm.kind === "terminal" || lm.kind === "concourse" ? 500 : 340,
+        priority: lm.kind === "terminal" || lm.kind === "concourse" ? 550 : lm.kind === "station" ? 480 : 320,
         isSelected: false,
       });
     }
@@ -401,12 +967,12 @@ export class AirportMapLayer {
     ctx.textBaseline = "middle";
     for (const lbl of placed) {
       ctx.fillStyle =
-        palette.night > 0.45 ? "rgba(14, 24, 38, 0.84)" : "rgba(251, 248, 241, 0.88)";
+        palette.night > 0.45 ? "rgba(14, 24, 38, 0.86)" : "rgba(251, 248, 241, 0.90)";
       ctx.beginPath();
       ctx.roundRect(lbl.px - lbl.width / 2, lbl.py - lbl.height / 2, lbl.width, lbl.height, 4);
       ctx.fill();
       ctx.strokeStyle =
-        palette.night > 0.45 ? "rgba(72, 102, 140, 0.7)" : "rgba(185, 174, 153, 0.8)";
+        palette.night > 0.45 ? "rgba(72, 102, 140, 0.72)" : "rgba(185, 174, 153, 0.82)";
       ctx.lineWidth = 1;
       ctx.stroke();
       ctx.fillStyle = palette.labelText;
@@ -441,7 +1007,7 @@ export class AirportMapLayer {
       const pts = b.pts;
       if (pts.length < 3) continue;
 
-      // Real sun-cast ground shadow (matching Fable's sun.ts)
+      // Ground cast shadow following sun.ts
       const shX = cast.dx * h;
       const shY = cast.dy * h;
       ctx.beginPath();
@@ -469,7 +1035,17 @@ export class AirportMapLayer {
 
         const len = Math.hypot(ex, ey) || 1;
         const sunDot = (-nx * cast.dx - ny * cast.dy) / len;
-        ctx.fillStyle = sunDot > 0 ? wallLight : wallDark;
+        ctx.fillStyle = b.isTerminal
+          ? night > 0.45
+            ? sunDot > 0
+              ? "#2E435E"
+              : "#23344A"
+            : sunDot > 0
+              ? "#DDD7CC"
+              : "#C3BCB0"
+          : sunDot > 0
+            ? wallLight
+            : wallDark;
         ctx.beginPath();
         ctx.moveTo(a[0], a[1]);
         ctx.lineTo(c[0], c[1]);
@@ -478,20 +1054,20 @@ export class AirportMapLayer {
         ctx.closePath();
         ctx.fill();
 
-        // Terminal glass concourse glow at night
-        if (night > 0.25 && b.isTerminal && len >= 20) {
-          ctx.fillStyle = `rgba(185, 228, 255, ${(0.45 * night).toFixed(2)})`;
+        // Warm-cyan architectural glass concourse bands on T1 / T2 / Concourse at night
+        if (night > 0.22 && b.isTerminal && len >= 14) {
+          ctx.fillStyle = `rgba(195, 232, 255, ${(0.56 * night).toFixed(2)})`;
           ctx.beginPath();
-          ctx.moveTo(a[0] + ux * 0.25, a[1] + uy * 0.25);
-          ctx.lineTo(c[0] + ux * 0.25, c[1] + uy * 0.25);
-          ctx.lineTo(c[0] + ux * 0.72, c[1] + uy * 0.72);
-          ctx.lineTo(a[0] + ux * 0.72, a[1] + uy * 0.72);
+          ctx.moveTo(a[0] + ux * 0.22, a[1] + uy * 0.22);
+          ctx.lineTo(c[0] + ux * 0.22, c[1] + uy * 0.22);
+          ctx.lineTo(c[0] + ux * 0.74, c[1] + uy * 0.74);
+          ctx.lineTo(a[0] + ux * 0.74, a[1] + uy * 0.74);
           ctx.closePath();
           ctx.fill();
         }
       }
 
-      // Roof cap (bright architectural silver-ivory for terminals)
+      // Roof cap with architectural skylight glow for T1/T2/Concourse
       ctx.beginPath();
       for (let i = 0; i < pts.length; i++) {
         const px = pts[i][0] + ux;
@@ -502,13 +1078,33 @@ export class AirportMapLayer {
       ctx.closePath();
       ctx.fillStyle = b.isTerminal
         ? night > 0.45
-          ? "#344862"
-          : "#E2DED5"
+          ? "#3A5270"
+          : "#ECE9E2"
         : shade(roofBase, 0.92 + b.seed * 0.14);
       ctx.fill();
-      ctx.strokeStyle = shade(roofBase, 0.78);
-      ctx.lineWidth = 0.9;
+      ctx.strokeStyle = b.isTerminal
+        ? night > 0.45
+          ? "#6F94BD"
+          : "#B9B1A2"
+        : shade(roofBase, 0.78);
+      ctx.lineWidth = b.isTerminal ? 1.6 : 0.9;
       ctx.stroke();
+
+      // Subtle terminal roof skylight spine along the building centroid
+      if (b.isTerminal) {
+        ctx.save();
+        ctx.clip();
+        ctx.strokeStyle =
+          night > 0.45 ? "rgba(145, 205, 255, 0.28)" : "rgba(255, 255, 255, 0.55)";
+        ctx.lineWidth = 4;
+        for (let k = -4; k <= 4; k++) {
+          ctx.beginPath();
+          ctx.moveTo(b.cx + ux - 500, b.cy + uy + k * 42);
+          ctx.lineTo(b.cx + ux + 500, b.cy + uy + k * 42);
+          ctx.stroke();
+        }
+        ctx.restore();
+      }
     }
   }
 

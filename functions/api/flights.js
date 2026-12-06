@@ -1,6 +1,6 @@
 /**
  * Cloudflare Pages Function: /api/flights?lat=37.4602&lon=126.4407&dist=28
- * Zero-cost live ADS-B proxy merging adsb.lol (primary) and OpenSky Network (fallback).
+ * Zero-cost live ADS-B proxy using opendata.adsb.fi (primary) with adsb.lol and OpenSky fallbacks.
  * Edge-cached for 15 seconds. Non-commercial open-source visualization only.
  */
 const FEET_TO_M = 0.3048;
@@ -12,8 +12,12 @@ function clampNum(val, min, max, fallback) {
   return Math.max(min, Math.min(max, n));
 }
 
-function normalizeAdsbLol(data) {
-  const list = Array.isArray(data?.ac) ? data.ac : [];
+function normalizeAdsbExchangeLike(data, feedTag) {
+  const list = Array.isArray(data?.aircraft)
+    ? data.aircraft
+    : Array.isArray(data?.ac)
+      ? data.ac
+      : [];
   const out = [];
   for (const a of list) {
     if (typeof a.lat !== "number" || typeof a.lon !== "number") continue;
@@ -23,11 +27,26 @@ function normalizeAdsbLol(data) {
     if (!hex) continue;
     const callsign = String(a.flight || a.r || hex).trim().toUpperCase();
     const onGround = a.alt_baro === "ground" || a.alt_geom === "ground";
-    const altFt = typeof a.alt_baro === "number" ? a.alt_baro : typeof a.alt_geom === "number" ? a.alt_geom : 0;
+    const altFt =
+      typeof a.alt_baro === "number"
+        ? a.alt_baro
+        : typeof a.alt_geom === "number"
+          ? a.alt_geom
+          : 0;
     const altM = onGround ? 0 : Math.max(0, Math.round(altFt * FEET_TO_M));
     const gsKt = typeof a.gs === "number" ? a.gs : 0;
-    const track = typeof a.track === "number" ? a.track : typeof a.true_heading === "number" ? a.true_heading : 0;
-    const vrate = typeof a.baro_rate === "number" ? a.baro_rate : typeof a.geom_rate === "number" ? a.geom_rate : 0;
+    const track =
+      typeof a.track === "number"
+        ? a.track
+        : typeof a.true_heading === "number"
+          ? a.true_heading
+          : 0;
+    const vrate =
+      typeof a.baro_rate === "number"
+        ? a.baro_rate
+        : typeof a.geom_rate === "number"
+          ? a.geom_rate
+          : 0;
     out.push({
       id: hex,
       icao24: hex,
@@ -43,6 +62,7 @@ function normalizeAdsbLol(data) {
       verticalRateFpm: Math.round(vrate),
       onGround,
       source: "adsb",
+      feed: feedTag,
     });
   }
   return out;
@@ -61,7 +81,8 @@ function normalizeOpenSky(data) {
     const onGround = Boolean(s[8]);
     const altM = onGround ? 0 : Math.max(0, Math.round(Number(s[7] ?? s[13] ?? 0)));
     const velMps = typeof s[9] === "number" ? s[9] : 0;
-    const heading = typeof s[10] === "number" ? Math.round(((s[10] % 360) + 360) % 360) : 0;
+    const heading =
+      typeof s[10] === "number" ? Math.round(((s[10] % 360) + 360) % 360) : 0;
     const vrateMps = typeof s[11] === "number" ? s[11] : 0;
     out.push({
       id: hex,
@@ -78,6 +99,7 @@ function normalizeOpenSky(data) {
       verticalRateFpm: Math.round(vrateMps * 196.85),
       onGround,
       source: "adsb",
+      feed: "opensky",
     });
   }
   return out;
@@ -87,11 +109,11 @@ export async function onRequestGet(context) {
   const url = new URL(context.request.url);
   const lat = clampNum(url.searchParams.get("lat"), -85, 85, 37.4602);
   const lon = clampNum(url.searchParams.get("lon"), -180, 180, 126.4407);
-  const distNm = clampNum(url.searchParams.get("dist"), 5, 60, 28);
+  const distNm = clampNum(url.searchParams.get("dist"), 5, 60, 32);
 
   const cache = caches.default;
   const cacheKey = new Request(
-    `https://livediorama.internal/flights?lat=${lat.toFixed(3)}&lon=${lon.toFixed(3)}&dist=${Math.round(distNm)}`,
+    `https://livediorama.internal/flights-v2?lat=${lat.toFixed(3)}&lon=${lon.toFixed(3)}&dist=${Math.round(distNm)}`,
     { method: "GET" }
   );
   const cached = await cache.match(cacheKey);
@@ -100,34 +122,60 @@ export async function onRequestGet(context) {
   const byHex = new Map();
   const sourcesOk = [];
 
-  // 1. Primary: adsb.lol (fast, zero-auth, includes aircraft type & registration)
+  // 1. Primary: opendata.adsb.fi (public open-data endpoint, fast global & KR/US coverage)
   try {
     const res = await fetch(
-      `https://api.adsb.lol/v2/point/${lat.toFixed(4)}/${lon.toFixed(4)}/${Math.round(distNm)}`,
+      `https://opendata.adsb.fi/api/v2/lat/${lat.toFixed(4)}/lon/${lon.toFixed(4)}/dist/${Math.round(distNm)}`,
       {
-        headers: { "User-Agent": "LiveDiorama/0.5 (https://diorama24.live)" },
-        signal: AbortSignal.timeout(3500),
+        headers: {
+          "User-Agent": "LiveDiorama/0.6 (https://diorama24.live; open-source)",
+          Accept: "application/json",
+        },
+        signal: AbortSignal.timeout(4000),
       }
     );
     if (res.ok) {
       const json = await res.json();
-      const parsed = normalizeAdsbLol(json);
+      const parsed = normalizeAdsbExchangeLike(json, "adsb.fi");
       for (const a of parsed) byHex.set(a.icao24, a);
-      sourcesOk.push("adsb.lol");
+      sourcesOk.push("adsb.fi");
     }
   } catch {
-    // fallback below
+    // try fallback
   }
 
-  // 2. Supplement / Fallback: OpenSky Network bbox (bounded timeout so edge never stalls)
-  if (byHex.size < 4) {
+  // 2. Secondary: adsb.lol
+  if (byHex.size < 3) {
+    try {
+      const res = await fetch(
+        `https://api.adsb.lol/v2/point/${lat.toFixed(4)}/${lon.toFixed(4)}/${Math.round(distNm)}`,
+        {
+          headers: { "User-Agent": "LiveDiorama/0.6 (https://diorama24.live)" },
+          signal: AbortSignal.timeout(3500),
+        }
+      );
+      if (res.ok) {
+        const json = await res.json();
+        const parsed = normalizeAdsbExchangeLike(json, "adsb.lol");
+        for (const a of parsed) {
+          if (!byHex.has(a.icao24)) byHex.set(a.icao24, a);
+        }
+        sourcesOk.push("adsb.lol");
+      }
+    } catch {
+      // try fallback
+    }
+  }
+
+  // 3. Tertiary: OpenSky Network
+  if (byHex.size < 2) {
     try {
       const dLat = distNm * 0.017;
       const dLon = distNm * 0.022;
       const osUrl = `https://opensky-network.org/api/states/all?lamin=${(lat - dLat).toFixed(3)}&lomin=${(lon - dLon).toFixed(3)}&lamax=${(lat + dLat).toFixed(3)}&lomax=${(lon + dLon).toFixed(3)}`;
       const res = await fetch(osUrl, {
-        headers: { "User-Agent": "LiveDiorama/0.5 (https://diorama24.live)" },
-        signal: AbortSignal.timeout(3500),
+        headers: { "User-Agent": "LiveDiorama/0.6 (https://diorama24.live)" },
+        signal: AbortSignal.timeout(3000),
       });
       if (res.ok) {
         const json = await res.json();
@@ -138,14 +186,14 @@ export async function onRequestGet(context) {
         sourcesOk.push("opensky");
       }
     } catch {
-      // keep what we have
+      // graceful empty fallback
     }
   }
 
   const payload = {
     recordedAt: new Date().toISOString(),
     sourcesOk,
-    attribution: "Live ADS-B via adsb.lol & OpenSky Network (non-commercial visualization only)",
+    attribution: "Live ADS-B via adsb.fi, adsb.lol & OpenSky Network (non-commercial visualization)",
     aircraft: [...byHex.values()],
   };
 

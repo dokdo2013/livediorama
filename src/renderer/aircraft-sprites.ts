@@ -13,42 +13,115 @@ interface AircraftHitTarget {
 
 interface AirlineLivery {
   fuselage: string;
+  belly: string;
   tail: string;
+  tailAccent: string;
   wings: string;
+  engine: string;
 }
 
 function getAirlineLivery(callsign: string, airline: string): AirlineLivery {
   const cs = callsign.toUpperCase();
   const al = airline.toLowerCase();
   if (cs.startsWith("KAL") || al.includes("korean")) {
-    return { fuselage: "#5ABCE6", tail: "#0E4DA4", wings: "#DCE7F0" };
+    return {
+      fuselage: "#64C3EC",
+      belly: "#E8EFF5",
+      tail: "#0E4DA4",
+      tailAccent: "#D9383A",
+      wings: "#DCE7F0",
+      engine: "#4AA9D6",
+    };
   }
   if (cs.startsWith("AAR") || al.includes("asiana")) {
-    return { fuselage: "#F4F3EE", tail: "#C93232", wings: "#D9D6CE" };
+    return {
+      fuselage: "#F5F3EE",
+      belly: "#C8C2B8",
+      tail: "#2F3542",
+      tailAccent: "#E03A3E",
+      wings: "#D9D6CE",
+      engine: "#E6E2D8",
+    };
   }
   if (cs.startsWith("JJA") || al.includes("jeju")) {
-    return { fuselage: "#FFFFFF", tail: "#FF5A00", wings: "#E2E6EC" };
+    return {
+      fuselage: "#FFFFFF",
+      belly: "#DCE1E7",
+      tail: "#FF5A00",
+      tailAccent: "#FF9F1C",
+      wings: "#E2E6EC",
+      engine: "#FF5A00",
+    };
   }
   if (cs.startsWith("JNA") || al.includes("jin")) {
-    return { fuselage: "#FFFFFF", tail: "#9CC924", wings: "#DCE3EB" };
+    return {
+      fuselage: "#FFFFFF",
+      belly: "#D8E0E8",
+      tail: "#A6D628",
+      tailAccent: "#1B365D",
+      wings: "#DCE3EB",
+      engine: "#A6D628",
+    };
   }
   if (cs.startsWith("TWB") || al.includes("t'way")) {
-    return { fuselage: "#FFFFFF", tail: "#D9232E", wings: "#E2E6EC" };
+    return {
+      fuselage: "#FFFFFF",
+      belly: "#DCE1E7",
+      tail: "#D9232E",
+      tailAccent: "#F4F6F9",
+      wings: "#E2E6EC",
+      engine: "#D9232E",
+    };
   }
   if (cs.startsWith("UAE") || al.includes("emirates")) {
-    return { fuselage: "#FFFFFF", tail: "#C89B3C", wings: "#E5E8EE" };
+    return {
+      fuselage: "#FFFFFF",
+      belly: "#D9D5CC",
+      tail: "#C89B3C",
+      tailAccent: "#D9232E",
+      wings: "#E5E8EE",
+      engine: "#F2EFE9",
+    };
+  }
+  if (cs.startsWith("SIA") || al.includes("singapore")) {
+    return {
+      fuselage: "#FFFFFF",
+      belly: "#D7DFEA",
+      tail: "#0E2D6B",
+      tailAccent: "#F0A81E",
+      wings: "#DEE5EE",
+      engine: "#0E2D6B",
+    };
   }
   if (cs.startsWith("FDX") || cs.startsWith("UPS") || al.includes("cargo")) {
-    return { fuselage: "#ECE7DD", tail: "#4D148C", wings: "#D3CFC7" };
+    return {
+      fuselage: "#ECE7DD",
+      belly: "#C8C2B7",
+      tail: "#4D148C",
+      tailAccent: "#FF6600",
+      wings: "#D3CFC7",
+      engine: "#4D148C",
+    };
   }
-  return { fuselage: "#F7FAFD", tail: "#0B6E87", wings: "#D8E1EA" };
+  return {
+    fuselage: "#F7FAFD",
+    belly: "#D0DAE4",
+    tail: "#0B6E87",
+    tailAccent: "#5CC8F0",
+    wings: "#D8E1EA",
+    engine: "#C8D3DF",
+  };
+}
+
+function isQuadEngine(aircraftType: string): boolean {
+  const t = aircraftType.toUpperCase();
+  return t.startsWith("A38") || t.startsWith("B74") || t.startsWith("A34");
 }
 
 function isHeavyWidebody(aircraftType: string): boolean {
   const t = aircraftType.toUpperCase();
   return (
-    t.startsWith("A38") ||
-    t.startsWith("B74") ||
+    isQuadEngine(t) ||
     t.startsWith("B77") ||
     t.startsWith("A35") ||
     t.startsWith("B78") ||
@@ -58,9 +131,11 @@ function isHeavyWidebody(aircraftType: string): boolean {
 }
 
 /**
- * Tiny-SFO-inspired 2.5D Aircraft Renderer.
- * Lifts airborne aircraft by altitude (worldToScreen x, y, z) while projecting a
- * true sun-angle ground shadow at z = 0 so approaches and climbs feel palpably 3D.
+ * High-Craft Tiny-SFO-inspired 2.5D Aircraft Renderer.
+ * - Lifts airborne aircraft by altitude (worldToScreen x, y, z) with sun-angle ground shadows
+ * - Renders twin-engine vs 4-engine nacelles, winglets, 3D shaded fuselage, and raised tail fin
+ * - Draws subtle airborne approach/departure trails, touchdown smoke puffs, dual landing beams,
+ *   red anti-collision beacon, and port/starboard wingtip navigation strobes.
  */
 export class AircraftSpriteRenderer {
   private hitTargets: AircraftHitTarget[] = [];
@@ -79,7 +154,6 @@ export class AircraftSpriteRenderer {
   ): void {
     this.hitTargets = [];
 
-    // Sort ground planes first, then higher altitude planes back-to-front
     const sorted = [...aircraft].sort((a, b) => {
       if (a.altitudeM !== b.altitudeM) return a.altitudeM - b.altitudeM;
       return camera.depthOf(a.x, a.y) - camera.depthOf(b.x, b.y);
@@ -89,24 +163,24 @@ export class AircraftSpriteRenderer {
     ctx.font = '600 10.5px "IBM Plex Sans", "IBM Plex Sans KR", sans-serif';
 
     for (const ac of sorted) {
-      // Visually compressed diorama altitude so high approaches remain gracefully inside the frame
-      const visualAltM = ac.onGround ? 3 : Math.min(340, 8 + ac.altitudeM * 0.24);
+      const visualAltM = ac.onGround ? 3.5 : Math.min(340, 8 + ac.altitudeM * 0.24);
       const pos = camera.worldToScreen(ac.x, ac.y, visualAltM);
       if (
-        pos.sx < -90 ||
-        pos.sx > camera.viewportW + 90 ||
-        pos.sy < -90 ||
-        pos.sy > camera.viewportH + 90
+        pos.sx < -110 ||
+        pos.sx > camera.viewportW + 110 ||
+        pos.sy < -110 ||
+        pos.sy > camera.viewportH + 110
       ) {
         continue;
       }
 
       const isSelected = ac.id === opts.selectedId;
       const isHovered = ac.id === opts.hoveredId;
+      const quad = isQuadEngine(ac.aircraftType);
       const heavy = isHeavyWidebody(ac.aircraftType);
-      const baseScale = heavy ? 1.24 : 0.94;
-      const zoomScale = Math.max(0.72, Math.min(2.1, camera.zoom * 5.2));
-      const size = 12 * baseScale * zoomScale;
+      const baseScale = quad ? 1.38 : heavy ? 1.22 : 0.96;
+      const zoomScale = Math.max(0.75, Math.min(2.2, camera.zoom * 5.2));
+      const size = 12.5 * baseScale * zoomScale;
       const angRad = ((ac.heading - 90) * Math.PI) / 180 + camera.rotation;
       const livery = getAirlineLivery(ac.callsign, ac.airline);
 
@@ -114,32 +188,80 @@ export class AircraftSpriteRenderer {
         id: ac.id,
         sx: pos.sx,
         sy: pos.sy,
-        radius: Math.max(16, size * 1.15),
+        radius: Math.max(17, size * 1.15),
       });
 
-      // 1. Ground shadow cast at z = 0 offset by sun direction & altitude
+      // 1. Subtle airborne trail ribbon behind approaching/departing aircraft
+      if (!ac.onGround && ac.speedKt > 80) {
+        const trailLenPx = Math.min(82, size * 4.4);
+        const tx = pos.sx - Math.cos(angRad) * trailLenPx;
+        const ty = pos.sy - Math.sin(angRad) * trailLenPx;
+        const tg = ctx.createLinearGradient(pos.sx, pos.sy, tx, ty);
+        const trailCol =
+          ac.phase === "approach"
+            ? palette.night > 0.45
+              ? "92, 200, 240"
+              : "11, 110, 135"
+            : palette.night > 0.45
+              ? "245, 205, 110"
+              : "255, 255, 255";
+        tg.addColorStop(0, `rgba(${trailCol}, 0.42)`);
+        tg.addColorStop(1, `rgba(${trailCol}, 0)`);
+        ctx.save();
+        ctx.strokeStyle = tg;
+        ctx.lineWidth = Math.max(1.4, size * 0.14);
+        ctx.lineCap = "round";
+        ctx.beginPath();
+        ctx.moveTo(pos.sx, pos.sy);
+        ctx.lineTo(tx, ty);
+        ctx.stroke();
+        ctx.restore();
+      }
+
+      // 2. Ground shadow cast at z = 0 offset by sun direction & altitude
       const shadowPos = camera.worldToScreen(
         ac.x + cast.dx * visualAltM,
         ac.y + cast.dy * visualAltM,
         0
       );
       const shadowAlpha = ac.onGround
-        ? 0.34
-        : Math.max(0.11, 0.32 - (visualAltM / 420) * 0.2) * cast.strength;
+        ? 0.36
+        : Math.max(0.10, 0.34 - (visualAltM / 420) * 0.22) * cast.strength;
       ctx.save();
       ctx.translate(shadowPos.sx, shadowPos.sy);
       ctx.rotate(angRad);
-      ctx.fillStyle = `rgba(10, 18, 28, ${shadowAlpha.toFixed(2)})`;
+      ctx.fillStyle = `rgba(8, 16, 26, ${shadowAlpha.toFixed(2)})`;
       this.traceAircraftSilhouette(ctx, size * (ac.onGround ? 0.96 : 0.88));
       ctx.fill();
       ctx.restore();
 
-      // Subtle vertical altitude tether on selected airborne aircraft
+      // 3. Touchdown tire smoke puff when arriving aircraft flares/touches runway (altitude 0..22m)
+      if (ac.phase === "approach" && ac.altitudeM > 0 && ac.altitudeM <= 24) {
+        ctx.save();
+        const puffAlpha = 0.35 * (1 - ac.altitudeM / 24);
+        ctx.fillStyle = `rgba(240, 245, 252, ${puffAlpha.toFixed(2)})`;
+        for (let p = 0; p < 3; p++) {
+          const d = (p + 1) * size * 0.45;
+          ctx.beginPath();
+          ctx.arc(
+            shadowPos.sx - Math.cos(angRad) * d,
+            shadowPos.sy - Math.sin(angRad) * d,
+            size * (0.18 + p * 0.09),
+            0,
+            Math.PI * 2
+          );
+          ctx.fill();
+        }
+        ctx.restore();
+      }
+
+      // Vertical altitude guide line on selected airborne aircraft
       if (isSelected && !ac.onGround) {
         ctx.save();
         ctx.setLineDash([3, 3]);
-        ctx.strokeStyle = palette.night > 0.45 ? "rgba(92, 200, 240, 0.55)" : "rgba(11, 110, 135, 0.55)";
-        ctx.lineWidth = 1;
+        ctx.strokeStyle =
+          palette.night > 0.45 ? "rgba(92, 200, 240, 0.65)" : "rgba(11, 110, 135, 0.65)";
+        ctx.lineWidth = 1.2;
         ctx.beginPath();
         ctx.moveTo(pos.sx, pos.sy);
         ctx.lineTo(shadowPos.sx, shadowPos.sy);
@@ -147,84 +269,122 @@ export class AircraftSpriteRenderer {
         ctx.restore();
       }
 
-      // 2. Elevated 2.5D aircraft airframe
+      // 4. Elevated 2.5D aircraft airframe
       ctx.save();
       ctx.translate(pos.sx, pos.sy);
       ctx.rotate(angRad);
 
-      // Swept main wings + tailplane
+      // Dual landing light beams at dusk/night for active approaches, climbs, or taxi
+      if (palette.night > 0.2 && (ac.phase === "approach" || ac.phase === "climb" || ac.onGround)) {
+        const beamLen = ac.onGround ? size * 2.1 : size * 3.1;
+        const beam = ctx.createLinearGradient(size * 0.72, 0, beamLen, 0);
+        beam.addColorStop(0, `rgba(255, 248, 215, ${(0.58 * palette.night).toFixed(2)})`);
+        beam.addColorStop(1, "rgba(255, 248, 215, 0)");
+        ctx.fillStyle = beam;
+        ctx.beginPath();
+        ctx.moveTo(size * 0.72, -size * 0.14);
+        ctx.lineTo(beamLen, -size * 0.56);
+        ctx.lineTo(beamLen, size * 0.56);
+        ctx.lineTo(size * 0.72, size * 0.14);
+        ctx.closePath();
+        ctx.fill();
+      }
+
+      // Swept main wings with subtle leading-edge highlight & winglets
       ctx.fillStyle = livery.wings;
       ctx.beginPath();
-      // Main wings
-      ctx.moveTo(size * 0.14, 0);
-      ctx.lineTo(-size * 0.22, -size * 0.92);
-      ctx.lineTo(-size * 0.38, -size * 0.88);
-      ctx.lineTo(-size * 0.16, 0);
-      ctx.lineTo(-size * 0.38, size * 0.88);
-      ctx.lineTo(-size * 0.22, size * 0.92);
+      ctx.moveTo(size * 0.18, 0);
+      ctx.lineTo(-size * 0.22, -size * 0.96);
+      ctx.lineTo(-size * 0.38, -size * 0.90);
+      ctx.lineTo(-size * 0.14, 0);
+      ctx.lineTo(-size * 0.38, size * 0.90);
+      ctx.lineTo(-size * 0.22, size * 0.96);
       ctx.closePath();
       ctx.fill();
+      ctx.strokeStyle = "rgba(25, 38, 52, 0.24)";
+      ctx.lineWidth = 0.7;
+      ctx.stroke();
+
+      // Winglets painted in airline tail accent
+      ctx.fillStyle = livery.tail;
+      ctx.fillRect(-size * 0.34, -size * 0.96, size * 0.14, size * 0.08);
+      ctx.fillRect(-size * 0.34, size * 0.88, size * 0.14, size * 0.08);
+
+      // Underwing engine nacelles (2 engines vs 4 engines for A380/B747)
+      ctx.fillStyle = livery.engine;
+      const engineOffsets = quad ? [0.34, 0.62] : [0.38];
+      for (const frac of engineOffsets) {
+        const ex = size * (0.08 - frac * 0.32);
+        const ey = size * frac;
+        const ew = size * 0.22;
+        const eh = size * 0.10;
+        ctx.beginPath();
+        ctx.roundRect(ex - ew * 0.4, -ey - eh / 2, ew, eh, 1.5);
+        ctx.roundRect(ex - ew * 0.4, ey - eh / 2, ew, eh, 1.5);
+        ctx.fill();
+      }
 
       // Horizontal stabilizer
+      ctx.fillStyle = livery.wings;
       ctx.beginPath();
-      ctx.moveTo(-size * 0.52, 0);
-      ctx.lineTo(-size * 0.78, -size * 0.36);
-      ctx.lineTo(-size * 0.88, -size * 0.32);
-      ctx.lineTo(-size * 0.72, 0);
-      ctx.lineTo(-size * 0.88, size * 0.32);
-      ctx.lineTo(-size * 0.78, size * 0.36);
+      ctx.moveTo(-size * 0.54, 0);
+      ctx.lineTo(-size * 0.80, -size * 0.38);
+      ctx.lineTo(-size * 0.90, -size * 0.34);
+      ctx.lineTo(-size * 0.74, 0);
+      ctx.lineTo(-size * 0.90, size * 0.34);
+      ctx.lineTo(-size * 0.80, size * 0.38);
       ctx.closePath();
       ctx.fill();
 
-      // Fuselage body
-      ctx.fillStyle = livery.fuselage;
+      // 3D cylindrical shaded fuselage
+      const fuseGrad = ctx.createLinearGradient(0, -size * 0.18, 0, size * 0.18);
+      fuseGrad.addColorStop(0, livery.fuselage);
+      fuseGrad.addColorStop(0.55, livery.fuselage);
+      fuseGrad.addColorStop(1, livery.belly);
+      ctx.fillStyle = fuseGrad;
       ctx.beginPath();
-      ctx.ellipse(0, 0, size * 0.86, size * 0.165, 0, 0, Math.PI * 2);
+      ctx.ellipse(0, 0, size * 0.88, size * 0.175, 0, 0, Math.PI * 2);
       ctx.fill();
-      ctx.strokeStyle = "rgba(22, 34, 48, 0.32)";
+      ctx.strokeStyle = "rgba(22, 34, 48, 0.34)";
       ctx.lineWidth = 0.8;
       ctx.stroke();
 
-      // Airline tail fin accent
+      // Raised airline vertical tail fin + accent stripe
       ctx.fillStyle = livery.tail;
       ctx.beginPath();
-      ctx.roundRect(-size * 0.84, -size * 0.11, size * 0.30, size * 0.22, 1.5);
+      ctx.roundRect(-size * 0.88, -size * 0.10, size * 0.34, size * 0.20, 1.5);
       ctx.fill();
+      ctx.fillStyle = livery.tailAccent;
+      ctx.fillRect(-size * 0.76, -size * 0.08, size * 0.11, size * 0.16);
 
-      // Cockpit windshield
-      ctx.fillStyle = "#1E2F42";
+      // Cockpit windshield visor
+      ctx.fillStyle = "#162638";
       ctx.beginPath();
-      ctx.arc(size * 0.64, 0, size * 0.09, -Math.PI * 0.55, Math.PI * 0.55);
+      ctx.arc(size * 0.67, 0, size * 0.095, -Math.PI * 0.58, Math.PI * 0.58);
       ctx.fill();
 
-      // Navigation wingtip lights (port red / starboard green) + landing light beam at night
-      if (palette.night > 0.2 || !ac.onGround) {
-        const strobe = Math.sin(opts.nowSec * 6.5 + ac.x * 0.01) > 0.85;
+      // Navigation lights (port red / starboard green), red fuselage anti-collision beacon, tail strobe
+      if (palette.night > 0.18 || !ac.onGround) {
+        const strobe = Math.sin(opts.nowSec * 6.8 + ac.x * 0.01) > 0.86;
+        const redBeacon = Math.sin(opts.nowSec * 4.2 + ac.y * 0.01) > 0.72;
         ctx.fillStyle = "#FF4D4F";
         ctx.beginPath();
-        ctx.arc(-size * 0.26, -size * 0.88, 1.5, 0, Math.PI * 2);
+        ctx.arc(-size * 0.28, -size * 0.92, 1.6, 0, Math.PI * 2);
         ctx.fill();
         ctx.fillStyle = "#4ADE9B";
         ctx.beginPath();
-        ctx.arc(-size * 0.26, size * 0.88, 1.5, 0, Math.PI * 2);
+        ctx.arc(-size * 0.28, size * 0.92, 1.6, 0, Math.PI * 2);
         ctx.fill();
+        if (redBeacon) {
+          ctx.fillStyle = "rgba(255, 70, 70, 0.92)";
+          ctx.beginPath();
+          ctx.arc(size * 0.05, 0, 1.8, 0, Math.PI * 2);
+          ctx.fill();
+        }
         if (strobe) {
           ctx.fillStyle = "#FFFFFF";
           ctx.beginPath();
-          ctx.arc(-size * 0.82, 0, 2.2, 0, Math.PI * 2);
-          ctx.fill();
-        }
-        if (palette.night > 0.25 && (ac.phase === "approach" || ac.phase === "climb" || ac.onGround)) {
-          const beam = ctx.createLinearGradient(size * 0.8, 0, size * 2.6, 0);
-          beam.addColorStop(0, `rgba(255, 248, 215, ${(0.55 * palette.night).toFixed(2)})`);
-          beam.addColorStop(1, "rgba(255, 248, 215, 0)");
-          ctx.fillStyle = beam;
-          ctx.beginPath();
-          ctx.moveTo(size * 0.8, -size * 0.08);
-          ctx.lineTo(size * 2.6, -size * 0.45);
-          ctx.lineTo(size * 2.6, size * 0.45);
-          ctx.lineTo(size * 0.8, size * 0.08);
-          ctx.closePath();
+          ctx.arc(-size * 0.88, 0, 2.4, 0, Math.PI * 2);
           ctx.fill();
         }
       }
@@ -237,28 +397,27 @@ export class AircraftSpriteRenderer {
         ctx.strokeStyle = palette.night > 0.45 ? "#5CC8F0" : "#0B6E87";
         ctx.lineWidth = isSelected ? 2.2 : 1.5;
         ctx.beginPath();
-        ctx.arc(pos.sx, pos.sy, Math.max(17, size * 1.1), 0, Math.PI * 2);
+        ctx.arc(pos.sx, pos.sy, Math.max(18, size * 1.15), 0, Math.PI * 2);
         ctx.stroke();
         ctx.restore();
       }
 
       // Label candidate
       const altTag = ac.onGround ? "TAXI" : `${ac.altitudeM}m`;
-      const label = `${ac.callsign} · ${altTag}`;
+      const label = `${ac.callsign} · ${ac.aircraftType} · ${altTag}`;
       const tw = ctx.measureText(label).width + 12;
       candidates.push({
         id: ac.id,
         text: label,
         px: pos.sx,
-        py: pos.sy - Math.max(18, size * 0.9),
+        py: pos.sy - Math.max(18, size * 0.95),
         width: tw,
         height: 17,
-        priority: isSelected ? 1000 : isHovered ? 900 : ac.source === "adsb" ? 650 : 420,
+        priority: isSelected ? 1000 : isHovered ? 900 : ac.source === "adsb" ? 680 : 420,
         isSelected,
       });
     }
 
-    // Non-overlapping labels
     const placed = resolveNonOverlappingLabels(candidates, 4);
     ctx.save();
     ctx.font = '600 10.5px "IBM Plex Sans", "IBM Plex Sans KR", sans-serif';
@@ -296,20 +455,20 @@ export class AircraftSpriteRenderer {
 
   private traceAircraftSilhouette(ctx: CanvasRenderingContext2D, size: number): void {
     ctx.beginPath();
-    ctx.moveTo(size * 0.82, 0);
-    ctx.lineTo(size * 0.14, -size * 0.12);
-    ctx.lineTo(-size * 0.24, -size * 0.90);
-    ctx.lineTo(-size * 0.38, -size * 0.86);
-    ctx.lineTo(-size * 0.18, -size * 0.12);
-    ctx.lineTo(-size * 0.54, -size * 0.10);
-    ctx.lineTo(-size * 0.84, -size * 0.34);
-    ctx.lineTo(-size * 0.88, 0);
-    ctx.lineTo(-size * 0.84, size * 0.34);
-    ctx.lineTo(-size * 0.54, size * 0.10);
-    ctx.lineTo(-size * 0.18, size * 0.12);
-    ctx.lineTo(-size * 0.38, size * 0.86);
-    ctx.lineTo(-size * 0.24, size * 0.90);
-    ctx.lineTo(size * 0.14, size * 0.12);
+    ctx.moveTo(size * 0.86, 0);
+    ctx.lineTo(size * 0.16, -size * 0.12);
+    ctx.lineTo(-size * 0.24, -size * 0.94);
+    ctx.lineTo(-size * 0.38, -size * 0.88);
+    ctx.lineTo(-size * 0.16, -size * 0.12);
+    ctx.lineTo(-size * 0.56, -size * 0.10);
+    ctx.lineTo(-size * 0.86, -size * 0.36);
+    ctx.lineTo(-size * 0.90, 0);
+    ctx.lineTo(-size * 0.86, size * 0.36);
+    ctx.lineTo(-size * 0.56, size * 0.10);
+    ctx.lineTo(-size * 0.16, size * 0.12);
+    ctx.lineTo(-size * 0.38, size * 0.88);
+    ctx.lineTo(-size * 0.24, size * 0.94);
+    ctx.lineTo(size * 0.16, size * 0.12);
     ctx.closePath();
   }
 

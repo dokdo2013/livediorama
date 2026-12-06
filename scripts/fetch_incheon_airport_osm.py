@@ -1,6 +1,7 @@
 #!/usr/bin/env python3
-"""Compile high-precision OpenStreetMap runways, taxiways, aprons, terminal buildings,
-and coastlines for LiveDiorama Scene 5: Incheon International Airport (RKSI / ICN)."""
+"""Compile high-precision OpenStreetMap airfield, multipolygon terminals (T1, Concourse, T2),
+jet bridges, 4 parallel runways, taxiways, aprons, coastline/island land, and control tower
+for LiveDiorama Scene 5: Incheon International Airport (RKSI / ICN)."""
 import json
 import math
 import time
@@ -8,13 +9,14 @@ import urllib.request
 import xml.etree.ElementTree as ET
 from pathlib import Path
 
-# Incheon International Airport (T1, Concourse, T2, 4 parallel runways 15/33 & 16/34)
-S, W, N, E = 37.434, 126.404, 37.492, 126.482
+# Full Yeongjongdo airfield envelope (covers all 4 runways + T1/T2 + surrounding West Sea coastline)
+S, W, N, E = 37.430, 126.398, 37.496, 126.488
 TILES_X, TILES_Y = 2, 2
-UA = "LiveDiorama/0.5 (https://diorama24.live; open-source)"
+UA = "LiveDiorama/0.6 (https://diorama24.live; open-source)"
 
 nodes = {}
 ways = {}
+relations = {}
 
 for iy in range(TILES_Y):
     for ix in range(TILES_X):
@@ -25,7 +27,7 @@ for iy in range(TILES_Y):
         url = f"https://api.openstreetmap.org/api/0.6/map?bbox={w0:.5f},{s0:.5f},{w1:.5f},{s1:.5f}"
         print(f"Fetching Incheon Airport tile ({ix+1}/{TILES_X}, {iy+1}/{TILES_Y})...")
         req = urllib.request.Request(url, headers={"User-Agent": UA})
-        with urllib.request.urlopen(req, timeout=50) as resp:
+        with urllib.request.urlopen(req, timeout=55) as resp:
             root = ET.fromstring(resp.read())
         for el in root:
             if el.tag == "node":
@@ -39,10 +41,21 @@ for iy in range(TILES_Y):
                 nds = [c.attrib["ref"] for c in el if c.tag == "nd"]
                 wtags = {c.attrib["k"]: c.attrib["v"] for c in el if c.tag == "tag"}
                 ways[wid] = (nds, wtags)
+            elif el.tag == "relation":
+                rid = el.attrib["id"]
+                if rid in relations:
+                    continue
+                members = [
+                    (c.attrib.get("type"), c.attrib.get("ref"), c.attrib.get("role", ""))
+                    for c in el
+                    if c.tag == "member"
+                ]
+                rtags = {c.attrib["k"]: c.attrib["v"] for c in el if c.tag == "tag"}
+                relations[rid] = (members, rtags)
         time.sleep(0.4)
 
 
-def dp_simplify(pts, eps=0.00003):
+def dp_simplify(pts, eps=0.000025):
     if len(pts) <= 3:
         return pts
     closed = pts[0] == pts[-1]
@@ -74,18 +87,97 @@ def dp_simplify(pts, eps=0.00003):
     return rec(work)
 
 
-def resolve_pts(nds, eps=0.00003):
+def resolve_pts(nds, eps=0.000025):
     pts = [list(nodes[n][:2]) for n in nds if n in nodes]
     if len(pts) < 2:
         return []
     return dp_simplify(pts, eps) if eps > 0 else pts
 
 
+def stitch_outer_rings(way_ids):
+    """Assemble closed outer rings from OSM multipolygon member ways."""
+    segs = []
+    for wid in way_ids:
+        if wid not in ways:
+            continue
+        nds = ways[wid][0]
+        pts = [list(nodes[n][:2]) for n in nds if n in nodes]
+        if len(pts) >= 2:
+            segs.append(pts)
+    rings = []
+    used = [False] * len(segs)
+    for i in range(len(segs)):
+        if used[i]:
+            continue
+        used[i] = True
+        chain = list(segs[i])
+        for _ in range(40):
+            if chain[0] == chain[-1] and len(chain) >= 4:
+                break
+            found = False
+            for j in range(len(segs)):
+                if used[j]:
+                    continue
+                s = segs[j]
+                if chain[-1] == s[0]:
+                    chain.extend(s[1:])
+                    used[j] = True
+                    found = True
+                    break
+                if chain[-1] == s[-1]:
+                    chain.extend(list(reversed(s))[1:])
+                    used[j] = True
+                    found = True
+                    break
+                if chain[0] == s[-1]:
+                    chain = s[:-1] + chain
+                    used[j] = True
+                    found = True
+                    break
+                if chain[0] == s[0]:
+                    chain = list(reversed(s))[:-1] + chain
+                    used[j] = True
+                    found = True
+                    break
+            if not found:
+                break
+        if len(chain) >= 4:
+            if chain[0] != chain[-1]:
+                chain.append(chain[0])
+            rings.append(dp_simplify(chain, 0.00002))
+    return rings
+
+
+def extract_height_levels(tags):
+    out = {}
+    raw_h = tags.get("height", "").replace("m", "").strip()
+    if raw_h:
+        try:
+            hv = round(float(raw_h.split()[0]), 1)
+            if 2 <= hv <= 400:
+                out["height"] = hv
+        except ValueError:
+            pass
+    raw_lvl = tags.get("building:levels", "").strip()
+    if raw_lvl:
+        try:
+            lv = round(float(raw_lvl.split(";")[0]), 1)
+            if 1 <= lv <= 120:
+                out["levels"] = lv
+        except ValueError:
+            pass
+    return out
+
+
 layers = {
+    "coastlines": [],
+    "water": [],
     "runways": [],
     "taxiways": [],
     "aprons": [],
+    "jetBridges": [],
     "roads": [],
+    "parking": [],
     "parks": [],
     "buildings": [],
     "gates": [],
@@ -95,36 +187,94 @@ for nid, (lon, lat, tags) in nodes.items():
     if not tags:
         continue
     if tags.get("aeroway") == "gate":
-        layers["gates"].append({"pt": [lon, lat], "ref": tags.get("ref") or ""})
+        layers["gates"].append({
+            "pt": [lon, lat],
+            "ref": tags.get("ref") or "",
+        })
 
+# 1. Extract multipolygon relations (crucial for T1, Concourse, T2 main terminal halls & large aprons)
+for rid, (members, tags) in relations.items():
+    if tags.get("type") != "multipolygon":
+        continue
+    aw = tags.get("aeroway")
+    bld = tags.get("building")
+    outer_wids = [ref for mtype, ref, role in members if mtype == "way" and role in ("outer", "")]
+    if not outer_wids:
+        continue
+
+    if (bld and bld != "no") or aw in ("terminal", "hangar", "tower"):
+        kind = aw if aw in ("terminal", "hangar", "tower") else bld
+        hl = extract_height_levels(tags)
+        name = tags.get("name:en") or tags.get("name") or ""
+        for ring in stitch_outer_rings(outer_wids):
+            b = {"pts": ring, "closed": True, "kind": kind}
+            b.update(hl)
+            if name:
+                b["name"] = name
+            layers["buildings"].append(b)
+    elif aw == "apron":
+        for ring in stitch_outer_rings(outer_wids):
+            layers["aprons"].append({"pts": ring, "closed": True, "name": tags.get("name") or ""})
+    elif tags.get("natural") == "water":
+        for ring in stitch_outer_rings(outer_wids):
+            layers["water"].append({"pts": ring, "closed": True})
+
+# 2. Extract ways
 for wid, (nds, tags) in ways.items():
     if not tags:
         continue
+    if tags.get("natural") == "coastline":
+        pts = resolve_pts(nds, eps=0.00004)
+        if pts:
+            layers["coastlines"].append({"pts": pts, "closed": pts[0] == pts[-1]})
+        continue
+    if tags.get("natural") == "water":
+        pts = resolve_pts(nds, eps=0.00004)
+        if len(pts) >= 4 and pts[0] == pts[-1]:
+            layers["water"].append({"pts": pts, "closed": True})
+        continue
+
     aw = tags.get("aeroway")
     if aw == "runway":
-        pts = resolve_pts(nds, eps=0.00002)
+        pts = resolve_pts(nds, eps=0.000018)
         if pts:
+            w_raw = tags.get("width", "60").replace("m", "").strip()
+            try:
+                rw = float(w_raw)
+            except ValueError:
+                rw = 60.0
             layers["runways"].append({
                 "pts": pts,
                 "closed": pts[0] == pts[-1],
                 "ref": tags.get("ref") or "",
-                "width": float(tags.get("width", "60").replace("m", "").strip() or 60)
-                if tags.get("width", "60").replace("m", "").replace(".", "").strip().isdigit()
-                else 60.0,
+                "width": rw,
             })
         continue
     if aw == "taxiway":
-        pts = resolve_pts(nds, eps=0.000025)
+        pts = resolve_pts(nds, eps=0.000022)
         if pts:
             layers["taxiways"].append({"pts": pts, "ref": tags.get("ref") or ""})
         continue
+    if aw == "jet_bridge" or tags.get("building") == "bridge":
+        pts = resolve_pts(nds, eps=0.00001)
+        if pts:
+            layers["jetBridges"].append({"pts": pts, "closed": pts[0] == pts[-1]})
+        continue
     if aw == "apron":
-        pts = resolve_pts(nds, eps=0.000035)
+        pts = resolve_pts(nds, eps=0.00003)
         if len(pts) >= 4 and pts[0] == pts[-1]:
             layers["aprons"].append({"pts": pts, "closed": True, "name": tags.get("name") or ""})
         continue
-    if tags.get("highway") in ("motorway", "trunk", "primary", "secondary"):
+    if tags.get("amenity") == "parking":
         pts = resolve_pts(nds, eps=0.00004)
+        if len(pts) >= 4 and pts[0] == pts[-1]:
+            lons = [p[0] for p in pts]
+            lats = [p[1] for p in pts]
+            if max(max(lons) - min(lons), max(lats) - min(lats)) >= 0.0008:
+                layers["parking"].append({"pts": pts, "closed": True})
+        continue
+    if tags.get("highway") in ("motorway", "motorway_link", "trunk", "trunk_link", "primary", "secondary"):
+        pts = resolve_pts(nds, eps=0.000035)
         if pts:
             layers["roads"].append({"pts": pts, "kind": tags["highway"]})
         continue
@@ -133,45 +283,32 @@ for wid, (nds, tags) in ways.items():
         if len(pts) >= 4 and pts[0] == pts[-1]:
             lons = [p[0] for p in pts]
             lats = [p[1] for p in pts]
-            if max(max(lons) - min(lons), max(lats) - min(lats)) >= 0.0012:
+            if max(max(lons) - min(lons), max(lats) - min(lats)) >= 0.001:
                 layers["parks"].append({"pts": pts, "closed": True, "kind": tags.get("leisure") or tags.get("landuse")})
         continue
     if (tags.get("building") and tags.get("building") != "no") or aw in ("terminal", "hangar", "tower"):
-        pts = resolve_pts(nds, eps=0.000025)
+        pts = resolve_pts(nds, eps=0.000022)
         if len(pts) >= 4 and pts[0] == pts[-1]:
             lons = [p[0] for p in pts]
             lats = [p[1] for p in pts]
-            if max(max(lons) - min(lons), max(lats) - min(lats)) >= 0.00045:
+            if max(max(lons) - min(lons), max(lats) - min(lats)) >= 0.00035:
                 kind = aw if aw in ("terminal", "hangar", "tower") else tags.get("building", "yes")
                 b = {"pts": pts, "closed": True, "kind": kind}
-                raw_h = tags.get("height", "").replace("m", "").strip()
-                if raw_h:
-                    try:
-                        hv = round(float(raw_h.split()[0]), 1)
-                        if 2 <= hv <= 400:
-                            b["height"] = hv
-                    except ValueError:
-                        pass
-                raw_lvl = tags.get("building:levels", "").strip()
-                if raw_lvl:
-                    try:
-                        lv = round(float(raw_lvl.split(";")[0]), 1)
-                        if 1 <= lv <= 120:
-                            b["levels"] = lv
-                    except ValueError:
-                        pass
+                b.update(extract_height_levels(tags))
                 if tags.get("name:en") or tags.get("name"):
                     b["name"] = tags.get("name:en") or tags.get("name")
                 layers["buildings"].append(b)
 
 landmarks = [
-    {"id": "icn-t1", "lat": 37.4492, "lon": 126.4512, "en": "Terminal 1 (T1)", "ko": "제1여객터미널 (T1)", "kind": "terminal"},
+    {"id": "icn-t1", "lat": 37.4488, "lon": 126.4515, "en": "Terminal 1 (T1)", "ko": "제1여객터미널 (T1)", "kind": "terminal"},
     {"id": "icn-concourse", "lat": 37.4562, "lon": 126.4455, "en": "Boarding Concourse", "ko": "탑승동", "kind": "concourse"},
     {"id": "icn-t2", "lat": 37.4683, "lon": 126.4342, "en": "Terminal 2 (T2)", "ko": "제2여객터미널 (T2)", "kind": "terminal"},
-    {"id": "icn-rwy-15l", "lat": 37.4660, "lon": 126.4638, "en": "Runway 15L / 33R", "ko": "활주로 15L / 33R", "kind": "runway"},
-    {"id": "icn-rwy-15r", "lat": 37.4632, "lon": 126.4596, "en": "Runway 15R / 33L", "ko": "활주로 15R / 33L", "kind": "runway"},
+    {"id": "icn-tower", "lat": 37.4525, "lon": 126.4482, "en": "ICN Control Tower (100m)", "ko": "인천공항 관제탑 (100m)", "kind": "station"},
+    {"id": "icn-cargo", "lat": 37.4678, "lon": 126.4508, "en": "Cargo Terminal Complex", "ko": "화물터미널 단지", "kind": "pier"},
+    {"id": "icn-rwy-15l", "lat": 37.4680, "lon": 126.4648, "en": "Runway 15L / 33R", "ko": "활주로 15L / 33R", "kind": "runway"},
+    {"id": "icn-rwy-15r", "lat": 37.4648, "lon": 126.4596, "en": "Runway 15R / 33L", "ko": "활주로 15R / 33L", "kind": "runway"},
     {"id": "icn-rwy-16l", "lat": 37.4570, "lon": 126.4285, "en": "Runway 16L / 34R", "ko": "활주로 16L / 34R", "kind": "runway"},
-    {"id": "icn-rwy-16r", "lat": 37.4540, "lon": 126.4160, "en": "Runway 16R / 34L", "ko": "활주로 16R / 34L", "kind": "runway"},
+    {"id": "icn-rwy-16r", "lat": 37.4535, "lon": 126.4160, "en": "Runway 16R / 34L", "ko": "활주로 16R / 34L", "kind": "runway"},
 ]
 
 out = {
