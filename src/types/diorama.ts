@@ -29,10 +29,10 @@ export type LiveSceneId =
   | "hamburg-port"
   | "sydney-harbour"
   | "hong-kong-port"
-  | "london-st-pancras";
+  | "london-st-pancras"
+  | "shanghai-yangshan";
 export type BlueprintSceneId =
   | "singapore-changi"
-  | "shanghai-yangshan"
   | "istanbul-airport"
   | "sao-paulo-gru";
 export type SceneId = LiveSceneId;

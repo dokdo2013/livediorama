@@ -42,6 +42,20 @@ UA = "LiveDiorama/0.8 (https://diorama24.live; open-source)"
 ROOT_DIR = Path(__file__).resolve().parent.parent
 
 MARITIME_CONFIGS = {
+    "shanghai-yangshan": {
+        "bbox": (30.595, 121.990, 30.680, 122.125),
+        "aisBbox": (30.570, 121.960, 30.700, 122.155),
+        "weatherStation": "ZSPD",
+        "waterMode": "coastline_south",
+        "defaultSurface": "sea",
+        "landmarks": [
+            {"id": "ys-phase4", "lat": 30.654, "lon": 122.025, "en": "Yangshan Phase IV automated terminal", "ko": "양산 4단계 자동화 터미널", "kind": "terminal"},
+            {"id": "ys-east", "lat": 30.628, "lon": 122.075, "en": "Yangshan East terminals", "ko": "양산 동부 터미널", "kind": "terminal"},
+            {"id": "ys-donghai", "lat": 30.670, "lon": 122.002, "en": "Donghai Bridge (southern approach)", "ko": "동하이교 남측 해상 구간", "kind": "bridge"},
+        ],
+        # Never manufacture AIS observations for this newly enabled scene.
+        "fallbackVessels": [],
+    },
     "singapore-strait": {
         "bbox": (1.242, 103.758, 1.292, 103.858),
         "aisBbox": (1.225, 103.745, 1.300, 103.875),
@@ -318,7 +332,11 @@ def fetch_overpass(query: str, scene_id: str, bbox=None):
         print(f"[{scene_id}] Using cached Overpass answer {cache_file}")
         return json.loads(cache_file.read_text())
     if "--osm-tiles" in sys.argv and bbox is not None:
-        return fetch_osm_tiles_as_overpass(bbox, scene_id)
+        parsed = fetch_osm_tiles_as_overpass(bbox, scene_id)
+        if cache_file:
+            cache_file.parent.mkdir(parents=True, exist_ok=True)
+            cache_file.write_text(json.dumps(parsed))
+        return parsed
     data = urllib.parse.urlencode({"data": query}).encode("utf-8")
     for attempt in range(2):
         for ep in OVERPASS_ENDPOINTS:
@@ -340,7 +358,11 @@ def fetch_overpass(query: str, scene_id: str, bbox=None):
                 print(f"  [{scene_id}] {ep} failed ({exc})")
                 time.sleep(5 * (attempt + 1))
     if bbox is not None:
-        return fetch_osm_tiles_as_overpass(bbox, scene_id)
+        parsed = fetch_osm_tiles_as_overpass(bbox, scene_id)
+        if cache_file:
+            cache_file.parent.mkdir(parents=True, exist_ok=True)
+            cache_file.write_text(json.dumps(parsed))
+        return parsed
     raise RuntimeError(f"Overpass failed for {scene_id}")
 
 
