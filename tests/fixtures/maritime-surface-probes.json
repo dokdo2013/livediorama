@@ -465,6 +465,46 @@
       122.045,
       30.65
      ]
+    },
+    {
+     "expect": "water",
+     "name": "Open sea inside the old NE reclamation outline (Esri, Sentinel-2 2023-2025)",
+     "lonLat": [
+      122.098,
+      30.64
+     ]
+    },
+    {
+     "expect": "water",
+     "name": "Tidal flat behind the NE causeway (Esri, Sentinel-2 2024)",
+     "lonLat": [
+      122.095,
+      30.6325
+     ]
+    },
+    {
+     "expect": "water",
+     "name": "Pond against the NE seawall",
+     "lonLat": [
+      122.0983,
+      30.6289
+     ]
+    },
+    {
+     "expect": "land",
+     "name": "Dredged fill west of the NE causeway",
+     "lonLat": [
+      122.08,
+      30.6405
+     ]
+    },
+    {
+     "expect": "land",
+     "name": "Phase IV container yard",
+     "lonLat": [
+      122.022,
+      30.6555
+     ]
     }
    ],
    "tunnels": []

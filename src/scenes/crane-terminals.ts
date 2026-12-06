@@ -125,7 +125,32 @@ const HAMBURG_HERITAGE: CraneLivery = {
   source: "Wikimedia Commons Elbphilharmonie (white historic cranes on Kaiserhöft/Sandtorkai)",
 };
 
+const YANGSHAN_P4: CraneLivery = {
+  key: "ys-p4",
+  legs: "#c23d33",
+  boom: "#c23d33",
+  frame: "#c23d33",
+  stripe: "#efeee9",
+  house: "#efeee9",
+  source: "Esri World Imagery, Yangshan Phase IV quay (red frames, white machinery houses)",
+};
+
 export const CRANE_POLICIES: Partial<Record<LiveSceneId, SceneCranePolicy>> = {
+  "shanghai-yangshan": {
+    sts: true,
+    defaultSize: "large",
+    terminals: [
+      {
+        key: "yangshan-p4",
+        name: "Yangshan Phase IV automated terminal",
+        // Quay box around the imagery-read quay edge (122.0100,30.6559)-(122.0336,30.6502).
+        osm: null,
+        ring: [[122.0085, 30.6548], [122.0340, 30.6487], [122.0352, 30.6522], [122.0097, 30.6582]],
+        size: "large",
+        livery: YANGSHAN_P4,
+      },
+    ],
+  },
   "busan-north-port": {
     sts: true,
     defaultSize: "medium",

@@ -50,11 +50,43 @@ MARITIME_CONFIGS = {
         "defaultSurface": "sea",
         "landmarks": [
             {"id": "ys-phase4", "lat": 30.654, "lon": 122.025, "en": "Yangshan Phase IV automated terminal", "ko": "양산 4단계 자동화 터미널", "kind": "terminal"},
-            {"id": "ys-east", "lat": 30.628, "lon": 122.075, "en": "Yangshan East terminals", "ko": "양산 동부 터미널", "kind": "terminal"},
+            {"id": "ys-east", "lat": 30.6190, "lon": 122.0760, "en": "Yangshan Phases I-III terminals", "ko": "양산 1~3단계 터미널", "kind": "terminal"},
             {"id": "ys-donghai", "lat": 30.670, "lon": 122.002, "en": "Donghai Bridge (southern approach)", "ko": "동하이교 남측 해상 구간", "kind": "bridge"},
+            # OSM names (ODbL): Kezhushan Bridge man_made=bridge 1193094941, Xiaoyangshan Tunnel on the
+            # Donghai Bridge ways 288011769/288011774, island relation 11591982, place nodes.
+            {"id": "ys-kezhushan", "lat": 30.6478, "lon": 122.0440, "en": "Kezhushan Bridge", "ko": "커주산 대교", "kind": "bridge"},
+            {"id": "ys-tunnel", "lat": 30.6418, "lon": 122.0600, "en": "Xiaoyangshan Tunnel", "ko": "샤오양산 터널", "kind": "park"},
+            {"id": "ys-xiaoyangshan", "lat": 30.6395, "lon": 122.0475, "en": "Lesser Yangshan Island", "ko": "샤오양산섬", "kind": "island"},
+            {"id": "ys-dazhitou", "lat": 30.6195, "lon": 122.1031, "en": "Dazhitou Island", "ko": "다즈터우섬", "kind": "island"},
+            {"id": "ys-shenjiawan", "lat": 30.6050, "lon": 122.1237, "en": "Shenjiawan", "ko": "선자완", "kind": "island"},
+            {"id": "ys-reclaim", "lat": 30.6385, "lon": 122.0800, "en": "Reclamation (under construction)", "ko": "매립 공사 구역", "kind": "park"},
         ],
         # Never manufacture AIS observations for this newly enabled scene.
         "fallbackVessels": [],
+        # OSM's coastline closes the north-east reclamation as one solid block. Esri World Imagery
+        # and the Sentinel-2 cloudless mosaics of 2023, 2024 and 2025 (EOX) all show open sea in its
+        # north-east part and a tidal flat behind a thin causeway: the new edge follows the fill that
+        # is visible in all of them (docs/fidelity/shanghai-yangshan.md).
+        "seaCuts": [
+            {
+                "cut": [[122.0995, 30.6295], [122.1100, 30.6295], [122.1100, 30.6500], [122.0835, 30.6500],
+                        [122.0835, 30.6440], [122.0905, 30.6415], [122.0885, 30.6330], [122.0995, 30.6300]],
+                "edge": [[122.1003, 30.6303], [122.0898, 30.6303], [122.0883, 30.6330], [122.0892, 30.6361],
+                         [122.0914, 30.6412], [122.0844, 30.6434]],
+            },
+        ],
+        # Seawall and causeway of the same reclamation, visible in Esri imagery.
+        "extraBreakwaters": [
+            [[122.1003, 30.6303], [122.1020, 30.6345]],
+            [[122.0892, 30.6361], [122.1010, 30.6322]],
+        ],
+        # Pond against the east seawall: water in Esri and all three Sentinel-2 mosaics.
+        "extraWater": [
+            {"pts": [[122.0974, 30.6299], [122.0990, 30.6299], [122.0992, 30.6278], [122.0976, 30.6278], [122.0974, 30.6299]], "kind": "basin"},
+        ],
+        # OSM way 1530859755 (man_made=breakwater, two nodes, 2.3 km straight across open water):
+        # no structure in Esri imagery or the 2023-2025 Sentinel-2 mosaics (flat brightness profiles).
+        "dropWays": [1530859755],
     },
     "singapore-strait": {
         "bbox": (1.242, 103.758, 1.292, 103.858),
@@ -434,6 +466,7 @@ def build_query(cfg):
       node["man_made"="crane"]({bb});
       node["seamark:type"]({bb});
       way["landuse"]({bb});
+      way["natural"~"^(bare_rock|scrub|wood)$"]({bb});
       way["leisure"="park"]({bb});
       way["highway"~"motorway|trunk|primary|secondary"]({bb});
       way["railway"~"rail|light_rail|subway"]({bb});
@@ -442,6 +475,36 @@ def build_query(cfg):
     (._;>;);
     out body;
     """
+
+
+def cut_ring(ring, cut, edge):
+    """Replace the run of a closed ring that lies inside `cut` by the path `edge`.
+
+    Used for imagery-checked corrections of an OSM coastline (water inside a closed coastline).
+    The ring is unchanged when none, or not one contiguous run, of its vertices is inside `cut`.
+    """
+    from maritime_land import point_in_ring
+
+    pts = ring[:-1] if ring[0] == ring[-1] else list(ring)
+    n = len(pts)
+    inside = [point_in_ring(p[0], p[1], cut) for p in pts]
+    if not any(inside) or all(inside):
+        return ring
+    start = next(i for i in range(n) if inside[i] and not inside[i - 1])
+    if sum(1 for i in range(n) if inside[i] and not inside[i - 1]) != 1:
+        return ring
+    run = 0
+    while inside[(start + run) % n]:
+        run += 1
+    before = pts[(start - 1) % n]
+    path = [list(p) for p in edge]
+    d0 = (path[0][0] - before[0]) ** 2 + (path[0][1] - before[1]) ** 2
+    d1 = (path[-1][0] - before[0]) ** 2 + (path[-1][1] - before[1]) ** 2
+    if d1 < d0:
+        path.reverse()
+    keep = [pts[(start + run + k) % n] for k in range(n - run)]
+    out = path + keep
+    return out + [out[0]]
 
 
 def is_water_area(tags: dict) -> bool:
@@ -488,6 +551,8 @@ def build_map_layers(raw: dict, cfg: dict, scene_id: str = "scene"):
         "cranes": [],
         "seamarks": [],
     }
+    tunnels = []
+    drop_ways = set(cfg.get("dropWays", []))
     stats = {"tunnelRoads": 0, "tunnelRails": 0, "sunkenOverWater": 0, "undergroundWater": 0, "waterHoles": 0}
     sunken = []  # (layer name, item): layer<0 ways, decided once land/water is known
 
@@ -541,6 +606,9 @@ def build_map_layers(raw: dict, cfg: dict, scene_id: str = "scene"):
     for wid, (nds, tags) in ways.items():
         if not tags:
             continue
+        if wid in drop_ways:
+            stats["droppedWays"] = stats.get("droppedWays", 0) + 1
+            continue
         if tags.get("natural") == "coastline":
             coast_seqs.append(nds)
             continue
@@ -575,6 +643,10 @@ def build_map_layers(raw: dict, cfg: dict, scene_id: str = "scene"):
         if tags.get("highway") in ("motorway", "motorway_link", "trunk", "primary", "secondary"):
             if is_underground(tags):
                 stats["tunnelRoads"] += 1
+                if tags.get("tunnel") and tags.get("tunnel") != "no" and tags["highway"] in ("motorway", "trunk", "primary"):
+                    pts = resolve(nds, 0.000045)
+                    if pts:
+                        tunnels.append({"pts": pts, "kind": tags["highway"]})
                 continue
             pts = resolve(nds, 0.000045)
             if pts:
@@ -597,6 +669,13 @@ def build_map_layers(raw: dict, cfg: dict, scene_id: str = "scene"):
                     sunken.append(("railways", item))
                 else:
                     layers["railways"].append(item)
+            continue
+        if tags.get("natural") in ("bare_rock", "scrub", "wood") and not tags.get("landuse"):
+            pts = resolve(nds, 0.00003)
+            if len(pts) >= 4 and pts[0] == pts[-1]:
+                lons = [p[0] for p in pts]; lats = [p[1] for p in pts]
+                if max(max(lons) - min(lons), max(lats) - min(lats)) >= 0.0008:
+                    layers["landuse"].append({"pts": pts, "closed": True, "kind": tags["natural"]})
             continue
         if tags.get("landuse") or tags.get("leisure") == "park":
             pts = resolve(nds, 0.000055)
@@ -636,6 +715,17 @@ def build_map_layers(raw: dict, cfg: dict, scene_id: str = "scene"):
             pts = dp_simplify(run, 0.00004)
             if len(pts) >= 2:
                 layers["coastlines"].append({"pts": pts, "closed": pts[0] == pts[-1]})
+    for edit in cfg.get("seaCuts", []):
+        for layer in ("landPolygons", "coastlines"):
+            for item in layers[layer]:
+                if item.get("closed"):
+                    item["pts"] = cut_ring(item["pts"], edit["cut"], edit["edge"])
+    for pts in cfg.get("extraBreakwaters", []):
+        layers["breakwaters"].append({"pts": pts, "closed": False})
+    for item in cfg.get("extraWater", []):
+        water_polys.append({"pts": item["pts"], "closed": True, "kind": item.get("kind", "water")})
+    if tunnels:
+        layers["tunnels"] = tunnels
     layers["waterPolygons"] = water_polys
     for name, item in sunken:
         if touches_water(item["pts"], layers["landPolygons"], water_polys):

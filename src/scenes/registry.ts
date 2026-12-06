@@ -6,6 +6,7 @@ import type {
   SceneId,
   SceneManifest,
 } from "../types/diorama";
+import { YANGSHAN_YARD_SEEDS } from "./yangshan-yards";
 
 export const BUSAN_NORTH_PORT_SCENE: SceneManifest = {
   id: "busan-north-port",
@@ -860,7 +861,7 @@ export const HONG_KONG_PORT_SCENE: SceneManifest = {
   defaultZoneKey: "zoneHkVictoria",
 };
 
-/** OSM coastlines and roads, no invented berth occupancy or container grid. */
+/** OSM coastlines and roads; imagery-checked yards and Phase IV quay cranes; no invented berth occupancy. */
 export const SHANGHAI_YANGSHAN_SCENE: SceneManifest = {
   id: "shanghai-yangshan",
   // Neutral right-driving pack until Shanghai-specific vehicle liveries are surveyed.
@@ -882,7 +883,20 @@ export const SHANGHAI_YANGSHAN_SCENE: SceneManifest = {
   sampleReplayUrl: "/scenes/shanghai-yangshan/data/sample-replay.json",
   // Channel points locate the observation area only, not a navigation chart.
   channelCoords: [[122.005, 30.602], [122.055, 30.610], [122.100, 30.622]],
-  containerYards: [],
+  // Yard areas and block directions from Esri imagery and OSM yard gantry cranes (generated).
+  containerYards: YANGSHAN_YARD_SEEDS,
+  // Phase IV quay cranes: OSM maps none on this quay. Positions of the 28 machinery houses read
+  // from Esri World Imagery (~0.5 m/px) and cross-checked against red-frame blobs on the same
+  // imagery (25 of 28 within 10 m along the quay). See docs/fidelity/shanghai-yangshan.md.
+  extraCranes: [
+    [122.0109, 30.6561], [122.0118, 30.6558], [122.0121, 30.6557], [122.0140, 30.6553],
+    [122.0144, 30.6552], [122.0148, 30.6551], [122.0151, 30.6550], [122.0158, 30.6548],
+    [122.0166, 30.6547], [122.0176, 30.6544], [122.0184, 30.6542], [122.0192, 30.6540],
+    [122.0200, 30.6538], [122.0218, 30.6534], [122.0222, 30.6533], [122.0236, 30.6529],
+    [122.0245, 30.6527], [122.0250, 30.6526], [122.0261, 30.6523], [122.0268, 30.6521],
+    [122.0274, 30.6520], [122.0279, 30.6519], [122.0282, 30.6518], [122.0299, 30.6513],
+    [122.0306, 30.6512], [122.0312, 30.6510], [122.0319, 30.6508], [122.0324, 30.6507],
+  ],
   zones: [
     { key: "zoneYangshanPhase4", lon: 122.025, lat: 30.654, radiusM: 1800 },
     { key: "zoneYangshanEast", lon: 122.075, lat: 30.628, radiusM: 2400 },

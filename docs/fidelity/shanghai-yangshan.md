@@ -1,6 +1,6 @@
 # Shanghai Yangshan Deep-Water Port: real-scene minimum
 
-Status: **in-progress**, before **0 (blueprint, no renderer)**, after **pending visual review**.
+Status: **in-progress**. PR #29 review: **4/10** (TinySFO = 10). Follow-up (`fix/yangshan-followup`): see the section below.
 This is not a claim of TinySFO fidelity or validated current AIS coverage.
 
 ## Sources inspected 2026-12-07
@@ -29,3 +29,60 @@ This is not a claim of TinySFO fidelity or validated current AIS coverage.
 - Bridge is the OSM southern sea approach using the shared generic elevated-road rendering. **No Blender Donghai pylon model added**: the principal cable-stayed navigation span is well north of this terminal bbox; an arbitrary terminal-side pylon would be misleading. Whole 32.5 km bridge, exact viaduct heights, substructure and piers are not reconstructed.
 - Building heights and roofs use existing generic estimates, not a surveyed terminal architecture model. Renderer cropping/surface data beyond the bbox has the same limitations as the shared OSM pipeline.
 - Commit is for parent cherry-pick only. Push, PR, CI, merge and deployment intentionally remain with the parent integration task.
+
+## Follow-up 2026-12-07: bridge, reclamation, Phase IV, night, labels
+
+PR #29 preview review (4/10) found: the Donghai Bridge stopping on the main island, a stray line in
+the north-east, the whole north-east reclamation filled as land, no Phase IV cranes, empty yards,
+no port lighting at night, two labels, and pale ellipses on the water. Changes:
+
+- **Donghai Bridge gap = Xiaoyangshan Tunnel.** OSM ways 288011769/288011774 (`tunnel=yes`,
+  `tunnel:name:en=Xiaoyangshan Tunnel`) carry the bridge under the hill between the Kezhushan-side
+  viaduct and the `bridge=yes` viaduct 10411013/288011768. The importer now keeps main-road tunnels
+  in a `tunnels` layer, drawn as a dashed covered alignment with dark portal mouths, and imports the
+  hill above it (`natural=bare_rock`/`scrub`/`wood`, 36 rock areas). The viaduct across the island's
+  back area stays elevated: OSM tags it `bridge=yes`, `layer=1`.
+- **Stray line removed.** OSM way 1530859755 (`man_made=breakwater`, 2 nodes, 2.3 km across open
+  water) shows no structure in Esri World Imagery or the EOX Sentinel-2 cloudless mosaics 2023, 2024
+  and 2025 (brightness profiles across the line are flat to +-2 levels). Dropped by way id.
+- **North-east reclamation.** OSM's coastline closes it as one block. Esri and all three Sentinel-2
+  mosaics show open sea in its north-east part (mean colour equal to the sea sample in every image),
+  a tidal flat behind a thin causeway, and a pond on the east seawall. The importer cuts the land
+  ring to the fill that is visible in all of them (`seaCuts`), adds the pond as a basin and the
+  causeway/seawall as breakwaters. Two diked cells further west (pale pits, possibly shallow water)
+  stay land: the imagery is not conclusive. Probe points cover sea, flat, pond and fill.
+- **Phase IV quay cranes: imagery, not OSM.** OSM maps no crane on this quay. 28 machinery-house
+  positions were read from Esri World Imagery (~0.5 m/px) and cross-checked against red-frame blobs
+  detected on the same imagery (25 of 28 within 10 m along the quay; the 3 western ones are
+  vision-only). A quay box (`osm: null`) gives them the large size and the red-frame/white-house paint
+  seen on the imagery. Counts and positions are an imagery snapshot of unknown date, not a live
+  equipment inventory. The official SIPG description (seven berths, 2,350 m quay) is consistent.
+- **Yards.** `scripts/build_yangshan_yards.py` writes `src/scenes/yangshan-yards.ts`:
+  - Phase IV: 51 ASC blocks perpendicular to the quay, inside the yard outline read from Esri,
+    block axis N18E from a structure-tensor orientation of the imagery (stripes N18-22E; quay
+    normal N15.5E).
+  - Phases I-III: block rows parallel to the quay, only within 230 m of an OSM yard gantry crane
+    node and inside OSM harbour/industrial landuse; axis from the OSM quay crane line (matches the
+    120-126 degree stripes on the imagery). Two imagery-reviewed exclusions (an unmapped warehouse
+    roof, a trailer park).
+  - Every bay is on OSM land, outside water/rock/buildings, 16 m clear of roads/bridges/tunnels and
+    behind the quay apron. The bay pattern (pitch, tiers, colours) is a rendering pattern, not a
+    surveyed stack inventory. Imagery placement review of the seeds: Phase IV 8.5/10, Phases
+    I-III 7/10 before the exclusions.
+- **Night.** Yard floodlight pools come from the yard seeds (one pool per area: seeds inside an
+  existing pool add none) and are baked in the static ground layer as in the other ports. Raised
+  decks get lamp positions precomputed once (every 60 m, alternating sides); the overhead pass only
+  fills them.
+- **Labels** from OSM names: Kezhushan Bridge (`man_made=bridge` 1193094941), Xiaoyangshan Tunnel,
+  Lesser Yangshan Island (relation 11591982), Dazhitou Island, Shenjiawan, the reclamation
+  (`landuse=construction`). The east label moved off the elevated road onto the yard and reads
+  "Phases I-III": Wikipedia (Yangshan Port, construction phases) gives nine berths for Phases I-II
+  and seven for Phase III, but no quay positions, so no per-phase labels are placed.
+- **Pale ellipses.** The screen-fixed cloud veil of the shared atmosphere is now only drawn with
+  fog or precipitation. In clear air it read as stains on open water (all scenes).
+- **Vessels.** Still no archived or invented AIS: the imagery shows ships at the Phase IV berths,
+  but a snapshot of unknown date is not a live berth state and is not drawn.
+
+Remaining: per-phase terminal boundaries and operator paint for Phases I-III; inland
+empty-container depots; exact stack heights and counts; Donghai Bridge navigation span (outside this
+bbox); live AIS coverage of the area is unverified.
