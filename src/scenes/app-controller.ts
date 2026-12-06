@@ -121,7 +121,6 @@ export class LiveDioramaApp {
   private activeModal: "collection" | "about" | null = null;
   private collectionFilter = "all";
   private logOpen = true;
-  private currentHudTheme: ThemeName = "day";
   private monitorChromeIdle = false;
   private monitorIdleTimer: number | null = null;
   private timeBarHandle: TimeBarHandle | null = null;
@@ -223,7 +222,6 @@ export class LiveDioramaApp {
   }
 
   private applyThemeAttribute(theme: ThemeName): void {
-    this.currentHudTheme = theme;
     if (document.documentElement.dataset.theme !== theme) {
       document.documentElement.dataset.theme = theme;
     }
