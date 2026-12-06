@@ -68,12 +68,14 @@ AIRPORT_CONFIGS = {
         "tower": {"lon": -46.4777344, "lat": -23.425565, "height": 48},
         "airportLonRange": (-46.505, -46.440),
         "airportLatRange": (-23.448, -23.415),
+        # Terminal labels sit on the widest interior point of each OSM footprint (the bbox centres
+        # of T2/T3 fall on apron).
         "landmarks": [
             {"id": "gru-t1", "lat": -23.4296756, "lon": -46.4892939, "en": "Terminal 1 (Azul domestic)", "ko": "제1터미널 (아줄 국내선)", "kind": "terminal"},
-            {"id": "gru-t2", "lat": -23.4271487, "lon": -46.4816429, "en": "Terminal 2 (GOL / LATAM domestic)", "ko": "제2터미널 (골·LATAM 국내선)", "kind": "terminal"},
-            {"id": "gru-t3", "lat": -23.4257366, "lon": -46.4758217, "en": "Terminal 3 (international)", "ko": "제3터미널 (국제선)", "kind": "terminal"},
+            {"id": "gru-t2", "lat": -23.4261, "lon": -46.48184, "en": "Terminal 2 (GOL / LATAM domestic)", "ko": "제2터미널 (골·LATAM 국내선)", "kind": "terminal"},
+            {"id": "gru-t3", "lat": -23.42427, "lon": -46.47586, "en": "Terminal 3 (international)", "ko": "제3터미널 (국제선)", "kind": "terminal"},
             {"id": "gru-cargo", "lat": -23.4258284, "lon": -46.4872142, "en": "GRU Cargo Terminal", "ko": "화물 터미널", "kind": "concourse"},
-            {"id": "gru-tower", "lat": -23.425565, "lon": -46.4777344, "en": "GRU Control Tower (~48m, approx.)", "ko": "과룰류스 관제탑 (약 48m, 근사)", "kind": "station"},
+            {"id": "gru-tower", "lat": -23.425565, "lon": -46.4777344, "en": "GRU Control Tower (~48m)", "ko": "과룰류스 관제탑 (약 48m)", "kind": "station"},
         ],
         # No invented schedule: the scene uses the common live ADS-B feed only.
         "ops": [], "taxis": [],

@@ -1,7 +1,8 @@
 import fs from "node:fs";
 import { describe, expect, it } from "vitest";
 import { getSceneManifest, isSceneId, GLOBAL_SCENE_CATALOG } from "../src/scenes/registry";
-import { AIRPORT_TOWERS, type AirportMapData } from "../src/renderer/airport-map-layer";
+import { AIRPORT_TOWERS, slenderDrawDepth, type AirportMapData } from "../src/renderer/airport-map-layer";
+import { pointInPolygon, type Pt } from "../src/renderer/diorama/geometry";
 import { AIRLINE_LIVERIES, AIRPORT_LIVERY_PROFILES, identifyAirline, SCENE_LIVERY_PROFILES, drawTailPattern } from "../src/renderer/diorama/airline-liveries";
 import { REGION_STYLES } from "../src/regions";
 import { parseLdm } from "../src/renderer/models/ldm";
@@ -133,5 +134,32 @@ describe("São Paulo GRU actual scene, not North Port fallback", () => {
     expect(new Set(drawn).size).toBe(5);
     expect(drawn[4]).toContain("#D0307E"); // Azul mosaic tiles only on 17
     for (const d of drawn.slice(0, 4)) expect(d).not.toContain("#D0307E");
+  });
+
+  it("anchors terminal labels on their own OSM footprints, not on apron", () => {
+    for (const [id, name] of [["t1", "Terminal 1"], ["t2", "Terminal 2"], ["t3", "Terminal 3"], ["cargo", "Terminal de Cargas"]]) {
+      const rings = map.layers.buildings.filter(b => b.name === name).map(b => b.pts as Pt[]);
+      expect(rings.length, name).toBeGreaterThan(0);
+      expect(rings.some(r => pointInPolygon(lm(id).lon, lm(id).lat, r)), name).toBe(true);
+    }
+  });
+
+  it("draws a slender tower after an L-shaped pier behind it whose centroid is nearer the viewer", () => {
+    // Viewer toward -y, so depth = -y (larger = nearer = drawn later), as camera.depthOf.
+    const view = { vx: 0, vy: -1 };
+    const depth = (pts: Pt[]) => { const cy = pts.reduce((s, p) => s + p[1], 0) / pts.length; return -cy; };
+    // Thin arm just behind the tower at (-100, 0), main body reaching far toward the viewer.
+    const pier: Pt[] = [[-300, 30], [300, 30], [300, -400], [0, -400], [0, 10], [-300, 10]];
+    const front: Pt[] = [[-120, -60], [-80, -60], [-80, -40], [-120, -40]];
+    const far: Pt[] = [[-120, 900], [-80, 900], [-80, 940], [-120, 940]];
+    const rings = [pier, front, far].map(pts => ({ pts, depth: depth(pts) }));
+    expect(depth(pier)).toBeGreaterThan(0); // old centroid order painted the pier over the tower
+    const d = slenderDrawDepth(-100, 0, rings, view, 0, 80);
+    expect(d).toBeGreaterThan(depth(pier));
+    // A footprint beyond the tower's projected height is never reordered.
+    expect(slenderDrawDepth(-100, 0, [{ pts: far, depth: 50 }], view, 0, 80)).toBe(0);
+    // Standing inside a podium also puts the tower after it.
+    const podium: Pt[] = [[-110, -5], [-90, -5], [-90, 5], [-110, 5]];
+    expect(slenderDrawDepth(-100, 0, [{ pts: podium, depth: 3 }], view, 0, 80)).toBeGreaterThan(3);
   });
 });
