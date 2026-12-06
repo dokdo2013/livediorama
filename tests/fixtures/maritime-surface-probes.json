@@ -415,6 +415,59 @@
      ]
     }
    ]
+  },
+  "shanghai-yangshan": {
+   "surface": [
+    {
+     "expect": "land",
+     "name": "Phase IV reclaimed west island",
+     "lonLat": [
+      122.025,
+      30.654
+     ]
+    },
+    {
+     "expect": "land",
+     "name": "East container terminal apron",
+     "lonLat": [
+      122.075,
+      30.625
+     ]
+    },
+    {
+     "expect": "land",
+     "name": "Dayangshan natural island",
+     "lonLat": [
+      122.09,
+      30.605
+     ]
+    },
+    {
+     "expect": "water",
+     "name": "Deep-water approach south of terminal",
+     "lonLat": [
+      122.055,
+      30.61
+     ]
+    },
+    {
+     "expect": "water",
+     "name": "Donghai Bridge crosses sea not land fill",
+     "lonLat": [
+      122.002,
+      30.67
+     ]
+    },
+    {
+     "expect": "water",
+     "name": "Channel between west and east islands",
+     "lonLat": [
+      122.045,
+      30.65
+     ]
+    }
+   ],
+   "tunnels": []
   }
  }
 }

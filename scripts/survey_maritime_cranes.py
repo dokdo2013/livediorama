@@ -31,6 +31,7 @@ from pathlib import Path
 ROOT = Path(__file__).resolve().parent.parent
 UA = "LiveDiorama/0.8 (https://diorama24.live; open-source)"
 SCENES = [
+    "shanghai-yangshan",
     "busan-north-port",
     "busan-new-port",
     "rotterdam-port",

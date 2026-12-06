@@ -482,7 +482,7 @@ describe("Atlantic-centered World Atlas", () => {
 });
 
 describe("Multi-domain live scenes & CorridorEntityStore", () => {
-  it("registers 24 global live scenes across Asia, Oceania, Middle East, Europe, and Americas", () => {
+  it("registers implemented global live scenes across Asia, Oceania, Middle East, Europe, and Americas", () => {
     expect(SCENE_LIST.map((s) => s.id)).toEqual([
       "busan-north-port",
       "busan-new-port",
@@ -508,6 +508,7 @@ describe("Multi-domain live scenes & CorridorEntityStore", () => {
       "sydney-harbour",
       "hong-kong-port",
       "london-st-pancras",
+      "shanghai-yangshan",
     ]);
     expect(SEOUL_STATION_SCENE.domain).toBe("rail");
     expect(SEOUL_EXPRESS_BUS_SCENE.domain).toBe("transit");

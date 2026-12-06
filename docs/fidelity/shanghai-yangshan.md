@@ -1,0 +1,31 @@
+# Shanghai Yangshan Deep-Water Port: real-scene minimum
+
+Status: **in-progress**, before **0 (blueprint, no renderer)**, after **pending visual review**.
+This is not a claim of TinySFO fidelity or validated current AIS coverage.
+
+## Sources inspected 2026-12-07
+
+- OSM API map tiles, WGS84 bbox `121.990,30.595,122.125,30.680`. `scripts/fetch_maritime_scene.py shanghai-yangshan --map-only --osm-tiles --cache=<dir>` uses the common `maritime_land.py` coastline/multipolygon pipeline. Overpass endpoints returned 502/empty responses; direct OSM 2×2 tiles succeeded after 429 backoff. A second cached collection reproduced the 86.1 KiB map. Attribution: OpenStreetMap contributors (ODbL).
+- [SIPG Shangdong Branch official company description](https://shangdong.portshanghai.com.cn/gsgk/index.jhtml), published 2020-06-16. Explicitly locates Phase IV **south of Donghai Bridge, at the westernmost end** of Yangshan; reclaimed from Kezhushan and the two Wugui islands. States 2.23 million m², seven berths, 2,350 m quay, average 15.5 m berth depth, remotely controlled double-trolley quay cranes, AGVs and automated rail-mounted yard cranes. These facts describe the terminal, not measured current equipment positions.
+- [SIPG 50 Million TEUs news, 2024-12-25](https://en.portshanghai.com.cn/LatestNews/4310.jhtml), [official photo](https://en.portshanghai.com.cn/u/cms/www/202412/25130729nm8q.png). Confirms Phase IV automated terminal operation, photo evidence only; no coordinate surveying from the photo.
+- [Esri World Imagery geographic export](https://services.arcgisonline.com/ArcGIS/rest/services/World_Imagery/MapServer/export?bbox=121.99,30.595,122.125,30.68&bboxSR=4326&imageSR=4326&size=1200,800&format=jpg&f=image), inspected in ego, screenshot `/private/tmp/yangshan-esri.png`. Basemap imagery date/ground resolution not established; not redistributed as game geometry. Coordinates are taken from OSM, not Chinese GCJ-02 map pins.
+- [Commons Yangshan Deepwater Port category](https://commons.wikimedia.org/wiki/Category:Yangshan_Deepwater_Port), [Panorama Yangshan](https://commons.wikimedia.org/wiki/File:Panorama_Yangshan.jpg), [Port of Shanghai, Yangshan Deep-water Harbour Zone, 02](https://commons.wikimedia.org/wiki/File:Port_of_Shanghai,_Yangshan_Deep-water_Harbour_Zone,_02.jpg). The category contains older 2013 photos; these are historical appearance references, not a current Phase IV inventory. No source photos copied into runtime assets.
+
+## Implemented
+
+- `?scene=shanghai-yangshan` now has its own manifest, runtime SceneId, live world card, server-side allowlist, map URL, AIS bbox and ZSPD weather. Generic maritime controller, shared AIS adapter and normal empty-feed state are reused without a new polling or fake vessel path. CN time is explicitly UTC+8/CST.
+- OSM-derived **15 land polygons, 1 inland-water polygon, 15 coastlines, 26 landuse polygons, 19 pier/quay features, 14 bridge lines, 32 road lines, 86 building masses, 217 crane nodes, 26 seamarks**. Importer drops four tunnel roads. Natural islands, reclaimed east and west terminal areas, harbour/industrial ground and the southern Donghai sea viaduct are now actual map geometry, not a Busan stand-in.
+- The Phase IV label/zone is at the reclaimed **west island (122.025,30.654)**. The old blueprint coordinate is near the eastern terminals and cannot stand in for Phase IV. Donghai southern-approach label is on the **western sea curve (122.002,30.670)**, not the east island access road. Label positions are cartographic estimates, not berth survey coordinates.
+- 217 crane positions come from actual tagged OSM nodes (152 `gantry_crane`, 65 `portal_crane`), captured in `tests/fixtures/yangshan-cranes-osm.json` and joined to the existing crane survey/classifier. No registry `extraCranes`, no newly invented equipment rows. Existing geometry checks decide which are quay cranes; OSM yard gantries are not an authoritative STS inventory.
+- Empty archived replay, **zero invented AIS observations**. The provider may return no live ships. `live` means the scene is implemented with the common live data path, not guaranteed receiver coverage.
+- The existing shared `HarborMapLayer` and controller static layer cache remain unchanged. Existing shared crane sprites are reused. No new per-frame geometry or scene-specific draw loop.
+
+## Tests and remaining gaps
+
+- Workbench strict typecheck, **299 Vitest tests / 24 files**, production Vite build and **17 Python tests** passed (workbench `hana-04b661bf-a44c-464b-b28d-202cf226d9a0`). Initial `npm ci` failed because this repo has no lockfile; used `npm install --package-lock=false` without adding one. An initial regional-pack test caught the absent Shanghai pack: use the existing neutral right-driving `generic` pack rather than borrowing Hong Kong's left-hand traffic/livery.
+- Fixtures test Phase IV west island, east quay apron and Dayangshan as land; the deep-water approach, bridge sea crossing and inter-island channel as water. Own manifest/world-card/allowlist/timezone, renderer construction, bridge line presence, empty replay and source-node crane positions are covered.
+- No new preview server was started. PR preview/production URL and day/close/night visual review are the parent integration step. No visual score is asserted.
+- Yard **ground extents** are OSM landuse, not a fabricated container block grid. Individual Phase IV rail rows/AGVs, exact crane orientation/livery/scale and current counts remain unverified. `containerYards: []` deliberately avoids filling water or natural islands with invented stacks.
+- Bridge is the OSM southern sea approach using the shared generic elevated-road rendering. **No Blender Donghai pylon model added**: the principal cable-stayed navigation span is well north of this terminal bbox; an arbitrary terminal-side pylon would be misleading. Whole 32.5 km bridge, exact viaduct heights, substructure and piers are not reconstructed.
+- Building heights and roofs use existing generic estimates, not a surveyed terminal architecture model. Renderer cropping/surface data beyond the bbox has the same limitations as the shared OSM pipeline.
+- Commit is for parent cherry-pick only. Push, PR, CI, merge and deployment intentionally remain with the parent integration task.

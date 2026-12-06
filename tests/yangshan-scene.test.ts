@@ -1,0 +1,52 @@
+import fs from "node:fs";
+import { describe, expect, it } from "vitest";
+import { SCENE_LIST, GLOBAL_SCENE_CATALOG, getSceneManifest, isSceneId, SHANGHAI_YANGSHAN_SCENE, getSceneTimezone } from "../src/scenes/registry";
+import { LocalProjection } from "../src/core/projection";
+import { HarborMapLayer } from "../src/renderer/map-layer";
+import type { OsmMapData } from "../src/types/diorama";
+// Same server allowlist used by live AIS, weather and traffic, not a new fake feed.
+// @ts-expect-error Pages Functions are intentionally plain JS.
+import { getAllowedScene } from "../functions/api/_guard.js";
+const id = "shanghai-yangshan";
+const map = JSON.parse(fs.readFileSync(`public/scenes/${id}/data/map-osm.json`, "utf8")) as OsmMapData;
+
+describe("Yangshan is a real maritime scene, not the Busan fallback", () => {
+  it("resolves the URL ID, world card and server-side AIS configuration", () => {
+    expect(isSceneId(id)).toBe(true);
+    expect(getSceneManifest(id)).toBe(SHANGHAI_YANGSHAN_SCENE);
+    expect(SCENE_LIST.some(s => s.id === id)).toBe(true);
+    expect(GLOBAL_SCENE_CATALOG.find(s => s.id === id)?.status).toBe("live");
+    expect(getAllowedScene(id).aisBbox).toBe("30.570,121.960,30.700,122.155");
+    expect(getAllowedScene(id).weather).toBe("ZSPD");
+    expect(getSceneTimezone(SHANGHAI_YANGSHAN_SCENE)).toEqual({offsetMin:480,label:"CST"});
+    expect(map.scene).toBe(id);
+  });
+  it("loads island geometry, quays and the southern bridge approach in the shared renderer", () => {
+    expect(map.layers.landPolygons.length).toBeGreaterThan(10);
+    expect(map.layers.piers.length).toBeGreaterThan(10);
+    expect(map.layers.bridges.some(b => b.pts.some(([lon,lat]) => lon < 122.01 && lat > 30.665))).toBe(true);
+    const layer = new HarborMapLayer(map, new LocalProjection(SHANGHAI_YANGSHAN_SCENE.bbox), SHANGHAI_YANGSHAN_SCENE);
+    expect(layer.landPolygons.length).toBeGreaterThan(10);
+  });
+  it("does not invent vessel positions or an unverified container grid", () => {
+    const replay = JSON.parse(fs.readFileSync(`public/scenes/${id}/data/sample-replay.json`, "utf8"));
+    expect(replay.vessels).toEqual([]);
+    expect(SHANGHAI_YANGSHAN_SCENE.containerYards).toEqual([]);
+    expect(SHANGHAI_YANGSHAN_SCENE.extraCranes ?? []).toEqual([]);
+  });
+});
+
+describe("Yangshan OSM crane provenance", () => {
+  it("only imports cranes that exist in the OSM node evidence", async () => {
+    const { CRANE_SURVEY } = await import("../src/scenes/crane-survey");
+    const raw = JSON.parse(fs.readFileSync("tests/fixtures/yangshan-cranes-osm.json", "utf8"));
+    expect(CRANE_SURVEY[id]?.length).toBe(217);
+    for (const row of CRANE_SURVEY[id] ?? []) {
+      const node = raw.elements.find((e: {id:number}) => `n${e.id}` === row[3]);
+      expect(node).toBeDefined();
+      expect(row[0]).toBeCloseTo(node.lon, 4);
+      expect(row[1]).toBeCloseTo(node.lat, 4);
+      expect(row[2]).toBe(node.tags["crane:type"] === "gantry_crane" ? "c" : "p");
+    }
+  });
+});

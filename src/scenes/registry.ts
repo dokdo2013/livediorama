@@ -845,6 +845,37 @@ export const HONG_KONG_PORT_SCENE: SceneManifest = {
   defaultZoneKey: "zoneHkVictoria",
 };
 
+/** OSM coastlines and roads, no invented berth occupancy or container grid. */
+export const SHANGHAI_YANGSHAN_SCENE: SceneManifest = {
+  id: "shanghai-yangshan",
+  // Neutral right-driving pack until Shanghai-specific vehicle liveries are surveyed.
+  region: "generic",
+  domain: "maritime",
+  countryCode: "CN",
+  code: "CNSHA",
+  nameEn: "Shanghai Yangshan Deep-Water Port",
+  nameKo: "상하이 양산 심수항",
+  shortEn: "Yangshan",
+  shortKo: "상하이항",
+  bbox: { minLat: 30.595, minLon: 121.990, maxLat: 30.680, maxLon: 122.125 },
+  aisBbox: { minLat: 30.570, minLon: 121.960, maxLat: 30.700, maxLon: 122.155 },
+  defaultCenter: { lon: 122.050, lat: 30.635 },
+  defaultZoomScale: 0.80,
+  view: { headingDeg: 8, tiltDeg: 45 },
+  weatherStation: "ZSPD",
+  mapUrl: "/scenes/shanghai-yangshan/data/map-osm.json",
+  sampleReplayUrl: "/scenes/shanghai-yangshan/data/sample-replay.json",
+  // Channel points locate the observation area only, not a navigation chart.
+  channelCoords: [[122.005, 30.602], [122.055, 30.610], [122.100, 30.622]],
+  containerYards: [],
+  zones: [
+    { key: "zoneYangshanPhase4", lon: 122.025, lat: 30.654, radiusM: 1800 },
+    { key: "zoneYangshanEast", lon: 122.075, lat: 30.628, radiusM: 2400 },
+    { key: "zoneDonghaiBridge", lon: 122.002, lat: 30.670, radiusM: 1600 },
+  ],
+  defaultZoneKey: "zoneYangshanPhase4",
+};
+
 export const LONDON_ST_PANCRAS_SCENE: SceneManifest = {
   id: "london-st-pancras",
   region: "gb-london",
@@ -907,6 +938,7 @@ export const SCENE_MAP = {
   "sydney-harbour": SYDNEY_HARBOUR_SCENE,
   "hong-kong-port": HONG_KONG_PORT_SCENE,
   "london-st-pancras": LONDON_ST_PANCRAS_SCENE,
+  "shanghai-yangshan": SHANGHAI_YANGSHAN_SCENE,
 } as const satisfies Record<LiveSceneId, SceneManifest>;
 
 export const SCENE_LIST: readonly SceneManifest[] = Object.values(SCENE_MAP);
@@ -943,6 +975,8 @@ export function getSceneTimezone(
       return { offsetMin: 60, label: "CET" };
     case "GB":
       return { offsetMin: 0, label: "GMT" };
+    case "CN":
+      return { offsetMin: 480, label: "CST" };
     case "PA":
       return { offsetMin: -300, label: "EST" };
     case "US":
@@ -1367,7 +1401,7 @@ export const GLOBAL_SCENE_CATALOG: readonly GlobalSceneCatalogEntry[] = [
   {
     id: "shanghai-yangshan",
     domain: "maritime",
-    status: "blueprint",
+    status: "live",
     countryCode: "CN",
     code: "CNSHA",
     nameEn: "Shanghai Yangshan Deep-Water Port",
@@ -1376,8 +1410,8 @@ export const GLOBAL_SCENE_CATALOG: readonly GlobalSceneCatalogEntry[] = [
     shortKo: "상하이항",
     coords: { lon: 122.064, lat: 30.628 },
     summaryEn: "World's #1 automated container island linked to mainland China via the 32.5km Donghai Bridge.",
-    summaryKo: "동하이 대교로 연결된 세계 최대 무인 자동화 컨테이너 터미널 설계도.",
-    feeds: ["Open Waters AIS", "OpenStreetMap"],
+    summaryKo: "동하이 대교로 연결된 양산 4단계 자동화 터미널과 동하이교 남측 해상 구간.",
+    feeds: ["Open Waters AIS (coverage dependent)", "NOAA METAR (ZSPD)", "OpenStreetMap"],
     verticalLayers: ["Automated Quay Basin", "Donghai Bridge Approach"],
   },
   {
