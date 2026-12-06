@@ -164,8 +164,14 @@ void main() {
     } else if (uPattern < 11.5) { // American red/white stripes and blue field
       ink = mod(floor(uv.y*10.0),2.0) < 1.0 ? uTailAccent : vec3(.95);
       if (uv.x > .52 && uv.y > .42) ink = vec3(.08,.28,.55);
-    } else { // United globe grid
+    } else if (uPattern < 12.5) { // United globe grid
       if (d < 1.0 && (abs(mod(q.x*4.0,1.0)-.5)<.12 || abs(mod(q.y*4.0,1.0)-.5)<.12)) ink = uTailAccent;
+    }
+    else if (uPattern < 13.5) { // Singapore golden bird cue (not exact logo)
+      if (abs(uv.y - (.22 + uv.x*.64)) < .10 && uv.x > .18 && uv.x < .8) ink = uTailAccent;
+      if (uv.y > .55 && uv.y < .72 && uv.x > .4 && uv.x < .72) ink = uTailAccent;
+    } else { // Scoot slanted black wordmark cue
+      if (abs(uv.y - (.42 + uv.x*.16)) < .08 && uv.x > .12 && uv.x < .85) ink = uTailAccent;
     }
     float shade = uNight > .5 ? .45 : .88;
     c = ink * shade;
