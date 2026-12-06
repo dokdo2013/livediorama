@@ -21,6 +21,7 @@ import type { CalloutTarget } from "./diorama/callout";
 import {
   AIRFRAME,
   groundFootprintClear,
+  GroundTrafficVisibilityCache,
   standFootprints,
   boxRing,
   drawPrism,
@@ -201,6 +202,9 @@ export class AirportMapLayer {
   private readonly buildings: ExtrudedAirportBuilding[];
   private readonly gates: Pt[];
   private readonly parkedStands: ParkedGateStand[];
+  private readonly groundOccupied: Pt[][];
+  private readonly groundObstacles: Pt[][];
+  private readonly groundVisibility = new GroundTrafficVisibilityCache();
   /** Every stand, occupied or not (ground markings are painted for all of them). */
   private readonly stands: ParkedGateStand[] = [];
   /** Boarding bridges to draw as raised tubes: mapped ones plus derived links. */
@@ -368,6 +372,8 @@ export class AirportMapLayer {
 
     // Build realistic docked turnaround aircraft spaced cleanly across terminal gates
     this.parkedStands = this.buildParkedStands();
+    this.groundOccupied = this.parkedStands.flatMap((s) => standFootprints(s));
+    this.groundObstacles = this.buildings.map((b) => b.pts);
     this.standSlabs = this.stands.map((st) => planStandSlab(st, this.taxiways));
     this.standPaint = this.stands.map((stand) =>
       planApronPaint(stand, this.taxiways, this.aprons, this.buildings.map((b) => b.pts)));
@@ -436,25 +442,30 @@ export class AirportMapLayer {
   /** The telemetry store remains untouched. Only unsafe ground sprites are
    * omitted: reported ADS-B positions are not surveyed gate assignments. */
   safeGroundTraffic(flights: readonly RenderedAircraft[]): RenderedAircraft[] {
-    const occupied = this.parkedStands.flatMap((s) => standFootprints(s));
-    const obstacles = this.buildings.map((b) => b.pts);
-    const accepted: Pt[][] = [];
-    const result: RenderedAircraft[] = [];
-    // Deterministic priority prevents same-frame live/live overlap as well.
-    for (const ac of [...flights].sort((a, b) => a.id.localeCompare(b.id))) {
-      if (!ac.onGround) { result.push(ac); continue; }
-      const model = sharedModelSprites().library.get(aircraftModel(ac.aircraftType));
-      // Before models load, use a conservative type envelope, never a tiny dot.
-      const wide = /^(B7[478]|B76|A3[3458])/.test(ac.aircraftType);
-      const length = model?.length ?? (wide ? 80 : 45);
-      const width = model?.width ?? (wide ? 80 : 36);
-      const hr = ac.heading * Math.PI / 180;
-      const ring = boxRing(ac.x, ac.y, Math.sin(hr), -Math.cos(hr), length, width);
-      if (!groundFootprintClear(ring, obstacles, this.bridgeLines, [...occupied, ...accepted])) continue;
-      accepted.push(ring);
-      result.push(ac);
-    }
-    return result;
+    const library = sharedModelSprites().library;
+    // Library readiness can change without telemetry moving. Dimensions, not
+    // merely the general parked-model-ready flag, key every ground type.
+    const types = new Set(flights.filter((ac) => ac.onGround).map((ac) => ac.aircraftType));
+    const models = new Map([...types].map((type) => [type, library.get(aircraftModel(type))]));
+    const modelSignature = JSON.stringify([...models].map(([type, model]) => [type, model?.length, model?.width]));
+    return this.groundVisibility.filter(flights, modelSignature, (ground) => {
+      const accepted: Pt[][] = [];
+      const visible = new Set<string>();
+      // Sort and polygon allocation happen only on changed ground geometry.
+      for (const ac of [...ground].sort((a, b) => a.id.localeCompare(b.id))) {
+        const model = models.get(ac.aircraftType);
+        const wide = /^(B7[478]|B76|A3[3458])/.test(ac.aircraftType);
+        const length = model?.length ?? (wide ? 80 : 45);
+        const width = model?.width ?? (wide ? 80 : 36);
+        const hr = ac.heading * Math.PI / 180;
+        const ring = boxRing(ac.x, ac.y, Math.sin(hr), -Math.cos(hr), length, width);
+        if (!groundFootprintClear(ring, this.groundObstacles, this.bridgeLines, this.groundOccupied) ||
+            !groundFootprintClear(ring, [], [], accepted)) continue;
+        accepted.push(ring);
+        visible.add(ac.id);
+      }
+      return visible;
+    });
   }
 
   private buildGseLoops(projection: LocalProjection): GseLoop[] {

@@ -374,3 +374,28 @@ export function groundFootprintClear(
     pathHitsRing(closed, ring, 2) || pointInPolygon(ring[0][0], ring[0][1], footprint)
   ) && !bridges.some((path) => pathHitsRing(path, footprint, 1.8));
 }
+
+/** Cache visibility decisions, not telemetry objects: a fresh array and changed
+ * callsign/route/airborne position must still reach the renderer each frame.
+ * One instance belongs to one immutable airport geometry. Exact coordinates
+ * avoid quantisation letting a moving aircraft cross a collision boundary. */
+export class GroundTrafficVisibilityCache {
+  private signature = "";
+  private visible = new Set<string>();
+
+  filter<T extends { id: string; onGround: boolean; x: number; y: number; heading: number; aircraftType: string }>(
+    flights: readonly T[],
+    modelSignature: string,
+    resolve: (ground: readonly T[]) => ReadonlySet<string>
+  ): T[] {
+    // Linear signature scan is deliberately independent of input array identity.
+    // Only geometry-affecting ground data invalidate expensive polygon checks.
+    const ground = flights.filter((ac) => ac.onGround);
+    const signature = JSON.stringify([modelSignature, ground.map((ac) => [ac.id, ac.x, ac.y, ac.heading, ac.aircraftType])]);
+    if (signature !== this.signature) {
+      this.visible = new Set(resolve(ground));
+      this.signature = signature;
+    }
+    return flights.filter((ac) => !ac.onGround || this.visible.has(ac.id));
+  }
+}
