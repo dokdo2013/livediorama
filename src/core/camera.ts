@@ -25,6 +25,8 @@ export const FLAT_VIEW: DioramaView = { headingDeg: 0, tiltDeg: 0 };
 /** Engine default when a scene does not declare its own view. */
 export const HOUSE_VIEW: DioramaView = { headingDeg: 0, tiltDeg: 45 };
 export const MAX_TILT_DEG = 60;
+/** Lowest tilt the user can reach by interaction (scenes may still declare a flat view). */
+export const MIN_USER_TILT_DEG = 20;
 
 const DEG2RAD = Math.PI / 180;
 
@@ -49,6 +51,12 @@ export class DioramaCamera {
   lift = 0;
   private cosR = 1;
   private sinR = 0;
+  /** Current and target view angles; the target is what user rotation/tilt eases toward. */
+  headingDeg = 0;
+  tiltDeg = 0;
+  targetHeadingDeg = 0;
+  targetTiltDeg = 0;
+  private homeView: DioramaView = { headingDeg: 0, tiltDeg: 0 };
 
   constructor(worldBounds: WorldBounds, options: CameraOptions = {}) {
     this.worldBounds = worldBounds;
@@ -68,11 +76,46 @@ export class DioramaCamera {
 
   setView(view: DioramaView): void {
     const tilt = Math.max(0, Math.min(MAX_TILT_DEG, view.tiltDeg));
-    this.rotation = -view.headingDeg * DEG2RAD;
+    this.homeView = { headingDeg: view.headingDeg, tiltDeg: tilt };
+    this.headingDeg = this.targetHeadingDeg = view.headingDeg;
+    this.tiltDeg = this.targetTiltDeg = tilt;
+    this.applyAngles();
+  }
+
+  private applyAngles(): void {
+    this.rotation = -this.headingDeg * DEG2RAD;
     this.cosR = Math.cos(this.rotation);
     this.sinR = Math.sin(this.rotation);
-    this.pitch = Math.cos(tilt * DEG2RAD);
-    this.lift = Math.sin(tilt * DEG2RAD);
+    this.pitch = Math.cos(this.tiltDeg * DEG2RAD);
+    this.lift = Math.sin(this.tiltDeg * DEG2RAD);
+  }
+
+  /** Turn the model around its vertical axis (user interaction). */
+  rotateBy(deltaDeg: number): void {
+    this.targetHeadingDeg += deltaDeg;
+  }
+
+  /** Change the viewing tilt (user interaction), kept within a range that still reads as a diorama. */
+  tiltBy(deltaDeg: number): void {
+    this.targetTiltDeg = Math.max(MIN_USER_TILT_DEG, Math.min(MAX_TILT_DEG, this.targetTiltDeg + deltaDeg));
+  }
+
+  /** Ease back to the scene's house view. */
+  resetView(): void {
+    const diff = ((this.homeView.headingDeg - this.targetHeadingDeg) % 360 + 540) % 360 - 180;
+    this.targetHeadingDeg += diff;
+    this.targetTiltDeg = this.homeView.tiltDeg;
+  }
+
+  /** True when the user has turned or tilted away from the house view. */
+  isViewModified(): boolean {
+    const diff = ((this.homeView.headingDeg - this.targetHeadingDeg) % 360 + 540) % 360 - 180;
+    return Math.abs(diff) > 0.5 || Math.abs(this.homeView.tiltDeg - this.targetTiltDeg) > 0.5;
+  }
+
+  /** Rotate a world ground vector into screen-aligned ground axes (x right, y toward viewer). */
+  toScreenGround(dx: number, dy: number): { x: number; y: number } {
+    return { x: dx * this.cosR - dy * this.sinR, y: dx * this.sinR + dy * this.cosR };
   }
 
   setWorldBounds(worldBounds: WorldBounds): void {
@@ -93,11 +136,7 @@ export class DioramaCamera {
       initialY: this.y,
       initialZoom: this.zoom,
     });
-    c.rotation = this.rotation;
-    c.cosR = this.cosR;
-    c.sinR = this.sinR;
-    c.pitch = this.pitch;
-    c.lift = this.lift;
+    c.setView({ headingDeg: this.headingDeg, tiltDeg: this.tiltDeg });
     c.setViewport(w, h);
     return c;
   }
@@ -230,6 +269,8 @@ export class DioramaCamera {
   /** True while position or zoom is still easing toward its target. */
   isSettled(): boolean {
     return (
+      Math.abs(this.targetHeadingDeg - this.headingDeg) < 0.05 &&
+      Math.abs(this.targetTiltDeg - this.tiltDeg) < 0.05 &&
       Math.abs(this.targetZoom - this.zoom) <= this.zoom * 0.002 &&
       Math.abs(this.targetX - this.x) * this.zoom < 0.5 &&
       Math.abs(this.targetY - this.y) * this.zoom < 0.5
@@ -241,9 +282,21 @@ export class DioramaCamera {
       this.x = this.targetX;
       this.y = this.targetY;
       this.zoom = this.targetZoom;
+      if (this.headingDeg !== this.targetHeadingDeg || this.tiltDeg !== this.targetTiltDeg) {
+        this.headingDeg = this.targetHeadingDeg;
+        this.tiltDeg = this.targetTiltDeg;
+        this.applyAngles();
+      }
       return;
     }
     const ease = 1 - Math.exp(-Math.min(dtSec, 0.1) * 7.5);
+    if (this.headingDeg !== this.targetHeadingDeg || this.tiltDeg !== this.targetTiltDeg) {
+      const dh = this.targetHeadingDeg - this.headingDeg;
+      const dt = this.targetTiltDeg - this.tiltDeg;
+      this.headingDeg = Math.abs(dh) < 0.02 ? this.targetHeadingDeg : this.headingDeg + dh * ease;
+      this.tiltDeg = Math.abs(dt) < 0.02 ? this.targetTiltDeg : this.tiltDeg + dt * ease;
+      this.applyAngles();
+    }
     this.x += (this.targetX - this.x) * ease;
     this.y += (this.targetY - this.y) * ease;
     this.zoom += (this.targetZoom - this.zoom) * ease;

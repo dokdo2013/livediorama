@@ -46,6 +46,16 @@ const FREEBOARD_RATIO: Record<ShipCategory, number> = {
   other: 0.07,
 };
 
+/** Raised deckhouse per ship type, in hull-local fractions (from: -1 bow .. 1 stern). */
+const DECKHOUSE: Partial<
+  Record<ShipCategory, { from: number; len: number; width: number; rise: number; top: string; side: string; funnel?: string }>
+> = {
+  cargo: { from: 0.52, len: 0.17, width: 0.72, rise: 0.09, top: "#f1f5f9", side: "#b8c2cc", funnel: "#c2410c" },
+  tanker: { from: 0.64, len: 0.18, width: 0.7, rise: 0.08, top: "#f8fafc", side: "#bcc5cf", funnel: "#1d4ed8" },
+  passenger: { from: -0.48, len: 0.68, width: 0.62, rise: 0.07, top: "#ffffff", side: "#c9d3de", funnel: "#dc2626" },
+  tug: { from: -0.3, len: 0.3, width: 0.55, rise: 0.16, top: "#f8fafc", side: "#b9c2cc", funnel: "#1e293b" },
+};
+
 function hashInt(str: string): number {
   let h = 2166136261;
   for (let i = 0; i < str.length; i++) {
@@ -262,9 +272,9 @@ export class VesselRenderer {
       // Freeboard: stack hull slices straight up the screen, then put the deck on top.
       const freeboard =
         camera.lift > 0.01 ? Math.max(1.6, Math.min(11, scaleLen * FREEBOARD_RATIO[cat])) * camera.lift : 0;
+      const lx = -Math.sin(hullAngle) / camera.pitch;
+      const ly = -Math.cos(hullAngle) / camera.pitch;
       if (freeboard > 0) {
-        const lx = -Math.sin(hullAngle) / camera.pitch;
-        const ly = -Math.cos(hullAngle) / camera.pitch;
         const slices = Math.max(2, Math.min(7, Math.ceil(freeboard / 1.4)));
         ctx.fillStyle = HULL_SIDE_COLOR[cat];
         for (let i = 0; i < slices; i++) {
@@ -279,6 +289,30 @@ export class VesselRenderer {
       }
 
       this.drawVesselBody(ctx, scaleLen, scaleBeam, cat, v, palette);
+
+      // Deckhouse and funnel rise above the deck as stacked slabs.
+      const house = DECKHOUSE[cat];
+      if (house && freeboard > 0 && scaleLen > 22) {
+        const rise = Math.max(2, Math.min(16, scaleLen * house.rise)) * camera.lift;
+        const hw = scaleBeam * house.width * 0.5;
+        const y0 = (scaleLen / 2) * house.from;
+        const hl = scaleLen * house.len;
+        const slabs = Math.max(2, Math.min(8, Math.ceil(rise / 1.3)));
+        for (let i = 0; i <= slabs; i++) {
+          const k = (rise * i) / slabs;
+          ctx.fillStyle = i === slabs ? house.top : house.side;
+          ctx.fillRect(-hw + lx * k, y0 + ly * k, hw * 2, hl);
+        }
+        if (house.funnel) {
+          const fw = Math.max(1.6, scaleBeam * 0.2);
+          const fy = y0 + hl * 0.55;
+          for (let i = 0; i <= slabs + 3; i++) {
+            const k = (rise * (i + slabs)) / slabs;
+            ctx.fillStyle = i >= slabs + 2 ? "#1f262e" : house.funnel;
+            ctx.fillRect(-fw / 2 + lx * k, fy + ly * k, fw, fw);
+          }
+        }
+      }
 
       if (palette.night > 0.28) {
         const a = Math.min(1, palette.night * 1.1);

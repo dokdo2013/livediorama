@@ -145,3 +145,8 @@ export function shade(color: string, k: number): string {
   };
   return `rgb(${f(r)},${f(g)},${f(b)})`;
 }
+
+/** Height exaggeration: miniature models read better slightly taller when zoomed out. */
+export function heightScale(zoom: number): number {
+  return 1 + 1.2 * Math.max(0, Math.min(1, 1.2 - zoom));
+}
