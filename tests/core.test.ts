@@ -907,7 +907,8 @@ describe("3D vehicle models (LDM)", () => {
     expect(byName.get("truck-container-40")!.height).toBeCloseTo(3.9, 1);
     expect(byName.get("train-ktx-power")!.length).toBeCloseTo(22.5, 1);
     expect(byName.get("ship-container-large")!.length).toBe(300);
-  });
+    // Parses every baked .ldm (40+ models, growing with landmarks); CI runners need more than 5 s.
+  }, 30_000);
 
   it("maps every vehicle, train, ship and aircraft type to a model that exists", async () => {
     const fs = await import("node:fs");
