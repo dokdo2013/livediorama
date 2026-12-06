@@ -153,16 +153,42 @@ several stands overlapping visually, which a route-level drawing change would
 have to address. Left open and recorded below rather than "fixed" by a rule that
 does not reproduce the finding.
 
+## Screen re-review at zoom 2.8 (2026-12-08)
+
+The PR #31 preview and production were captured at the same twelve points
+(3600x2056, zoom 2.8) and compared pair by pair. Every suspicion in the parent's
+review was checked against the planner's numbers rather than against pixels:
+
+- **Airframe inside a building: 0 vertices** on all nine airports (envelope
+  vertices tested against every building ring). What reads as "airframe stuck in
+  the pier" on screen is the wing envelope of a flank stand overlapping the pier
+  it is docked to, which is the geometry the setback search allows up to
+  `WALL_SETBACK` = 3 m.
+- **Airframe on a control tower: 1 real case, now fixed.** Frankfurt's DFS tower
+  (8.5628, 50.0442, 70 m) stood 10 m from a stand centre. Towers are drawn from
+  the scene tower table or a landmark, never as an OSM building footprint, so no
+  footprint clearance covered them. `AirportMapLayer.towerFootprints()` now
+  supplies them to the planner as obstacles. Frankfurt goes 48 -> 47 stands (the
+  one stands up against the tower); the other eight airports are unchanged.
+- **Wing-to-wing gaps**: worst narrow-narrow gap is 3.10 m (Frankfurt) against
+  the 3 m ICAO floor, and no pair on any airport is under its floor (0 pairs).
+  What reads as overlap in the wide screenshots is a 3-9 m gap at 0.4 px/m.
+- **Empty piers**: every pier that shows 0 stands in the per-pier report is a
+  duplicate footprint of a pier that is populated. Measured: Frankfurt copy #11
+  (28 gates within 15 m of it) and Heathrow copies #10-#15 share their gates and
+  bridges with a sibling footprint, and every bridge on them places a stand when
+  planned alone. No pier has gate or bridge evidence and no stand.
+
 ## Verification
 
 - `npm run typecheck`: clean.
 - `npm test`: 303 tests, 26 files, all passing (workbench VM, after
   `npm install --no-audit --no-fund`).
 - `npm run build`: vite production build succeeds.
-- `tests/airport-stands-density.test.ts` covers: the density floor for all eight
-  airports against the measured main counts; the per-airport planning budget;
-  ICAO clearance for every pair; SFO 75 and ICN 55 baselines; the 40 m
-  wall-mounted bridge cap.
+- `tests/airport-stands-density.test.ts` covers: zero envelope vertices inside
+  any building or tower on all nine airports; Frankfurt losing exactly one stand
+  to its tower obstacle; the density floor for all nine airports; the per-airport
+  planning budget; the 40 m wall-mounted bridge cap.
 - `tests/incheon-stands.test.ts` re-baselined: ICN 53 -> 55 stands (30 linked +
   25 concourse gate stands), wide-body 27 -> 28.
 
