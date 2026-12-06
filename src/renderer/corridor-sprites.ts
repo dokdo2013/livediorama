@@ -1,4 +1,7 @@
 import type { DioramaCamera } from "../core/camera";
+import { quantisePpm, sharedModelSprites } from "./models/sprites";
+import { drawVehicleBeam, drawVehicleLamps, lampLevel, type VehicleLightSpec } from "./diorama/lights";
+import { SCENE_LIGHT_RULES } from "../design-system/scene-tokens";
 import type { RenderedCorridorVehicle } from "../core/corridor-entities";
 import type { ResolvedMapPalette } from "./palette";
 import { resolveNonOverlappingLabels, type LabelCandidate } from "./vessel-sprites";
@@ -16,6 +19,28 @@ interface VehicleLivery {
   roof: string;
   stripe: string;
   nose: string;
+}
+
+/** 3D model for car `i` of an `n`-car train, chosen from the service's line code. */
+export function railModel(code: string, i: number, n: number): { name: string; flip: boolean } {
+  const lc = code.toLowerCase();
+  const lead = i === 0;
+  const tail = i === n - 1 && n > 1;
+  let family = "emu";
+  if (/shinkansen|nozomi|hikari|kodama|hayabusa|komachi|kagayaki|n700|e5|e7/.test(lc)) family = "shinkansen";
+  else if (/line \d|\bline$|rapid|metro|subway|yamanote|keihin|chuo|sobu|keiyo|marunouchi|ueno/.test(lc)) family = "metro";
+  else if (/mugunghwa|saemaeul/.test(lc) && !/itx/.test(lc)) family = "loco";
+  else if (/ktx/.test(lc) && !/eum|cheongryong/.test(lc)) family = "ktx";
+  if (family === "loco") return { name: lead ? "train-loco" : "train-coach", flip: false };
+  if (family === "ktx") return { name: lead || tail ? "train-ktx-power" : "train-ktx-car", flip: tail };
+  return { name: lead || tail ? `train-${family}-end` : `train-${family}-car`, flip: tail };
+}
+
+/** Screen-ground angle (0 = screen right, clockwise) of a compass heading under the diorama camera. */
+function headingAngle(camera: DioramaCamera, headingDeg: number): number {
+  const h = (headingDeg * Math.PI) / 180;
+  const d = camera.toScreenGround(Math.sin(h), -Math.cos(h));
+  return Math.atan2(d.y, d.x);
 }
 
 function railLivery(lineCode: string): VehicleLivery {
@@ -276,6 +301,9 @@ export class CorridorSpriteRenderer {
     const carLenPx = Math.max(10, Math.min(24, 18 * camera.zoom));
     const carWidPx = Math.max(4.5, Math.min(9.5, 4.4 * camera.zoom));
     const liftPx = Math.max(2.5, Math.min(7, 3.8 * camera.zoom));
+    // Cars keep their true length (so the train stays coupled) but get wider and taller when zoomed out.
+    const wide = 1 + Math.round(Math.max(0, Math.min(1, (0.9 - camera.zoom) / 0.6)) * 4) / 5;
+    const modelPpm = quantisePpm(Math.min(12, Math.max(2, camera.zoom * 2)));
 
     ctx.save();
     ctx.globalAlpha = isUnderground ? (isSelected || isHovered ? 0.9 : 0.62) : 1;
@@ -290,6 +318,52 @@ export class CorridorSpriteRenderer {
         if (off.alpha <= 0.02) continue;
         base.sx += off.dx;
         base.sy += off.dy;
+      }
+
+      // Real 3D car model baked for this heading; the flat drawing below is the loading fallback.
+      const spec = railModel(v.lineCode ?? v.name, i, v.carSegments.length);
+      const baked = sharedModelSprites().get(spec.name, {
+        angle: headingAngle(camera, seg.headingDeg) + (spec.flip ? Math.PI : 0),
+        pitch: camera.pitch,
+        lift: camera.lift,
+        ppm: modelPpm,
+        scale: [1, wide, wide],
+        colors: { body: livery.body, stripe: livery.stripe, nose: livery.nose },
+        livery: v.lineCode ?? v.name,
+        night: palette.night > 0.35,
+        lit: true,
+      });
+      if (baked) {
+        const sz = baked.radius * 2 * camera.zoom;
+        const last = v.carSegments.length - 1;
+        const lamp = lampLevel(palette.night);
+        const hr = (seg.headingDeg * Math.PI) / 180;
+        const mdl = sharedModelSprites().library.get(spec.name);
+        const light: VehicleLightSpec | null =
+          lamp > 0.02 && (i === 0 || i === last)
+            ? {
+                x: seg.x,
+                y: seg.y,
+                fx: Math.sin(hr),
+                fy: -Math.cos(hr),
+                length: mdl?.length ?? 20,
+                width: 2.4,
+                head: i === 0,
+                tail: i === last,
+                beamM: v.status === "boarding" ? 0 : SCENE_LIGHT_RULES.railBeamLengthM,
+                lampZ: 1.4,
+                alpha: off ? off.alpha : 1,
+                dx: off?.dx,
+                dy: off?.dy,
+              }
+            : null;
+        if (light) drawVehicleBeam(ctx, camera, light, lamp);
+        ctx.save();
+        if (off) ctx.globalAlpha *= off.alpha;
+        ctx.drawImage(baked.sprite as CanvasImageSource, base.sx - sz / 2, base.sy - sz / 2, sz, sz);
+        ctx.restore();
+        if (light) drawVehicleLamps(ctx, camera, light, lamp);
+        continue;
       }
 
       ctx.save();
@@ -372,6 +446,40 @@ export class CorridorSpriteRenderer {
     const lenPx = Math.max(12, Math.min(26, 15 * camera.zoom));
     const widPx = Math.max(5.5, Math.min(11, 5.2 * camera.zoom));
     const liftPx = Math.max(3, Math.min(7.5, 4.2 * camera.zoom));
+
+    const big = 1 + Math.max(0, Math.min(1, (0.9 - camera.zoom) / 0.6));
+    const coach = sharedModelSprites().get("bus-coach", {
+      angle: headingAngle(camera, v.heading),
+      pitch: camera.pitch,
+      lift: camera.lift,
+      ppm: quantisePpm(Math.min(14, Math.max(4, camera.zoom * big * 2))),
+      colors: { body: livery.body, accent: livery.stripe },
+      livery: `${v.operator ?? v.name}/${v.busClass ?? ""}`,
+      night: palette.night > 0.35,
+      lit: true,
+    });
+    if (coach) {
+      const sz = coach.radius * 2 * camera.zoom * big;
+      const lamp = lampLevel(palette.night);
+      const hr = (v.heading * Math.PI) / 180;
+      const light: VehicleLightSpec = {
+        x: v.x,
+        y: v.y,
+        fx: Math.sin(hr),
+        fy: -Math.cos(hr),
+        length: 12,
+        width: 2.5,
+        scale: big,
+        head: true,
+        tail: true,
+        beamM: v.status === "boarding" ? 0 : SCENE_LIGHT_RULES.roadBeamLengthM,
+        lampZ: 1.0,
+      };
+      drawVehicleBeam(ctx, camera, light, lamp);
+      ctx.drawImage(coach.sprite as CanvasImageSource, base.sx - sz / 2, base.sy - sz / 2, sz, sz);
+      drawVehicleLamps(ctx, camera, light, lamp);
+      return;
+    }
 
     ctx.save();
     ctx.translate(base.sx, base.sy);

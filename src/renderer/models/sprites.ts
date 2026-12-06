@@ -1,0 +1,350 @@
+import { LDM_STRIDE, ModelLibrary, type LdmModel } from "./ldm";
+
+/**
+ * Turns 3D vehicle models into sprites for the 2D scene. A model is rendered
+ * once per (heading bucket, camera tilt, livery, size) with a small WebGL
+ * pass that uses exactly the diorama camera's orthographic tilt, then reused
+ * as a bitmap. Per frame the scene only blits sprites.
+ */
+
+export type Sprite = HTMLCanvasElement | OffscreenCanvas;
+
+export interface SpriteRequest {
+  /** Direction the model's nose points, in screen-ground axes (radians, 0 = screen right, clockwise). */
+  angle: number;
+  /** Camera ground compression cos(tilt) and height lift sin(tilt). */
+  pitch: number;
+  lift: number;
+  /** Sprite resolution in pixels per meter (quantised by the caller for cache reuse). */
+  ppm: number;
+  /** Heading buckets per turn (default 72 = 5 degrees). */
+  buckets?: number;
+  /** Stretch to a real vessel's size: multipliers along length, width, height. */
+  scale?: [number, number, number];
+  /** Slot name -> '#rrggbb' overrides (livery). */
+  colors?: Readonly<Record<string, string>>;
+  night?: boolean;
+  /** At night, glass glows from lit interiors (buses, trains, ships, airliners). Cars keep dark glass. */
+  lit?: boolean;
+  /** Cache key for the livery (colors are not hashed per frame). */
+  livery?: string;
+}
+
+export interface SpriteResult {
+  sprite: Sprite;
+  /** Half-size of the sprite in meters: draw it centred, spanning 2 * radius * metersToPixels. */
+  radius: number;
+}
+
+const VS = `
+attribute vec3 aPos;
+attribute vec3 aNrm;
+attribute float aSlot;
+uniform vec3 uMin;
+uniform vec3 uSize;
+uniform vec3 uScale;
+uniform vec2 uRot;
+uniform vec2 uView;
+uniform float uInvRadius;
+uniform float uShadow;
+uniform float uNight;
+uniform float uLit;
+uniform vec3 uColors[24];
+uniform float uKinds[24];
+varying vec4 vColor;
+void main() {
+  vec3 p = (uMin + (aPos + 32767.0) / 65534.0 * uSize) * uScale;
+  float height = p.z;
+  if (uShadow > 0.5) { p.x += 0.0; p.z = 0.0; }
+  // Model +X forward, +Y left -> screen-ground axes (x right, y toward the viewer).
+  vec2 g = vec2(p.x * uRot.x + p.y * uRot.y, p.x * uRot.y - p.y * uRot.x);
+  if (uShadow > 0.5) g += vec2(0.30, 0.22) * height;
+  float sx = g.x;
+  float sy = g.y * uView.x - p.z * uView.y;
+  float near = g.y * uView.y + p.z * uView.x;
+  gl_Position = vec4(sx * uInvRadius, -sy * uInvRadius, -near * uInvRadius * 0.5, 1.0);
+  if (uShadow > 0.5) { vColor = vec4(0.0, 0.0, 0.0, uNight > 0.5 ? 0.12 : 0.26); return; }
+
+  vec3 n = normalize(aNrm / uScale);
+  vec3 nv = vec3(n.x * uRot.x + n.y * uRot.y, n.x * uRot.y - n.y * uRot.x, n.z);
+  vec3 light = normalize(vec3(-0.46, -0.36, 0.81));
+  float diff = max(dot(nv, light), 0.0);
+  int slot = int(aSlot + 0.5);
+  vec3 base = uColors[slot];
+  float kind = uKinds[slot];
+  float shade = 0.50 + 0.62 * diff + 0.08 * nv.z;
+  vec3 c = base * shade;
+  if (kind > 0.5 && kind < 1.5) {
+    // Glass: dark, with a sky highlight on faces turned upward and toward the light.
+    vec3 h = normalize(light + vec3(0.0, uView.y, uView.x));
+    float spec = pow(max(dot(nv, h), 0.0), 10.0);
+    c = base * (0.75 + 0.35 * diff) + vec3(0.55, 0.68, 0.80) * (0.18 * max(nv.z, 0.0) + 0.55 * spec);
+    if (uNight > 0.5) c = uLit > 0.5 ? mix(c * 0.5, vec3(1.0, 0.84, 0.55), 0.55) : c * 0.4;
+  } else if (kind > 1.5 && kind < 2.5) {
+    c = uNight > 0.5 ? base * 1.3 : base * (0.72 + 0.3 * diff);
+  } else if (kind > 2.5) {
+    c = base * (0.62 + 0.4 * diff);
+    if (uNight > 0.5) c *= 0.7;
+  } else if (uNight > 0.5) {
+    c *= vec3(0.40, 0.45, 0.58);
+  }
+  vColor = vec4(min(c, vec3(1.0)), 1.0);
+}`;
+
+const FS = `
+precision mediump float;
+varying vec4 vColor;
+void main() { gl_FragColor = vec4(vColor.rgb * vColor.a, vColor.a); }`;
+
+const MAX_SLOTS = 24;
+const SUPERSAMPLE = 2;
+const MAX_SPRITE_PX = 1024;
+const PIXEL_BUDGET = 18_000_000;
+
+function hexToRgb(hex: string): [number, number, number] {
+  const n = parseInt(hex.replace("#", "").slice(0, 6), 16);
+  return [((n >> 16) & 255) / 255, ((n >> 8) & 255) / 255, (n & 255) / 255];
+}
+
+/** Half-extent (meters) a model can cover on screen at any heading, including its cast shadow. */
+export function spriteRadius(model: LdmModel, scale: readonly [number, number, number] = [1, 1, 1]): number {
+  const hx = Math.max(Math.abs(model.min[0]), Math.abs(model.max[0])) * scale[0];
+  const hy = Math.max(Math.abs(model.min[1]), Math.abs(model.max[1])) * scale[1];
+  const hz = model.max[2] * scale[2];
+  return Math.hypot(hx, hy) + hz * 1.05 + 0.5;
+}
+
+/** Quantise pixels-per-meter to half-octave steps so nearby zoom levels share sprites. */
+export function quantisePpm(ppm: number): number {
+  const step = Math.round(Math.log2(Math.max(0.05, ppm)) * 2) / 2;
+  return Math.pow(2, step);
+}
+
+export class ModelSprites {
+  readonly library: ModelLibrary;
+  private gl: WebGLRenderingContext | null = null;
+  private glCanvas: HTMLCanvasElement | OffscreenCanvas | null = null;
+  private program: WebGLProgram | null = null;
+  private failed = false;
+  private readonly buffers = new Map<string, WebGLBuffer>();
+  private readonly cache = new Map<string, { result: SpriteResult; pixels: number }>();
+  private pixels = 0;
+  private uniforms: Record<string, WebGLUniformLocation | null> = {};
+  private attribs = { pos: 0, nrm: 1, slot: 2 };
+
+  constructor(library = new ModelLibrary()) {
+    this.library = library;
+  }
+
+  private baked = 0;
+
+  /** With ?debug=models in the URL, mirror the baker's state into a hidden element for inspection. */
+  private report(text: string): void {
+    if (typeof document === "undefined" || !/[?&]debug=models/.test(globalThis.location?.search ?? "")) return;
+    let el = document.getElementById("ld-model-debug");
+    if (!el) {
+      el = document.createElement("output");
+      el.id = "ld-model-debug";
+      el.hidden = true;
+      document.body.appendChild(el);
+    }
+    el.textContent = text;
+  }
+
+  get cachedSprites(): number {
+    return this.cache.size;
+  }
+
+  /** Sprite for a model, or null while the model is loading or when WebGL is unavailable. */
+  get(name: string, req: SpriteRequest): SpriteResult | null {
+    const buckets = req.buckets ?? 72;
+    const bucket = ((Math.round((req.angle / (Math.PI * 2)) * buckets) % buckets) + buckets) % buckets;
+    const scale = req.scale ?? [1, 1, 1];
+    const key = [
+      name,
+      req.livery ?? "",
+      bucket,
+      buckets,
+      Math.round(req.pitch * 50),
+      req.ppm.toFixed(3),
+      req.night ? (req.lit ? 2 : 1) : 0,
+      scale.map((s) => s.toFixed(2)).join("x"),
+    ].join("|");
+    const hit = this.cache.get(key);
+    if (hit) {
+      this.cache.delete(key);
+      this.cache.set(key, hit);
+      return hit.result;
+    }
+    if (this.failed) return null;
+    const model = this.library.get(name);
+    if (!model) return null;
+    const result = this.bake(model, req, (bucket / buckets) * Math.PI * 2, scale);
+    if (!result) return null;
+    const px = result.sprite.width * result.sprite.height;
+    this.baked++;
+    this.report(`webgl=ok baked=${this.baked} last=${name} px=${result.sprite.width}`);
+    this.cache.set(key, { result, pixels: px });
+    this.pixels += px;
+    while (this.pixels > PIXEL_BUDGET && this.cache.size > 1) {
+      const oldest = this.cache.keys().next().value as string;
+      const entry = this.cache.get(oldest);
+      if (entry) this.pixels -= entry.pixels;
+      this.cache.delete(oldest);
+    }
+    return result;
+  }
+
+  private init(): boolean {
+    if (this.gl) return true;
+    if (this.failed) return false;
+    try {
+      const size = MAX_SPRITE_PX * SUPERSAMPLE;
+      const canvas: HTMLCanvasElement | OffscreenCanvas =
+        typeof OffscreenCanvas !== "undefined"
+          ? new OffscreenCanvas(size, size)
+          : Object.assign(document.createElement("canvas"), { width: size, height: size });
+      const gl = canvas.getContext("webgl", {
+        alpha: true,
+        premultipliedAlpha: true,
+        antialias: false,
+        depth: true,
+        preserveDrawingBuffer: true,
+      }) as WebGLRenderingContext | null;
+      if (!gl) throw new Error("no webgl");
+      const compile = (type: number, src: string): WebGLShader => {
+        const sh = gl.createShader(type);
+        if (!sh) throw new Error("shader");
+        gl.shaderSource(sh, src);
+        gl.compileShader(sh);
+        if (!gl.getShaderParameter(sh, gl.COMPILE_STATUS)) throw new Error(gl.getShaderInfoLog(sh) ?? "compile");
+        return sh;
+      };
+      const program = gl.createProgram();
+      if (!program) throw new Error("program");
+      gl.attachShader(program, compile(gl.VERTEX_SHADER, VS));
+      gl.attachShader(program, compile(gl.FRAGMENT_SHADER, FS));
+      gl.bindAttribLocation(program, 0, "aPos");
+      gl.bindAttribLocation(program, 1, "aNrm");
+      gl.bindAttribLocation(program, 2, "aSlot");
+      gl.linkProgram(program);
+      if (!gl.getProgramParameter(program, gl.LINK_STATUS)) throw new Error(gl.getProgramInfoLog(program) ?? "link");
+      for (const u of ["uMin", "uSize", "uScale", "uRot", "uView", "uInvRadius", "uShadow", "uNight", "uLit", "uColors", "uKinds"]) {
+        this.uniforms[u] = gl.getUniformLocation(program, u);
+      }
+      canvas.addEventListener("webglcontextlost", () => {
+        this.gl = null;
+        this.program = null;
+        this.buffers.clear();
+      });
+      this.gl = gl;
+      this.glCanvas = canvas;
+      this.program = program;
+      return true;
+    } catch (err) {
+      console.warn("[LiveDiorama] 3D model sprites unavailable, using flat fallback:", err);
+      this.failed = true;
+      this.report(`webgl=failed ${String(err).slice(0, 300)}`);
+      return false;
+    }
+  }
+
+  private bake(
+    model: LdmModel,
+    req: SpriteRequest,
+    angle: number,
+    scale: readonly [number, number, number]
+  ): SpriteResult | null {
+    if (!this.init() || !this.gl || !this.glCanvas || !this.program) return null;
+    const gl = this.gl;
+    const radius = spriteRadius(model, scale);
+    let ppm = req.ppm;
+    if (radius * 2 * ppm > MAX_SPRITE_PX) ppm = MAX_SPRITE_PX / (radius * 2);
+    const outPx = Math.max(8, Math.ceil(radius * 2 * ppm));
+    const glPx = outPx * SUPERSAMPLE;
+
+    let buffer = this.buffers.get(model.name);
+    if (!buffer) {
+      const created = gl.createBuffer();
+      if (!created) return null;
+      buffer = created;
+      gl.bindBuffer(gl.ARRAY_BUFFER, buffer);
+      gl.bufferData(gl.ARRAY_BUFFER, model.vertices, gl.STATIC_DRAW);
+      this.buffers.set(model.name, buffer);
+    }
+
+    gl.viewport(0, 0, glPx, glPx);
+    gl.enable(gl.SCISSOR_TEST);
+    gl.scissor(0, 0, glPx, glPx);
+    gl.clearColor(0, 0, 0, 0);
+    gl.clearDepth(1);
+    gl.clear(gl.COLOR_BUFFER_BIT | gl.DEPTH_BUFFER_BIT);
+    gl.useProgram(this.program);
+    gl.bindBuffer(gl.ARRAY_BUFFER, buffer);
+    gl.enableVertexAttribArray(this.attribs.pos);
+    gl.vertexAttribPointer(this.attribs.pos, 3, gl.SHORT, false, LDM_STRIDE, 0);
+    gl.enableVertexAttribArray(this.attribs.nrm);
+    gl.vertexAttribPointer(this.attribs.nrm, 3, gl.BYTE, true, LDM_STRIDE, 6);
+    gl.enableVertexAttribArray(this.attribs.slot);
+    gl.vertexAttribPointer(this.attribs.slot, 1, gl.UNSIGNED_BYTE, false, LDM_STRIDE, 9);
+
+    const u = this.uniforms;
+    const size: [number, number, number] = [
+      model.max[0] - model.min[0],
+      model.max[1] - model.min[1],
+      model.max[2] - model.min[2],
+    ];
+    gl.uniform3f(u.uMin, model.min[0], model.min[1], model.min[2]);
+    gl.uniform3f(u.uSize, size[0], size[1], size[2]);
+    gl.uniform3f(u.uScale, scale[0], scale[1], scale[2]);
+    gl.uniform2f(u.uRot, Math.cos(angle), Math.sin(angle));
+    gl.uniform2f(u.uView, req.pitch, req.lift);
+    gl.uniform1f(u.uInvRadius, 1 / radius);
+    gl.uniform1f(u.uNight, req.night ? 1 : 0);
+    gl.uniform1f(u.uLit, req.lit ? 1 : 0);
+    const colors = new Float32Array(MAX_SLOTS * 3);
+    const kinds = new Float32Array(MAX_SLOTS);
+    model.slots.slice(0, MAX_SLOTS).forEach((slot, i) => {
+      const rgb = hexToRgb(req.colors?.[slot.name] ?? slot.color);
+      colors.set(rgb, i * 3);
+      kinds[i] = slot.kind === "glass" ? 1 : slot.kind === "light" ? 2 : slot.kind === "dark" ? 3 : 0;
+    });
+    gl.uniform3fv(u.uColors, colors);
+    gl.uniform1fv(u.uKinds, kinds);
+
+    gl.disable(gl.CULL_FACE);
+    gl.disable(gl.BLEND);
+    // Pass 1: cast shadow flattened onto the ground (no depth, flat color so overlaps do not darken).
+    gl.disable(gl.DEPTH_TEST);
+    gl.depthMask(false);
+    gl.uniform1f(u.uShadow, 1);
+    gl.drawArrays(gl.TRIANGLES, 0, model.vertexCount);
+    // Pass 2: the model.
+    gl.enable(gl.DEPTH_TEST);
+    gl.depthFunc(gl.LEQUAL);
+    gl.depthMask(true);
+    gl.uniform1f(u.uShadow, 0);
+    gl.drawArrays(gl.TRIANGLES, 0, model.vertexCount);
+    gl.disable(gl.SCISSOR_TEST);
+
+    const out: Sprite =
+      typeof OffscreenCanvas !== "undefined"
+        ? new OffscreenCanvas(outPx, outPx)
+        : Object.assign(document.createElement("canvas"), { width: outPx, height: outPx });
+    const ctx = out.getContext("2d") as CanvasRenderingContext2D | OffscreenCanvasRenderingContext2D | null;
+    if (!ctx) return null;
+    ctx.imageSmoothingEnabled = true;
+    ctx.imageSmoothingQuality = "high";
+    // WebGL's origin is bottom-left: the rendered square sits at the bottom of the GL canvas.
+    const src = this.glCanvas as CanvasImageSource;
+    ctx.drawImage(src, 0, this.glCanvas.height - glPx, glPx, glPx, 0, 0, outPx, outPx);
+    return { sprite: out, radius };
+  }
+}
+
+/** One sprite cache shared by every renderer of the page. */
+let shared: ModelSprites | null = null;
+export function sharedModelSprites(): ModelSprites {
+  shared ??= new ModelSprites();
+  return shared;
+}

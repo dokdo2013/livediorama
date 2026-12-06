@@ -832,3 +832,119 @@ describe("Achievements", () => {
     expect(a.has("grand-tour")).toBe(true);
   });
 });
+
+describe("3D vehicle models (LDM)", () => {
+  it("parses every built model and keeps real-world dimensions", async () => {
+    const fs = await import("node:fs");
+    const path = await import("node:path");
+    const { parseLdm, LDM_STRIDE } = await import("../src/renderer/models/ldm");
+    const dir = path.resolve(__dirname, "../public/models");
+    const files = fs.readdirSync(dir).filter((f) => f.endsWith(".ldm"));
+    expect(files.length).toBeGreaterThanOrEqual(39);
+    const byName = new Map<string, ReturnType<typeof parseLdm>>();
+    for (const f of files) {
+      const raw = fs.readFileSync(path.join(dir, f));
+      const m = parseLdm(raw.buffer.slice(raw.byteOffset, raw.byteOffset + raw.byteLength) as ArrayBuffer);
+      expect(m.vertexCount % 3).toBe(0);
+      expect(m.vertices.byteLength).toBe(m.vertexCount * LDM_STRIDE);
+      expect(m.slots.length).toBeLessThanOrEqual(24);
+      for (let i = 9; i < m.vertices.length; i += LDM_STRIDE) expect(m.vertices[i]).toBeLessThan(m.slots.length);
+      expect(m.min[2]).toBeGreaterThan(-1);
+      byName.set(m.name, m);
+    }
+    expect(byName.get("aircraft-b77w")!.length).toBeCloseTo(73.9, 1);
+    expect(byName.get("aircraft-a388")!.width).toBeCloseTo(79.75, 1);
+    expect(byName.get("truck-container-40")!.height).toBeCloseTo(3.9, 1);
+    expect(byName.get("train-ktx-power")!.length).toBeCloseTo(22.5, 1);
+    expect(byName.get("ship-container-large")!.length).toBe(300);
+  });
+
+  it("maps every vehicle, train, ship and aircraft type to a model that exists", async () => {
+    const fs = await import("node:fs");
+    const path = await import("node:path");
+    const { trafficModel } = await import("../src/renderer/diorama/traffic");
+    const { railModel } = await import("../src/renderer/corridor-sprites");
+    const { shipModel } = await import("../src/renderer/vessel-sprites");
+    const { aircraftModel } = await import("../src/renderer/aircraft-sprites");
+    const { REGION_STYLES } = await import("../src/regions");
+    const have = new Set(fs.readdirSync(path.resolve(__dirname, "../public/models")).map((f) => f.replace(".ldm", "")));
+    const names = new Set<string>();
+    for (const region of Object.values(REGION_STYLES)) {
+      for (const v of [...region.streetMix, ...region.heavyMix]) names.add(trafficModel(v.kind, v.color, v.accent, v.label).name);
+    }
+    for (let i = 0; i < 8; i++) {
+      names.add(trafficModel("ktx", "#fff", undefined, ["", ""], i, 8).name);
+      names.add(trafficModel("freight", "#fff", undefined, ["", ""], i, 8).name);
+      for (const code of ["KTX", "KTX-Eum", "Mugunghwa", "Line 4", "GTX-A", "Tokaido Shinkansen", "Yamanote Line", "Keiyo Line"]) {
+        names.add(railModel(code, i, 8).name);
+      }
+    }
+    for (const cat of ["cargo", "tanker", "passenger", "tug", "fishing", "pleasure", "other"] as const) {
+      for (const len of [15, 50, 110, 180, 320]) for (let seed = 0; seed < 3; seed++) names.add(shipModel(cat, len, seed).name);
+    }
+    for (const t of ["B77W", "A388", "B748", "A359", "B789", "A333", "A321", "B738", "A20N", "E190", ""]) names.add(aircraftModel(t));
+    for (const n of names) expect(have.has(n), n).toBe(true);
+    expect(railModel("KTX", 0, 8)).toEqual({ name: "train-ktx-power", flip: false });
+    expect(railModel("KTX", 7, 8)).toEqual({ name: "train-ktx-power", flip: true });
+    expect(railModel("Tokaido Shinkansen", 3, 8).name).toBe("train-shinkansen-car");
+    expect(railModel("Keiyo Line", 0, 8).name).toBe("train-metro-end");
+    expect(aircraftModel("A388")).toBe("aircraft-a388");
+  });
+
+  it("sizes sprites to cover the model at any heading and shares zoom buckets", async () => {
+    const { spriteRadius, quantisePpm } = await import("../src/renderer/models/sprites");
+    const model = { min: [-10, -2, 0], max: [10, 2, 4] } as never;
+    expect(spriteRadius(model)).toBeGreaterThan(Math.hypot(10, 2) + 4);
+    expect(spriteRadius(model, [2, 1, 1])).toBeGreaterThan(spriteRadius(model));
+    expect(quantisePpm(4.1)).toBe(quantisePpm(3.9));
+    expect(quantisePpm(8)).toBe(8);
+  });
+});
+
+describe("Time-of-day traffic demand", () => {
+  it("is quiet in the small hours and busy at the weekday peaks", async () => {
+    const { trafficDemand, localSolarTime } = await import("../src/core/traffic-demand");
+    const lon = 126.97; // Seoul
+    const at = (isoUtc: string) => trafficDemand(Date.parse(isoUtc), lon);
+    // 2026-12-07 is a Monday. 03:00 local is 18:32 UTC the day before (solar time).
+    const night = at("2026-12-07T18:30:00Z"); // ~03:00 Tuesday local
+    const peak = at("2026-12-07T23:30:00Z"); // ~08:00 Tuesday local
+    expect(localSolarTime(Date.parse("2026-12-07T23:30:00Z"), lon).hour).toBeCloseTo(7.97, 1);
+    expect(night.cars).toBeLessThan(0.12);
+    expect(peak.cars).toBeGreaterThan(0.9);
+    expect(night.freight).toBeGreaterThan(night.cars * 2);
+    const sunday = at("2026-12-05T23:30:00Z"); // ~08:00 Sunday local
+    expect(sunday.weekend).toBe(true);
+    expect(sunday.cars).toBeLessThan(peak.cars * 0.6);
+  });
+
+  it("stops regular buses at night except the region's night routes", async () => {
+    const { trafficDemand } = await import("../src/core/traffic-demand");
+    const { KR_SEOUL, GENERIC_REGION } = await import("../src/regions");
+    const t = Date.parse("2026-12-07T18:30:00Z"); // ~03:00 local in Seoul
+    expect(trafficDemand(t, 126.97, GENERIC_REGION.demand).buses).toBe(0);
+    const seoul = trafficDemand(t, 126.97, KR_SEOUL.demand).buses;
+    expect(seoul).toBeGreaterThan(0);
+    expect(seoul).toBeLessThan(0.15);
+    expect(trafficDemand(Date.parse("2026-12-08T03:30:00Z"), 126.97, KR_SEOUL.demand).buses).toBeGreaterThan(0.8);
+  });
+});
+
+describe("Scene tokens and lighting", () => {
+  it("switches lamps on smoothly with darkness", async () => {
+    const { lampLevel } = await import("../src/renderer/diorama/lights");
+    expect(lampLevel(0)).toBe(0);
+    expect(lampLevel(0.9)).toBe(1);
+    expect(lampLevel(0.36)).toBeGreaterThan(0);
+    expect(lampLevel(0.36)).toBeLessThan(1);
+  });
+
+  it("resolves canvas overlay colors from the HUD theme tokens", async () => {
+    const { sceneOverlay, SCENE_LIGHTS } = await import("../src/design-system/scene-tokens");
+    const { THEME_TOKENS } = await import("../src/design-system/tokens");
+    expect(sceneOverlay(0).accent).toBe(THEME_TOKENS.day.accent);
+    expect(sceneOverlay(0.9).textPrimary).toBe(THEME_TOKENS.night.textPrimary);
+    expect(sceneOverlay(0.4, 0.8).theme).toBe("dusk");
+    for (const c of Object.values(SCENE_LIGHTS)) expect(c).toMatch(/^#[0-9A-F]{6}$/);
+  });
+});

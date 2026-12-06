@@ -1,4 +1,7 @@
 import { shipCategoryKey } from "../i18n";
+import { quantisePpm, sharedModelSprites, type SpriteResult } from "./models/sprites";
+import { drawLampAt, lampLevel } from "./diorama/lights";
+import { SCENE_LIGHTS } from "../design-system/scene-tokens";
 import type { DioramaCamera } from "../core/camera";
 import type { LocalProjection } from "../core/projection";
 import type { ResolvedMapPalette } from "./palette";
@@ -55,6 +58,83 @@ const DECKHOUSE: Partial<
   passenger: { from: -0.48, len: 0.68, width: 0.62, rise: 0.07, top: "#ffffff", side: "#c9d3de", funnel: "#dc2626" },
   tug: { from: -0.3, len: 0.3, width: 0.55, rise: 0.16, top: "#f8fafc", side: "#b9c2cc", funnel: "#1e293b" },
 };
+
+const CARGO_HULLS = ["#2b394a", "#1f3a6e", "#8c2f2a", "#1d5c4a", "#30363d", "#c8442e", "#3a6ea5"];
+const TANKER_HULLS = ["#8c322c", "#22262b", "#1f3a6e", "#b3402f"];
+const FISHING_HULLS = ["#1f5f8a", "#2f7d4f", "#f1f1ee", "#c8442e"];
+const FUNNELS = ["#1f3a6e", "#c8442e", "#e2b93b", "#1d5c4a", "#f1f1ee", "#22262b", "#d6337f"];
+
+/** 3D model and paint for a vessel, from its AIS ship type and size. */
+export function shipModel(
+  cat: ShipCategory,
+  length: number,
+  seed: number
+): { name: string; colors: Record<string, string> } {
+  const pick = (list: readonly string[], salt: number): string => list[(seed + salt) % list.length];
+  const funnel = pick(FUNNELS, 3);
+  switch (cat) {
+    case "cargo": {
+      const name =
+        length >= 230
+          ? "ship-container-large"
+          : length >= 120
+            ? seed % 3 === 0
+              ? "ship-bulk"
+              : "ship-container-feeder"
+            : "ship-general-cargo";
+      return { name, colors: { hull: pick(CARGO_HULLS, 0), funnel } };
+    }
+    case "tanker":
+      return { name: "ship-tanker", colors: { hull: pick(TANKER_HULLS, 0), funnel } };
+    case "passenger":
+      return length >= 45
+        ? { name: "ship-ferry", colors: { hull: "#f4f6f8", boot: "#1d4ed8", funnel: pick(FUNNELS, 1) } }
+        : { name: "ship-small", colors: { hull: "#f4f6f8", boot: "#1d4ed8" } };
+    case "tug":
+      return { name: "ship-tug", colors: { hull: "#22262b", funnel: pick(FUNNELS, 2), house: "#f3ead2" } };
+    case "fishing":
+      return { name: "ship-fishing", colors: { hull: pick(FISHING_HULLS, 0) } };
+    case "pleasure":
+      return { name: "ship-small", colors: { hull: "#f4f6f8", boot: "#30363d" } };
+    default:
+      return length >= 60
+        ? { name: "ship-general-cargo", colors: { hull: pick(CARGO_HULLS, 2), funnel } }
+        : { name: "ship-small", colors: { hull: "#30363d", house: "#e8c545" } };
+  }
+}
+
+function shipSprite(
+  v: RenderedVessel,
+  cat: ShipCategory,
+  length: number,
+  beam: number,
+  camera: DioramaCamera,
+  night: boolean,
+  lengthPx: number
+): SpriteResult | null {
+  const sprites = sharedModelSprites();
+  const seed = hashInt(String(v.mmsi || v.name || "ship"));
+  const spec = shipModel(cat, length, seed);
+  const model = sprites.library.get(spec.name);
+  if (!model) return null;
+  const q = (n: number): number => Math.round(n * 20) / 20;
+  const sl = q(length / model.length);
+  const sb = q(beam / model.width);
+  const sh = q(Math.max(0.7, Math.min(1.5, (sl + sb) / 2)));
+  const h = ((v.heading || 0) * Math.PI) / 180;
+  const d = camera.toScreenGround(Math.sin(h), -Math.cos(h));
+  return sprites.get(spec.name, {
+    angle: Math.atan2(d.y, d.x),
+    pitch: camera.pitch,
+    lift: camera.lift,
+    ppm: quantisePpm(Math.min(6, Math.max(0.35, (lengthPx / length) * 2))),
+    scale: [sl, sb, sh],
+    colors: spec.colors,
+    livery: String(seed % 1000),
+    night,
+    lit: true,
+  });
+}
 
 function hashInt(str: string): number {
   let h = 2166136261;
@@ -246,6 +326,28 @@ export class VesselRenderer {
         ctx.stroke();
       }
 
+      // Real 3D ship model stretched to the vessel's reported length and beam.
+      const ship = shipSprite(v, cat, length, beam, camera, palette.night > 0.35, scaleLen);
+      if (ship) {
+        const sz = ship.radius * 2 * (scaleLen / length);
+        ctx.drawImage(ship.sprite as CanvasImageSource, -sz / 2, -sz / 2, sz, sz);
+        ctx.restore();
+        // Navigation lights where the rules put them: red to port, green to starboard,
+        // white masthead forward of them and a white stern light.
+        const lamp = lampLevel(palette.night);
+        if (lamp > 0.02) {
+          const hr = ((v.heading || 0) * Math.PI) / 180;
+          const k = scaleLen / (length * camera.zoom);
+          const at = { x: v.x, y: v.y, fx: Math.sin(hr), fy: -Math.cos(hr), length, width: beam, scale: k };
+          const deck = Math.max(3, length * 0.07);
+          const r = Math.max(0.5, length * 0.012);
+          drawLampAt(ctx, camera, at, -length * 0.22, -beam * 0.5, deck, r, SCENE_LIGHTS.navPort, lamp);
+          drawLampAt(ctx, camera, at, -length * 0.22, beam * 0.5, deck, r, SCENE_LIGHTS.navStarboard, lamp);
+          drawLampAt(ctx, camera, at, -length * 0.18, 0, deck * 2.4, r * 1.2, SCENE_LIGHTS.navWhite, lamp);
+          drawLampAt(ctx, camera, at, -length * 0.5, 0, deck * 0.8, r * 0.9, SCENE_LIGHTS.navWhite, lamp * 0.8);
+          if (length >= 50) drawLampAt(ctx, camera, at, length * 0.42, 0, deck * 1.6, r, SCENE_LIGHTS.navWhite, lamp * 0.9);
+        }
+      } else {
       // Lay the hull on the tilted, rotated ground plane.
       const hullAngle = ((v.heading || 0) * Math.PI) / 180 + camera.rotation;
       ctx.scale(1, camera.pitch);
@@ -331,6 +433,7 @@ export class VesselRenderer {
       }
 
       ctx.restore();
+      }
 
       const showLabel =
         isSelected || isHovered || v.sog > 0.8 || (camera.zoom > 0.26 && length >= 70);

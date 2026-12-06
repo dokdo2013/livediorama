@@ -3,6 +3,7 @@ import type { DioramaCamera } from "../core/camera";
 import type { ResolvedMapPalette } from "./palette";
 import type { ShadowCast } from "./diorama/sun";
 import { pickLocale } from "../i18n";
+import { quantisePpm, sharedModelSprites } from "./models/sprites";
 import {
   centroid,
   estimateBuildingHeight,
@@ -702,6 +703,8 @@ export class AirportMapLayer {
     palette: ResolvedMapPalette,
     cast: ShadowCast
   ): void {
+    // Once the 3D aircraft models have arrived, parked aircraft are drawn by drawParkedModels instead.
+    if (this.parkedModelsReady) return;
     const up = camera.upVector();
     const liftM = 4.6;
     for (const s of this.parkedStands) {
@@ -741,6 +744,40 @@ export class AirportMapLayer {
         ctx.fillRect(-sz * 0.45, -sz * 0.04, sz * 0.85, sz * 0.08);
       }
       ctx.restore();
+    }
+  }
+
+  /** True when the 3D models used for parked aircraft are loaded (part of the static cache key). */
+  get parkedModelsReady(): boolean {
+    const lib = sharedModelSprites().library;
+    const wide = lib.get("aircraft-b77w");
+    const narrow = lib.get("aircraft-a321");
+    return Boolean(wide && narrow);
+  }
+
+  /** Aircraft parked at the gates as real 3D models (screen space, call after the static layer). */
+  drawParkedModels(ctx: CanvasRenderingContext2D, camera: DioramaCamera, palette: ResolvedMapPalette): void {
+    if (!this.parkedModelsReady) return;
+    const sprites = sharedModelSprites();
+    const night = palette.night > 0.35;
+    const ppm = quantisePpm(Math.min(8, Math.max(0.6, camera.zoom * 2)));
+    const order = [...this.parkedStands].sort((a, b) => camera.depthOf(a.x, a.y) - camera.depthOf(b.x, b.y));
+    for (const s of order) {
+      const p = camera.worldToScreen(s.x, s.y);
+      if (p.sx < -160 || p.sx > camera.viewportW + 160 || p.sy < -160 || p.sy > camera.viewportH + 160) continue;
+      const d = camera.toScreenGround(Math.cos(s.headingRad), Math.sin(s.headingRad));
+      const baked = sprites.get(s.heavy ? "aircraft-b77w" : "aircraft-a321", {
+        angle: Math.atan2(d.y, d.x),
+        pitch: camera.pitch,
+        lift: camera.lift,
+        ppm,
+        colors: { fuselage: s.fuselageColor, tail: s.tailColor, tailAccent: s.tailColor },
+        livery: `${s.fuselageColor}${s.tailColor}`,
+        night,
+      });
+      if (!baked) continue;
+      const sz = baked.radius * 2 * camera.zoom;
+      ctx.drawImage(baked.sprite as CanvasImageSource, p.sx - sz / 2, p.sy - sz / 2, sz, sz);
     }
   }
 
