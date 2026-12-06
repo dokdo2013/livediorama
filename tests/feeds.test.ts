@@ -259,6 +259,16 @@ describe("GTFS-RT VehiclePosition parser and TfNSW ferries", () => {
     expect(ferries.dedupeFerriesAgainstAis(features, ais)).toEqual([]);
     expect(ferries.dedupeFerriesAgainstAis(features, []).length).toBe(2);
   });
+
+  it("uses the vessel name from vehicle.id when vehicle.label is a trip headsign", () => {
+    const real = gtfs.parseVehiclePositions(
+      new Uint8Array([...header, ...vehicleEntity("Clontarf", "05:50am Circular Quay - Manly", -33.8568, 151.2153, ts)])
+    );
+    const [f] = ferries.ferryFeaturesFromPositions(real, "-33.880,151.175,-33.825,151.260", NOW);
+    expect(f.id).toBe("tfnsw-Clontarf");
+    expect(f.properties.name).toBe("Clontarf");
+    expect(f.properties.destination).toBe("Circular Quay - Manly");
+  });
 });
 
 describe("Seoul subway ETA correction", () => {

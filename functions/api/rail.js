@@ -339,7 +339,9 @@ export async function onRequestGet(context) {
 
   const cacheKeyUrl = `https://livediorama.internal/rail-v2/${encodeURIComponent(sceneId)}`;
   try {
-    return await edgeCachedJson(context, cacheKeyUrl, 25, async () => {
+    // Seoul realtime subway key: 1,000 calls/day -> 120 s TTL = 720 calls/day per edge colo.
+    const railTtl = cfg.railFeed === "seoul-metro" ? 120 : 25;
+    return await edgeCachedJson(context, cacheKeyUrl, railTtl, async () => {
       let result;
       if (cfg.railFeed === "sbb-zurich") result = await fetchZurichSbb();
       else if (cfg.railFeed === "tfl-stpancras") result = await fetchLondonTfl();

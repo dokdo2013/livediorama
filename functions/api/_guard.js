@@ -28,8 +28,8 @@ const ipHits = new Map();
 export const SCENE_ALLOWLIST = {
   "busan-north-port": { domain: "maritime", lat: 35.102, lon: 129.055, aisBbox: "35.055,129.015,35.135,129.135", weather: "RKPK", tomtom: false, itsBbox: "129.025,35.090,129.075,35.125", krFreeFlowKmh: 55 },
   "busan-new-port": { domain: "maritime", lat: 35.068, lon: 128.815, aisBbox: "34.965,128.75,35.105,128.89", weather: "RKPK", berths: true, tomtom: false, itsBbox: "128.780,35.060,128.860,35.110", krFreeFlowKmh: 60 },
-  "seoul-station": { domain: "rail", lat: 37.5547, lon: 126.9707, weather: "RKSS", railFeed: "seoul-metro", tomtom: false, seoulLinks: ["1010002900", "1010003000", "1020022900", "1020023000"], itsBbox: "126.962,37.548,126.980,37.562", krFreeFlowKmh: 45 },
-  "seoul-express-bus": { domain: "transit", lat: 37.5049, lon: 127.0049, weather: "RKSS", tomtom: false, seoulLinks: ["1210026400", "1210026500", "1210026800", "1210026900"], itsBbox: "126.996,37.498,127.014,37.511", krFreeFlowKmh: 50 },
+  "seoul-station": { domain: "rail", lat: 37.5547, lon: 126.9707, weather: "RKSS", railFeed: "seoul-metro", tomtom: false, seoulLinks: ["1010002900", "1010003000", "1020022900", "1020023000"], krFreeFlowKmh: 45 },
+  "seoul-express-bus": { domain: "transit", lat: 37.5049, lon: 127.0049, weather: "RKSS", tomtom: false, seoulLinks: ["1210026400", "1210026500", "1210026800", "1210026900"], krFreeFlowKmh: 50 },
   "incheon-airport": { domain: "aviation", lat: 37.460, lon: 126.442, dist: 24, weather: "RKSI", faAirport: "RKSI" },
   "rotterdam-port": { domain: "maritime", lat: 51.904, lon: 4.462, aisBbox: "51.880,4.405,51.922,4.510", weather: "EHRD" },
   "tokyo-station": { domain: "rail", lat: 35.6812, lon: 139.7671, weather: "RJTT", railFeed: "tokyo-odpt", tomtom: false },

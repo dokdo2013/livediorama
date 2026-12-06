@@ -68,20 +68,50 @@ async function fetchSeoulTopis(cfg, apiKey) {
   return flowFromKoreanSpeeds(results.flat(), cfg.krFreeFlowKmh, "Seoul TOPIS (Seoul Open Data Plaza)");
 }
 
-async function fetchKoreaIts(cfg, apiKey) {
+/*
+ * ITS quota: the approved key allows 1,000 calls per MONTH. The raw ITS bbox payload is therefore
+ * cached on the edge for ITS_RAW_TTL_SEC per scene, independent of the 180 s traffic cache:
+ *   2 Busan scenes x (86,400 / 5,400) refreshes/day x 31 days = 992 calls/month (per edge colo).
+ * ITS link speeds refresh every 5 minutes upstream; a 90-minute cache keeps the feed live-sourced
+ * (createdDate is checked against ITS_MAX_AGE_MS) while staying inside the monthly allowance.
+ * The ITS endpoint regularly takes 3-13 s, so the upstream timeout is 20 s.
+ */
+const ITS_RAW_TTL_SEC = 5400;
+const ITS_MAX_AGE_MS = 150 * 60 * 1000;
+
+async function fetchKoreaIts(context, sceneId, cfg, apiKey) {
   if (!apiKey || !cfg.itsBbox) return null;
   const [minX, minY, maxX, maxY] = String(cfg.itsBbox).split(",");
-  const url =
-    `https://openapi.its.go.kr:9443/trafficInfo?apiKey=${encodeURIComponent(apiKey)}` +
-    `&type=all&minX=${minX}&maxX=${maxX}&minY=${minY}&maxY=${maxY}&getType=json`;
+  const rawKey = new Request(`https://livediorama.internal/its-raw-v1/${encodeURIComponent(sceneId)}`, { method: "GET" });
+  let raw = null;
   try {
-    const res = await fetch(url, { headers: { Accept: "application/json" }, signal: AbortSignal.timeout(5000) });
-    if (!res.ok) return null;
-    const samples = parseItsTraffic(await res.text());
-    return flowFromKoreanSpeeds(samples, cfg.krFreeFlowKmh, "Korea National ITS (its.go.kr)");
+    const hit = await caches.default.match(rawKey);
+    if (hit) raw = await hit.text();
   } catch {
-    return null;
+    raw = null;
   }
+  if (!raw) {
+    const url =
+      `https://openapi.its.go.kr:9443/trafficInfo?apiKey=${encodeURIComponent(apiKey)}` +
+      `&type=all&minX=${minX}&maxX=${maxX}&minY=${minY}&maxY=${maxY}&getType=json`;
+    try {
+      const res = await fetch(url, { headers: { Accept: "application/json" }, signal: AbortSignal.timeout(20000) });
+      if (!res.ok) return null;
+      raw = await res.text();
+    } catch {
+      return null;
+    }
+    if (parseItsTraffic(raw, Date.now(), ITS_MAX_AGE_MS).length > 0) {
+      context.waitUntil(
+        caches.default.put(
+          rawKey,
+          new Response(raw, { headers: { "Content-Type": "application/json", "Cache-Control": `public, max-age=${ITS_RAW_TTL_SEC}` } })
+        )
+      );
+    }
+  }
+  const samples = parseItsTraffic(raw, Date.now(), ITS_MAX_AGE_MS);
+  return flowFromKoreanSpeeds(samples, cfg.krFreeFlowKmh, "Korea National ITS (its.go.kr)");
 }
 
 async function fetchTflRoadStatus() {
@@ -150,7 +180,7 @@ export async function onRequestGet(context) {
       }
 
       if (hasIts) {
-        const its = await fetchKoreaIts(cfg, env.ITS_API_KEY);
+        const its = await fetchKoreaIts(context, sceneId, cfg, env.ITS_API_KEY);
         if (its) return { ...stamp(), ...its };
       }
 

@@ -43,17 +43,24 @@ export function ferryFeaturesFromPositions(positions, aisBbox, nowMs = Date.now(
     if (ageSec != null && ageSec > 1800) continue;
     const bearing = Number.isFinite(p.bearing) ? Math.round(((p.bearing % 360) + 360) % 360) : null;
     const sog = Number.isFinite(p.speedMps) && p.speedMps >= 0 ? Number((p.speedMps * MPS_TO_KT).toFixed(1)) : null;
+    // Sydney Ferries GTFS-RT: vehicle.id is the vessel name ("Clontarf") and vehicle.label is the
+    // trip headsign ("05:50am Circular Quay - Manly"). Numeric ids fall back to the label as name.
+    const label = String(p.label || "").trim();
+    const vidStr = String(vid).trim();
+    const labelIsHeadsign = /\d{1,2}:\d{2}\s*[ap]m|\s-\s/i.test(label);
+    const vesselName = /[A-Za-z]/.test(vidStr) && (labelIsHeadsign || !label) ? vidStr : label || `Sydney Ferry ${vidStr}`;
+    const headsign = labelIsHeadsign ? label.replace(/^\d{1,2}:\d{2}\s*[ap]m\s*/i, "").trim() : "";
     out.push({
       id,
       geometry: { type: "Point", coordinates: [Number(p.lon.toFixed(6)), Number(p.lat.toFixed(6))] },
       properties: {
         mmsi: null,
-        name: String(p.label || "").trim() || `Sydney Ferry ${vid}`,
+        name: vesselName,
         flag: "AU",
         type: 60,
         length: null,
         beam: null,
-        destination: String(p.routeId || "").trim() || null,
+        destination: headsign || String(p.routeId || "").trim() || null,
         nav_status: sog != null && sog > 0.5 ? 0 : null,
         sog,
         cog: bearing,
