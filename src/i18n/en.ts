@@ -224,6 +224,12 @@ export const en = {
   zoneIcnT2: "Terminal 2 Apron",
   zoneIcnRunwayWest: "Runways 16L/34R & 16R/34L",
   zoneIcnRunwayEast: "Runways 15L/33R & 15R/33L",
+  zoneRtmErasmus: "Erasmus Bridge",
+  zoneRtmWaalhaven: "Waalhaven Basin",
+  zoneRtmMaashaven: "Maashaven",
+  zoneRtmNieuweMaas: "Nieuwe Maas Channel",
+  zoneTokyoMarunouchi: "Marunouchi Concourse",
+  zoneTokyoYaesu: "Yaesu Shinkansen Deck",
 } as const;
 
 export type MessageKey = keyof typeof en;

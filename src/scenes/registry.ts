@@ -288,12 +288,104 @@ export const INCHEON_AIRPORT_SCENE: SceneManifest = {
   defaultZoneKey: "zoneIcnT1",
 };
 
+export const ROTTERDAM_PORT_SCENE: SceneManifest = {
+  id: "rotterdam-port",
+  region: "nl-rotterdam",
+  domain: "maritime",
+  countryCode: "NL",
+  code: "NLRTM",
+  nameEn: "Port of Rotterdam",
+  nameKo: "로테르담항",
+  shortEn: "Rotterdam",
+  shortKo: "로테르담",
+  bbox: { minLat: 51.883, minLon: 4.412, maxLat: 51.918, maxLon: 4.504 },
+  aisBbox: { minLat: 51.880, minLon: 4.405, maxLat: 51.922, maxLon: 4.510 },
+  defaultCenter: { lon: 4.462, lat: 51.901 },
+  defaultZoomScale: 1.08,
+  view: { headingDeg: 22, tiltDeg: 45 },
+  weatherStation: "EHRD",
+  mapUrl: "/scenes/rotterdam-port/data/map-osm.json",
+  sampleReplayUrl: "/scenes/rotterdam-port/data/sample-replay.json",
+  channelCoords: [
+    [4.415, 51.901],
+    [4.435, 51.900],
+    [4.458, 51.9025],
+    [4.478, 51.9065],
+    [4.496, 51.912],
+  ],
+  containerYards: [
+    { lon: 4.434, lat: 51.8915, cols: 7, rows: 3, ang: 0.12 },
+    { lon: 4.448, lat: 51.8885, cols: 6, rows: 3, ang: -0.18 },
+    { lon: 4.461, lat: 51.8942, cols: 5, rows: 2, ang: 0.05 },
+  ],
+  seasonalAnchors: [
+    // Kop van Zuid Waterfront Plaza Tree
+    { lon: 4.4898, lat: 51.9068, kind: "tree", scale: 1.25 },
+    // Veerhaven / Erasmus Bridge North Plaza Tree
+    { lon: 4.4815, lat: 51.9112, kind: "tree", scale: 1.1 },
+  ],
+  zones: [
+    { key: "zoneRtmErasmus", lon: 4.487, lat: 51.909, radiusM: 750 },
+    { key: "zoneRtmWaalhaven", lon: 4.447, lat: 51.8895, radiusM: 1200 },
+    { key: "zoneRtmMaashaven", lon: 4.477, lat: 51.8995, radiusM: 850 },
+    { key: "zoneRtmNieuweMaas", lon: 4.455, lat: 51.9025, radiusM: 1400 },
+  ],
+  defaultZoneKey: "zoneRtmNieuweMaas",
+};
+
+export const TOKYO_STATION_SCENE: SceneManifest = {
+  id: "tokyo-station",
+  region: "jp-tokyo",
+  stationLevels: {
+    hub: { lon: 139.7671, lat: 35.6812, radiusM: 340 },
+    levels: [
+      { id: "shinkansen", floor: "2F", label: ["Elevated Shinkansen & JR platforms", "고가 신칸센·JR 승강장"], z: 9, color: "#003D82", kind: "concourse", anchor: { lon: 139.7682, lat: 35.6812 } },
+      { id: "ground", floor: "1F", label: ["Marunouchi & Yaesu Concourse", "마루노우치·야에스 대합실"], z: 0, color: "#9C5B4A", kind: "ground", anchor: { lon: 139.7662, lat: 35.6812 } },
+      { id: "marunouchi", floor: "B1", label: ["Marunouchi Subway Line", "마루노우치선"], z: -10, color: "#E62020", kind: "underground", match: "marunouchi" },
+      { id: "keiyo", floor: "B4", label: ["Keiyo Line", "게이요선"], z: -28, color: "#C9242F", kind: "underground", match: "keiyo" },
+      { id: "sobu", floor: "B5", label: ["Sobu Rapid / Narita Express", "소부 쾌속·나리타 익스프레스"], z: -36, color: "#0068B7", kind: "underground", match: "sobu|yokosuka" },
+    ],
+  },
+  domain: "rail",
+  countryCode: "JP",
+  code: "JPTYO · RAIL",
+  nameEn: "Tokyo Station",
+  nameKo: "도쿄역",
+  shortEn: "Tokyo Stn",
+  shortKo: "도쿄역",
+  bbox: { minLat: 35.6725, minLon: 139.7565, maxLat: 35.6915, maxLon: 139.7785 },
+  aisBbox: { minLat: 35.6725, minLon: 139.7565, maxLat: 35.6915, maxLon: 139.7785 },
+  defaultCenter: { lon: 139.7671, lat: 35.6812 },
+  defaultZoomScale: 1.48,
+  view: { headingDeg: 12, tiltDeg: 45 },
+  weatherStation: "RJTT",
+  mapUrl: "/scenes/tokyo-station/data/map-osm.json",
+  sampleReplayUrl: "/scenes/tokyo-station/data/sample-trains.json",
+  sampleCorridorUrl: "/scenes/tokyo-station/data/sample-trains.json",
+  channelCoords: [],
+  containerYards: [],
+  seasonalAnchors: [
+    // Marunouchi Brick Plaza & Gyoko-dori Holiday Illumination
+    { lon: 139.7652, lat: 35.6812, kind: "tree", scale: 1.3 },
+    { lon: 139.7630, lat: 35.6812, kind: "garland", toLon: 139.7654, toLat: 35.6812 },
+    // Yaesu GranRoof Plaza Tree
+    { lon: 139.7695, lat: 35.6814, kind: "tree", scale: 1.1 },
+  ],
+  zones: [
+    { key: "zoneTokyoMarunouchi", lon: 139.7662, lat: 35.6812, radiusM: 450 },
+    { key: "zoneTokyoYaesu", lon: 139.7688, lat: 35.6812, radiusM: 450 },
+  ],
+  defaultZoneKey: "zoneTokyoMarunouchi",
+};
+
 export const SCENE_MAP = {
   "busan-north-port": BUSAN_NORTH_PORT_SCENE,
   "busan-new-port": BUSAN_NEW_PORT_SCENE,
   "seoul-station": SEOUL_STATION_SCENE,
   "seoul-express-bus": SEOUL_EXPRESS_BUS_SCENE,
   "incheon-airport": INCHEON_AIRPORT_SCENE,
+  "rotterdam-port": ROTTERDAM_PORT_SCENE,
+  "tokyo-station": TOKYO_STATION_SCENE,
 } as const satisfies Record<LiveSceneId, SceneManifest>;
 
 export const SCENE_LIST: readonly SceneManifest[] = Object.values(SCENE_MAP);
@@ -394,7 +486,7 @@ export const GLOBAL_SCENE_CATALOG: readonly GlobalSceneCatalogEntry[] = [
   {
     id: "tokyo-station",
     domain: "rail",
-    status: "blueprint",
+    status: "live",
     countryCode: "JP",
     code: "JPTYO · RAIL",
     nameEn: "Tokyo Station",
@@ -403,9 +495,9 @@ export const GLOBAL_SCENE_CATALOG: readonly GlobalSceneCatalogEntry[] = [
     shortKo: "도쿄역",
     coords: { lon: 139.7671, lat: 35.6812 },
     summaryEn: "Tokaido & Tohoku Shinkansen nose-to-nose platforms with Yamanote & Marunouchi lines.",
-    summaryKo: "도카이도·도호쿠 신칸센 승강장과 야마노테선·마루노우치선 교차 운행.",
-    feeds: ["ODPT Public Transit Open Data", "OpenStreetMap Rail"],
-    verticalLayers: ["L1 Elevated Shinkansen", "L0 JR Conventional", "B1/B2 Subway"],
+    summaryKo: "도카이도·도호쿠 신칸센 승강장과 야마노테선·마루노우치선 다층 교차 운행.",
+    feeds: ["Shinkansen / JR Timetable", "NOAA METAR (RJTT)", "OpenStreetMap Rail"],
+    verticalLayers: ["2F Elevated Shinkansen & JR", "1F Marunouchi Concourse", "B1 Marunouchi / B4 Keiyo / B5 Sobu"],
   },
   {
     id: "shinjuku-busta",
@@ -458,18 +550,18 @@ export const GLOBAL_SCENE_CATALOG: readonly GlobalSceneCatalogEntry[] = [
   {
     id: "rotterdam-port",
     domain: "maritime",
-    status: "blueprint",
+    status: "live",
     countryCode: "NL",
     code: "NLRTM",
     nameEn: "Port of Rotterdam",
     nameKo: "로테르담항",
     shortEn: "Rotterdam",
     shortKo: "로테르담",
-    coords: { lon: 4.132, lat: 51.949 },
-    summaryEn: "Maasvlakte II automated deep-water terminals and Nieuwe Waterweg inland barges.",
-    summaryKo: "유럽 최대 컨테이너 허브 마스블락테 II 자동화 터미널과 내륙 바지선 항로.",
-    feeds: ["Open Waters AIS", "Port of Rotterdam Open API"],
-    verticalLayers: ["Sea & River Surface (0m)", "Storm Surge Barrier"],
+    coords: { lon: 4.462, lat: 51.901 },
+    summaryEn: "Europe's busiest port: live AIS barges & cargo vessels along Nieuwe Maas, Waalhaven, and Erasmus Bridge.",
+    summaryKo: "유럽 최대 항만: 니우에 마스 수로·발하번·에라스무스 다리의 실시간 AIS 선박 행렬.",
+    feeds: ["Open Waters AIS (Live)", "NOAA METAR (EHRD)", "OpenStreetMap"],
+    verticalLayers: ["Nieuwe Maas & Waalhaven (0m)", "Erasmus Bridge Span"],
   },
   {
     id: "london-heathrow",

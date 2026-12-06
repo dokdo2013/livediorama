@@ -163,6 +163,74 @@ export const KR_BUSAN: RegionStyle = {
   },
 };
 
+export const JP_TOKYO: RegionStyle = {
+  id: "jp-tokyo",
+  label: ["Tokyo, Japan", "일본 도쿄"],
+  driveSide: "left",
+  streetMix: [
+    ...privateCars(62),
+    { kind: "taxi", color: "#1F2630", accent: "#E8C545", label: ["Tokyo JPN Taxi (indigo)", "도쿄 택시 (남색)"], share: 10 },
+    { kind: "taxi", color: "#E9C53E", accent: "#C8372D", label: ["Tokyo taxi (yellow)", "도쿄 택시 (노랑)"], share: 5 },
+    { kind: "taxi", color: "#2F8A5B", accent: "#F5F5F0", label: ["Tokyo taxi (green)", "도쿄 택시 (초록)"], share: 3 },
+    { kind: "bus", color: "#EFF4EE", accent: "#2F8A5B", label: ["Toei city bus", "도영 시내버스"], share: 9 },
+    { kind: "truck", color: "#F2F0EA", label: ["Delivery van", "배달 트럭"], share: 6 },
+  ],
+  heavyMix: [
+    ...privateCars(68),
+    { kind: "bus", color: "#EFF4EE", accent: "#2F8A5B", label: ["Toei city bus", "도영 버스"], share: 10 },
+    { kind: "bus", color: "#F5F7FA", accent: "#1D4E89", label: ["JR Highway bus", "JR 고속버스"], share: 6 },
+    { kind: "truck", color: "#F2F0EA", label: ["Cargo truck", "화물 트럭"], share: 10 },
+  ],
+  road: {
+    centerLine: "#F0B429",
+    laneLine: "#FFFFFF",
+    crosswalks: true,
+  },
+  roofs: {
+    tints: [
+      { color: "#7E8791", share: 0.25 },
+      { color: "#9C5B4A", share: 0.12 },
+    ],
+    tankShare: 0.14,
+    tankColors: ["#D8DDE3"],
+    apartmentNumbers: false,
+  },
+};
+
+export const NL_ROTTERDAM: RegionStyle = {
+  id: "nl-rotterdam",
+  label: ["Rotterdam, Netherlands", "네덜란드 로테르담"],
+  driveSide: "right",
+  streetMix: [
+    ...privateCars(66),
+    { kind: "taxi", color: "#222831", accent: "#3BA3EC", label: ["Rotterdam taxi", "로테르담 택시"], share: 5 },
+    { kind: "bus", color: "#F4F6F8", accent: "#008542", label: ["RET city bus", "RET 시내버스"], share: 10 },
+    { kind: "truck", color: "#F2F0EA", label: ["Logistics truck", "물류 트럭"], share: 8 },
+    ...BOX_TRUCKS.map((v) => ({ ...v, share: 1.8 })),
+  ],
+  heavyMix: [
+    ...privateCars(42),
+    ...BOX_TRUCKS.map((v) => ({ ...v, share: 7 })),
+    { kind: "truck", color: "#E88B2E", label: ["Port drayage truck", "항만 컨테이너 트럭"], share: 7 },
+    { kind: "tanker", color: "#B3402F", label: ["Tanker truck", "탱크로리"], share: 5 },
+    { kind: "bus", color: "#F4F6F8", accent: "#008542", label: ["RET bus", "RET 버스"], share: 4 },
+  ],
+  road: {
+    centerLine: "#FFFFFF",
+    laneLine: "#FFFFFF",
+    crosswalks: true,
+  },
+  roofs: {
+    tints: [
+      { color: "#A45B46", share: 0.28 },
+      { color: "#58626E", share: 0.18 },
+    ],
+    tankShare: 0.04,
+    tankColors: ["#8A94A0"],
+    apartmentNumbers: false,
+  },
+};
+
 export const GENERIC_REGION: RegionStyle = {
   id: "generic",
   label: ["Generic", "기본"],
@@ -186,6 +254,8 @@ export const GENERIC_REGION: RegionStyle = {
 export const REGION_STYLES: Record<string, RegionStyle> = {
   [KR_SEOUL.id]: KR_SEOUL,
   [KR_BUSAN.id]: KR_BUSAN,
+  [JP_TOKYO.id]: JP_TOKYO,
+  [NL_ROTTERDAM.id]: NL_ROTTERDAM,
   [GENERIC_REGION.id]: GENERIC_REGION,
 };
 

@@ -269,14 +269,16 @@ export class AirportMapLayer {
       .filter((b) => b.isTerminal)
       .map((b) => [b.cx, b.cy] as Pt);
 
+    // T2 is north of the concourse (smaller y in local meters) and is Korean Air / SkyTeam hub
+    const t2ThresholdY =
+      this.landmarks.find((l) => l.id === "icn-concourse")?.y ?? -200;
+
     for (let i = 0; i < this.gates.length; i++) {
       const [gx, gy] = this.gates[i];
-      // Enforce >= 95m separation so parked widebodies never overlap visually
-      if (stands.some((s) => Math.hypot(s.x - gx, s.y - gy) < 95)) continue;
-      // Deterministically occupy ~65% of spaced gates so airport feels authentically busy
-      if (hash01(gx * 0.13, gy * 0.17) < 0.28) continue;
+      // Enforce >= 72m separation so parked aircraft fill T1, Concourse, and T2 cleanly without overlap
+      if (stands.some((s) => Math.hypot(s.x - gx, s.y - gy) < 72)) continue;
+      if (hash01(gx * 0.13, gy * 0.17) < 0.18) continue;
 
-      // Orient nose toward nearest terminal building (as if docked to a jet bridge)
       let nearCx = gx;
       let nearCy = gy - 40;
       let bestD = Infinity;
@@ -289,18 +291,24 @@ export class AirportMapLayer {
         }
       }
       const ang = Math.atan2(nearCy - gy, nearCx - gx);
-      const livery =
-        PARKED_LIVERIES[Math.floor(hash01(gx * 0.31, gy * 0.23) * PARKED_LIVERIES.length)];
-      // Stand slightly offset outward from gate node onto apron nose-in position
+      const r = hash01(gx * 0.31, gy * 0.23);
+      // Terminal 2 (north): predominantly Korean Air SkyTeam blue widebodies + Delta/Air France/KLM
+      const isT2 = gy < t2ThresholdY - 250;
+      const livery = isT2
+        ? r < 0.68
+          ? PARKED_LIVERIES[r < 0.45 ? 0 : 1]
+          : PARKED_LIVERIES[7]
+        : PARKED_LIVERIES[Math.floor(r * PARKED_LIVERIES.length)];
+
       stands.push({
-        x: gx - Math.cos(ang) * 24,
-        y: gy - Math.sin(ang) * 24,
+        x: gx - Math.cos(ang) * 26,
+        y: gy - Math.sin(ang) * 26,
         headingRad: ang,
         fuselageColor: livery.fuselage,
         tailColor: livery.tail,
         heavy: livery.heavy,
       });
-      if (stands.length >= 28) break;
+      if (stands.length >= 48) break;
     }
     return stands;
   }
@@ -631,9 +639,9 @@ export class AirportMapLayer {
     cast: ShadowCast
   ): void {
     const up = camera.upVector();
-    const liftM = 4.2;
+    const liftM = 4.6;
     for (const s of this.parkedStands) {
-      const sz = s.heavy ? 31 : 22;
+      const sz = s.heavy ? 40 : 30;
       // Ground shadow
       ctx.save();
       ctx.translate(s.x + cast.dx * liftM, s.y + cast.dy * liftM);

@@ -226,4 +226,10 @@ export const ko: Record<MessageKey, string> = {
   zoneIcnT2: "제2여객터미널 주기장",
   zoneIcnRunwayWest: "16L/34R · 16R/34L 활주로",
   zoneIcnRunwayEast: "15L/33R · 15R/33L 활주로",
+  zoneRtmErasmus: "에라스무스 다리",
+  zoneRtmWaalhaven: "발하번 (Waalhaven)",
+  zoneRtmMaashaven: "마스하번",
+  zoneRtmNieuweMaas: "니우에 마스 수로",
+  zoneTokyoMarunouchi: "마루노우치 대합실",
+  zoneTokyoYaesu: "야에스 신칸센 승강장",
 };

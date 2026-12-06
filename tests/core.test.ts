@@ -29,8 +29,10 @@ import {
   BUSAN_NEW_PORT_SCENE,
   BUSAN_NORTH_PORT_SCENE,
   INCHEON_AIRPORT_SCENE,
+  ROTTERDAM_PORT_SCENE,
   SEOUL_EXPRESS_BUS_SCENE,
   SEOUL_STATION_SCENE,
+  TOKYO_STATION_SCENE,
   SCENE_LIST,
   classifyHarborZone,
   GLOBAL_SCENE_CATALOG,
@@ -483,17 +485,22 @@ describe("Seasonality & Atlantic-centered World Atlas", () => {
 });
 
 describe("Multi-domain live scenes & CorridorEntityStore", () => {
-  it("registers 5 live scenes across Maritime, Rail, Transit, and Aviation domains", () => {
+  it("registers 7 global live scenes across Maritime, Rail, Transit, and Aviation domains", () => {
     expect(SCENE_LIST.map((s) => s.id)).toEqual([
       "busan-north-port",
       "busan-new-port",
       "seoul-station",
       "seoul-express-bus",
       "incheon-airport",
+      "rotterdam-port",
+      "tokyo-station",
     ]);
     expect(SEOUL_STATION_SCENE.domain).toBe("rail");
     expect(SEOUL_EXPRESS_BUS_SCENE.domain).toBe("transit");
     expect(INCHEON_AIRPORT_SCENE.domain).toBe("aviation");
+    expect(ROTTERDAM_PORT_SCENE.region).toBe("nl-rotterdam");
+    expect(TOKYO_STATION_SCENE.region).toBe("jp-tokyo");
+    expect(TOKYO_STATION_SCENE.stationLevels?.levels.length).toBeGreaterThanOrEqual(4);
     expect(SEOUL_STATION_SCENE.seasonalAnchors?.length).toBeGreaterThan(0);
     expect(SEOUL_EXPRESS_BUS_SCENE.seasonalAnchors?.length).toBeGreaterThan(0);
     expect(INCHEON_AIRPORT_SCENE.seasonalAnchors?.length).toBeGreaterThan(0);

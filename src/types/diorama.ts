@@ -12,12 +12,12 @@ export type LiveSceneId =
   | "busan-new-port"
   | "seoul-station"
   | "seoul-express-bus"
-  | "incheon-airport";
+  | "incheon-airport"
+  | "rotterdam-port"
+  | "tokyo-station";
 export type BlueprintSceneId =
   | "san-francisco-airport"
-  | "tokyo-station"
   | "shinjuku-busta"
-  | "rotterdam-port"
   | "singapore-strait"
   | "london-heathrow"
   | "zurich-hb"

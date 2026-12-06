@@ -50,6 +50,37 @@ function railLivery(lineCode: string): VehicleLivery {
   if (lc.includes("gtx")) {
     return { body: "#EFEAF2", roof: "#FAF7FC", stripe: "#9A6292", nose: "#6E3B68" };
   }
+  // Japan Shinkansen & JR Tokyo liveries
+  if (lc.includes("tokaido shinkansen")) {
+    return { body: "#F5F8FC", roof: "#FFFFFF", stripe: "#003D82", nose: "#003D82" };
+  }
+  if (lc.includes("tohoku shinkansen")) {
+    return { body: "#F0F4F5", roof: "#009E8E", stripe: "#E4007F", nose: "#009E8E" };
+  }
+  if (lc.includes("hokuriku shinkansen")) {
+    return { body: "#F5F7FA", roof: "#1A5296", stripe: "#B8862B", nose: "#1A5296" };
+  }
+  if (lc.includes("yamanote")) {
+    return { body: "#E8EDF2", roof: "#F5F7FA", stripe: "#9ACD32", nose: "#7CB820" };
+  }
+  if (lc.includes("chuo")) {
+    return { body: "#ECEFF3", roof: "#F6F8FA", stripe: "#F15A22", nose: "#F15A22" };
+  }
+  if (lc.includes("keihin")) {
+    return { body: "#E8EFF5", roof: "#F5F9FC", stripe: "#00B2E5", nose: "#0095C8" };
+  }
+  if (lc.includes("ueno-tokyo")) {
+    return { body: "#ECEFF3", roof: "#F5F7FA", stripe: "#F68B1E", nose: "#2E8B57" };
+  }
+  if (lc.includes("marunouchi")) {
+    return { body: "#E62020", roof: "#F24444", stripe: "#FFFFFF", nose: "#B51515" };
+  }
+  if (lc.includes("sobu")) {
+    return { body: "#E8EDF2", roof: "#F4F6F9", stripe: "#0068B7", nose: "#F2C94C" };
+  }
+  if (lc.includes("keiyo")) {
+    return { body: "#ECEFF3", roof: "#F6F8FA", stripe: "#C9242F", nose: "#C9242F" };
+  }
   return { body: "#E4EAF0", roof: "#F4F7FA", stripe: "#0B6E87", nose: "#1B2633" };
 }
 
