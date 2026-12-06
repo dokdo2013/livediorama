@@ -187,10 +187,19 @@ for nid, (lon, lat, tags) in nodes.items():
     if not tags:
         continue
     if tags.get("aeroway") == "gate":
-        layers["gates"].append({
+        gate = {
             "pt": [lon, lat],
             "ref": tags.get("ref") or "",
-        })
+        }
+        # A mapped gate direction (compass degrees it faces) is evidence the
+        # planner prefers over a wall normal; keep it when OSM has one.
+        raw_dir = (tags.get("direction") or "").strip()
+        try:
+            if raw_dir:
+                gate["direction"] = round(float(raw_dir.split(";")[0]), 1)
+        except ValueError:
+            pass
+        layers["gates"].append(gate)
 
 # 1. Extract multipolygon relations (crucial for T1, Concourse, T2 main terminal halls & large aprons)
 for rid, (members, tags) in relations.items():

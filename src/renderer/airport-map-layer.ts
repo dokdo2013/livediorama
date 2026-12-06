@@ -22,6 +22,7 @@ import { planApronPaint, planStandSlab, type ApronPaint, type PaintSegment } fro
 import type { CalloutTarget } from "./diorama/callout";
 import {
   AIRFRAME,
+  bridgeRingCenterline,
   groundFootprintClear,
   GroundTrafficVisibilityCache,
   standFootprints,
@@ -32,6 +33,7 @@ import {
   planRoofCells,
   planStands,
   retractedBridge,
+  type GateInput,
   type RoofCell,
 } from "./diorama/airfield";
 import { resolveNonOverlappingLabels, type LabelCandidate } from "./vessel-sprites";
@@ -52,6 +54,8 @@ export interface AirportTaxiwayFeature {
 export interface AirportGateFeature {
   pt: [number, number];
   ref?: string;
+  /** Tagged gate direction in degrees (the way the gate faces), when OSM carries one. */
+  direction?: number;
 }
 
 
@@ -235,7 +239,7 @@ export class AirportMapLayer {
   private readonly parking: Pt[][];
   private readonly parks: Pt[][];
   private readonly buildings: ExtrudedAirportBuilding[];
-  private readonly gates: Pt[];
+  private readonly gates: GateInput[];
   private readonly parkedStands: ParkedGateStand[];
   private readonly groundOccupied: Pt[][];
   private readonly groundObstacles: Pt[][];
@@ -376,9 +380,14 @@ export class AirportMapLayer {
         return b;
       });
 
+    // A tagged gate direction (compass degrees) is the direction the gate
+    // faces; the planner uses it as is when present and the pier wall normal
+    // otherwise. Stored in world radians.
     this.gates = (data.layers.gates ?? []).map((g) => {
       const p = projection.lonLatToWorld(g.pt[0], g.pt[1]);
-      return [p.x, p.y];
+      const dir = Number(g.direction);
+      const world = Number.isFinite(dir) ? (dir * Math.PI) / 180 : undefined;
+      return world === undefined ? ([p.x, p.y] as Pt) : { pt: [p.x, p.y] as Pt, dir: world };
     });
 
     this.landmarks = (data.landmarks ?? []).map((lm) => {
@@ -433,7 +442,15 @@ export class AirportMapLayer {
   }
 
   private buildParkedStands(): ParkedGateStand[] {
-    const open = this.jetBridges.filter((j) => !j.closed).map((j) => j.pts);
+    // Closed rings are real boarding bridges too (Frankfurt maps every
+    // jet_bridge footprint closed); their long axis gives the centre line.
+    // A ring with no usable long axis is dropped rather than guessed at.
+    const open = [
+      ...this.jetBridges.filter((j) => !j.closed).map((j) => j.pts),
+      ...this.jetBridges.filter((j) => j.closed && j.pts.length >= 3)
+        .map((j) => bridgeRingCenterline(j.pts))
+        .filter((line) => line.length >= 2),
+    ];
     const plans = planStands({
       bridges: open,
       gates: this.gates,

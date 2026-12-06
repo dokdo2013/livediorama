@@ -414,7 +414,16 @@ def compile_airport(scene_id: str):
 
     for _, (lon, lat, tags) in nodes.items():
         if tags and tags.get("aeroway") == "gate":
-            layers["gates"].append({"pt": [lon, lat], "ref": tags.get("ref") or ""})
+            gate = {"pt": [lon, lat], "ref": tags.get("ref") or ""}
+            # Keep a mapped gate direction (compass degrees it faces): the stand
+            # planner prefers it over an inferred pier-wall normal.
+            raw_dir = (tags.get("direction") or "").strip()
+            try:
+                if raw_dir:
+                    gate["direction"] = round(float(raw_dir.split(";")[0]), 1)
+            except ValueError:
+                pass
+            layers["gates"].append(gate)
 
     for _, (members, tags) in relations.items():
         if tags.get("type") != "multipolygon":
