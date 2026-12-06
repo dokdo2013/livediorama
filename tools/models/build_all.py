@@ -6,7 +6,7 @@ import ldm
 
 ldm.reset()
 only = sys.argv[sys.argv.index("--") + 1:] if "--" in sys.argv else []
-for mod in ("road", "rail", "ships", "aircraft", "landmarks"):
+for mod in ("road", "rail", "ships", "aircraft", "landmarks", "seoul284"):
     if only and mod not in only:
         continue
     try:

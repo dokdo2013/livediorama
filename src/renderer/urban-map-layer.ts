@@ -22,6 +22,8 @@ import {
   type Crosswalk,
 } from "./diorama/polyline";
 import { drawApartmentNumber, drawRoofDetails, regionalRoofColor } from "./diorama/roofs";
+import { SEOUL284, SEOUL284_MODEL, isSeoul284Footprint } from "./diorama/seoul284";
+import { quantisePpm, sharedModelSprites } from "./models/sprites";
 import type { ShadowCast } from "./diorama/sun";
 import { overTrackBuildings } from "./diorama/over-track";
 import { GENERIC_REGION, type RegionStyle } from "../regions";
@@ -104,6 +106,8 @@ interface ExtrudedUrbanBuilding {
   surveyed: boolean;
   /** Spans surface tracks/platforms: painted after trains and canopies (see over-track.ts). */
   overTrack?: boolean;
+  /** True for the OSM outline that the baked Culture Station Seoul 284 mesh replaces. */
+  replaced: boolean;
 }
 
 interface ProjectedPoint {
@@ -159,10 +163,16 @@ export class UrbanMapLayer {
   private overTrackCount = 0;
   /** Roads and road bridges joined into drivable chains for the ambient traffic layer. */
   readonly roadChains: Chain[];
+  /** Placement of the baked old-station landmark, in scene metres. */
+  private readonly seoul284: { x: number; y: number };
+  /** True when this scene carries the outline the baked old-station mesh replaces. */
+  private replacesSeoul284 = false;
 
   constructor(data: UrbanMapData, projection: LocalProjection, region: RegionStyle = GENERIC_REGION) {
     this.domain = data.domain;
     this.region = region;
+    const anchor = projection.lonLatToWorld(SEOUL284.anchor.lon, SEOUL284.anchor.lat);
+    this.seoul284 = { x: anchor.x, y: anchor.y };
     const toWorld = (pts: [number, number][]): Pt[] =>
       pts.map(([lon, lat]) => {
         const p = projection.lonLatToWorld(lon, lat);
@@ -196,12 +206,15 @@ export class UrbanMapLayer {
         if (signedArea(ring) < 0) ring.reverse();
         const area = Math.abs(signedArea(ring));
         const [cx, cy] = centroid(ring);
-        const h = estimateBuildingHeight(
-          { height: b.height, levels: b.levels, kind: b.kind },
-          area,
-          cx,
-          cy
-        );
+        const replaced = isSeoul284Footprint(b);
+        const h = replaced
+          ? SEOUL284.height
+          : estimateBuildingHeight(
+              { height: b.height, levels: b.levels, kind: b.kind },
+              area,
+              cx,
+              cy
+            );
         const kind = (b.kind ?? "yes").toLowerCase();
         const isLandmark =
           kind === "train_station" ||
@@ -221,8 +234,10 @@ export class UrbanMapLayer {
           nameKo: b.nameKo ?? "",
           levels: b.levels,
           surveyed: Boolean((b.height && b.height > 1) || (b.levels && b.levels > 0)),
+          replaced,
         };
       });
+    this.replacesSeoul284 = this.buildings.some((b) => b.replaced);
 
     if (this.domain === "rail") {
       const flags = overTrackBuildings(
@@ -625,7 +640,10 @@ export class UrbanMapLayer {
     ctx.save();
     ctx.font = '600 11px "IBM Plex Sans", "IBM Plex Sans KR", sans-serif';
     for (const lm of this.landmarks) {
-      const p = camera.worldToScreen(lm.x, lm.y, 18);
+      // The baked old-station mesh is much taller than the 18 m label lift used elsewhere.
+      // Lift the label clear of the dome and lantern so it does not hide them.
+      const lift = lm.id === "culture-station-284" ? SEOUL284.height + 14 : 18;
+      const p = camera.worldToScreen(lm.x, lm.y, lift);
       if (p.sx < 40 || p.sx > camera.viewportW - 40 || p.sy < 40 || p.sy > camera.viewportH - 40) {
         continue;
       }
@@ -697,9 +715,14 @@ export class UrbanMapLayer {
       return {
         id: `building-${Math.round(best.cx)}-${Math.round(best.cy)}`,
         title: [best.name || `Building (${kind})`, best.nameKo || best.name || `건물 (${kind})`],
-        detail: best.surveyed
-          ? [`${meters} m${floors} · OpenStreetMap`, `${meters} m${floors} · OpenStreetMap`]
-          : [`about ${meters} m · estimated height`, `약 ${meters} m · 추정 높이`],
+        detail: best.replaced
+          ? [
+              `${meters} m · red brick above a stone ground floor, central dome (approximate)`,
+              `${meters} m · 1층 석조 위 붉은 벽돌, 중앙 돔 (근사)`,
+            ]
+          : best.surveyed
+            ? [`${meters} m${floors} · OpenStreetMap`, `${meters} m${floors} · OpenStreetMap`]
+            : [`about ${meters} m · estimated height`, `약 ${meters} m · 추정 높이`],
         x: best.cx,
         y: best.cy,
         z: best.height,
@@ -824,6 +847,12 @@ export class UrbanMapLayer {
       }
       if (mode === "shadows") continue;
 
+      if (b.replaced && this.landmarkModelsReady) {
+        // The baked landmark keeps this back-to-front slot, so blocks in front still cover it.
+        this.drawSeoul284Mesh(ctx, camera, palette);
+        continue;
+      }
+
       // Visible front-facing walls
       const ccw = signedArea(pts) > 0;
       for (let i = 0; i < pts.length; i++) {
@@ -906,6 +935,50 @@ export class UrbanMapLayer {
       ctx.stroke();
       if (!b.isLandmark) drawRoofDetails(ctx, camera, this.region, subject, h, night);
     }
+  }
+
+  /**
+   * Part of the static cache key: the flat extrusion is baked until this mesh arrives, then the
+   * baked layer is rebuilt once with the real landmark.
+   */
+  get landmarkModelsReady(): boolean {
+    return !this.replacesSeoul284 || Boolean(sharedModelSprites().library.get(SEOUL284_MODEL));
+  }
+
+  /**
+   * Blits the baked old-station mesh under the world-ground transform. The sprite is a screen-space
+   * rendering, so only the ground rotation and tilt are cancelled here; its radius is in metres,
+   * the unit the ground transform already draws in (same path as the SFO tower).
+   */
+  private drawSeoul284Mesh(
+    ctx: CanvasRenderingContext2D,
+    camera: DioramaCamera,
+    palette: ResolvedMapPalette
+  ): void {
+    const axis = camera.toScreenGround(SEOUL284.axis.east, SEOUL284.axis.south);
+    const baked = sharedModelSprites().get(SEOUL284_MODEL, {
+      angle: Math.atan2(axis.y, axis.x),
+      pitch: camera.pitch,
+      lift: camera.lift,
+      ppm: quantisePpm(Math.min(6, Math.max(0.8, camera.zoom * 2))),
+      night: palette.night > 0.35,
+      // Floodlit heritage landmark: windows glow at night like other lit models.
+      lit: palette.night > 0.35,
+      shadow: false,
+    });
+    if (!baked) return;
+    ctx.save();
+    ctx.translate(this.seoul284.x, this.seoul284.y);
+    ctx.rotate(-camera.rotation);
+    ctx.scale(1, 1 / Math.max(0.08, camera.pitch));
+    ctx.drawImage(
+      baked.sprite as CanvasImageSource,
+      -baked.radius,
+      -baked.radius,
+      baked.radius * 2,
+      baked.radius * 2
+    );
+    ctx.restore();
   }
 
   private tracePoly(ctx: CanvasRenderingContext2D, pts: readonly Pt[], closed: boolean): void {
