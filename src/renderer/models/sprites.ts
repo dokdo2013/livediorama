@@ -63,7 +63,7 @@ void main() {
   float sy = g.y * uView.x - p.z * uView.y;
   float near = g.y * uView.y + p.z * uView.x;
   gl_Position = vec4(sx * uInvRadius, -sy * uInvRadius, -near * uInvRadius * 0.5, 1.0);
-  if (uShadow > 0.5) { vColor = vec4(0.0, 0.0, 0.0, uNight > 0.5 ? 0.12 : 0.26); return; }
+  if (uShadow > 0.5) { vColor = vec4(0.0, 0.0, 0.0, uNight > 0.5 ? 0.14 : 0.34); return; }
 
   vec3 n = normalize(aNrm / uScale);
   vec3 nv = vec3(n.x * uRot.x + n.y * uRot.y, n.x * uRot.y - n.y * uRot.x, n.z);

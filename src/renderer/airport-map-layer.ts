@@ -20,6 +20,7 @@ import {
   boxRing,
   drawPrism,
   mixHex,
+  nearestOnPolys,
   planRoofCells,
   planStands,
   type RoofCell,
@@ -199,6 +200,10 @@ export class AirportMapLayer {
   private readonly stands: ParkedGateStand[] = [];
   /** Boarding bridges to draw as raised tubes: mapped ones plus derived links. */
   private readonly bridgeLines: Pt[][] = [];
+  /** Per bridge: the building it leaves and the outward direction there (decides what it is painted over). */
+  private bridgeAnchors: Array<{ b: number; ox: number; oy: number }> | null = null;
+  /** Per stand: how far behind the airframe centre its lead-in line meets a taxiway. */
+  private leadIns: number[] | null = null;
   private readonly gseLoops: GseLoop[];
   private readonly towerPos: Pt;
   private readonly towerHeight: number;
@@ -319,6 +324,11 @@ export class AirportMapLayer {
           glass,
           roofCells: glass && area >= 1500 ? planRoofCells(ring, seed) : [],
         };
+      })
+      .map((b) => {
+        // Piers are two or three storeys: a tall slab would hide the aircraft parked behind it.
+        if (b.glass) b.height = Math.min(24, Math.max(13, b.height * 0.62));
+        return b;
       });
 
     this.gates = (data.layers.gates ?? []).map((g) => {
@@ -508,7 +518,7 @@ export class AirportMapLayer {
     const m = (day: string, night: string): string => mixHex(day, night, k);
     return {
       k,
-      land: m("#C9C2A6", "#1C2635"),
+      land: m("#C8C2AE", "#1C2635"),
       grass: m("#7F9440", "#182C2B"),
       apron: m("#E3BE9F", "#253044"),
       apronEdge: m("#C9A283", "#34445C"),
@@ -592,6 +602,14 @@ export class AirportMapLayer {
         this.tracePoly(ctx, a, true);
         ctx.fill();
         ctx.stroke();
+      }
+      // Every stand sits on concrete, even where the map has no apron outline
+      for (const st of this.stands) {
+        const f = st.heavy ? AIRFRAME.heavy : AIRFRAME.narrow;
+        const fx = Math.cos(st.headingRad);
+        const fy = Math.sin(st.headingRad);
+        this.tracePoly(ctx, boxRing(st.x - fx * 2, st.y - fy * 2, fx, fy, f.halfLen * 2 + 22, f.span + 12), true);
+        ctx.fill();
       }
       if (camera.zoom >= 0.3 && this.aprons.length > 0) this.drawApronJoints(ctx, px, t.k);
       if (camera.zoom >= 0.6 && this.parking.length > 0) this.drawParkingBays(ctx, px, t.k);
@@ -771,7 +789,8 @@ export class AirportMapLayer {
       ctx.strokeStyle = t.taxiLine;
       ctx.lineWidth = Math.max(0.7, 1.3 * px);
       ctx.beginPath();
-      ctx.moveTo(s.x - fx * (f.halfLen + 6), s.y - fy * (f.halfLen + 6));
+      const back = this.leadInLength(this.stands.indexOf(s), f.halfLen + 6);
+      ctx.moveTo(s.x - fx * back, s.y - fy * back);
       ctx.lineTo(noseX, noseY);
       ctx.stroke();
 
@@ -782,17 +801,6 @@ export class AirportMapLayer {
       ctx.moveTo(noseX + lx * 2.6, noseY + ly * 2.6);
       ctx.lineTo(noseX - lx * 2.6, noseY - ly * 2.6);
       ctx.stroke();
-
-      // Wingtip clearance ticks
-      ctx.lineWidth = Math.max(0.5, px);
-      for (const side of [-1, 1]) {
-        const wx = s.x - fx * 4 + lx * side * (f.span / 2 + 3);
-        const wy = s.y - fy * 4 + ly * side * (f.span / 2 + 3);
-        ctx.beginPath();
-        ctx.moveTo(wx - fx * 9, wy - fy * 9);
-        ctx.lineTo(wx + fx * 9, wy + fy * 9);
-        ctx.stroke();
-      }
 
       // Equipment restraint boxes (red outline) either side of the nose
       ctx.fillStyle = t.boxFill;
@@ -813,6 +821,33 @@ export class AirportMapLayer {
       }
     }
     ctx.restore();
+  }
+
+  /** Distance behind a stand's centre at which its lead-in line reaches the nearest taxiway centerline. */
+  private leadInLength(index: number, fallback: number): number {
+    if (!this.leadIns) {
+      this.leadIns = this.stands.map((s) => {
+        const dx = -Math.cos(s.headingRad);
+        const dy = -Math.sin(s.headingRad);
+        let best = Infinity;
+        for (const tw of this.taxiways) {
+          for (let i = 0; i + 1 < tw.length; i++) {
+            const a = tw[i];
+            const b = tw[i + 1];
+            const ex = b[0] - a[0];
+            const ey = b[1] - a[1];
+            const den = dx * ey - dy * ex;
+            if (Math.abs(den) < 1e-6) continue;
+            const t = ((a[0] - s.x) * ey - (a[1] - s.y) * ex) / den;
+            const u = ((a[0] - s.x) * dy - (a[1] - s.y) * dx) / den;
+            if (t > 20 && t < best && u >= 0 && u <= 1) best = t;
+          }
+        }
+        return best < 170 ? best : -1;
+      });
+    }
+    const hit = index >= 0 ? this.leadIns[index] : -1;
+    return hit > 0 ? hit : fallback;
   }
 
   /** Building, bridge shadows as one swept shape per footprint, so tall blocks leave no gap at the base. */
@@ -1550,9 +1585,31 @@ export class AirportMapLayer {
         draw: () => this.drawBuilding(ctx, camera, palette, cast, b, t, px),
       });
     }
-    for (const line of this.bridgeLines) {
+    if (!this.bridgeAnchors) {
+      const rings = this.buildings.map((b) => b.pts);
+      this.bridgeAnchors = this.bridgeLines.map((line) => {
+        const a = line[0];
+        const z = line[line.length - 1];
+        const ha = nearestOnPolys(a, rings);
+        const hz = nearestOnPolys(z, rings);
+        if (!ha || !hz) return { b: -1, ox: 0, oy: 0 };
+        const nearIsA = ha.d <= hz.d;
+        const h = nearIsA ? ha : hz;
+        const far = nearIsA ? z : a;
+        return { b: h.poly, ox: far[0] - h.x, oy: far[1] - h.y };
+      });
+    }
+    for (let i = 0; i < this.bridgeLines.length; i++) {
+      const line = this.bridgeLines[i];
+      const anchor = this.bridgeAnchors[i];
       let depth = -Infinity;
       for (const p of line) depth = Math.max(depth, camera.depthOf(p[0], p[1]));
+      if (anchor.b >= 0) {
+        // In front of its own building when it leaves toward the viewer, behind it otherwise.
+        const home = this.buildings[anchor.b];
+        const front = anchor.ox * view.vx + anchor.oy * view.vy > 0;
+        depth = camera.depthOf(home.cx, home.cy) + (front ? 0.01 : -0.01);
+      }
       items.push({ depth, draw: () => this.drawBridge(ctx, camera, cast, line, t, px) });
     }
     for (const jb of this.jetBridges) {

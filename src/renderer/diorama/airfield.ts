@@ -249,67 +249,71 @@ export interface RoofCell {
   kind: 0 | 1 | 2;
 }
 
-/** Solar arrays, skylights and plant on a large roof, set back from the edge and aligned with the nearest wall. */
+/**
+ * Solar arrays on a large roof: rows of panels that run parallel to each wall,
+ * set back from the edge, so they follow piers and curved wings alike.
+ */
 export function planRoofCells(ring: readonly Pt[], seed: number, max = 2400): RoofCell[] {
   const n = ring.length;
   if (n < 3) return [];
-  let ax = 1;
-  let ay = 0;
-  let longest = 0;
+  const ccw = signedArea(ring) > 0;
+  const rings = [ring];
+  const out: RoofCell[] = [];
+  const pitch = 11.8;
+  const rows = [9, 17.6];
+  const clear = (x: number, y: number): boolean => {
+    for (const c of out) {
+      if (Math.abs(c.x - x) < 8.4 && Math.abs(c.y - y) < 8.4 && Math.hypot(c.x - x, c.y - y) < 8.4) return false;
+    }
+    return true;
+  };
   for (let i = 0; i < n; i++) {
     const a = ring[i];
     const b = ring[(i + 1) % n];
     const len = Math.hypot(b[0] - a[0], b[1] - a[1]);
-    if (len > longest) {
-      longest = len;
-      ax = (b[0] - a[0]) / len;
-      ay = (b[1] - a[1]) / len;
+    const count = Math.floor((len - 3) / pitch);
+    if (count < 1) continue;
+    const dx = (b[0] - a[0]) / len;
+    const dy = (b[1] - a[1]) / len;
+    // Inward normal (outward is (dy, -dx) for a positively wound ring)
+    const ix = ccw ? -dy : dy;
+    const iy = ccw ? dx : -dx;
+    const start = (len - (count - 1) * pitch) / 2;
+    for (let r = 0; r < rows.length; r++) {
+      for (let k = 0; k < count; k++) {
+        // A walkway every sixth panel; a few blocks stay bare.
+        if (count > 7 && k % 6 === 5) continue;
+        if (hash01(Math.floor(k / 6) * 5.3 + i * 1.7 + seed * 50, r * 2.1 + i) < 0.12) continue;
+        const s = start + k * pitch;
+        const x = a[0] + dx * s + ix * rows[r];
+        const y = a[1] + dy * s + iy * rows[r];
+        if (!pointInPolygon(x, y, ring)) continue;
+        const h = nearestOnPolys([x, y], rings);
+        if (!h || h.d < rows[r] - 1.5) continue;
+        if (!clear(x, y)) continue;
+        out.push({ x, y, ux: dx, uy: dy, kind: 0 });
+        if (out.length >= max) return out;
+      }
     }
   }
-  let minU = Infinity;
-  let maxU = -Infinity;
-  let minV = Infinity;
-  let maxV = -Infinity;
-  for (const [x, y] of ring) {
-    const u = x * ax + y * ay;
-    const v = -x * ay + y * ax;
-    if (u < minU) minU = u;
-    if (u > maxU) maxU = u;
-    if (v < minV) minV = v;
-    if (v > maxV) maxV = v;
-  }
-  let stepU = 13.5;
-  let stepV = 9.5;
-  const grow = Math.sqrt(Math.max(1, ((maxU - minU) * (maxV - minV)) / (stepU * stepV) / 14000));
-  stepU *= grow;
-  stepV *= grow;
-  const out: RoofCell[] = [];
-  const rings = [ring];
-  let iu = 0;
-  for (let u = minU + stepU / 2; u < maxU; u += stepU, iu++) {
-    let iv = 0;
-    for (let v = minV + stepV / 2; v < maxV; v += stepV, iv++) {
-      // Arrays of 5 x 3 panels separated by walkways; some blocks stay bare, a few cells carry plant.
-      const aisle = iu % 6 === 5 || iv % 4 === 3;
-      const hb = hash01(Math.floor(iu / 6) * 7.31 + seed * 100, Math.floor(iv / 4) * 3.17);
-      const hi = hash01(iu * 1.7 + seed * 10, iv * 2.9);
-      let kind: 0 | 1 | 2;
-      if (aisle) {
-        if (hi < 0.05) kind = 2;
-        else continue;
-      } else if (hb < 0.62) kind = 0;
-      else continue;
-      const x = u * ax - v * ay;
-      const y = u * ay + v * ax;
+  // Rooftop plant along the spine of wide roofs
+  for (let i = 0; i < n; i++) {
+    const a = ring[i];
+    const b = ring[(i + 1) % n];
+    const len = Math.hypot(b[0] - a[0], b[1] - a[1]);
+    if (len < 40) continue;
+    const dx = (b[0] - a[0]) / len;
+    const dy = (b[1] - a[1]) / len;
+    const ix = ccw ? -dy : dy;
+    const iy = ccw ? dx : -dx;
+    for (let s = 20; s < len - 20; s += 34) {
+      if (hash01(s * 0.37 + i, seed * 9 + i * 0.7) > 0.5) continue;
+      const x = a[0] + dx * s + ix * 28;
+      const y = a[1] + dy * s + iy * 28;
       if (!pointInPolygon(x, y, ring)) continue;
       const h = nearestOnPolys([x, y], rings);
-      if (!h || h.d < 6.5) continue;
-      // Follow the nearest wall, but never flip a quarter turn between two walls of the same wing.
-      const quarter = Math.PI / 2;
-      let rel = Math.atan2(h.ey, h.ex) - Math.atan2(ay, ax);
-      rel -= Math.round(rel / quarter) * quarter;
-      const ang = Math.atan2(ay, ax) + rel;
-      out.push({ x, y, ux: Math.cos(ang), uy: Math.sin(ang), kind });
+      if (!h || h.d < 24 || !clear(x, y)) continue;
+      out.push({ x, y, ux: dx, uy: dy, kind: 2 });
       if (out.length >= max) return out;
     }
   }
