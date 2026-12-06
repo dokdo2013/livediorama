@@ -34,9 +34,9 @@ export const SCENE_LIGHT_RULES = {
   lampsFullAt: 0.5,
   headlampRadiusM: 0.55,
   taillampRadiusM: 0.42,
-  roadBeamLengthM: 24,
-  roadBeamWidthM: 11,
-  railBeamLengthM: 60,
+  roadBeamLengthM: 13,
+  roadBeamWidthM: 7,
+  railBeamLengthM: 34,
   landingBeamLengthM: 110,
   /** Beams are skipped below this zoom (they would be sub-pixel smears). */
   beamMinZoom: 0.3,

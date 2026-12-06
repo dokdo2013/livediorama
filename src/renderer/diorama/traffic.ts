@@ -271,9 +271,11 @@ export class AmbientTraffic {
     const night = palette.night > 0.35;
     // Volume follows the time of day; without a demand it falls back to a darkness-based guess.
     const fallback = 0.25 + 0.75 * (1 - palette.night);
-    const carLevel = demand?.cars ?? fallback;
-    const freightLevel = demand?.freight ?? fallback;
-    const busLevel = demand?.buses ?? fallback;
+    // Vehicles are drawn enlarged when zoomed out, so fewer of them fill the same road.
+    const room = 0.5 + 0.5 / (big * big);
+    const carLevel = (demand?.cars ?? fallback) * room;
+    const freightLevel = (demand?.freight ?? fallback) * room;
+    const busLevel = (demand?.buses ?? fallback) * room;
     const lamp = lampLevel(palette.night);
     const viewR = Math.hypot(camera.viewportW, camera.viewportH / camera.pitch) / (2 * camera.zoom);
     const pitchKey = Math.round(camera.pitch * 40);
