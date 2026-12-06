@@ -2,7 +2,7 @@
 
 ## Status
 
-- Before: 0/10. There was no actual render, and the URL fell back to Busan North Port. After: **pending image review**. This is not a completed fidelity score.
+- Before: 0/10. There was no actual render, and the URL fell back to Busan North Port. After: **8.5/10** against TinySFO=10 in the PR #32 preview review (round 4). Sub-scores: tower 8.5, terminals/aprons 7.5, liveries 7.5, night 8.0. This is a reviewer estimate from captures, not a finished scene.
 - `?scene=sao-paulo-gru` now resolves to a real `SceneManifest`, `LiveSceneId`, catalog live entry and OSM bundle. The scene uses the new `br-sao-paulo` region pack.
 - It uses the shared AirportMapLayer, static ground/blocks caches, stand planner and `AIRPORT_TOWERS` table. There is no new animation loop. Woodland is drawn once into the static ground layer.
 - Feeds: the shared `/api/flights?scene=sao-paulo-gru` allowlist plus the ADS-B relay scene tuple, SBGR weather and optional AeroAPI airport enrichment.
@@ -76,9 +76,24 @@
   - the LDM physical dimensions.
 - CI is still required after parent integration.
 
+## Preview review (PR #32)
+
+- Captures: `pr-32.livediorama.pages.dev/?scene=sao-paulo-gru&theme=day|night&wx=CLR&at=-46.4745,-23.43,0.9`, plus tower close-ups at zoom 3, 5 and 7 and T3 at 2.2. They were reviewed read-only by Claude against the Commons tower and livery photos.
+- **Round 1, 5/10.** The tower was hidden behind the T3 west connector, leaving only a dark stub. The cause was that footprints sort by centroid, and T3's centroid lies nearer the viewer than the tower base.
+  - Fix: `slenderDrawDepth` draws a tower after any footprint it stands in, or that a ray from its base away from the viewer crosses within its projected height. A synthetic L-pier test covers this.
+  - The T2/T3 labels sat on apron and were moved to the widest interior point of their footprints, with a test.
+  - The shared fallback log no longer says "4-runway".
+- **Round 2, 7.5/10.** The tower was visible, and the overlap with the connector was judged correct. The shaft still read as charcoal.
+- **Round 3, 8/10.** Lighter paint only moved the shaft pixel from (72,69,63) to (95,92,86). The shared solid light floors viewer-facing faces at 0.50.
+  - Shaft and head concrete now use the flat material (floor 0.62).
+  - The cab glazing is taller, and the cab is lit at night (`litCab`).
+- **Round 4, 8.5/10.** Shaft pixel (135,132,124). Reported: no overlap, clipping, floating or orientation defects.
+
 ## Remaining fidelity gaps
 
-- No preview image score, no day/close/night visual review, no browser GPU shader confirmation and no live ADS-B response confirmation. This was a commit-only subtask.
+- T3's long east pier has no bridges or aircraft. The shared stand planner rejects 20 of GRU's bridges on `doorPath`, and of the 22 bridges near T3 only 5 become stands. A shared-planner fix is needed; no T3-only stand list was faked.
+- The cargo terminal uses the passenger glass/solar roof treatment. The tower head is simplified: one equipment ring, no second office tier, and the masts are thin.
+- Live ADS-B reception is not confirmed. The HUD counts only live aircraft, not decorative parked ones.
 - T2's long curved frontage, T3's pier roof and the cargo terminal use common building stylisation. No measured heights.
 - The tower height is a photo estimate. The tower's AIP/DECEA position and height remain unverified.
 - Terminal-specific airline placement (Azul at T1 remote stands, LATAM at T3 heavy stands) needs shared planner support.
