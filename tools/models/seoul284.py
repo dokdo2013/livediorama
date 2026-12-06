@@ -125,7 +125,10 @@ def build():
         ('stone', '#d9d3c4', 'solid'),   # pale granite plinth, ground floor, cornices
         ('brick', '#a8503d', 'solid'),   # red brick upper storey and dormer cheeks (saturated so it reads from above)
         ('trim', '#c8c1ae', 'solid'),    # granite window surrounds and pavilion attic
-        ('roof', '#646b72', 'dark'),     # slate mansard, lifted so the roof does not read as a black car body
+        # Slate mansard. The official seoul284.org front photo shows a warm mid slate grey (sunlit slope
+        # about #716d6c, steep upper band about #55595e), not blue-black. 'solid' keeps the sun/shade
+        # contrast of the other walls instead of the compressed, darkened 'dark' kind.
+        ('roof', '#76716e', 'solid'),
         ('dome', '#5a8473', 'solid'),    # verdigris copper dome shell and lantern (photo impression)
         ('glass', '#2c3b46', 'glass'),   # windows and dormer glazing
     ])
