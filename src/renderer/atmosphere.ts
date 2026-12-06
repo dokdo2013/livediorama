@@ -141,6 +141,36 @@ export class AtmosphereLayer {
     }
     ctx.restore();
 
+    // Fog and mist: slow bands that hug the lower part of the model and thin out upward.
+    const fogDensity = phen.fog ? 0.3 : 0;
+    if (fogDensity > 0) {
+      ctx.save();
+      const col = palette.night > 0.5 ? "120, 140, 165" : "236, 240, 244";
+      const veil = ctx.createLinearGradient(0, 0, 0, h);
+      veil.addColorStop(0, `rgba(${col}, ${fogDensity * 0.35})`);
+      veil.addColorStop(1, `rgba(${col}, ${fogDensity * 0.75})`);
+      ctx.fillStyle = veil;
+      ctx.fillRect(0, 0, w, h);
+      for (let i = 0; i < 7; i++) {
+        const bandY = h * (0.22 + i * 0.12) + Math.sin(nowSec * 0.05 + i * 1.7) * 14;
+        const bandX = ((((i * 0.37 + nowSec * (0.004 + (i % 3) * 0.002)) % 1.6) + 1.6) % 1.6 - 0.3) * w;
+        const rx = w * (0.34 + (i % 3) * 0.1);
+        const ry = 34 + (i % 4) * 16;
+        ctx.save();
+        ctx.translate(bandX, bandY);
+        ctx.scale(1, ry / rx);
+        const g = ctx.createRadialGradient(0, 0, 0, 0, 0, rx);
+        g.addColorStop(0, `rgba(${col}, ${fogDensity * 0.6})`);
+        g.addColorStop(1, `rgba(${col}, 0)`);
+        ctx.fillStyle = g;
+        ctx.beginPath();
+        ctx.arc(0, 0, rx, 0, Math.PI * 2);
+        ctx.fill();
+        ctx.restore();
+      }
+      ctx.restore();
+    }
+
     // 2. Live METAR Rain (RA / DZ / SHRA / TSRA)
     if (phen.rain !== "none" && !reduced) {
       const dropCount = phen.rain === "heavy" ? 110 : phen.rain === "light" ? 42 : 70;

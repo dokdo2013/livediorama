@@ -24,7 +24,10 @@ import { HarborMapLayer } from "../renderer/map-layer";
 import { UrbanMapLayer, type UrbanMapData } from "../renderer/urban-map-layer";
 import { AirportMapLayer, type AirportMapData } from "../renderer/airport-map-layer";
 import { StaticLayerCache } from "../renderer/diorama/static-cache";
-import { AmbientTraffic, vehicleLabel } from "../renderer/diorama/traffic";
+import { AmbientTraffic } from "../renderer/diorama/traffic";
+import { StationLevels } from "../renderer/diorama/levels";
+import { getRegionStyle } from "../regions";
+import { Achievements } from "../core/achievements";
 import { AmbientLife } from "../renderer/diorama/ambient";
 import { drawCallout, type CalloutTarget } from "../renderer/diorama/callout";
 import { shadowCast, sunPosition } from "../renderer/diorama/sun";
@@ -167,6 +170,16 @@ export class LiveDioramaApp {
   private inspectUntilMs = Infinity;
   /** True while a right-button or shift drag is turning/tilting the model. */
   private rotating = false;
+  /** Pulled-out view of a multi-level station (null for scenes without one). */
+  private levels: StationLevels | null = null;
+  /** Active touch points, for two-finger pinch / twist / tilt. */
+  private readonly pointers = new Map<number, { x: number; y: number }>();
+  private gesture: { dist: number; angle: number; midY: number } | null = null;
+  private compassNeedle: SVGElement | null = null;
+  private compassHeading = NaN;
+  private readonly achievements = new Achievements();
+  /** Stopped ships snapped parallel to their quay, keyed by vessel and rough position. */
+  private readonly berthFix = new Map<string, { key: string; fix: { x: number; y: number; heading: number } | null }>();
   private weather: HarborWeather | null = null;
 
   private selectedId: string | null = null;
@@ -425,26 +438,32 @@ export class LiveDioramaApp {
         if (!mapRes.ok) throw new Error(`Map HTTP ${mapRes.status}`);
         const mapData = (await mapRes.json()) as OsmMapData;
 
-        this.mapLayer = new HarborMapLayer(mapData, this.projection, this.scene);
-        this.staticLayer.invalidate();
-        this.traffic = new AmbientTraffic(this.mapLayer.roadChains, this.mapLayer.railChains);
-        const sceneCenter = this.projection.lonLatToWorld(
-          this.scene.defaultCenter.lon,
-          this.scene.defaultCenter.lat
-        );
-        this.ambient = new AmbientLife(
-          this.mapLayer.cranes.map((c): [number, number] => [c.x, c.y]),
-          [sceneCenter.x, sceneCenter.y],
-          Math.max(this.projection.worldBounds.width, this.projection.worldBounds.height)
-        );
-        this.inspect = null;
-        this.vesselStore.setReplayDataset(replay.vessels);
-        if (berthData && berthData.berths.length > 0) {
-          this.vesselStore.setBerthSchedule(berthData.berths);
-        }
-        this.timeEngine.setRecordedAt(replay.recordedAt);
-        this.weather = replay.weather;
-        this.resetCameraToScene();
+      this.mapLayer = new HarborMapLayer(mapData, this.projection, this.scene);
+      this.staticLayer.invalidate();
+      this.traffic = new AmbientTraffic(
+        this.mapLayer.roadChains,
+        this.mapLayer.railChains,
+        getRegionStyle(this.scene.region)
+      );
+      this.levels = null;
+      this.berthFix.clear();
+      const sceneCenter = this.projection.lonLatToWorld(
+        this.scene.defaultCenter.lon,
+        this.scene.defaultCenter.lat
+      );
+      this.ambient = new AmbientLife(
+        this.mapLayer.cranes.map((c): [number, number] => [c.x, c.y]),
+        [sceneCenter.x, sceneCenter.y],
+        Math.max(this.projection.worldBounds.width, this.projection.worldBounds.height)
+      );
+      this.inspect = null;
+      this.vesselStore.setReplayDataset(replay.vessels);
+      if (berthData && berthData.berths.length > 0) {
+        this.vesselStore.setBerthSchedule(berthData.berths);
+      }
+      this.timeEngine.setRecordedAt(replay.recordedAt);
+      this.weather = replay.weather;
+      this.resetCameraToScene();
 
         if (announce) {
           this.feed.pushSystem("logSceneSwitched", { scene: this.getSceneName() });
@@ -468,6 +487,10 @@ export class LiveDioramaApp {
           : null;
 
         this.airportMapLayer = new AirportMapLayer(airportData, this.projection);
+        this.levels = null;
+        this.traffic = null;
+        this.ambient = null;
+        this.inspect = null;
         this.staticLayer.invalidate();
         this.aviationStore.setSampleFlights(flightsPayload?.flights ?? []);
         if (flightsPayload?.recordedAt) {
@@ -495,9 +518,39 @@ export class LiveDioramaApp {
           ? ((await corridorRes.json()) as CorridorSamplePayload)
           : null;
 
-        this.urbanMapLayer = new UrbanMapLayer(urbanData, this.projection);
+        const region = getRegionStyle(this.scene.region);
+        const urban = new UrbanMapLayer(urbanData, this.projection, region);
+        this.urbanMapLayer = urban;
         this.staticLayer.invalidate();
         const seeds = corridorPayload?.trains ?? corridorPayload?.buses ?? [];
+        this.traffic = new AmbientTraffic(urban.roadChains, [], region);
+        const urbanCenter = this.projection.lonLatToWorld(
+          this.scene.defaultCenter.lon,
+          this.scene.defaultCenter.lat
+        );
+        this.ambient = new AmbientLife(
+          [],
+          [urbanCenter.x, urbanCenter.y],
+          Math.max(this.projection.worldBounds.width, this.projection.worldBounds.height)
+        );
+        this.inspect = null;
+        this.levels = this.scene.stationLevels
+          ? new StationLevels(
+              this.scene.stationLevels,
+              this.projection,
+              urban.levelTracks,
+              seeds
+                .filter((sd) => sd.domain === "rail" && sd.lineCode)
+                .map((sd) => ({
+                  lineCode: sd.lineCode ?? "",
+                  stopRatio: sd.stopRatio,
+                  pts: sd.track.map(([lon, lat]): [number, number] => {
+                    const w = this.projection.lonLatToWorld(lon, lat);
+                    return [w.x, w.y];
+                  }),
+                }))
+            )
+          : null;
         this.corridorStore.setSeeds(seeds);
         if (corridorPayload?.recordedAt) {
           this.timeEngine.setRecordedAt(corridorPayload.recordedAt);
@@ -516,6 +569,10 @@ export class LiveDioramaApp {
     }
 
     if (token !== this.sceneLoadToken) return;
+    this.achievements.visit(
+      this.scene.id,
+      SCENE_LIST.map((sc) => sc.id)
+    );
     if (showCover) this.showLoading(false);
     this.lastScenePanelRenderKey = "";
     this.renderStaticHud();
@@ -737,7 +794,160 @@ export class LiveDioramaApp {
       })
     );
 
+    this.hudTopRight.appendChild(this.createViewControls());
     this.renderTimeBar(true);
+  }
+
+  /** Compass (click to face north again) and, for multi-level stations, the levels switch. */
+  private createViewControls(): HTMLDivElement {
+    const row = document.createElement("div");
+    row.className = "ld-view-controls";
+
+    const compass = document.createElement("button");
+    compass.type = "button";
+    compass.className = "ld-compass";
+    const compassLabel = pickLocale("Compass: reset rotation and tilt", "나침반: 회전과 기울기 초기화");
+    compass.setAttribute("aria-label", compassLabel);
+    compass.title = compassLabel;
+    compass.innerHTML =
+      '<svg viewBox="0 0 32 32" width="28" height="28" aria-hidden="true">' +
+      '<circle cx="16" cy="16" r="14" class="ld-compass__ring"/>' +
+      '<g class="ld-compass__needle"><path d="M16 4 L20 16 L12 16 Z" class="ld-compass__north"/>' +
+      '<path d="M16 28 L20 16 L12 16 Z" class="ld-compass__south"/>' +
+      '<text x="16" y="13.5" text-anchor="middle" class="ld-compass__n">N</text></g></svg>';
+    compass.addEventListener("click", () => this.camera.resetView());
+    this.compassNeedle = compass.querySelector<SVGElement>(".ld-compass__needle");
+    this.compassHeading = NaN;
+    row.appendChild(compass);
+
+    const hint = document.createElement("span");
+    hint.className = "ld-view-controls__hint";
+    hint.textContent = pickLocale("Shift-drag or two fingers to turn", "Shift+드래그 또는 두 손가락으로 회전");
+    row.appendChild(hint);
+
+    if (this.levels && this.appView !== "world") {
+      const btn = document.createElement("button");
+      btn.type = "button";
+      btn.className = "ld-levels-btn";
+      const on = this.levels.target > 0.5;
+      btn.classList.toggle("is-active", on);
+      btn.setAttribute("aria-pressed", String(on));
+      btn.textContent = pickLocale("Levels", "층 보기");
+      btn.title = pickLocale("Pull the underground levels out (L)", "지하층을 꺼내 보기 (L)");
+      btn.addEventListener("click", () => {
+        this.toggleLevels();
+        const now = (this.levels?.target ?? 0) > 0.5;
+        btn.classList.toggle("is-active", now);
+        btn.setAttribute("aria-pressed", String(now));
+      });
+      row.appendChild(btn);
+    }
+    return row;
+  }
+
+  private toggleLevels(): void {
+    if (!this.levels) return;
+    this.levels.toggle();
+    if (this.levels.target > 0.5) this.achievements.unlock("levels");
+    this.inspect = null;
+    const btn = this.hudTopRight.querySelector<HTMLButtonElement>(".ld-levels-btn");
+    if (btn) {
+      const on = this.levels.target > 0.5;
+      btn.classList.toggle("is-active", on);
+      btn.setAttribute("aria-pressed", String(on));
+    }
+  }
+
+  private stepLevel(dir: 1 | -1): void {
+    if (!this.levels) return;
+    const def = this.levels.step(dir);
+    this.achievements.unlock("levels");
+    if (def) {
+      const lowest = this.levels.levels.reduce((m, l) => Math.min(m, l.def.z), 0);
+      if (def.z === lowest && lowest < 0) this.achievements.unlock("deepest");
+    }
+    this.toggleLevelsButtonState();
+  }
+
+  private toggleLevelsButtonState(): void {
+    const btn = this.hudTopRight.querySelector<HTMLButtonElement>(".ld-levels-btn");
+    if (btn && this.levels) {
+      const on = this.levels.target > 0.5;
+      btn.classList.toggle("is-active", on);
+      btn.setAttribute("aria-pressed", String(on));
+    }
+  }
+
+  private syncCompass(): void {
+    const heading = this.camera.headingDeg;
+    if (!this.compassNeedle || Math.abs(heading - this.compassHeading) < 0.2) return;
+    this.compassHeading = heading;
+    this.compassNeedle.setAttribute("transform", `rotate(${(-heading).toFixed(1)} 16 16)`);
+  }
+
+  private drawAchievementToast(nowMs: number, night: number): void {
+    const toast = this.achievements.current(nowMs);
+    if (!toast) return;
+    const ctx = this.ctx;
+    const dark = night > 0.45;
+    const title = pickLocale(toast.def.title[0], toast.def.title[1]);
+    const detail = `${pickLocale(toast.def.detail[0], toast.def.detail[1])} · ${this.achievements.count}/7`;
+    ctx.save();
+    ctx.globalAlpha = toast.alpha;
+    ctx.font = '600 12.5px "IBM Plex Sans", "IBM Plex Sans KR", sans-serif';
+    const tw = ctx.measureText(title).width;
+    ctx.font = '400 11px "IBM Plex Sans", "IBM Plex Sans KR", sans-serif';
+    const dw = ctx.measureText(detail).width;
+    const w = Math.max(tw, dw) + 44;
+    const h = 44;
+    const x = (this.camera.viewportW - w) / 2;
+    const y = 76 - (1 - toast.alpha) * 8;
+    ctx.fillStyle = dark ? "rgba(14, 24, 38, 0.95)" : "rgba(251, 248, 241, 0.97)";
+    ctx.beginPath();
+    ctx.roundRect(x, y, w, h, 8);
+    ctx.fill();
+    ctx.strokeStyle = dark ? "#E0B252" : "#B4812A";
+    ctx.lineWidth = 1.2;
+    ctx.stroke();
+    // Small medal mark
+    ctx.fillStyle = dark ? "#E0B252" : "#B4812A";
+    ctx.beginPath();
+    ctx.arc(x + 18, y + h / 2, 6, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.fillStyle = dark ? "rgba(14, 24, 38, 0.95)" : "rgba(251, 248, 241, 0.97)";
+    ctx.beginPath();
+    ctx.arc(x + 18, y + h / 2, 2.4, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.textAlign = "left";
+    ctx.textBaseline = "middle";
+    ctx.font = '600 12.5px "IBM Plex Sans", "IBM Plex Sans KR", sans-serif';
+    ctx.fillStyle = dark ? "#E6EFF8" : "#1B2633";
+    ctx.fillText(title, x + 32, y + 15);
+    ctx.font = '400 11px "IBM Plex Sans", "IBM Plex Sans KR", sans-serif';
+    ctx.fillStyle = dark ? "#A9BACD" : "#4A5868";
+    ctx.fillText(detail, x + 32, y + 30);
+    ctx.restore();
+  }
+
+  /** Stopped ships lie parallel to their quay and clear of the wall. */
+  private alignBerthed(vessels: RenderedVessel[]): void {
+    const map = this.mapLayer;
+    if (!map) return;
+    for (const v of vessels) {
+      if ((v.sog ?? 0) > 0.5) continue;
+      const key = `${Math.round(v.x / 6)}|${Math.round(v.y / 6)}|${Math.round(v.heading / 20)}`;
+      let cached = this.berthFix.get(v.id);
+      if (!cached || cached.key !== key) {
+        const dims = getEffectiveDimensions(v);
+        cached = { key, fix: map.berthAlign(v.x, v.y, v.heading, dims.beam) };
+        this.berthFix.set(v.id, cached);
+      }
+      if (cached.fix) {
+        v.x = cached.fix.x;
+        v.y = cached.fix.y;
+        v.heading = cached.fix.heading;
+      }
+    }
   }
 
   private renderTimeBar(force = false): void {
@@ -1499,6 +1709,24 @@ export class LiveDioramaApp {
 
   private bindCanvasEvents(): void {
     this.canvas.addEventListener("pointerdown", (e) => {
+      this.pointers.set(e.pointerId, { x: e.clientX, y: e.clientY });
+      if (this.pointers.size === 2 && this.appView !== "world") {
+        // Second finger down: switch from panning to pinch / twist / tilt.
+        const [a, b] = [...this.pointers.values()];
+        this.gesture = {
+          dist: Math.hypot(b.x - a.x, b.y - a.y) || 1,
+          angle: Math.atan2(b.y - a.y, b.x - a.x),
+          midY: (a.y + b.y) / 2,
+        };
+        this.dragging = false;
+        this.draggedDist = 99;
+        try {
+          this.canvas.setPointerCapture(e.pointerId);
+        } catch {
+          // ignore
+        }
+        return;
+      }
       if (this.activePointerId !== null) return;
       this.activePointerId = e.pointerId;
       this.dragging = true;
@@ -1515,6 +1743,26 @@ export class LiveDioramaApp {
     });
 
     this.canvas.addEventListener("pointermove", (e) => {
+      if (this.pointers.has(e.pointerId)) this.pointers.set(e.pointerId, { x: e.clientX, y: e.clientY });
+      if (this.gesture && this.pointers.size >= 2) {
+        const [a, b] = [...this.pointers.values()];
+        const dist = Math.hypot(b.x - a.x, b.y - a.y) || 1;
+        const angle = Math.atan2(b.y - a.y, b.x - a.x);
+        const midX = (a.x + b.x) / 2;
+        const midY = (a.y + b.y) / 2;
+        const rect = this.canvas.getBoundingClientRect();
+        this.camera.zoomAtScreen(dist / this.gesture.dist, midX - rect.left, midY - rect.top);
+        let turn = ((angle - this.gesture.angle) * 180) / Math.PI;
+        if (turn > 180) turn -= 360;
+        if (turn < -180) turn += 360;
+        if (Math.abs(turn) > 0.05) {
+          this.camera.rotateBy(turn);
+          this.achievements.unlock("turn");
+        }
+        this.camera.tiltBy((midY - this.gesture.midY) * 0.18);
+        this.gesture = { dist, angle, midY };
+        return;
+      }
       if (this.dragging && e.pointerId === this.activePointerId) {
         const dx = e.clientX - this.dragLast.x;
         const dy = e.clientY - this.dragLast.y;
@@ -1530,6 +1778,7 @@ export class LiveDioramaApp {
             // Right-button or shift drag: turn the model and change the tilt.
             this.camera.rotateBy(dx * 0.3);
             this.camera.tiltBy(dy * 0.18);
+            if (Math.abs(dx) > 2) this.achievements.unlock("turn");
             return;
           }
           if (this.draggedDist > 5) {
@@ -1551,9 +1800,16 @@ export class LiveDioramaApp {
         this.hoveredId = hit;
         this.canvas.classList.toggle("is-pointer", Boolean(hit));
       } else if (!this.isMaritimeScene()) {
-        const hit = this.corridorRenderer.pick(e.clientX - rect.left, e.clientY - rect.top);
+        const px = e.clientX - rect.left;
+        const py = e.clientY - rect.top;
+        const hit = this.corridorRenderer.pick(px, py);
         this.hoveredId = hit;
-        this.canvas.classList.toggle("is-pointer", Boolean(hit));
+        const other =
+          !hit &&
+          (this.levels?.pickTab(px, py) ??
+            this.traffic?.pick(px, py) ??
+            (this.levels?.active ? null : this.urbanMapLayer?.pickFeature(this.camera, px, py)));
+        this.canvas.classList.toggle("is-pointer", Boolean(hit || other));
       } else {
         const px = e.clientX - rect.left;
         const py = e.clientY - rect.top;
@@ -1568,6 +1824,23 @@ export class LiveDioramaApp {
     });
 
     this.canvas.addEventListener("pointerup", (e) => {
+      this.pointers.delete(e.pointerId);
+      if (this.gesture) {
+        // Ending a two-finger gesture never counts as a tap.
+        if (this.pointers.size < 2) this.gesture = null;
+        if (this.pointers.size === 0) {
+          this.activePointerId = null;
+          this.dragging = false;
+          this.canvas.classList.remove("is-dragging");
+        } else {
+          const rest = [...this.pointers.entries()][0];
+          this.activePointerId = rest[0];
+          this.dragging = true;
+          this.dragLast = { x: rest[1].x, y: rest[1].y };
+          this.draggedDist = 99;
+        }
+        return;
+      }
       if (e.pointerId !== this.activePointerId) return;
       const wasClick = this.draggedDist <= 5;
       this.activePointerId = null;
@@ -1615,10 +1888,41 @@ export class LiveDioramaApp {
       }
 
       if (!this.isMaritimeScene()) {
-        const hit = this.corridorRenderer.pick(e.clientX - rect.left, e.clientY - rect.top);
+        const ux = e.clientX - rect.left;
+        const uy = e.clientY - rect.top;
+        const tab = this.levels?.pickTab(ux, uy) ?? null;
+        if (tab && this.levels) {
+          this.levels.select(tab);
+          const lowest = this.levels.levels.reduce((m, l) => Math.min(m, l.def.z), 0);
+          const picked = this.levels.levels.find((l) => l.def.id === tab);
+          if (picked && lowest < 0 && picked.def.z === lowest) this.achievements.unlock("deepest");
+          return;
+        }
+        const hit = this.corridorRenderer.pick(ux, uy);
         this.inspect = null;
+        this.inspectUntilMs = Infinity;
         this.selectedId = hit ?? null;
-        if (!hit) this.followingId = null;
+        if (!hit) {
+          this.followingId = null;
+          const car = this.traffic?.pick(ux, uy);
+          if (car) {
+            const at = this.camera.screenToWorld(car.sx, car.sy);
+            this.inspect = {
+              title: car.label,
+              detail: ["Simulated traffic, not live data", "시뮬레이션 교통(실시간 데이터 아님)"],
+              x: at.wx,
+              y: at.wy,
+              z: 0,
+            };
+            this.inspectUntilMs = performance.now() + 3500;
+            this.achievements.unlock("spotter");
+          } else if (!this.levels?.active) {
+            this.inspect = this.urbanMapLayer?.pickFeature(this.camera, ux, uy) ?? null;
+            if (this.inspect && /^building/.test((this.inspect as { id?: string }).id ?? "")) {
+              this.achievements.unlock("surveyor");
+            }
+          }
+        }
         this.renderVesselCard(true);
         return;
       }
@@ -1634,16 +1938,20 @@ export class LiveDioramaApp {
         if (car) {
           const at = this.camera.screenToWorld(car.sx, car.sy);
           this.inspect = {
-            title: vehicleLabel(car.kind),
+            title: car.label,
             detail: ["Simulated traffic, not live data", "시뮬레이션 교통(실시간 데이터 아님)"],
             x: at.wx,
             y: at.wy,
             z: 0,
           };
           this.inspectUntilMs = performance.now() + 3500;
+          this.achievements.unlock("spotter");
         } else {
           this.inspect =
             this.mapLayer?.pickFeature(this.camera, px, py, this.weather?.windKt ?? 0) ?? null;
+          if (this.inspect && /^building/.test((this.inspect as { id?: string }).id ?? "")) {
+            this.achievements.unlock("surveyor");
+          }
         }
         this.selectedId = null;
         this.followingId = null;
@@ -1659,6 +1967,8 @@ export class LiveDioramaApp {
     });
 
     this.canvas.addEventListener("pointercancel", (e) => {
+      this.pointers.delete(e.pointerId);
+      if (this.pointers.size < 2) this.gesture = null;
       if (e.pointerId !== this.activePointerId) return;
       this.activePointerId = null;
       this.dragging = false;
@@ -1688,6 +1998,10 @@ export class LiveDioramaApp {
       const typing = tag === "INPUT" || tag === "TEXTAREA" || tag === "SELECT";
       if (!typing && !e.metaKey && !e.ctrlKey && !e.altKey && this.appView !== "world" && !this.activeModal) {
         const k = e.key.toLowerCase();
+        if (k === "q" || k === "e") this.achievements.unlock("turn");
+        if (k === "l") this.toggleLevels();
+        else if (k === "[") this.stepLevel(-1);
+        else if (k === "]") this.stepLevel(1);
         if (k === "q") this.camera.rotateBy(-15);
         else if (k === "e") this.camera.rotateBy(15);
         else if (k === "r") this.camera.tiltBy(-6);
@@ -1697,6 +2011,8 @@ export class LiveDioramaApp {
       if (e.key === "Escape") {
         if (this.inspect) {
           this.inspect = null;
+        } else if (this.levels && this.levels.target > 0.5 && !this.activeModal) {
+          this.toggleLevels();
         } else if (this.activeModal) {
           this.activeModal = null;
           this.renderModal();
@@ -1833,17 +2149,61 @@ export class LiveDioramaApp {
       if (this.urbanMapLayer) {
         const urban = this.urbanMapLayer;
         urban.drawBackdrop(this.ctx, this.camera, palette);
-        const staticKey = `${this.scene.id}|${Math.round(lighting.night * 24)}|${Math.round(lighting.dusk * 24)}|${this.camera.headingDeg.toFixed(1)}|${this.camera.tiltDeg.toFixed(1)}`;
-        this.staticLayer.draw(this.ctx, this.camera, this.dpr, staticKey, nowMs, (bakeCtx, bakeCamera) =>
-          urban.drawStatic(bakeCtx, bakeCamera, palette)
+        const cast = shadowCast(
+          sunPosition(
+            this.timeEngine.getDisplayEpochMs(),
+            this.scene.defaultCenter.lat,
+            this.scene.defaultCenter.lon
+          )
         );
+        const staticKey = `${this.scene.id}|${Math.round(lighting.night * 24)}|${Math.round(lighting.dusk * 24)}|${cast.dx.toFixed(2)}|${cast.dy.toFixed(2)}|${this.camera.headingDeg.toFixed(1)}|${this.camera.tiltDeg.toFixed(1)}`;
+        this.staticLayer.draw(this.ctx, this.camera, this.dpr, staticKey, nowMs, (bakeCtx, bakeCamera) =>
+          urban.drawStatic(bakeCtx, bakeCamera, palette, cast)
+        );
+        const traffic = prefersReducedMotion ? null : this.traffic;
+        const ambient = prefersReducedMotion ? null : this.ambient;
+        ambient?.drawCloudShadows(
+          this.ctx,
+          this.camera,
+          palette,
+          nowSec,
+          this.weather?.windDir ?? null,
+          this.weather?.windKt ?? null
+        );
+        traffic?.draw(this.ctx, this.camera, palette, nowSec, "ground");
+
+        const levels = this.levels;
+        levels?.update(dtSec, prefersReducedMotion);
+        const pulled = Boolean(levels?.active);
+        const isBelow = (v: RenderedCorridorVehicle): boolean =>
+          levels?.levelFor(v.lineCode)?.kind === "underground";
         this.corridorRenderer.draw(this.ctx, this.camera, corridors, palette, {
           selectedId: this.selectedId,
           hoveredId: this.hoveredId,
           nowSec,
+          only: pulled ? (v) => !isBelow(v) : undefined,
         });
         urban.drawProps(this.ctx, this.camera, palette, nowSec);
         urban.drawOverhead(this.ctx, this.camera, palette);
+        traffic?.draw(this.ctx, this.camera, palette, nowSec, "deck");
+        if (levels && pulled) {
+          const counts = new Map<string, number>();
+          for (const v of corridors) {
+            const def = levels.levelFor(v.lineCode);
+            if (!def) continue;
+            if (Math.hypot(v.x - levels.hub[0], v.y - levels.hub[1]) > levels.radius) continue;
+            counts.set(def.id, (counts.get(def.id) ?? 0) + 1);
+          }
+          levels.draw(this.ctx, this.camera, palette, nowSec, counts);
+          this.corridorRenderer.draw(this.ctx, this.camera, corridors, palette, {
+            selectedId: this.selectedId,
+            hoveredId: this.hoveredId,
+            nowSec,
+            only: isBelow,
+            append: true,
+            offsetOf: (v, x, y) => levels.trainPlacement(this.camera, v.lineCode, x, y),
+          });
+        }
         this.seasonalOverlay.drawScene(
           this.ctx,
           this.camera,
@@ -1857,6 +2217,13 @@ export class LiveDioramaApp {
           reducedMotion: prefersReducedMotion,
           wxOverride: this.wxOverride,
         });
+        if (this.inspect) {
+          if (nowMs > this.inspectUntilMs) this.inspect = null;
+          else drawCallout(this.ctx, this.camera, palette, this.inspect, nowSec);
+        }
+        if (palette.night > 0.7) this.achievements.unlock("night");
+        this.drawAchievementToast(nowMs, palette.night);
+        this.syncCompass();
       }
 
       if (nowMs - this.lastHudSyncMs > 750) {
@@ -1871,6 +2238,7 @@ export class LiveDioramaApp {
     }
 
     const vessels: RenderedVessel[] = this.vesselStore.update(dtSec, this.timeEngine);
+    this.alignBerthed(vessels);
 
     if (this.surfaceMode === "monitor" && this.tvDirector.enabled) {
       const focusId = this.tvDirector.update(vessels, this.camera, this.scene);
@@ -1949,6 +2317,9 @@ export class LiveDioramaApp {
         if (nowMs > this.inspectUntilMs) this.inspect = null;
         else drawCallout(this.ctx, cam, palette, this.inspect, nowSec);
       }
+      if (palette.night > 0.7) this.achievements.unlock("night");
+      this.drawAchievementToast(nowMs, palette.night);
+      this.syncCompass();
     }
 
     if (nowMs - this.lastEventObserveMs > 2200 && vessels.length > 0) {

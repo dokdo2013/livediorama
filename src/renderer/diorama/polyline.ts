@@ -230,3 +230,81 @@ export function offsetPolyline(pts: readonly Pt[], d: number): Pt[] {
   }
   return out;
 }
+
+export interface Crosswalk {
+  /** Center of the crossing and unit direction of the road it crosses. */
+  x: number;
+  y: number;
+  dx: number;
+  dy: number;
+  width: number;
+}
+
+/**
+ * Pedestrian crossings: at every junction where three or more road ends meet,
+ * one crossing on each approach, set back from the junction.
+ */
+export function findCrosswalks(
+  roads: ReadonlyArray<{ pts: readonly Pt[]; width: number }>,
+  tol = 2.5,
+  setback = 13,
+  max = 900
+): Crosswalk[] {
+  const key = (p: Pt): string => `${Math.round(p[0] / tol)}:${Math.round(p[1] / tol)}`;
+  const nodes = new Map<string, Array<{ r: number; head: boolean }>>();
+  roads.forEach((road, r) => {
+    if (road.pts.length < 2) return;
+    for (const head of [true, false]) {
+      const k = key(head ? road.pts[0] : road.pts[road.pts.length - 1]);
+      const list = nodes.get(k);
+      if (list) list.push({ r, head });
+      else nodes.set(k, [{ r, head }]);
+    }
+  });
+  const out: Crosswalk[] = [];
+  for (const ends of nodes.values()) {
+    if (ends.length < 3) continue;
+    for (const e of ends) {
+      if (out.length >= max) return out;
+      const road = roads[e.r];
+      const pts = e.head ? road.pts : [...road.pts].reverse();
+      const cum = cumulativeLengths(pts as Pt[]);
+      if (cum[cum.length - 1] < setback * 2.2) continue;
+      const p = pointAlong(pts as Pt[], cum, setback + road.width * 0.35);
+      out.push({ x: p.x, y: p.y, dx: p.dx, dy: p.dy, width: road.width });
+    }
+  }
+  return out;
+}
+
+/** Zebra stripes for a list of crossings. Call inside the ground transform. */
+export function drawCrosswalks(
+  ctx: CanvasRenderingContext2D,
+  crossings: readonly Crosswalk[],
+  alpha: number,
+  visible: (x: number, y: number) => boolean
+): void {
+  ctx.fillStyle = `rgba(255, 255, 255, ${alpha})`;
+  ctx.beginPath();
+  for (const c of crossings) {
+    if (!visible(c.x, c.y)) continue;
+    const nx = -c.dy;
+    const ny = c.dx;
+    const half = c.width / 2 - 0.6;
+    const stripes = Math.max(3, Math.floor((half * 2) / 1.3));
+    for (let i = 0; i < stripes; i++) {
+      const o = -half + ((i + 0.25) / stripes) * half * 2;
+      const o2 = o + (half * 2) / stripes * 0.5;
+      const ax = c.x + nx * o;
+      const ay = c.y + ny * o;
+      const bx = c.x + nx * o2;
+      const by = c.y + ny * o2;
+      ctx.moveTo(ax - c.dx * 1.6, ay - c.dy * 1.6);
+      ctx.lineTo(bx - c.dx * 1.6, by - c.dy * 1.6);
+      ctx.lineTo(bx + c.dx * 1.6, by + c.dy * 1.6);
+      ctx.lineTo(ax + c.dx * 1.6, ay + c.dy * 1.6);
+      ctx.closePath();
+    }
+  }
+  ctx.fill();
+}

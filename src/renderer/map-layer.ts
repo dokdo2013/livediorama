@@ -13,7 +13,17 @@ import {
   signedArea,
   type Pt,
 } from "./diorama/geometry";
-import { buildChain, offsetPolyline, stitchPolylines, type Chain } from "./diorama/polyline";
+import {
+  buildChain,
+  drawCrosswalks,
+  findCrosswalks,
+  offsetPolyline,
+  stitchPolylines,
+  type Chain,
+  type Crosswalk,
+} from "./diorama/polyline";
+import { drawApartmentNumber, drawRoofDetails, regionalRoofColor } from "./diorama/roofs";
+import { getRegionStyle, type RegionStyle } from "../regions";
 import { flashOn } from "./diorama/ambient";
 import type { ShadowCast } from "./diorama/sun";
 import type {
@@ -84,6 +94,8 @@ export interface InspectTarget {
   /** Height of the anchor above ground (meters, before exaggeration). */
   z: number;
   ring?: Pt[];
+  /** True when z is already in drawn meters (layers that do not exaggerate height). */
+  noExaggeration?: boolean;
 }
 
 interface QuayCrane {
@@ -136,8 +148,12 @@ export class HarborMapLayer {
   readonly containerStacks: ContainerStack[];
   readonly channelPts: [number, number][];
 
+  private readonly region: RegionStyle;
+  private crosswalks: Crosswalk[] = [];
+
   constructor(mapData: OsmMapData, projection: LocalProjection, scene: SceneManifest) {
     this.projection = projection;
+    this.region = getRegionStyle(scene.region);
     this.landmarks = (mapData.landmarks ?? []).map((lm) => ({
       ...lm,
       ...projection.lonLatToWorld(lm.lon, lm.lat),
@@ -254,6 +270,12 @@ export class HarborMapLayer {
     const driveKinds = new Set(["motorway", "trunk", "primary", "secondary"]);
     const deckHeight = (kind: string): number =>
       kind === "motorway" || kind === "trunk" ? 20 : kind === "primary" ? 12 : 8;
+    if (this.region.road.crosswalks) {
+      this.crosswalks = findCrosswalks(
+        this.roads
+          .map((r) => ({ pts: r.pts, width: ROAD_WIDTH_M(r.kind) }))
+      );
+    }
     this.roadChains = stitchPolylines([
       ...this.roads
         .filter((r) => driveKinds.has(r.kind ?? ""))
@@ -618,11 +640,33 @@ export class HarborMapLayer {
       const paintAlpha = palette.night > 0.5 ? 0.45 : 0.85;
       ctx.lineCap = "butt";
       ctx.lineWidth = 0.45;
-      ctx.strokeStyle = `rgba(232, 196, 84, ${paintAlpha})`;
+      const busLane = this.region.road.busLane;
+      if (busLane) {
+        for (const rd of visibleRoads) {
+          if (!busLane.classes.includes(rd.kind ?? "")) continue;
+          this.tracePath(ctx, rd.pts, false);
+          ctx.strokeStyle = palette.night > 0.5 ? shade(busLane.paving, 0.5) : busLane.paving;
+          ctx.globalAlpha = 0.7;
+          ctx.lineWidth = 5.6;
+          ctx.stroke();
+          ctx.globalAlpha = 1;
+        }
+        ctx.lineWidth = 0.45;
+      }
+      ctx.globalAlpha = paintAlpha;
+      ctx.strokeStyle = this.region.road.centerLine;
       for (const rd of visibleRoads) {
         if (rd.kind === "tertiary") continue;
         this.tracePath(ctx, rd.pts, false);
         ctx.stroke();
+      }
+      ctx.globalAlpha = 1;
+      if (this.crosswalks.length > 0) {
+        drawCrosswalks(ctx, this.crosswalks, paintAlpha, (x, y) => {
+          const c = camera.worldToScreen(x, y);
+          return c.sx > -30 && c.sx < camera.viewportW + 30 && c.sy > -30 && c.sy < camera.viewportH + 30;
+        });
+        ctx.lineCap = "butt";
       }
       ctx.strokeStyle = `rgba(255, 255, 255, ${paintAlpha})`;
       ctx.lineWidth = 0.35;
@@ -744,7 +788,11 @@ export class HarborMapLayer {
         ) {
           continue;
         }
-        const top = isStack ? (night ? "#36465c" : (p.color as string)) : palette.building;
+        const top = isStack
+          ? night
+            ? "#36465c"
+            : (p.color as string)
+          : regionalRoofColor(this.region, p, palette.building, palette.night);
         const wall = isStack ? shade(top, 0.72) : palette.buildingShadow;
         const h = p.h * hs;
         const ox = up.ux * h;
@@ -848,10 +896,81 @@ export class HarborMapLayer {
           ctx.lineWidth = 1;
           ctx.stroke();
         }
+        if (!isStack && tilted) drawRoofDetails(ctx, camera, this.region, p, h, palette.night);
       }
     }
 
     ctx.restore();
+
+    if (tilted && camera.zoom >= 0.85) {
+      for (const p of this.buildingPrisms) {
+        drawApartmentNumber(ctx, camera, this.region, p, p.h * hs, palette.night);
+      }
+    }
+  }
+
+  /**
+   * Where a stopped ship should sit: parallel to the nearest quay edge and clear of the wall.
+   * Returns null when no quay is close enough (anchored out in the roads).
+   */
+  berthAlign(
+    x: number,
+    y: number,
+    headingDeg: number,
+    beamM: number
+  ): { x: number; y: number; heading: number } | null {
+    let best = 110 * 110;
+    let edge: { px: number; py: number; ex: number; ey: number } | null = null;
+    const scan = (pts: [number, number][], closed: boolean): void => {
+      const n = pts.length;
+      const last = closed ? n : n - 1;
+      for (let i = 0; i < last; i++) {
+        const a = pts[i];
+        const b = pts[(i + 1) % n];
+        const ex = b[0] - a[0];
+        const ey = b[1] - a[1];
+        const len2 = ex * ex + ey * ey;
+        // Short kinks in the coastline are not berths.
+        if (len2 < 60 * 60) continue;
+        const t = Math.max(0, Math.min(1, ((x - a[0]) * ex + (y - a[1]) * ey) / len2));
+        const px = a[0] + ex * t;
+        const py = a[1] + ey * t;
+        const d2 = (x - px) * (x - px) + (y - py) * (y - py);
+        if (d2 < best) {
+          best = d2;
+          const len = Math.sqrt(len2);
+          edge = { px, py, ex: ex / len, ey: ey / len };
+        }
+      }
+    };
+    for (const c of this.coastlines) scan(c.pts, Boolean(c.closed));
+    for (const lp of this.landPolygons) scan(lp.pts, true);
+    for (const pier of this.piers) scan(pier.pts, Boolean(pier.closed));
+    if (!edge) return null;
+    const e = edge as { px: number; py: number; ex: number; ey: number };
+
+    // Heading parallel to the wall, keeping the bow on the side it already points.
+    const rad = (headingDeg * Math.PI) / 180;
+    const hx = Math.sin(rad);
+    const hy = -Math.cos(rad);
+    const sign = hx * e.ex + hy * e.ey >= 0 ? 1 : -1;
+    const heading = ((Math.atan2(sign * e.ex, -sign * e.ey) * 180) / Math.PI + 360) % 360;
+
+    // Keep the hull off the wall: half the beam plus fenders, on the water side.
+    let nx = e.ey;
+    let ny = -e.ex;
+    const probe = 30;
+    const landA = this.isLand(e.px + nx * probe, e.py + ny * probe);
+    const landB = this.isLand(e.px - nx * probe, e.py - ny * probe);
+    if (landA === landB) return { x, y, heading };
+    if (landA) {
+      nx = -nx;
+      ny = -ny;
+    }
+    const off = (x - e.px) * nx + (y - e.py) * ny;
+    const want = beamM / 2 + 4;
+    if (off >= want) return { x, y, heading };
+    return { x: x + nx * (want - off), y: y + ny * (want - off), heading };
   }
 
   /** All block shadows as one path and one fill, so overlapping shadows do not double-darken. */

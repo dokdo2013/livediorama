@@ -366,6 +366,10 @@ export interface SceneManifest {
   extraCranes?: [number, number][];
   bridgeSpan?: BridgeSpanConfig;
   seasonalAnchors?: SeasonalAnchor[];
+  /** Region pack id (vehicle mixes, liveries, road paint, rooftops). See src/regions. */
+  region?: string;
+  /** Vertical structure of a multi-level station or terminal. */
+  stationLevels?: import("../renderer/diorama/levels").StationLevelsConfig;
   zones: HarborZoneDef[];
   defaultZoneKey: string;
 }

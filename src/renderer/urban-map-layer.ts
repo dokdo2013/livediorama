@@ -7,11 +7,24 @@ import {
   estimateBuildingHeight,
   hash01,
   openRing,
+  pointInPolygon,
   shade,
   signedArea,
   type Pt,
 } from "./diorama/geometry";
 import { resolveNonOverlappingLabels, type LabelCandidate } from "./vessel-sprites";
+import {
+  buildChain,
+  drawCrosswalks,
+  findCrosswalks,
+  stitchPolylines,
+  type Chain,
+  type Crosswalk,
+} from "./diorama/polyline";
+import { drawApartmentNumber, drawRoofDetails, regionalRoofColor } from "./diorama/roofs";
+import type { ShadowCast } from "./diorama/sun";
+import { GENERIC_REGION, type RegionStyle } from "../regions";
+import type { InspectTarget } from "./map-layer";
 import type { GeoBBox, LandmarkDef, OsmPolygon } from "../types/diorama";
 
 export interface UrbanTrackFeature {
@@ -53,6 +66,26 @@ interface ProjectedPoly {
   closed: boolean;
   kind: string;
   name: string;
+  ref?: string;
+}
+
+/** Line colors of the Seoul metropolitan network, matched on the map's track names. */
+const LINE_COLORS: Array<[RegExp, string]> = [
+  [/line 1\b/i, "#0052A4"],
+  [/line 2\b/i, "#00A84D"],
+  [/line 3\b/i, "#EF7C1C"],
+  [/line 4\b/i, "#00A5DE"],
+  [/line 5\b/i, "#996CAC"],
+  [/line 7\b/i, "#747F00"],
+  [/line 9\b/i, "#BDB092"],
+  [/airport/i, "#0090D2"],
+  [/great train|gtx/i, "#9A6292"],
+  [/gyeongui/i, "#77C4A3"],
+];
+
+function lineColor(name: string): string | null {
+  for (const [re, color] of LINE_COLORS) if (re.test(name)) return color;
+  return null;
 }
 
 interface ExtrudedUrbanBuilding {
@@ -63,6 +96,11 @@ interface ExtrudedUrbanBuilding {
   kind: string;
   seed: number;
   isLandmark: boolean;
+  area: number;
+  name: string;
+  nameKo: string;
+  levels?: number;
+  surveyed: boolean;
 }
 
 interface ProjectedPoint {
@@ -112,9 +150,15 @@ export class UrbanMapLayer {
   private readonly buildings: ExtrudedUrbanBuilding[];
   private readonly signals: ProjectedPoint[];
   private readonly landmarks: ProjectedLandmark[];
+  private readonly region: RegionStyle;
+  private readonly crosswalks: Crosswalk[];
+  private readonly busStops: ProjectedPoint[];
+  /** Roads and road bridges joined into drivable chains for the ambient traffic layer. */
+  readonly roadChains: Chain[];
 
-  constructor(data: UrbanMapData, projection: LocalProjection) {
+  constructor(data: UrbanMapData, projection: LocalProjection, region: RegionStyle = GENERIC_REGION) {
     this.domain = data.domain;
+    this.region = region;
     const toWorld = (pts: [number, number][]): Pt[] =>
       pts.map(([lon, lat]) => {
         const p = projection.lonLatToWorld(lon, lat);
@@ -129,6 +173,7 @@ export class UrbanMapLayer {
           closed: "closed" in item ? Boolean(item.closed) : false,
           kind: item.kind ?? "",
           name: item.name ?? "",
+          ref: "ref" in item ? String((item as { ref?: string }).ref ?? "") : "",
         }));
 
     this.parks = projectPolys(data.layers.parks);
@@ -144,6 +189,7 @@ export class UrbanMapLayer {
       .filter((b) => b.pts && b.pts.length >= 4)
       .map((b) => {
         const ring = openRing(toWorld(b.pts));
+        if (signedArea(ring) < 0) ring.reverse();
         const area = Math.abs(signedArea(ring));
         const [cx, cy] = centroid(ring);
         const h = estimateBuildingHeight(
@@ -166,6 +212,11 @@ export class UrbanMapLayer {
           kind,
           seed: hash01(cx, cy),
           isLandmark,
+          area,
+          name: b.name ?? "",
+          nameKo: b.nameKo ?? "",
+          levels: b.levels,
+          surveyed: Boolean((b.height && b.height > 1) || (b.levels && b.levels > 0)),
         };
       });
 
@@ -173,6 +224,24 @@ export class UrbanMapLayer {
       const p = projection.lonLatToWorld(s.pt[0], s.pt[1]);
       return { x: p.x, y: p.y, kind: s.kind ?? "signal", name: s.name ?? "" };
     });
+
+    this.busStops = (data.layers.busStops ?? []).map((s) => {
+      const p = projection.lonLatToWorld(s.pt[0], s.pt[1]);
+      return { x: p.x, y: p.y, kind: "bus_stop", name: s.name ?? "" };
+    });
+
+    const driveKinds = new Set(["motorway", "trunk", "primary", "secondary"]);
+    this.roadChains = stitchPolylines([
+      ...this.roads
+        .filter((r) => driveKinds.has(r.kind))
+        .map((r) => ({ pts: r.pts, kind: r.kind, elevated: false })),
+      ...this.bridges
+        .filter((b) => driveKinds.has(b.kind))
+        .map((b) => ({ pts: b.pts, kind: b.kind, elevated: true })),
+    ]).map((line) => buildChain(line, line.kind === "primary" ? 10 : 8));
+    this.crosswalks = region.road.crosswalks
+      ? findCrosswalks(this.roads.map((r) => ({ pts: r.pts, width: ROAD_WIDTH_M[r.kind] ?? 12 })))
+      : [];
 
     this.landmarks = (data.landmarks ?? []).map((lm) => {
       const p = projection.lonLatToWorld(lm.lon, lm.lat);
@@ -187,7 +256,12 @@ export class UrbanMapLayer {
   }
 
   /** Static baked ground + rail/road network + 2.5D extruded city skyline. */
-  drawStatic(ctx: CanvasRenderingContext2D, camera: DioramaCamera, palette: ResolvedMapPalette): void {
+  drawStatic(
+    ctx: CanvasRenderingContext2D,
+    camera: DioramaCamera,
+    palette: ResolvedMapPalette,
+    cast?: ShadowCast
+  ): void {
     ctx.save();
     ctx.fillStyle = palette.land;
     ctx.fillRect(0, 0, camera.viewportW, camera.viewportH);
@@ -224,12 +298,17 @@ export class UrbanMapLayer {
       ctx.setLineDash([12, 8]);
       ctx.lineCap = "round";
       ctx.lineWidth = 5.5;
-      ctx.strokeStyle =
+      const fallback =
         palette.night > 0.45 ? "rgba(92, 200, 240, 0.34)" : "rgba(11, 110, 135, 0.22)";
+      ctx.globalAlpha = 1;
       for (const tr of this.subwayTracks) {
+        const c = lineColor(tr.name);
+        ctx.strokeStyle = c ?? fallback;
+        ctx.globalAlpha = c ? (palette.night > 0.45 ? 0.55 : 0.42) : 1;
         this.tracePoly(ctx, tr.pts, false);
         ctx.stroke();
       }
+      ctx.globalAlpha = 1;
       ctx.restore();
     }
 
@@ -272,6 +351,31 @@ export class UrbanMapLayer {
         ctx.stroke();
         ctx.restore();
       }
+    }
+
+    // Regional road paint: median bus lanes and zebra crossings
+    const busLane = this.region.road.busLane;
+    if (busLane && camera.zoom > 0.3) {
+      ctx.lineCap = "butt";
+      for (const r of this.roads) {
+        if (!busLane.classes.includes(r.kind)) continue;
+        this.tracePoly(ctx, r.pts, false);
+        ctx.strokeStyle = palette.night > 0.45 ? shade(busLane.paving, 0.5) : busLane.paving;
+        ctx.globalAlpha = 0.72;
+        ctx.lineWidth = 5.6;
+        ctx.stroke();
+        ctx.globalAlpha = 1;
+        ctx.strokeStyle = busLane.line;
+        ctx.lineWidth = 0.45;
+        ctx.stroke();
+      }
+      ctx.lineCap = "round";
+    }
+    if (this.crosswalks.length > 0 && camera.zoom > 0.5) {
+      drawCrosswalks(ctx, this.crosswalks, palette.night > 0.45 ? 0.5 : 0.9, (x, y) => {
+        const p = camera.worldToScreen(x, y);
+        return p.sx > -30 && p.sx < camera.viewportW + 30 && p.sy > -30 && p.sy < camera.viewportH + 30;
+      });
     }
 
     // 6. Surface railway ballast + dual steel rails (Seoul Station)
@@ -320,9 +424,16 @@ export class UrbanMapLayer {
     }
 
     // 8. 2.5D Extruded Buildings (sorted back-to-front by camera depth)
-    this.drawExtrudedBuildings(ctx, camera, palette);
+    this.drawExtrudedBuildings(ctx, camera, palette, cast);
 
     ctx.restore();
+
+    // Apartment block numbers stay upright, so they are drawn in screen space
+    if (camera.zoom >= 0.85) {
+      for (const b of this.buildings) {
+        drawApartmentNumber(ctx, camera, this.region, { ring: b.pts, cx: b.cx, cy: b.cy, area: b.area, h: b.height, kind: b.kind }, b.height, palette.night);
+      }
+    }
   }
 
   /** Dynamic signals & animated terminal indicators drawn per frame. */
@@ -332,6 +443,56 @@ export class UrbanMapLayer {
     palette: ResolvedMapPalette,
     nowSec: number
   ): void {
+    // Platform canopies float above the trains (translucent so stopped trains stay visible)
+    if (this.domain === "rail" && camera.zoom >= 0.3) {
+      const up = camera.upVector();
+      const canopyH = 6;
+      ctx.save();
+      camera.applyGroundTransform(ctx);
+      for (const pf of this.platforms) {
+        if (!pf.closed || pf.pts.length < 4 || !/^\d/.test(pf.ref ?? "")) continue;
+        const [cx, cy] = centroid(pf.pts);
+        const c = camera.worldToScreen(cx, cy);
+        if (c.sx < -300 || c.sx > camera.viewportW + 300 || c.sy < -300 || c.sy > camera.viewportH + 300) continue;
+        ctx.beginPath();
+        pf.pts.forEach((p, i) => {
+          const x = p[0] + (cx - p[0]) * 0.06 + up.ux * canopyH;
+          const y = p[1] + (cy - p[1]) * 0.06 + up.uy * canopyH;
+          if (i === 0) ctx.moveTo(x, y);
+          else ctx.lineTo(x, y);
+        });
+        ctx.closePath();
+        ctx.fillStyle = palette.night > 0.45 ? "rgba(70, 92, 122, 0.5)" : "rgba(236, 240, 244, 0.5)";
+        ctx.fill();
+        ctx.strokeStyle = palette.night > 0.45 ? "rgba(150, 180, 215, 0.6)" : "rgba(120, 130, 142, 0.7)";
+        ctx.lineWidth = 0.6;
+        ctx.stroke();
+      }
+      ctx.restore();
+      // Platform numbers
+      if (camera.zoom >= 0.55) {
+        ctx.save();
+        ctx.font = '700 10px "IBM Plex Sans", sans-serif';
+        ctx.textAlign = "center";
+        ctx.textBaseline = "middle";
+        for (const pf of this.platforms) {
+          if (!pf.closed || !/^\d/.test(pf.ref ?? "")) continue;
+          const [cx, cy] = centroid(pf.pts);
+          const p = camera.worldToScreen(cx, cy, canopyH);
+          if (p.sx < 0 || p.sx > camera.viewportW || p.sy < 0 || p.sy > camera.viewportH) continue;
+          const text = (pf.ref ?? "").split(";").map(Number).sort((a, b) => a - b).join("·");
+          const w = ctx.measureText(text).width + 10;
+          ctx.fillStyle = "#0E4DA4";
+          ctx.beginPath();
+          ctx.roundRect(p.sx - w / 2, p.sy - 8, w, 16, 4);
+          ctx.fill();
+          ctx.fillStyle = "#ffffff";
+          ctx.fillText(text, p.sx, p.sy + 0.5);
+        }
+        ctx.restore();
+      }
+    }
+
     // Rail track signals (red / amber / green LEDs)
     if (this.signals.length > 0 && camera.zoom >= 0.25) {
       ctx.save();
@@ -369,11 +530,13 @@ export class UrbanMapLayer {
     // Elevated bridges / skygardens lifted in 2.5D
     if (this.bridges.length > 0) {
       const up = camera.upVector();
-      const liftM = 8;
       ctx.save();
       camera.applyGroundTransform(ctx);
       ctx.lineCap = "round";
       ctx.lineJoin = "round";
+      // Long pedestrian decks (Seoullo 7017 is a former road viaduct, about 17 m up) stand on piers.
+      const deckHeight = (b: ProjectedPoly): number =>
+        /seoullo/i.test(b.name) ? 17 : b.kind === "pedestrian" || b.kind === "footway" ? 7 : 9;
 
       // Bridge shadow on ground
       ctx.strokeStyle = "rgba(10, 18, 28, 0.22)";
@@ -384,12 +547,30 @@ export class UrbanMapLayer {
         ctx.stroke();
       }
 
+      // Piers under the tall decks
+      ctx.strokeStyle = shade(palette.bridgeDeck, 0.62);
+      ctx.lineWidth = 2.2;
+      ctx.beginPath();
+      for (const b of this.bridges) {
+        const hgt = deckHeight(b);
+        if (hgt < 12) continue;
+        for (const p of b.pts) {
+          ctx.moveTo(p[0], p[1]);
+          ctx.lineTo(p[0] + up.ux * hgt, p[1] + up.uy * hgt);
+        }
+      }
+      ctx.stroke();
+
       // Lifted bridge deck
-      ctx.translate(up.ux * liftM, up.uy * liftM);
       for (const b of this.bridges) {
         const isSkygarden = b.kind === "pedestrian" || b.kind === "footway";
-        const w = isSkygarden ? 7 : 10;
-        this.tracePoly(ctx, b.pts, false);
+        const w = isSkygarden ? (/seoullo/i.test(b.name) ? 10 : 6) : 10;
+        const hgt = deckHeight(b);
+        ctx.beginPath();
+        b.pts.forEach((p, i) => {
+          if (i === 0) ctx.moveTo(p[0] + up.ux * hgt, p[1] + up.uy * hgt);
+          else ctx.lineTo(p[0] + up.ux * hgt, p[1] + up.uy * hgt);
+        });
         ctx.strokeStyle = palette.bridgeDeck;
         ctx.lineWidth = w;
         ctx.stroke();
@@ -445,6 +626,83 @@ export class UrbanMapLayer {
     ctx.restore();
   }
 
+  /** Underground and surface tracks with their names, for the station levels view. */
+  get levelTracks(): Array<{ pts: Pt[]; name: string }> {
+    return this.subwayTracks.map((t) => ({ pts: t.pts, name: t.name }));
+  }
+
+  /** What map feature (platform, bus stop, building) is under a screen point. */
+  pickFeature(camera: DioramaCamera, sx: number, sy: number): InspectTarget | null {
+    const g = camera.screenToWorld(sx, sy);
+    const up = camera.upVector();
+    let best: ExtrudedUrbanBuilding | null = null;
+    let bestDepth = -Infinity;
+    for (const b of this.buildings) {
+      const reach = Math.sqrt(b.area) * 1.6 + b.height * Math.hypot(up.ux, up.uy) + 10;
+      if (Math.abs(g.wx - b.cx) > reach || Math.abs(g.wy - b.cy) > reach) continue;
+      let hit = false;
+      for (const k of [1, 0.75, 0.5, 0.25, 0]) {
+        if (pointInPolygon(g.wx - up.ux * b.height * k, g.wy - up.uy * b.height * k, b.pts)) {
+          hit = true;
+          break;
+        }
+      }
+      if (!hit) continue;
+      const depth = camera.depthOf(b.cx, b.cy);
+      if (depth > bestDepth) {
+        bestDepth = depth;
+        best = b;
+      }
+    }
+    if (best) {
+      const kind = !best.kind || best.kind === "yes" ? "building" : best.kind.replace(/_/g, " ");
+      const meters = Math.round(best.height);
+      const floors = best.levels ? ` · ${Math.round(best.levels)}F` : "";
+      return {
+        id: `building-${Math.round(best.cx)}-${Math.round(best.cy)}`,
+        title: [best.name || `Building (${kind})`, best.nameKo || best.name || `건물 (${kind})`],
+        detail: best.surveyed
+          ? [`${meters} m${floors} · OpenStreetMap`, `${meters} m${floors} · OpenStreetMap`]
+          : [`about ${meters} m · estimated height`, `약 ${meters} m · 추정 높이`],
+        x: best.cx,
+        y: best.cy,
+        z: best.height,
+        ring: best.pts,
+        noExaggeration: true,
+      };
+    }
+    for (const pf of this.platforms) {
+      if (!pf.closed || !pointInPolygon(g.wx, g.wy, pf.pts)) continue;
+      const [cx, cy] = centroid(pf.pts);
+      const nums = (pf.ref ?? "").split(";").filter(Boolean).join(" · ");
+      return {
+        id: `platform-${Math.round(cx)}-${Math.round(cy)}`,
+        title: nums ? [`Platform ${nums}`, `승강장 ${nums}번`] : [pf.name || "Platform", pf.name || "승강장"],
+        detail: ["Surface level (1F)", "지상 1층"],
+        x: cx,
+        y: cy,
+        z: 6,
+        ring: pf.pts,
+        noExaggeration: true,
+      };
+    }
+    for (const st of this.busStops) {
+      const p = camera.worldToScreen(st.x, st.y);
+      if (Math.hypot(sx - p.sx, sy - p.sy) < 9) {
+        return {
+          id: `stop-${Math.round(st.x)}-${Math.round(st.y)}`,
+          title: [st.name || "Bus stop", st.name || "버스 정류장"],
+          detail: ["Bus stop", "버스 정류장"],
+          x: st.x,
+          y: st.y,
+          z: 3,
+          noExaggeration: true,
+        };
+      }
+    }
+    return null;
+  }
+
   private drawCityGrid(
     ctx: CanvasRenderingContext2D,
     camera: DioramaCamera,
@@ -474,13 +732,18 @@ export class UrbanMapLayer {
   private drawExtrudedBuildings(
     ctx: CanvasRenderingContext2D,
     camera: DioramaCamera,
-    palette: ResolvedMapPalette
+    palette: ResolvedMapPalette,
+    cast?: ShadowCast
   ): void {
     const up = camera.upVector();
     const view = camera.towardViewer();
     const night = palette.night;
-    const sunX = 0.65;
-    const sunY = 0.45;
+    // Shadows follow the real sun when a cast is given.
+    const castLen = cast ? Math.hypot(cast.dx, cast.dy) || 1 : 1;
+    const sunX = cast ? cast.dx / castLen : 0.65;
+    const sunY = cast ? cast.dy / castLen : 0.45;
+    const shadowK = cast ? Math.min(castLen, 1.6) : 0.45;
+    const shadowAlpha = cast ? 0.36 * cast.strength : 0.36;
 
     const sorted = [...this.buildings].sort(
       (a, b) => camera.depthOf(a.cx, a.cy) - camera.depthOf(b.cx, b.cy)
@@ -499,8 +762,9 @@ export class UrbanMapLayer {
       if (pts.length < 3) continue;
 
       // Ground cast shadow
-      const shX = sunX * h * 0.45;
-      const shY = sunY * h * 0.45;
+      const reach = Math.min(h * shadowK, 140);
+      const shX = sunX * reach;
+      const shY = sunY * reach;
       ctx.beginPath();
       for (let i = 0; i < pts.length; i++) {
         const px = pts[i][0] + shX;
@@ -510,7 +774,7 @@ export class UrbanMapLayer {
       }
       ctx.closePath();
       ctx.fillStyle = palette.buildingShadow;
-      ctx.globalAlpha = 0.36;
+      ctx.globalAlpha = shadowAlpha;
       ctx.fill();
       ctx.globalAlpha = 1;
 
@@ -526,7 +790,8 @@ export class UrbanMapLayer {
         if (nx * view.vx + ny * view.vy <= 0) continue;
 
         const len = Math.hypot(ex, ey) || 1;
-        const sunDot = (nx * sunX + ny * sunY) / len;
+        // A wall is lit when it faces away from where its shadow falls.
+        const sunDot = -(nx * sunX + ny * sunY) / len;
         ctx.fillStyle = sunDot > 0 ? wallLight : wallDark;
         ctx.beginPath();
         ctx.moveTo(a[0], a[1]);
@@ -580,13 +845,16 @@ export class UrbanMapLayer {
         else ctx.lineTo(px, py);
       }
       ctx.closePath();
-      ctx.fillStyle = b.isLandmark
+      const subject = { ring: pts, cx: b.cx, cy: b.cy, area: b.area, h, kind: b.kind };
+      const baseRoof = b.isLandmark
         ? shade(roofBase, night > 0.45 ? 1.24 : 1.08)
         : shade(roofBase, 0.92 + b.seed * 0.16);
+      ctx.fillStyle = b.isLandmark ? baseRoof : regionalRoofColor(this.region, subject, baseRoof, night);
       ctx.fill();
       ctx.strokeStyle = shade(roofBase, 0.78);
       ctx.lineWidth = 0.8;
       ctx.stroke();
+      if (!b.isLandmark) drawRoofDetails(ctx, camera, this.region, subject, h, night);
     }
   }
 

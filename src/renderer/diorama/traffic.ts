@@ -3,6 +3,7 @@ import type { ResolvedMapPalette } from "../palette";
 import { hash01, heightScale } from "./geometry";
 import { paintBoxes, SpriteCache, type ModelBox } from "./boxes";
 import { pointAlong, type Chain } from "./polyline";
+import { GENERIC_REGION, pickVariant, type RegionStyle } from "../../regions";
 
 /**
  * Ambient road and rail traffic. Not live data: every vehicle is a
@@ -13,9 +14,7 @@ import { pointAlong, type Chain } from "./polyline";
 
 export type VehicleKind = "sedan" | "suv" | "taxi" | "van" | "bus" | "truck" | "tanker" | "ktx" | "freight";
 
-const CAR_COLORS = ["#f1f1ed", "#adb4b8", "#30363d", "#496880", "#a94337", "#d4c5a6", "#293f5a", "#6b7278"];
-const BOX_COLORS = ["#c84b3e", "#2d6a9f", "#d89228", "#357a5c", "#4b5a72", "#b75e3c"];
-const BUS_COLORS = ["#2f6fb3", "#3d8f5a", "#c9a227"];
+const FREIGHT_COLORS = ["#c84b3e", "#2d6a9f", "#d89228", "#357a5c", "#4b5a72", "#b75e3c"];
 const GLASS = "#27323d";
 
 const LABELS: Record<VehicleKind, [string, string]> = {
@@ -35,7 +34,11 @@ export function vehicleLabel(kind: VehicleKind): [string, string] {
 }
 
 /** Box model of a vehicle, nose toward +f. Returns the boxes and the model's half length. */
-export function vehicleModel(kind: VehicleKind, color: string): { boxes: ModelBox[]; half: number } {
+export function vehicleModel(
+  kind: VehicleKind,
+  color: string,
+  accent?: string
+): { boxes: ModelBox[]; half: number } {
   const b = (f: number, hl: number, hw: number, z0: number, z1: number, top: string, side = top): ModelBox => ({
     f,
     r: 0,
@@ -55,7 +58,7 @@ export function vehicleModel(kind: VehicleKind, color: string): { boxes: ModelBo
         boxes: [
           b(0, 2.3, 0.9, 0.25, 0.9, color),
           b(-0.25, 1.15, 0.8, 0.9, 1.45, color, GLASS),
-          b(-0.2, 0.22, 0.4, 1.45, 1.7, "#ffd84a"),
+          b(-0.2, 0.22, 0.4, 1.45, 1.7, accent ?? "#ffd84a"),
         ],
       };
     case "suv":
@@ -68,7 +71,8 @@ export function vehicleModel(kind: VehicleKind, color: string): { boxes: ModelBo
         boxes: [
           b(0, 5.6, 1.25, 0.4, 1.5, color),
           b(0, 5.6, 1.25, 1.5, 2.5, color, GLASS),
-          b(0, 5.6, 1.25, 2.5, 3.1, "#eef1f2", color),
+          b(0, 5.6, 1.25, 2.5, 3.1, accent ?? "#eef1f2", color),
+          b(-1.5, 1.4, 0.7, 3.1, 3.4, "#dfe3e6"),
         ],
       };
     case "truck":
@@ -145,29 +149,7 @@ export interface TrafficHit {
   sy: number;
   radius: number;
   kind: VehicleKind;
-}
-
-function pickKind(r: number, heavy: boolean): VehicleKind {
-  if (heavy) {
-    if (r < 0.3) return "truck";
-    if (r < 0.36) return "tanker";
-  } else if (r < 0.07) return "truck";
-  if (r < 0.44) return "sedan";
-  if (r < 0.62) return "suv";
-  if (r < 0.74) return "taxi";
-  if (r < 0.84) return "van";
-  if (r < 0.92) return "bus";
-  return "sedan";
-}
-
-function pickColor(kind: VehicleKind, r: number): string {
-  const at = (list: readonly string[]): string => list[Math.floor(r * 9973) % list.length];
-  if (kind === "truck" || kind === "freight") return at(BOX_COLORS);
-  if (kind === "bus") return at(BUS_COLORS);
-  if (kind === "taxi") return r > 0.5 ? "#d7dadc" : "#2b2f33";
-  if (kind === "van") return "#f1f1ed";
-  if (kind === "tanker") return at(["#b3402f", "#2d6a9f", "#f2f0ea"]);
-  return at(CAR_COLORS);
+  label: [string, string];
 }
 
 /** Positions (meters along the lane) of the slots currently on a lane (exported for tests). */
@@ -186,7 +168,12 @@ export class AmbientTraffic {
   /** Vehicles drawn in the last frame, for hover and click. */
   hits: TrafficHit[] = [];
 
-  constructor(roadChains: readonly Chain[], railChains: readonly Chain[] = []) {
+  constructor(
+    roadChains: readonly Chain[],
+    railChains: readonly Chain[] = [],
+    private readonly region: RegionStyle = GENERIC_REGION
+  ) {
+    const side = region.driveSide === "left" ? -1 : 1;
     for (const chain of roadChains) {
       const cls = ROAD_CLASS[chain.kind];
       if (!cls || chain.length < 160) continue;
@@ -195,7 +182,7 @@ export class AmbientTraffic {
           this.lanes.push({
             chain,
             dir,
-            offset: (lane + 0.5) * LANE_W,
+            offset: (lane + 0.5) * LANE_W * side,
             speed: cls.speed - lane * 1.7,
             spacing: cls.spacing + lane * 9,
             seed: chain.pts[0][0] * 0.37 + chain.pts[0][1] * 0.11 + lane * 19 + dir * 23,
@@ -254,7 +241,15 @@ export class AmbientTraffic {
     }
     const items: Item[] = [];
 
-    const place = (lane: Lane, along: number, kind: VehicleKind, color: string, alpha: number): void => {
+    const place = (
+      lane: Lane,
+      along: number,
+      kind: VehicleKind,
+      color: string,
+      alpha: number,
+      label: [string, string],
+      accent?: string
+    ): void => {
       const chain = lane.chain;
       const s = lane.dir === 1 ? along : chain.length - along;
       if (s < 0 || s > chain.length) return;
@@ -272,9 +267,9 @@ export class AmbientTraffic {
       const fwd = camera.toScreenGround(fx, fy);
       const angle = Math.atan2(fwd.y, fwd.x);
       const bucket = ((Math.round((angle / (Math.PI * 2)) * HEADING_BUCKETS) % HEADING_BUCKETS) + HEADING_BUCKETS) % HEADING_BUCKETS;
-      const model = vehicleModel(kind, color);
+      const model = vehicleModel(kind, color, accent);
       const radius = model.half + 2.2;
-      const sprite = this.sprites.get(`${kind}/${color}/${bucket}/${pitchKey}`, radius, SPRITE_PPM, (sctx, center) =>
+      const sprite = this.sprites.get(`${kind}/${color}/${accent ?? ""}/${bucket}/${pitchKey}`, radius, SPRITE_PPM, (sctx, center) =>
         paintBoxes(sctx, model.boxes, {
           angle: (bucket / HEADING_BUCKETS) * Math.PI * 2,
           pitch: camera.pitch,
@@ -286,7 +281,7 @@ export class AmbientTraffic {
       if (!sprite) return;
       const size = radius * 2 * camera.zoom * big;
       items.push({ depth: camera.depthOf(x, y), sx: scr.sx, sy: scr.sy, sprite, size, alpha });
-      this.hits.push({ sx: scr.sx, sy: scr.sy, radius: Math.max(9, model.half * camera.zoom * big), kind });
+      this.hits.push({ sx: scr.sx, sy: scr.sy, radius: Math.max(9, model.half * camera.zoom * big), kind, label });
       if (night) {
         const reach = model.half * camera.zoom * big;
         lamps.push([scr.sx + fwd.x * reach, scr.sy + fwd.y * reach * camera.pitch - 0.9 * camera.lift * camera.zoom * big, 1, alpha]);
@@ -305,18 +300,22 @@ export class AmbientTraffic {
           for (let car = 0; car < TRAIN_CARS; car++) {
             const a = along - car * CAR_PITCH_M;
             if (a < 0 || a > chain.length) continue;
-            const color = kind === "freight" ? pickColor("freight", hash01(slot * 5.1 + car, lane.seed)) : "#f4f5f6";
-            place(lane, a, kind, color, 1);
+            const color =
+              kind === "freight"
+                ? FREIGHT_COLORS[Math.floor(hash01(slot * 5.1 + car, lane.seed) * 9973) % FREIGHT_COLORS.length]
+                : "#f4f5f6";
+            place(lane, a, kind, color, 1, LABELS[kind]);
           }
           continue;
         }
         if (hash01(slot * 9.1, lane.seed) > density) continue;
-        const kind = pickKind(r, chain.kind === "motorway" || chain.kind === "trunk");
+        const heavy = chain.kind === "motorway" || chain.kind === "trunk";
+        const variant = pickVariant(heavy ? this.region.heavyMix : this.region.streetMix, r);
         // Stable gap variation so the stream does not look like a conveyor belt.
         const a = along + (hash01(slot * 2.7, lane.seed + 5) - 0.5) * lane.spacing * 0.5;
         const alpha = Math.max(0, Math.min(1, a / FADE_M, (chain.length - a) / FADE_M));
         if (alpha <= 0.02) continue;
-        place(lane, a, kind, pickColor(kind, r), alpha);
+        place(lane, a, variant.kind, variant.color, alpha, variant.label, variant.accent);
       }
     }
 

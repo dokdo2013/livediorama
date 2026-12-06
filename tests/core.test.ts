@@ -8,6 +8,7 @@ import {
   offsetPolyline,
   pointAlong,
   stitchPolylines,
+  findCrosswalks,
 } from "../src/renderer/diorama/polyline";
 import { shadowCast, sunPosition } from "../src/renderer/diorama/sun";
 import { flashOn } from "../src/renderer/diorama/ambient";
@@ -691,5 +692,130 @@ describe("Sun, shadows and user view control", () => {
     expect(flashOn(0.1, 1, 0.3)).toBe(true);
     expect(flashOn(0.5, 1, 0.3)).toBe(false);
     expect(flashOn(0.5, 1, 0.3, 0.6)).toBe(true);
+  });
+});
+
+describe("Regional style packs", () => {
+  it("resolves packs by id and falls back to the generic pack", async () => {
+    const { getRegionStyle, KR_SEOUL, GENERIC_REGION } = await import("../src/regions");
+    expect(getRegionStyle("kr-seoul")).toBe(KR_SEOUL);
+    expect(getRegionStyle(undefined)).toBe(GENERIC_REGION);
+    expect(getRegionStyle("nowhere")).toBe(GENERIC_REGION);
+  });
+
+  it("picks vehicle variants by share and stays stable for a stable seed", async () => {
+    const { pickVariant, KR_SEOUL, KR_BUSAN } = await import("../src/regions");
+    const seen = new Set<string>();
+    for (let i = 0; i < 400; i++) seen.add(pickVariant(KR_SEOUL.streetMix, i / 400).label[0]);
+    expect(seen.size).toBe(new Set(KR_SEOUL.streetMix.map((v) => v.label[0])).size);
+    expect(pickVariant(KR_SEOUL.streetMix, 0.42)).toBe(pickVariant(KR_SEOUL.streetMix, 0.42));
+    expect(pickVariant(KR_BUSAN.heavyMix, 2)).toBe(KR_BUSAN.heavyMix[KR_BUSAN.heavyMix.length - 1]);
+    expect(KR_SEOUL.streetMix.some((v) => v.kind === "bus")).toBe(true);
+  });
+
+  it("gives every scene with a region a known pack", async () => {
+    const { REGION_STYLES } = await import("../src/regions");
+    for (const scene of SCENE_LIST) {
+      if (scene.region) expect(REGION_STYLES[scene.region]).toBeDefined();
+    }
+  });
+});
+
+describe("Crosswalks", () => {
+  it("puts one crossing on each approach of a junction and none on a plain bend", () => {
+    const arms: Array<{ pts: [number, number][]; width: number }> = [
+      { pts: [[0, 0], [100, 0]], width: 12 },
+      { pts: [[0, 0], [-100, 0]], width: 12 },
+      { pts: [[0, 0], [0, 100]], width: 8 },
+    ];
+    const found = findCrosswalks(arms);
+    expect(found).toHaveLength(3);
+    for (const c of found) expect(Math.hypot(c.x, c.y)).toBeGreaterThan(12);
+    expect(findCrosswalks(arms.slice(0, 2))).toHaveLength(0);
+  });
+});
+
+describe("Station levels", () => {
+  it("clips a line to the station circle and boxes points along an axis", async () => {
+    const { clipToCircle, orientedBox } = await import("../src/renderer/diorama/levels");
+    const line: [number, number][] = [];
+    for (let x = -300; x <= 300; x += 20) line.push([x, 0]);
+    const runs = clipToCircle(line, 0, 0, 100);
+    expect(runs).toHaveLength(1);
+    expect(runs[0][0][0]).toBe(-100);
+    expect(runs[0][runs[0].length - 1][0]).toBe(100);
+    const box = orientedBox(runs[0], 1, 0, 10, 20);
+    expect(box).toHaveLength(4);
+    const xs = box.map((p) => p[0]);
+    const ys = box.map((p) => p[1]);
+    expect(Math.min(...xs)).toBeCloseTo(-110, 5);
+    expect(Math.max(...xs)).toBeCloseTo(110, 5);
+    expect(Math.max(...ys) - Math.min(...ys)).toBeCloseTo(40, 5);
+  });
+
+  it("maps lines to levels and lifts underground trains onto their slab only when pulled out", async () => {
+    const { StationLevels } = await import("../src/renderer/diorama/levels");
+    const scene = SCENE_LIST.find((s) => s.id === "seoul-station");
+    expect(scene?.stationLevels).toBeDefined();
+    const cfg = scene!.stationLevels!;
+    const projection = new LocalProjection(scene!.bbox);
+    const hub = projection.lonLatToWorld(cfg.hub.lon, cfg.hub.lat);
+    const track: [number, number][] = [];
+    for (let d = -400; d <= 400; d += 20) track.push([hub.x + d * 0.2, hub.y + d]);
+    const levels = new StationLevels(
+      cfg,
+      projection,
+      [{ pts: track, name: "Seoul Subway Line 4" }],
+      [{ lineCode: "Line 4", pts: track, stopRatio: 0.5 }]
+    );
+    expect(levels.levelFor("Line 4")?.id).toBe("line4");
+    expect(levels.levelFor("Line 1")?.kind).toBe("underground");
+    expect(levels.levelFor("GTX-A")?.z).toBeLessThan(levels.levelFor("Line 1")!.z);
+    expect(levels.levelFor("KTX")?.kind ?? "ground").not.toBe("underground");
+
+    const camera = new DioramaCamera(projection.worldBounds);
+    camera.setViewport(1200, 800);
+    expect(levels.active).toBe(false);
+    expect(levels.trainPlacement(camera, "Line 4", hub.x, hub.y)).toBeNull();
+    levels.toggle();
+    levels.update(1, true);
+    expect(levels.active).toBe(true);
+    const placed = levels.trainPlacement(camera, "Line 4", hub.x, hub.y);
+    expect(placed).not.toBeNull();
+    expect(Math.hypot(placed!.dx, placed!.dy)).toBeGreaterThan(5);
+    expect(levels.step(1)).not.toBeNull();
+    levels.toggle();
+    levels.update(1, true);
+    expect(levels.active).toBe(false);
+    expect(levels.selectedId).toBeNull();
+  });
+
+  it("orders every configured station stack from deck to deepest line", () => {
+    for (const scene of SCENE_LIST) {
+      const cfg = scene.stationLevels;
+      if (!cfg) continue;
+      expect(cfg.levels.some((l) => l.kind === "ground")).toBe(true);
+      for (const l of cfg.levels) {
+        if (l.kind === "underground") expect(l.z).toBeLessThan(0);
+        if (l.kind === "deck" || l.kind === "concourse") expect(l.floor.length).toBeGreaterThan(0);
+      }
+      expect(new Set(cfg.levels.map((l) => l.id)).size).toBe(cfg.levels.length);
+    }
+  });
+});
+
+describe("Achievements", () => {
+  it("unlocks once and queues a toast", async () => {
+    const { Achievements } = await import("../src/core/achievements");
+    const a = new Achievements();
+    expect(a.unlock("turn")).toBe(true);
+    expect(a.unlock("turn")).toBe(false);
+    expect(a.unlock("no-such")).toBe(false);
+    expect(a.current(1000)?.def.id).toBe("turn");
+    expect(a.current(1000 + 10_000)).toBeNull();
+    a.visit("a", ["a", "b"]);
+    expect(a.has("grand-tour")).toBe(false);
+    a.visit("b", ["a", "b"]);
+    expect(a.has("grand-tour")).toBe(true);
   });
 });
