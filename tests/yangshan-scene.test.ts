@@ -114,12 +114,15 @@ describe("Yangshan follow-up: bridge, reclamation, Phase IV, night", () => {
         return { x: o.x + lx * Math.cos(s.ang), y: o.y + lx * Math.sin(s.ang), ang: s.ang };
       });
     });
+    let closest = Infinity;
     for (let i = 0; i < pts.length; i++) {
       for (let j = i + 1; j < pts.length; j++) {
         if (Math.abs(pts[i].ang - pts[j].ang) < 0.01) continue;
-        expect(Math.hypot(pts[i].x - pts[j].x, pts[i].y - pts[j].y)).toBeGreaterThan(30);
+        const d = Math.hypot(pts[i].x - pts[j].x, pts[i].y - pts[j].y);
+        if (d < closest) closest = d;
       }
     }
+    expect(closest).toBeGreaterThan(30);
   });
 
   it("lights yards and raised decks at night from precomputed positions", () => {
