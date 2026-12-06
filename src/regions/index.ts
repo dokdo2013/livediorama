@@ -276,6 +276,7 @@ export const US_CALIFORNIA: RegionStyle = {
 
 export const GB_LONDON: RegionStyle = {
   id: "gb-london",
+  demand: { ...URBAN_DEMAND, nightBusShare: 0.14 },
   label: ["London, UK", "영국 런던"],
   driveSide: "left",
   streetMix: [
@@ -306,6 +307,7 @@ export const GB_LONDON: RegionStyle = {
 
 export const AE_DUBAI: RegionStyle = {
   id: "ae-dubai",
+  demand: URBAN_DEMAND,
   label: ["Dubai, UAE", "아랍에미리트 두바이"],
   driveSide: "right",
   streetMix: [
@@ -335,6 +337,7 @@ export const AE_DUBAI: RegionStyle = {
 
 export const SG_SINGAPORE: RegionStyle = {
   id: "sg-singapore",
+  demand: URBAN_DEMAND,
   label: ["Singapore", "싱가포르"],
   driveSide: "left",
   streetMix: [
@@ -365,6 +368,7 @@ export const SG_SINGAPORE: RegionStyle = {
 
 export const CH_ZURICH: RegionStyle = {
   id: "ch-zurich",
+  demand: URBAN_DEMAND,
   label: ["Zurich, Switzerland", "스위스 취리히"],
   driveSide: "right",
   streetMix: [
@@ -393,6 +397,7 @@ export const CH_ZURICH: RegionStyle = {
 
 export const US_NYC: RegionStyle = {
   id: "us-nyc",
+  demand: { ...URBAN_DEMAND, nightBusShare: 0.16 },
   label: ["New York City, USA", "미국 뉴욕"],
   driveSide: "right",
   streetMix: [
@@ -422,6 +427,7 @@ export const US_NYC: RegionStyle = {
 
 export const PA_PANAMA: RegionStyle = {
   id: "pa-panama",
+  demand: URBAN_DEMAND,
   label: ["Panama Canal, Panama", "파나마 운하"],
   driveSide: "right",
   streetMix: [
