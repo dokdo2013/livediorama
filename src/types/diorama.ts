@@ -281,6 +281,10 @@ export interface OsmPolygon {
   height?: number;
   /** Floor count (OSM building:levels), when the map data carries it. */
   levels?: number;
+  /** OSM `level` (floor inside a station complex) on bridges, when the map data carries it. */
+  level?: string;
+  /** OSM `covered=yes` (roofed walkway) on bridges, when the map data carries it. */
+  covered?: boolean;
 }
 
 export interface OsmCrane {

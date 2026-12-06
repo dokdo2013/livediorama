@@ -168,5 +168,8 @@ describe("Culture Station Seoul 284 roof tone", () => {
     // Photo range: sunlit slope about 110, steep upper band about 88 (8-bit luma).
     expect(luminance).toBeGreaterThan(85);
     expect(luminance).toBeLessThan(140);
+    // PR15's #76716e averaged about 111 here and still read as charcoal beside the brick in the
+    // scene, so the follow-up base sits one step brighter (about 134 with #8e8985).
+    expect(luminance).toBeGreaterThan(125);
   });
 });

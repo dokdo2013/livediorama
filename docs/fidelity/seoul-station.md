@@ -89,3 +89,96 @@ mapped footprint of the old station building (1925, 사적 제284호), not the K
   - The 284 roof slot is `solid`, warm rather than blue, and lands in the photographed luminance band.
 - Workbench: strict typecheck clean, 12 files / 118 tests pass, production build clean.
 - A top-down plan of the 653 pots from the first layout was checked with an image model: none crosses a deck edge, none overlaps another, and the bend is fine. It also found that the walking strip did not stay continuous across clusters, so the strip side now holds for runs of three clusters (652 pots after that change: 569 lit, 51 with canopies, 46 piers).
+
+## Seoullo follow-up: branches, station passage, night LEDs, 284 roof (fix/seoullo-followup, 2026-12-07)
+
+PR15 preview review left four defects: the stair and lift links still drew as the old green bar, an
+L-shaped green walkway sat on the KTX concourse roof, the night LEDs fused the deck into one neon
+tube, and the 284 mansard still read as charcoal.
+
+### Sources
+
+- OSM API `api/0.6/map` (bbox 126.9660,37.5540,126.9760,37.5580) and `api/0.6/relation/7307085/full`, read 2026-12-07.
+- Seoullo branches: unnamed `bridge=yes, layer=1` pedestrian and footway ways that start on the Seoullo deck
+  or on another such way: 495003429, 495011618, 495011620, 495011621, 495011622, 495011625, 767089221,
+  767089222, 781442236 (hangs off 767089221), 1275296580, 1385817991. They lead to `highway=steps` ways tagged
+  `level=0;1` (for example 495011618 -> 495011619, 386023650, 495003432) and to neighbouring buildings.
+  1275296580 ends on a vertex of the concourse outline (126.96947, 37.55632).
+- The "L-shaped green branch on the concourse" is **not part of Seoullo**. It is the surveyed station passage
+  331947402, 331947866, 331947861, 331947864, 331947858, 331947849: `highway=footway, bridge=yes, layer=1,
+  level=2, source=survey`, three of them `covered=yes`. It runs from the steps 331947401 on the west side
+  (126.96975) east to 126.9713 and continues at `level=2` (331947846, 331947844, 331947403) to the steps
+  331947404 on the east side. The concourse relation 7307085 is `building=train_station, layer=5,
+  building:levels=6`; its over-track outer ring 331969674 has its south edge at latitude 37.55513, so most
+  of the passage runs about 9 m south of that edge, and its west end (331947402) enters the ring's
+  south-west notch. Layer 1 against layer 5 and `level=2` (the concourse floor, not its roof) mean the
+  passage is under and beside the concourse roof, not on it.
+
+### Changes
+
+- Data: `scripts/fetch_seoul_station_osm.py` now keeps OSM `level` and `covered=yes` on bridges, and
+  `public/scenes/seoul-station/data/map-osm.json` was patched with those two tags for the six passage ways
+  (matched by end points to the OSM API read; no other feature changed). `OsmPolygon` gained `level` and
+  `covered`.
+- Branches: `seoulloBranchFlags` in `src/renderer/diorama/seoullo.ts` decides once, from geometry, which
+  footbridges belong to the deck network (end point within the 10.3 m deck plus 1.5 m mapping slack, or
+  within 1.5 m of another branch's end, never a `level=*` way). In this scene that is the 11 ways above,
+  196 m in total. They are drawn at the 16 m deck height as grey decks with the same glass top rail as the
+  main deck (railing paths built once with the other Seoullo paths), without the green strip.
+- No green strip on any footbridge in a scene that carries Seoullo. The strip was a generic stand-in; no
+  mapped footbridge here (branches, station passage, the Daewoo-Hilton link) is documented as planted.
+  Scenes without Seoullo keep it unchanged.
+- Station passage: `level=*` footbridges in a scene with an over-track concourse are baked into the
+  static roof layer just before the concourse roofs, at the generic 7 m footbridge height, with a 3 m wall
+  and roof box on the `covered=yes` segments. The concourse now hides it where it stands in front. Its
+  ground shadow moved with it, so no dark L lands on the roof either.
+- Roof pass fix: since PR #13 the `"roofs"` static pass also repainted the city grid, parks, roads, tracks and
+  platforms, because it only excluded `"blocks"`. That layer is composited over the surface trains. The
+  ground now belongs to the `"all"` and `"ground"` passes only.
+- Night LEDs: the 2.2 m glow on every ring and on both deck edges is gone. Each lit pot gets a 0.2 m ring
+  0.08 m out from the pot wall and a 0.5 m halo at 12 % alpha, so rings of pots more than about half a metre
+  apart stay separate; tightly packed pots (0.3 m minimum gap) still touch, as the clusters do in the dusk
+  photograph. The deck edges keep a 0.15 m line at 30 % alpha. The Seoullo and branch decks darken by up to
+  30 % at night so the rings read on a dark floor. The LED colour moved from rgb(64,120,255) to a deeper
+  ultramarine rgb(52,86,255), further from the pale blue-white of the lit rails (#7C93B0).
+- 284 roof: the base went from `#76716e` to `#8e8985`. The CPU mirror of the sprite shader puts the mean
+  lit tone of the upward roof faces at about 134 (PR15: about 111), inside the 85 to 140 band of the front
+  photograph. LDM rebuilt with `blender -b -P tools/models/build_all.py -- seoul284`: 4,486 tris, 132.0 KB,
+  138.73 x 30.12 x 27.20 m.
+- 284 against the deck: in plan the north end of the mapped 284 outline (latitude 37.55661) is 8.5 m from
+  the Seoullo centre line, so 3.3 m from the deck edge. The building really stands that close; there is no
+  plan overlap to fix. Its north wing rises above the 16 m deck, though, and the deck was always painted
+  over every building, so from the default view the deck seemed to rest on the 284 roof. When the station
+  is nearer the viewer than the nearest deck point (one dot product with `camera.towardViewer()`), the
+  cached 284 sprite is painted once more after the deck, so the wing hides the deck behind it. Viewed from
+  the north the deck stays on top.
+
+### Performance
+
+- Branch flags, branch railing edges and the deck point next to 284 are computed once (constructor or
+  first use). The railing paths join the existing Path2D cache. The passage is baked into the static roof
+  layer. Per frame the only additions are two strokes of cached paths and, when 284 is in front, one
+  `drawImage` of the already cached mesh sprite. No geometry is built per frame.
+
+### Limits and unconfirmed
+
+- Branch widths are not in OSM; they use the generic 6 m footbridge width. Branches are drawn flat at 16 m
+  although the stair and lift ends step down; the steps themselves are not drawn. Branches get no pots: the
+  645 official pots are counted on the main deck, and no source splits them per branch.
+- The passage height (7 m generic) and the 3 m roof box are not sourced; OSM gives only `level=2`.
+- The LED widths, alphas and the ultramarine are photo impressions, not a specification. The city notes
+  the LEDs can change colour.
+- The re-paint of 284 is a two-way front/back decision on one point. At oblique headings where only part
+  of the wing is in front of the deck, either the whole wing or none of it is drawn over the deck.
+- In-scene screenshots of these changes have not been reviewed in this branch; the parent task reviews the
+  PR preview.
+
+### Verification
+
+- `tests/seoullo-followup.test.ts` (7 tests): branch detection on the scene file (at least 10 ways, all
+  footway or pedestrian, none named, none with `level`, the 781442236 chain found, the Daewoo-Hilton link
+  excluded), branch railing planned once, the six `level=2` passages with three `covered`, passages moved
+  into the roof pass and the ground kept out of that pass (spied `drawCityGrid`), LED widths and colour,
+  and the 284 front/back decision for north and south views.
+- `tests/seoullo.test.ts`: the 284 roof luminance must now exceed 125 (PR15 value about 111).
+- Workbench: strict typecheck clean, 13 files / 125 tests pass, production build clean.
