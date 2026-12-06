@@ -948,7 +948,7 @@ export function createWorldAtlasPanel(props: WorldAtlasPanelProps): HTMLDivEleme
   brandRow.appendChild(
     createButton({
       label: props.backLabel,
-      icon: "harbor",
+      icon: "layers",
       size: "sm",
       variant: "subtle",
       onClick: props.onBack,
