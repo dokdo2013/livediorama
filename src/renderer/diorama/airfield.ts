@@ -265,8 +265,8 @@ export function planRoofCells(ring: readonly Pt[], seed: number, max = 2400): Ro
     if (v < minV) minV = v;
     if (v > maxV) maxV = v;
   }
-  let stepU = 15;
-  let stepV = 10.5;
+  let stepU = 13.5;
+  let stepV = 9.5;
   const grow = Math.sqrt(Math.max(1, ((maxU - minU) * (maxV - minV)) / (stepU * stepV) / 14000));
   stepU *= grow;
   stepV *= grow;
@@ -287,7 +287,7 @@ export function planRoofCells(ring: readonly Pt[], seed: number, max = 2400): Ro
       const y = u * ay + v * ax;
       if (!pointInPolygon(x, y, ring)) continue;
       const h = nearestOnPolys([x, y], rings);
-      if (!h || h.d < 9) continue;
+      if (!h || h.d < 6.5) continue;
       const flip = h.ex < 0 || (h.ex === 0 && h.ey < 0) ? -1 : 1;
       out.push({ x, y, ux: h.ex * flip, uy: h.ey * flip, kind });
       if (out.length >= max) return out;

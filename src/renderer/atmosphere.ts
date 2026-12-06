@@ -125,8 +125,8 @@ export class AtmosphereLayer {
       : phen.snow !== "none" || phen.rain !== "none"
         ? 0.15
         : palette.night > 0.5
-          ? 0.05
-          : 0.11;
+          ? 0.04
+          : 0.035;
     for (const c of this.clouds) {
       const cx = (((c.x + nowSec * c.speed) % 1.3) - 0.15) * w;
       const cy = c.y * h;

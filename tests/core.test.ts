@@ -1080,10 +1080,10 @@ describe("Airfield stand planning", () => {
     const cells = planRoofCells(terminal, 0.3);
     expect(cells.length).toBeGreaterThan(5);
     for (const c of cells) {
-      expect(c.x).toBeGreaterThan(8);
-      expect(c.x).toBeLessThan(392);
-      expect(c.y).toBeGreaterThan(8);
-      expect(c.y).toBeLessThan(52);
+      expect(c.x).toBeGreaterThan(6);
+      expect(c.x).toBeLessThan(394);
+      expect(c.y).toBeGreaterThan(6);
+      expect(c.y).toBeLessThan(54);
     }
   });
 });

@@ -457,30 +457,8 @@ export class AirportMapLayer {
         ],
       ];
       worldRoutes = icnRoutes.map(toPts);
-    } else {
-      // Data-driven apron GSE loops derived from largest terminal building perimeters
-      const terminals = this.buildings
-        .filter((b) => b.isTerminal)
-        .sort((a, b) => Math.abs(signedArea(b.pts)) - Math.abs(signedArea(a.pts)))
-        .slice(-4);
-      for (const b of terminals) {
-        let minX = Infinity, maxX = -Infinity, minY = Infinity, maxY = -Infinity;
-        for (const [x, y] of b.pts) {
-          if (x < minX) minX = x;
-          if (x > maxX) maxX = x;
-          if (y < minY) minY = y;
-          if (y > maxY) maxY = y;
-        }
-        const pad = 28;
-        worldRoutes.push([
-          [minX - pad, minY - pad],
-          [maxX + pad, minY - pad],
-          [maxX + pad, maxY + pad],
-          [minX - pad, maxY + pad],
-          [minX - pad, minY - pad],
-        ]);
-      }
     }
+    // Other airports: parked ground equipment is drawn per stand; no free-roaming loops across grass.
 
     const loops: GseLoop[] = [];
     for (let r = 0; r < worldRoutes.length; r++) {
@@ -522,9 +500,9 @@ export class AirportMapLayer {
     return {
       k,
       land: m("#BDB89B", "#1C2635"),
-      grass: m("#7C8C40", "#182C2B"),
-      apron: m("#DCB494", "#253044"),
-      apronEdge: m("#C39C7C", "#34445C"),
+      grass: m("#7F9440", "#182C2B"),
+      apron: m("#E3BE9F", "#253044"),
+      apronEdge: m("#C9A283", "#34445C"),
       asphalt: m("#66686A", "#1A2433"),
       shoulder: m("#7F807E", "#222E40"),
       parking: m("#8A8B88", "#1E2838"),
@@ -607,6 +585,7 @@ export class AirportMapLayer {
         ctx.stroke();
       }
       if (camera.zoom >= 0.3 && this.aprons.length > 0) this.drawApronJoints(ctx, px, t.k);
+      if (camera.zoom >= 0.6 && this.parking.length > 0) this.drawParkingBays(ctx, px, t.k);
 
       // 5. Airport access roads
       ctx.lineCap = "round";
@@ -689,7 +668,7 @@ export class AirportMapLayer {
     const cx = (minX + maxX) / 2;
     const cy = (minY + maxY) / 2;
     const half = Math.hypot(maxX - minX, maxY - minY) / 2;
-    const step = Math.max(30, Math.ceil(half / 150) * 10);
+    const step = px > 2 ? 60 : 30;
     ctx.translate(cx, cy);
     ctx.rotate(this.runways[0]?.angRad ?? 0);
     ctx.lineWidth = Math.max(0.5, px);
@@ -706,6 +685,58 @@ export class AirportMapLayer {
         ctx.lineTo(v + offset, half);
       }
       ctx.stroke();
+    }
+    ctx.restore();
+  }
+
+  /** Bay rows across the car parks. */
+  private drawParkingBays(ctx: CanvasRenderingContext2D, px: number, night: number): void {
+    ctx.save();
+    ctx.strokeStyle = night > 0.5 ? "rgba(170,190,220,0.10)" : "rgba(255,255,255,0.26)";
+    ctx.lineWidth = Math.max(0.25, 0.7 * px);
+    for (const pk of this.parking) {
+      let minX = Infinity;
+      let minY = Infinity;
+      let maxX = -Infinity;
+      let maxY = -Infinity;
+      let ax = 1;
+      let ay = 0;
+      let longest = 0;
+      for (let i = 0; i < pk.length; i++) {
+        const a = pk[i];
+        const b = pk[(i + 1) % pk.length];
+        if (a[0] < minX) minX = a[0];
+        if (a[0] > maxX) maxX = a[0];
+        if (a[1] < minY) minY = a[1];
+        if (a[1] > maxY) maxY = a[1];
+        const len = Math.hypot(b[0] - a[0], b[1] - a[1]);
+        if (len > longest) {
+          longest = len;
+          ax = (b[0] - a[0]) / len;
+          ay = (b[1] - a[1]) / len;
+        }
+      }
+      const half = Math.hypot(maxX - minX, maxY - minY) / 2;
+      if (half < 20 || half > 700) continue;
+      ctx.save();
+      this.tracePoly(ctx, pk, true);
+      ctx.clip();
+      ctx.translate((minX + maxX) / 2, (minY + maxY) / 2);
+      ctx.rotate(Math.atan2(ay, ax));
+      ctx.beginPath();
+      // Rows 17 m apart: a double line of bays, then the aisle
+      for (let v = -half; v <= half; v += 17) {
+        ctx.moveTo(-half, v);
+        ctx.lineTo(half, v);
+        if (px < 1.2) {
+          for (let u = -half; u <= half; u += 2.7) {
+            ctx.moveTo(u, v - 5);
+            ctx.lineTo(u, v + 5);
+          }
+        }
+      }
+      ctx.stroke();
+      ctx.restore();
     }
     ctx.restore();
   }
@@ -1647,8 +1678,8 @@ export class AirportMapLayer {
 
     if (b.roofCells.length > 0 && camera.zoom >= 0.3) {
       const kinds: Array<[0 | 1, string, number, number]> = [
-        [0, t.panel, 5.8, 3.7],
-        [1, t.skylight, 4.4, 2.6],
+        [0, t.panel, 5.6, 3.6],
+        [1, t.skylight, 4.2, 2.4],
       ];
       for (const [kind, color, hl, hw] of kinds) {
         ctx.fillStyle = color;
@@ -1679,11 +1710,11 @@ export class AirportMapLayer {
           const x = c.x + ux;
           const y = c.y + uy;
           for (const k of [-0.5, 0, 0.5]) {
-            ctx.moveTo(x + c.ux * 5.8 * k * 1.3 - c.uy * 3.7, y + c.uy * 5.8 * k * 1.3 + c.ux * 3.7);
-            ctx.lineTo(x + c.ux * 5.8 * k * 1.3 + c.uy * 3.7, y + c.uy * 5.8 * k * 1.3 - c.ux * 3.7);
+            ctx.moveTo(x + c.ux * 5.6 * k * 1.3 - c.uy * 3.6, y + c.uy * 5.6 * k * 1.3 + c.ux * 3.6);
+            ctx.lineTo(x + c.ux * 5.6 * k * 1.3 + c.uy * 3.6, y + c.uy * 5.6 * k * 1.3 - c.ux * 3.6);
           }
-          ctx.moveTo(x - c.ux * 5.8, y - c.uy * 5.8);
-          ctx.lineTo(x + c.ux * 5.8, y + c.uy * 5.8);
+          ctx.moveTo(x - c.ux * 5.6, y - c.uy * 5.6);
+          ctx.lineTo(x + c.ux * 5.6, y + c.uy * 5.6);
         }
         ctx.stroke();
       }
