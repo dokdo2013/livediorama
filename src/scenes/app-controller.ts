@@ -2641,7 +2641,7 @@ export class LiveDioramaApp {
       if (mapLayer.hasCableStayedBridge) {
         // Pylons and stays never move: one blit per frame, re-baked only with the static layer's key.
         this.overheadLayer.draw(this.ctx, cam, this.dpr, staticKey, nowMs, (bakeCtx, bakeCamera) =>
-          mapLayer.drawCableStayedStatic(bakeCtx, bakeCamera, palette)
+          mapLayer.drawCableStayedStatic(bakeCtx, bakeCamera, palette, "upper")
         );
         mapLayer.drawCableStayedLights(this.ctx, cam, palette, nowSec);
       }

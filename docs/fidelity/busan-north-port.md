@@ -17,10 +17,11 @@
 
 ## Model and rendering
 
-- `tools/models/busan_bridge.py` (Blender, `build_all.py -- busan_bridge`) builds `public/models/landmark-busan-harbor-bridge-pylon.ldm`: 372 triangles, 11.5 KB, 28 x 76 x 190 m. Pile cap, two straight tapering legs from 30 m either side of the centre line joining at 132 m, under-deck strut at 55-61 m, a single upper shaft for the stay anchorage, cap and obstruction light. Colour `#d9d3c5` (pale grey-beige concrete) instead of pure white.
+- `tools/models/busan_bridge.py` (Blender, `build_all.py -- busan_bridge`) builds the pylon cut at the 64 m deck surface into two files: `landmark-busan-harbor-bridge-pylon-lower.ldm` (240 triangles, 7.6 KB, 30 x 80 x 64 m) and `landmark-busan-harbor-bridge-pylon-upper.ldm` (108 triangles, 3.8 KB, 11.2 x 43.2 x 126 m, top at 190 m). Pile cap, two straight tapering legs from 30 m either side of the centre line joining at 132 m, under-deck strut at 55-61 m, a single upper shaft for the stay anchorage, cap and obstruction light. Concrete `#e4ded0` (pale grey-beige) instead of pure white, on a softly shaded slot so it stays pale on the shadow side.
+- Draw order: deck shadows, then the lower pylon piece (sprite cache blit, after the shadows so they do not cross the legs), then the decks (which hide the legs below them), then deck traffic, then the baked overhead layer with the upper piece and the stays.
 - Deck: road chains crossing the stayed section are lifted to a flat 64 m (the published clearance) and ramp smoothly to the ground ends of the same elevated run. Generic viaduct piers are dropped under the stayed span; the real ends and the two auxiliary piers (60 m from each end) are drawn instead.
 - Stays: 14 per side, two planes, semi-fan: deck anchors at 12.5 m from the centre line, shaft anchors spread over 140-184 m, the outermost stay highest. Back stays reach the auxiliary pier, main-span stays stop 8 m short of midspan.
-- Performance: pylons and stays are painted into a separate static overhead layer (`StaticLayerCache`) that re-bakes only with the scene's static key (lighting step, heading, tilt, model readiness) or when the camera leaves the baked area. Per frame the scene blits that layer once and adds the night glow and blinking obstruction lights (two gradients, two dots). All bridge geometry is computed once when the scene loads. The pylon's sun shadow is part of the ground static layer.
+- Performance: the upper pylons and stays are painted into a separate static overhead layer (`StaticLayerCache`) that re-bakes only with the scene's static key (lighting step, heading, tilt, model readiness) or when the camera leaves the baked area. Per frame the scene blits that layer once, blits the two cached lower-pylon sprites, and adds the night glow and blinking obstruction lights (two gradients, two dots). All bridge geometry is computed once when the scene loads. The pylon's sun shadow is part of the ground static layer.
 - Heights use the scene's existing height exaggeration (`heightScale`), applied identically to deck, pylon mesh (`scale z`) and stays, so they stay aligned at every zoom.
 - `landmarkModelsReady` joins the harbor static key: until the LDM loads (or when WebGL is unavailable) a flat inverted-Y outline is baked, then the layer is rebuilt once with the mesh.
 
@@ -30,5 +31,11 @@
 - Clearance: 64 m (ko) vs 60 m (ja). The deck surface uses 64 m; the strut top is kept at 61 m below it.
 - Stay count per side (14) is a readable estimate, not the real cable count.
 - Night lighting: the bridge has LED lighting, but its colour programme was not confirmed. The previous cool blue-violet glow is kept (now cycling 175-235 deg hue at the pylon) and the baked pylon is shown floodlit pale. Treat colours as unverified.
-- The pylon is drawn after the deck, so at some headings the far leg overlaps the deck edge and deck vehicles pass under the near leg. Sprite resolution is capped by the shared baker (1024 px), so at the closest zoom the 190 m pylon is upscaled about 2x.
-- No browser preview or image review yet. The parent task must inspect the preview at `?scene=busan-north-port&at=129.0649,35.1057,1.5` by day and night and from several headings before claiming a fidelity score.
+- Sprite resolution is capped by the shared baker (1024 px), so at the closest zoom the 190 m pylon is upscaled about 2x.
+
+## Preview review (headless Chromium + SwiftShader on the workbench, image-reading reviewer)
+
+- Views: `?scene=busan-north-port&wx=CLR&at=129.0649,35.1057,{1.2|2.4|0.45}`, `theme=day|night`, heading 0/90/180 deg (keyboard `e`). The pylon mesh baked in WebGL in every rotated view (`?debug=models`).
+- First pass (single mesh, drawn after the deck) scored 3-7: footing painted over the deck, legs below the deck over it, dark grey pylon, cable moire, heavy night glow. Fixed by the split mesh, the shadow/pylon/deck order, the pale light slot, translucent stays and a smaller glow.
+- Final pass: day 7-7.5 (house, close, 90, 180, wide), night 5.5-6. No regressions of the order fixes.
+- Remaining: at night the pylon is flat (the baker's light slots are not face-shaded at night) and about 3x brighter than the scene's near-black night deck; the far leg under the deck ends as a short tab above the footing in the house view; night footing tops read slightly violet; a 1 px line at the deck underside at the closest zoom; stay shadows on the water look busy at 90/180 deg. These are self-review scores, not the ledger's final after-score.

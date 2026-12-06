@@ -9,6 +9,7 @@ import {
   cableStayedPiers,
   layoutCableStayed,
   liftCableStayedDeck,
+  pylonModelPart,
   pylonStations,
   semiFanCables,
 } from "../src/renderer/diorama/cable-stayed";
@@ -174,22 +175,35 @@ describe("Busan North Port scene wiring", () => {
 });
 
 describe("pylon model", () => {
-  it("ships a compact inverted-Y concrete pylon at the published height", () => {
-    const bytes = fs.readFileSync(`public/models/${BUSAN_HARBOR_BRIDGE_PYLON_MODEL}.ldm`);
-    const model = parseLdm(bytes.buffer.slice(bytes.byteOffset, bytes.byteOffset + bytes.byteLength));
-    expect(model.name).toBe(BUSAN_HARBOR_BRIDGE_PYLON_MODEL);
-    expect(model.height).toBe(BUSAN_HARBOR_BRIDGE.pylonHeightM);
-    expect(model.min[2]).toBe(0);
-    expect(model.max[2]).toBeCloseTo(190, 1);
-    // Splayed legs: much wider across the deck than along it.
-    const across = model.max[1] - model.min[1];
-    const along = model.max[0] - model.min[0];
+  const load = (part: "lower" | "upper") => {
+    const bytes = fs.readFileSync(`public/models/${pylonModelPart(BUSAN_HARBOR_BRIDGE_PYLON_MODEL, part)}.ldm`);
+    return { bytes, model: parseLdm(bytes.buffer.slice(bytes.byteOffset, bytes.byteOffset + bytes.byteLength)) };
+  };
+
+  it("ships a compact inverted-Y concrete pylon cut at the deck surface", () => {
+    const lower = load("lower");
+    const upper = load("upper");
+    const deck = BUSAN_HARBOR_BRIDGE.deckHeightM;
+    expect(lower.model.name).toBe(`${BUSAN_HARBOR_BRIDGE_PYLON_MODEL}-lower`);
+    expect(upper.model.name).toBe(`${BUSAN_HARBOR_BRIDGE_PYLON_MODEL}-upper`);
+    // Lower piece: sea to deck; upper piece: deck to the published 190 m top.
+    expect(lower.model.min[2]).toBe(0);
+    expect(lower.model.max[2]).toBeCloseTo(deck, 1);
+    expect(upper.model.min[2]).toBeCloseTo(deck, 1);
+    expect(upper.model.max[2]).toBeCloseTo(BUSAN_HARBOR_BRIDGE.pylonHeightM, 1);
+    expect(upper.model.height).toBe(BUSAN_HARBOR_BRIDGE.pylonHeightM);
+    // Splayed legs: the footing is far wider across the deck than along it, and the legs
+    // still straddle the deck (wider than the deck) where they pass it.
+    const across = lower.model.max[1] - lower.model.min[1];
     expect(across).toBeGreaterThan(2 * BUSAN_PYLON_SHAPE.legBaseHalfSpreadM);
     expect(across).toBeLessThan(90);
-    expect(along).toBeLessThan(35);
-    expect(model.slots.map((s) => s.name)).toEqual(expect.arrayContaining(["concrete", "footing", "beacon"]));
-    expect(model.slots.find((s) => s.name === "concrete")!.color).not.toBe("#ffffff");
-    expect(model.vertexCount % 3).toBe(0);
-    expect(bytes.length).toBeLessThan(40000);
+    expect(lower.model.max[0] - lower.model.min[0]).toBeLessThan(35);
+    expect(upper.model.max[1] - upper.model.min[1]).toBeGreaterThan(2 * BUSAN_HARBOR_BRIDGE.deckHalfWidthM);
+    for (const { model, bytes } of [lower, upper]) {
+      expect(model.slots.map((s) => s.name)).toEqual(expect.arrayContaining(["concrete", "footing", "beacon"]));
+      expect(model.slots.find((s) => s.name === "concrete")!.color).not.toBe("#ffffff");
+      expect(model.vertexCount % 3).toBe(0);
+      expect(bytes.length).toBeLessThan(20000);
+    }
   });
 });

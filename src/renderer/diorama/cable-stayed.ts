@@ -10,8 +10,19 @@
  */
 import type { Chain } from "./polyline";
 
-/** Model file exported into public/models by tools/models/busan_bridge.py. */
+/**
+ * Model base name exported into public/models by tools/models/busan_bridge.py. The pylon ships as
+ * two files cut at the deck surface (`-lower`, `-upper`) so the part under the deck is painted
+ * before the deck and the rest after it.
+ */
 export const BUSAN_HARBOR_BRIDGE_PYLON_MODEL = "landmark-busan-harbor-bridge-pylon";
+
+export type PylonPart = "lower" | "upper";
+
+/** File name of one piece of a split pylon model. */
+export function pylonModelPart(base: string, part: PylonPart): string {
+  return `${base}-${part}`;
+}
 
 export interface CableStayedSpec {
   /** Span lengths from the south-west end to the north-east end (meters). Pylons sit at the two longest-span ends. */
