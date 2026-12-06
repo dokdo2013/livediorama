@@ -149,11 +149,16 @@ export class TvDirector {
   update(vessels, camera) {
     if (!this.enabled || vessels.length === 0) return null;
     const now = Date.now();
+    const { minLat, maxLat, minLon, maxLon } = BUSAN_NORTH_PORT_SCENE.bbox;
+    const inHarbor = vessels.filter(
+      (v) => v.lat >= minLat && v.lat <= maxLat && v.lon >= minLon && v.lon <= maxLon
+    );
+    const candidates = inHarbor.length > 0 ? inHarbor : vessels;
 
-    const moving = vessels
+    const moving = candidates
       .filter((v) => (v.sog || 0) > 0.6)
       .sort((a, b) => (b.length || 0) + (b.sog || 0) * 10 - ((a.length || 0) + (a.sog || 0) * 10));
-    const pool = moving.length > 0 ? moving : vessels.slice(0, 8);
+    const pool = moving.length > 0 ? moving : candidates.slice(0, 8);
 
     const existing = pool.find((v) => v.id === this.currentId);
     if (!existing || now - this.switchedAt > this.dwellMs) {
