@@ -119,11 +119,13 @@ describe("Incheon mapped stands (OSM T1 relation 3917466, T2, concourse relation
     expect(stats.detached).toBe(33);
     expect(stats.linkedStands).toBe(30);
     expect(stands.filter((s) => s.source === "linked")).toHaveLength(30);
-    // 30 linked + 23 concourse gate stands. Four concourse gates sit on the
+    // 30 linked + 25 concourse gate stands. Four concourse gates sit on the
     // rounded end caps, where no stand can be placed from mapped geometry (see
-    // the end-cap test below).
+    // the end-cap test below). The setback search now finds the standoff that
+    // clears the pier for gates that were rejected as "airframe inside the
+    // pier" before, which is two more stands than the 53 measured before it.
     expect(stats.gateEndCap).toBe(4);
-    expect(stands).toHaveLength(53);
+    expect(stands).toHaveLength(55);
     expect(planStands(input)).toEqual(stands);
   });
 
@@ -136,9 +138,9 @@ describe("Incheon mapped stands (OSM T1 relation 3917466, T2, concourse relation
     expect(input.bridges.filter((b) => nearestOnPolys(b[0], input.terminals)!.poly === concourse ||
       nearestOnPolys(b[b.length - 1], input.terminals)!.poly === concourse)).toHaveLength(0);
     expect(stats.gateOnly).toBe(30);
-    expect(stats.gateStands).toBe(23);
+    expect(stats.gateStands).toBe(25);
     const gateStands = stands.filter((s) => s.source === "gate");
-    expect(gateStands).toHaveLength(23);
+    expect(gateStands).toHaveLength(25);
     for (const s of gateStands) {
       const [wall, door] = s.bridges[0];
       expect(s.bridges[0]).toHaveLength(2);
