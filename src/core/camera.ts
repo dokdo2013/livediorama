@@ -46,10 +46,10 @@ export class DioramaCamera {
     this.viewportH = Math.max(1, h);
   }
 
-  fitDefault(centerX = 0, centerY = 0, marginFactor = 0.88): void {
+  fitDefault(centerX = 0, centerY = 0, marginFactor = 0.88, zoomScale = 1.12): void {
     const zx = (this.viewportW * marginFactor) / this.worldBounds.width;
     const zy = (this.viewportH * marginFactor) / this.worldBounds.height;
-    const z = Math.max(this.minZoom, Math.min(this.maxZoom, Math.max(zx, zy) * 1.12));
+    const z = Math.max(this.minZoom, Math.min(this.maxZoom, Math.max(zx, zy) * zoomScale));
     this.targetX = centerX;
     this.targetY = centerY;
     this.targetZoom = z;

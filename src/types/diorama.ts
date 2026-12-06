@@ -176,6 +176,7 @@ export interface SceneManifest {
   bbox: GeoBBox;
   aisBbox: GeoBBox;
   defaultCenter: { lon: number; lat: number };
+  defaultZoomScale?: number;
   weatherStation: string;
   mapUrl: string;
   sampleReplayUrl: string;

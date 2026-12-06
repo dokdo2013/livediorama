@@ -220,7 +220,7 @@ export class LiveDioramaApp {
       this.scene.defaultCenter.lon,
       this.scene.defaultCenter.lat
     );
-    this.camera.fitDefault(center.x, center.y, 0.88);
+    this.camera.fitDefault(center.x, center.y, 0.88, this.scene.defaultZoomScale ?? 1.12);
   }
 
   async start(): Promise<void> {
