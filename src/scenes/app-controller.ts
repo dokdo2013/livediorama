@@ -562,7 +562,8 @@ export class LiveDioramaApp {
         if (announce) {
           this.feed.pushSystem("logSceneSwitched", { scene: this.getSceneName() });
         }
-        this.feed.pushSystem("logAdsbFallback");
+        // A scene with no recorded timetable (Changi) shows live ADS-B only: say so, not "replay".
+        this.feed.pushSystem(flightsPayload?.flights?.length ? "logAdsbFallback" : "logAdsbLiveOnly");
       } else {
         this.mapLayer = null;
         this.airportMapLayer = null;
