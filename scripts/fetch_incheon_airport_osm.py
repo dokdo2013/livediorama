@@ -299,21 +299,27 @@ for wid, (nds, tags) in ways.items():
                     b["name"] = tags.get("name:en") or tags.get("name")
                 layers["buildings"].append(b)
 
+# Main ATC tower: OSM node 3955261484 (aeroway=tower), 100.4 m per the Incheon Airport official blog.
+# Apron tower: OSM node 14418350840. Runway labels sit on each centreline, 450 m in from the threshold
+# of the first designator; the cargo label on the mean of the named cargo terminal buildings.
+# Evidence: docs/fidelity/incheon-airport.md
 landmarks = [
     {"id": "icn-t1", "lat": 37.4488, "lon": 126.4515, "en": "Terminal 1 (T1)", "ko": "제1여객터미널 (T1)", "kind": "terminal"},
     {"id": "icn-concourse", "lat": 37.4562, "lon": 126.4455, "en": "Boarding Concourse", "ko": "탑승동", "kind": "concourse"},
     {"id": "icn-t2", "lat": 37.4683, "lon": 126.4342, "en": "Terminal 2 (T2)", "ko": "제2여객터미널 (T2)", "kind": "terminal"},
-    {"id": "icn-tower", "lat": 37.4525, "lon": 126.4482, "en": "ICN Control Tower (100m)", "ko": "인천공항 관제탑 (100m)", "kind": "station"},
-    {"id": "icn-cargo", "lat": 37.4678, "lon": 126.4508, "en": "Cargo Terminal Complex", "ko": "화물터미널 단지", "kind": "pier"},
-    {"id": "icn-rwy-15l", "lat": 37.4680, "lon": 126.4648, "en": "Runway 15L / 33R", "ko": "활주로 15L / 33R", "kind": "runway"},
-    {"id": "icn-rwy-15r", "lat": 37.4648, "lon": 126.4596, "en": "Runway 15R / 33L", "ko": "활주로 15R / 33L", "kind": "runway"},
-    {"id": "icn-rwy-16l", "lat": 37.4570, "lon": 126.4285, "en": "Runway 16L / 34R", "ko": "활주로 16L / 34R", "kind": "runway"},
-    {"id": "icn-rwy-16r", "lat": 37.4535, "lon": 126.4160, "en": "Runway 16R / 34L", "ko": "활주로 16R / 34L", "kind": "runway"},
+    {"id": "icn-tower", "lat": 37.4609978, "lon": 126.4405567, "en": "ICN Control Tower (100.4m)", "ko": "인천공항 관제탑 (100.4m)", "kind": "station"},
+    {"id": "icn-apron-tower", "lat": 37.4564881, "lon": 126.4446284, "en": "Concourse Apron Tower", "ko": "탑승동 계류장 관제탑", "kind": "tower"},
+    {"id": "icn-cargo", "lat": 37.4665, "lon": 126.4657, "en": "Cargo Terminal Complex", "ko": "화물터미널 단지", "kind": "pier"},
+    {"id": "icn-rwy-15l", "lat": 37.48062, "lon": 126.44313, "en": "Runway 15L / 33R", "ko": "활주로 15L / 33R", "kind": "runway"},
+    {"id": "icn-rwy-15r", "lat": 37.47846, "lon": 126.43932, "en": "Runway 15R / 33L", "ko": "활주로 15R / 33L", "kind": "runway"},
+    {"id": "icn-rwy-16l", "lat": 37.4695, "lon": 126.41854, "en": "Runway 16L / 34R", "ko": "활주로 16L / 34R", "kind": "runway"},
+    {"id": "icn-rwy-16r", "lat": 37.46551, "lon": 126.41632, "en": "Runway 16R / 34L", "ko": "활주로 16R / 34L", "kind": "runway"}
 ]
 
 out = {
     "scene": "incheon-airport",
     "domain": "aviation",
+    "tower": {"lon": 126.4405567, "lat": 37.4609978, "height": 100.4},
     "bbox": {"minLat": S, "minLon": W, "maxLat": N, "maxLon": E},
     "attribution": "Map data © OpenStreetMap contributors",
     "landmarks": landmarks,

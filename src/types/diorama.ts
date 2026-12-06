@@ -59,7 +59,9 @@ export type LandmarkKind =
   | "channel"
   | "station"
   | "runway"
-  | "concourse";
+  | "concourse"
+  /** A secondary airfield tower (apron tower) drawn from the airport landmark table. */
+  | "tower";
 
 export interface GeoBBox {
   minLat: number;

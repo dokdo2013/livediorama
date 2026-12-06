@@ -77,6 +77,90 @@ export interface AirportMapData {
   };
 }
 
+type PrismColors = { top: string; sideLit: string; sideDark: string };
+
+/** A photo-derived Blender landmark that replaces the generic airfield tower. Evidence: docs/fidelity/. */
+export interface AirportTowerModel {
+  /** `public/models/<model>.ldm`, built by tools/models/landmarks.py. */
+  model: string;
+  /** Overall height of the baked mesh in metres. */
+  height: number;
+  /** Callout detail line [en, ko]. */
+  detail: readonly [string, string];
+  /** Width of the sun shadow drawn on the static ground layer (metres). */
+  shadowWidth: number;
+  nightColors?: Readonly<Record<string, string>>;
+  /** Low-detail stand-in while the model loads or without WebGL: [width, depth, z0, z1] boxes. */
+  fallback: ReadonlyArray<{ box: readonly [number, number, number, number]; colors: PrismColors }>;
+}
+
+/** A further baked tower placed by coordinates (e.g. an apron tower). */
+export interface AirportExtraTower extends AirportTowerModel {
+  /** Landmark id carrying its label, and the fallback title. */
+  id: string;
+  title: readonly [string, string];
+  lon: number;
+  lat: number;
+}
+
+/**
+ * Airport landmark table: which scenes replace the generic tower with a baked model, and which
+ * extra towers they show. Scenes not listed keep the generic shaft, cab and rotating beacon.
+ */
+export const AIRPORT_TOWERS: Readonly<Record<string, { main: AirportTowerModel; extra?: readonly AirportExtraTower[] }>> = {
+  "san-francisco-airport": {
+    main: {
+      model: "landmark-sfo-tower",
+      height: 67.36,
+      detail: ["67m · Aluminium shell / blue glass waterfall (photo-derived)", "67m · 알루미늄 외피 / 파란 유리 띠 (사진 기반 근사)"],
+      shadowWidth: 16.8,
+      nightColors: { waterfall: "#4f9cdc" },
+      fallback: [
+        { box: [11, 10, 0, 60], colors: { top: "#e1e4e7", sideLit: "#ccd0d6", sideDark: "#b5bbc3" } },
+        { box: [14, 12, 60, 65], colors: { top: "#dfe2e5", sideLit: "#2e5753", sideDark: "#254842" } },
+      ],
+    },
+  },
+  "incheon-airport": {
+    // Main tower: OSM node 3955261484, 100.4 m (Incheon Airport official blog). docs/fidelity/incheon-airport.md
+    main: {
+      model: "landmark-icn-tower",
+      height: 100.4,
+      detail: ["100.4m · Pale shaft, glazed cab, radome (photo-derived)", "100.4m · 흰 기둥, 유리 관제실, 레이돔 (사진 기반 근사)"],
+      shadowWidth: 11,
+      fallback: [
+        { box: [9, 9, 0, 66], colors: { top: "#dfe1de", sideLit: "#d6d8d4", sideDark: "#b9bcb8" } },
+        { box: [12.4, 12.4, 66, 82.5], colors: { top: "#eef0ee", sideLit: "#3a5559", sideDark: "#2e474c" } },
+        { box: [15.4, 15.4, 82.5, 91], colors: { top: "#eef0ee", sideLit: "#3a5559", sideDark: "#2e474c" } },
+        { box: [18.6, 18.6, 91, 92], colors: { top: "#eef0ee", sideLit: "#eef0ee", sideDark: "#c9ccca" } },
+      ],
+    },
+    extra: [
+      {
+        // OSM node 14418350840 ("계류장 관제탑"). Height is a satellite-shadow estimate, not published.
+        id: "icn-apron-tower",
+        title: ["Concourse Apron Tower", "탑승동 계류장 관제탑"],
+        lon: 126.4446284,
+        lat: 37.4564881,
+        model: "landmark-icn-apron-tower",
+        height: 62,
+        detail: ["~62m (shadow estimate) · Round glazed cab, radome", "약 62m (그림자 추정) · 원형 유리 관제실, 레이돔"],
+        shadowWidth: 6,
+        fallback: [
+          { box: [5, 5, 0, 44], colors: { top: "#dfe2e2", sideLit: "#d4d8d8", sideDark: "#b7bbbb" } },
+          { box: [10.5, 10.5, 44, 50], colors: { top: "#eef0ee", sideLit: "#3a5559", sideDark: "#2e474c" } },
+          { box: [14.8, 14.8, 50, 55.8], colors: { top: "#eef0ee", sideLit: "#3a5559", sideDark: "#2e474c" } },
+        ],
+      },
+    ],
+  },
+};
+
+/** Only control towers are lifted to tower height: hotels and offices named "... Tower" are not. */
+export function isControlTowerBuilding(kind: string, name: string): boolean {
+  return kind === "tower" || /control tower|\batc\b|관제탑/i.test(name);
+}
+
 interface ProjectedRunway {
   pts: Pt[];
   ref: string;
@@ -221,7 +305,9 @@ export class AirportMapLayer {
   private readonly gseLoops: GseLoop[];
   private readonly towerPos: Pt;
   private readonly towerHeight: number;
-  private readonly isSfoTower: boolean;
+  /** Baked model replacing the generic tower (airport landmark table), or null. */
+  private readonly towerModel: AirportTowerModel | null;
+  private readonly extraTowers: Array<AirportExtraTower & { x: number; y: number }>;
   private readonly landmarks: ProjectedLandmark[];
 
   constructor(data: AirportMapData, projection: LocalProjection) {
@@ -298,7 +384,7 @@ export class AirportMapLayer {
         const [cx, cy] = centroid(ring);
         const kind = (b.kind ?? "yes").toLowerCase();
         const name = b.name ?? "";
-        const isTower = kind === "tower" || name.toLowerCase().includes("tower");
+        const isTower = isControlTowerBuilding(kind, name);
         const isTerminal =
           kind === "terminal" ||
           kind === "transportation" ||
@@ -356,7 +442,12 @@ export class AirportMapLayer {
       return { ...lm, x: p.x, y: p.y };
     });
 
-    this.isSfoTower = data.scene === "san-francisco-airport";
+    const towers = AIRPORT_TOWERS[data.scene];
+    this.towerModel = towers?.main ?? null;
+    this.extraTowers = (towers?.extra ?? []).map((t) => {
+      const p = projection.lonLatToWorld(t.lon, t.lat);
+      return { ...t, x: p.x, y: p.y };
+    });
 
     // Resolve signature ATC Control Tower coordinates & height from scene data or station landmark
     const towerLm = this.landmarks.find((l) => l.kind === "station");
@@ -512,13 +603,14 @@ export class AirportMapLayer {
           [126.4352, 37.4694],
           [126.4310, 37.4666],
         ],
-        // Cargo Terminal Ramp service corridor
+        // Cargo apron (OSM "화물계류장1") service loop, 30% in from its edges. The former loop
+        // crossed runways 15L/15R between the passenger and cargo areas.
         [
-          [126.4478, 37.4658],
-          [126.4518, 37.4674],
-          [126.4535, 37.4702],
-          [126.4492, 37.4692],
-          [126.4478, 37.4658],
+          [126.46486, 37.46420],
+          [126.46320, 37.46606],
+          [126.47120, 37.47057],
+          [126.47286, 37.46872],
+          [126.46486, 37.46420],
         ],
       ];
       worldRoutes = icnRoutes.map(toPts);
@@ -1218,7 +1310,9 @@ export class AirportMapLayer {
 
   /** Part of the static cache key, so the fallback is replaced after async loading. */
   get landmarkModelsReady(): boolean {
-    return !this.isSfoTower || Boolean(sharedModelSprites().library.get("landmark-sfo-tower"));
+    const lib = sharedModelSprites().library;
+    const names = [this.towerModel?.model, ...this.extraTowers.map((t) => t.model)];
+    return names.every((name) => !name || Boolean(lib.get(name)));
   }
 
   /** Aircraft parked at the gates as real 3D models (screen space, call after the static layer). */
@@ -1279,44 +1373,18 @@ export class AirportMapLayer {
     const rBase = 12;
     const rCab = 21;
 
-    ctx.save();
-    // Long dramatic sun shadow of the 100m tower
-    ctx.strokeStyle = `rgba(10, 18, 28, ${(0.36 * cast.strength).toFixed(2)})`;
-    ctx.lineWidth = rBase * 1.4;
-    ctx.lineCap = "round";
-    ctx.beginPath();
-    ctx.moveTo(tx, ty);
-    ctx.lineTo(tx + cast.dx * h, ty + cast.dy * h);
     if (mode === "shadow") {
-      ctx.stroke();
-      ctx.restore();
+      // Long dramatic sun shadow of every tower (static ground layer)
+      this.drawTowerShadow(ctx, cast, tx, ty, h, this.towerModel?.shadowWidth ?? rBase * 1.4);
+      for (const t of this.extraTowers) this.drawTowerShadow(ctx, cast, t.x, t.y, t.height, t.shadowWidth);
+      return;
+    }
+    if (this.towerModel) {
+      this.drawTowerModel(ctx, camera, palette, cast, this.towerModel, tx, ty);
       return;
     }
 
-    if (this.isSfoTower) {
-      const d = camera.toScreenGround(1, 0);
-      const baked = sharedModelSprites().get("landmark-sfo-tower", {
-        angle: Math.atan2(d.y, d.x), pitch: camera.pitch, lift: camera.lift,
-        ppm: quantisePpm(Math.min(8, Math.max(.6, camera.zoom * 2))),
-        night: palette.night > .35, shadow: false,
-        colors: palette.night > .35 ? { waterfall: "#4f9cdc" } : undefined,
-      });
-      if (baked) {
-        // Undo only the ground-plane linear transform, preserving the cache's DPR.
-        ctx.translate(tx, ty);
-        ctx.rotate(-camera.rotation);
-        ctx.scale(1, 1 / camera.pitch);
-        ctx.drawImage(baked.sprite as CanvasImageSource, -baked.radius, -baked.radius, baked.radius * 2, baked.radius * 2);
-        ctx.restore();
-        return;
-      }
-      // Honest low-detail loading/WebGL fallback, at the corrected footprint.
-      drawPrism(ctx, boxRing(tx, ty, 1, 0, 11, 10), 0, 60, up, camera.towardViewer(), cast, { top: "#e1e4e7", sideLit: "#ccd0d6", sideDark: "#b5bbc3" });
-      drawPrism(ctx, boxRing(tx, ty, 1, 0, 14, 12), 60, 65, up, camera.towardViewer(), cast, { top: "#dfe2e5", sideLit: "#2e5753", sideDark: "#254842" });
-      ctx.restore();
-      return;
-    }
-
+    ctx.save();
     // Concrete tapered shaft
     ctx.strokeStyle = palette.night > 0.45 ? "#384B66" : "#CFC8BA";
     ctx.lineWidth = rBase * 1.5;
@@ -1351,6 +1419,55 @@ export class AirportMapLayer {
     ctx.beginPath();
     ctx.arc(capX, capY, rCab * 0.72, 0, Math.PI * 2);
     ctx.fill();
+    ctx.restore();
+  }
+
+  private drawTowerShadow(ctx: CanvasRenderingContext2D, cast: ShadowCast, x: number, y: number, h: number, width: number): void {
+    ctx.save();
+    ctx.strokeStyle = `rgba(10, 18, 28, ${(0.36 * cast.strength).toFixed(2)})`;
+    ctx.lineWidth = width;
+    ctx.lineCap = "round";
+    ctx.beginPath();
+    ctx.moveTo(x, y);
+    ctx.lineTo(x + cast.dx * h, y + cast.dy * h);
+    ctx.stroke();
+    ctx.restore();
+  }
+
+  /** A baked tower model on the static block layer, or its honest low-detail stand-in. */
+  private drawTowerModel(
+    ctx: CanvasRenderingContext2D,
+    camera: DioramaCamera,
+    palette: ResolvedMapPalette,
+    cast: ShadowCast,
+    tower: AirportTowerModel,
+    tx: number,
+    ty: number
+  ): void {
+    ctx.save();
+    const night = palette.night > 0.35;
+    const d = camera.toScreenGround(1, 0);
+    const baked = sharedModelSprites().get(tower.model, {
+      angle: Math.atan2(d.y, d.x), pitch: camera.pitch, lift: camera.lift,
+      ppm: quantisePpm(Math.min(8, Math.max(0.6, camera.zoom * 2))),
+      night, shadow: false,
+      colors: night ? tower.nightColors : undefined,
+    });
+    if (baked) {
+      // Undo only the ground-plane linear transform, preserving the cache's DPR.
+      ctx.translate(tx, ty);
+      ctx.rotate(-camera.rotation);
+      ctx.scale(1, 1 / camera.pitch);
+      ctx.drawImage(baked.sprite as CanvasImageSource, -baked.radius, -baked.radius, baked.radius * 2, baked.radius * 2);
+      ctx.restore();
+      return;
+    }
+    const up = camera.upVector();
+    const view = camera.towardViewer();
+    for (const part of tower.fallback) {
+      const [w, dpt, z0, z1] = part.box;
+      drawPrism(ctx, boxRing(tx, ty, 1, 0, w, dpt), z0, z1, up, view, cast, part.colors);
+    }
     ctx.restore();
   }
 
@@ -1501,7 +1618,7 @@ export class AirportMapLayer {
       }
     }
 
-    if (!this.isSfoTower) {
+    if (!this.towerModel) {
       // 4. Rotating civilian airport beacon on top of Control Tower (alternating green & white flash)
       const beaconPos = camera.worldToScreen(this.towerPos[0], this.towerPos[1], this.towerHeight + 12);
       const spin = nowSec * 2.2;
@@ -1552,7 +1669,9 @@ export class AirportMapLayer {
       const z =
         lm.kind === "station"
           ? this.towerHeight + 16
-          : lm.kind === "terminal" || lm.kind === "concourse"
+          : lm.kind === "tower"
+            ? (this.extraTowers.find((t) => t.id === lm.id)?.height ?? 60) + 14
+            : lm.kind === "terminal" || lm.kind === "concourse"
             ? 34
             : 6;
       const p = camera.worldToScreen(lm.x, lm.y, z);
@@ -1568,7 +1687,7 @@ export class AirportMapLayer {
         py: p.sy,
         width: tw,
         height: 19,
-        priority: lm.kind === "terminal" || lm.kind === "concourse" ? 550 : lm.kind === "station" ? 480 : 320,
+        priority: lm.kind === "terminal" || lm.kind === "concourse" ? 550 : lm.kind === "station" ? 480 : lm.kind === "tower" ? 400 : 320,
         isSelected: false,
       });
     }
@@ -1654,6 +1773,12 @@ export class AirportMapLayer {
       depth: camera.depthOf(this.towerPos[0], this.towerPos[1]),
       draw: () => this.drawSignatureControlTower(ctx, camera, palette, cast, "body"),
     });
+    for (const tower of this.extraTowers) {
+      items.push({
+        depth: camera.depthOf(tower.x, tower.y),
+        draw: () => this.drawTowerModel(ctx, camera, palette, cast, tower, tower.x, tower.y),
+      });
+    }
     items.sort((a, b) => a.depth - b.depth);
     for (const it of items) it.draw();
   }
@@ -1852,14 +1977,29 @@ export class AirportMapLayer {
       return {
         title: lm ? [lm.en, lm.ko] : ["ATC Control Tower", "공항 관제탑"],
         detail: [
-          this.isSfoTower ? "67m · Aluminium shell / blue glass waterfall (photo-derived)" : `${Math.round(this.towerHeight)}m · Rotating Green/White Beacon`,
-          this.isSfoTower ? "67m · 알루미늄 외피 / 파란 유리 띠 (사진 기반 근사)" : `높이 ${Math.round(this.towerHeight)}m · 회전 항공등대`,
+          this.towerModel ? this.towerModel.detail[0] : `${Math.round(this.towerHeight)}m · Rotating Green/White Beacon`,
+          this.towerModel ? this.towerModel.detail[1] : `높이 ${Math.round(this.towerHeight)}m · 회전 항공등대`,
         ],
         x: this.towerPos[0],
         y: this.towerPos[1],
         z: this.towerHeight + 8,
         noExaggeration: true,
       };
+    }
+
+    for (const tower of this.extraTowers) {
+      const top = camera.worldToScreen(tower.x, tower.y, tower.height - 6);
+      if (Math.hypot(px - top.sx, py - top.sy) <= 20) {
+        const lm = this.landmarks.find((l) => l.id === tower.id);
+        return {
+          title: lm ? [lm.en, lm.ko] : [tower.title[0], tower.title[1]],
+          detail: [tower.detail[0], tower.detail[1]],
+          x: tower.x,
+          y: tower.y,
+          z: tower.height + 4,
+          noExaggeration: true,
+        };
+      }
     }
 
     // 2. Extruded airport buildings & terminals (nearest to viewer first)
