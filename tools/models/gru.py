@@ -42,13 +42,15 @@ def _sq8(z, h):
 
 def build():
     m = Model('landmark-gru-tower', [
-        ('shaft', '#a39c90', 'solid'), ('slot', '#4a4540', 'dark'),
-        ('soffit', '#5e5a55', 'dark'), ('head', '#9d978d', 'solid'),
+        ('shaft', '#d4cec2', 'solid'), ('slot', '#4a4540', 'dark'),
+        ('soffit', '#8a847a', 'solid'), ('head', '#cdc7bb', 'solid'),
         ('slit', '#2b2b2b', 'dark'), ('rail', '#c8c8c4', 'solid'),
         ('glass', '#1e2a2e', 'glass'), ('mullion', '#3a3f42', 'dark'),
-        ('roof', '#b5b0a6', 'solid'), ('plant', '#8f8a80', 'solid'),
-        ('radome', '#e9e6dc', 'solid'), ('mast', '#8a8f93', 'dark')])
-    # Shaft 0-33 m: 6 m square of weathered concrete, faint panel joints every ~3.3 m.
+        ('roof', '#d8d3c9', 'solid'), ('plant', '#a9a399', 'solid'),
+        ('radome', '#f4f1e9', 'solid'), ('mast', '#8a8f93', 'dark')])
+    # Shaft 0-33 m: 6 m square of light weathered concrete, faint panel joints every ~3.3 m.
+    # Base colours are lighter than the photo's shaded tone: the shared sprite light halves
+    # faces turned from the sun, and the photos read as light grey concrete on both faces.
     m.loft('shaft', [_sq(0, 3.0), _sq(33.0, 3.0)], smooth=False)
     for sx, sy in [(1, 1), (-1, 1), (-1, -1), (1, -1)]:
         # Dark recessed corner slot (about 1/8 of the face width), full shaft height.
@@ -61,7 +63,7 @@ def build():
     m.loft('soffit', [_sq8(33.0, 3.0), _oct(35.0, 6.4, 5.9)], cap_start=False, smooth=False)
     # Concrete equipment level with a slit window band.
     m.loft('head', [_oct(35.0, 6.4, 5.9), _oct(37.2, 6.4, 5.9)], smooth=False)
-    m.loft('slit', [_oct(36.0, 6.43, 5.93), _oct(36.45, 6.43, 5.93)], cap_start=False, cap_end=False, smooth=False)
+    m.loft('slit', [_oct(35.7, 6.43, 5.93), _oct(36.7, 6.43, 5.93)], cap_start=False, cap_end=False, smooth=False)
     # Narrow balcony slab, then railings around the cab base.
     m.loft('head', [_oct(37.2, 6.75, 6.25), _oct(38.0, 6.75, 6.25)], smooth=False)
     ring = _oct(38.0, 6.65, 6.15)
@@ -70,15 +72,15 @@ def build():
             px, py = x0 + (x1 - x0) * t, y0 + (y1 - y0) * t
             m.cyl('rail', (px, py, 38.0), (px, py, 39.05), 0.04, seg=4, smooth=False)
     m.loft('rail', [_oct(39.0, 6.67, 6.17), _oct(39.1, 6.67, 6.17)], cap_start=False, cap_end=False, smooth=False)
-    # Single glazed cab leaning outward (~12 degrees).
-    m.loft('glass', [_oct(38.0, 5.7, 5.2), _oct(41.0, 6.35, 5.85)], smooth=False)
-    lo, hi = _oct(38.0, 5.72, 5.22), _oct(41.0, 6.37, 5.87)
+    # Single glazed cab leaning outward (~12 degrees). Lit warm at night via AIRPORT_TOWERS lit + cabZ.
+    m.loft('glass', [_oct(38.0, 5.7, 5.2), _oct(42.0, 6.55, 6.05)], smooth=False)
+    lo, hi = _oct(38.0, 5.72, 5.22), _oct(42.0, 6.57, 6.07)
     for a, b in zip(lo, hi):
         m.cyl('mullion', a, b, 0.07, seg=4, smooth=False)
     # Thick overhanging roof fascia.
-    m.loft('roof', [_oct(41.0, 6.95, 6.45), _oct(42.0, 6.95, 6.45)], smooth=False)
+    m.loft('roof', [_oct(42.0, 7.1, 6.6), _oct(43.0, 7.1, 6.6)], smooth=False)
     # Rooftop plant plinth carrying the radome.
-    m.box('plant', -2.6, 2.6, -2.3, 2.3, 42.0, 42.6)
+    m.box('plant', -2.6, 2.6, -2.3, 2.3, 43.0, 43.4)
     # White spherical radome, ~5.4 m diameter, top at 48 m.
     r = 2.7
     cz = H - r * math.sin(5 * math.pi / 12)  # flat cap of the last ring lands exactly on H
@@ -87,10 +89,10 @@ def build():
         phi = -math.pi / 2 + k * math.pi / 12
         rr, z = r * math.cos(phi), cz + r * math.sin(phi)
         secs.append([(rr * math.cos(i * math.tau / 20), rr * math.sin(i * math.tau / 20), z) for i in range(20)])
-    m.loft('radome', [[(0.6 * x, 0.6 * y, 42.6) for x, y, _ in secs[0]]] + secs)
+    m.loft('radome', [[(0.6 * x, 0.6 * y, 43.4) for x, y, _ in secs[0]]] + secs)
     # Thin whip antennas at the roof edge on either side of the radome.
     for x, y, top in [(5.6, 3.2, 47.2), (-5.6, -3.2, 47.0), (-5.0, 3.6, 45.6)]:
-        m.cyl('mast', (x, y, 42.0), (x, y, top), 0.07, seg=4, smooth=False)
+        m.cyl('mast', (x, y, 43.0), (x, y, top), 0.07, seg=4, smooth=False)
     m.export({'class': 'landmark', 'height': H, 'heightApproximate': True,
               'sources': ['https://commons.wikimedia.org/wiki/File:AeroportoGuarulhos_Torre2.jpg',
                           'https://commons.wikimedia.org/wiki/File:Torre_de_Controle_do_Aeroporto_Internacional_de_Guarulhos.jpg',
