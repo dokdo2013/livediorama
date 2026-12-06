@@ -26,7 +26,7 @@ AIRPORT_CONFIGS = {
     "london-heathrow": {
         "bbox": (51.454, -0.496, 51.486, -0.418),
         "tiles": (3, 2),
-        "liveryProfile": "eu",
+        "liveryProfile": "lhr",
         "tower": {"lon": -0.4614, "lat": 51.4718, "height": 87},
         "airportLonRange": (-0.494, -0.422),
         "airportLatRange": (51.456, 51.484),
@@ -62,7 +62,7 @@ AIRPORT_CONFIGS = {
     "dubai-airport": {
         "bbox": (25.232, 55.332, 25.276, 55.402),
         "tiles": (3, 2),
-        "liveryProfile": "me",
+        "liveryProfile": "dxb",
         "tower": {"lon": 55.3568, "lat": 25.2529, "height": 87},
         "airportLonRange": (55.336, 55.398),
         "airportLatRange": (25.236, 25.272),
@@ -97,7 +97,7 @@ AIRPORT_CONFIGS = {
     "tokyo-haneda": {
         "bbox": (35.518, 139.742, 35.576, 139.818),
         "tiles": (3, 2),
-        "liveryProfile": "icn",
+        "liveryProfile": "hnd",
         "tower": {"lon": 139.7848, "lat": 35.5512, "height": 116},
         "airportLonRange": (139.748, 139.814),
         "airportLatRange": (35.520, 35.574),
@@ -134,7 +134,7 @@ AIRPORT_CONFIGS = {
     "paris-cdg": {
         "bbox": (48.990, 2.515, 49.028, 2.596),
         "tiles": (3, 2),
-        "liveryProfile": "eu",
+        "liveryProfile": "cdg",
         "tower": {"lon": 2.5712, "lat": 49.0046, "height": 75},
         "airportLonRange": (2.520, 2.592),
         "airportLatRange": (48.992, 49.026),
@@ -169,7 +169,7 @@ AIRPORT_CONFIGS = {
     "frankfurt-airport": {
         "bbox": (50.012, 8.515, 50.056, 8.602),
         "tiles": (3, 2),
-        "liveryProfile": "eu",
+        "liveryProfile": "fra",
         "tower": {"lon": 8.5628, "lat": 50.0442, "height": 70},
         "airportLonRange": (8.520, 8.598),
         "airportLatRange": (50.014, 50.054),
@@ -203,7 +203,7 @@ AIRPORT_CONFIGS = {
     "new-york-jfk": {
         "bbox": (40.618, -73.816, 40.668, -73.742),
         "tiles": (3, 2),
-        "liveryProfile": "sfo",
+        "liveryProfile": "jfk",
         "tower": {"lon": -73.7881, "lat": 40.6442, "height": 98},
         "airportLonRange": (-73.812, -73.746),
         "airportLatRange": (40.620, 40.665),

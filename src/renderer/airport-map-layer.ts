@@ -1,3 +1,5 @@
+import { SCENE_LIVERY_PROFILES, standLivery, drawTailPattern, type AirportLiveryProfile, type AirlineLivery } from "./diorama/airline-liveries";
+export type { AirportLiveryProfile } from "./diorama/airline-liveries";
 import { LocalProjection } from "../core/projection";
 import type { RenderedAircraft } from "../core/aviation-entities";
 import { aircraftModel } from "./aircraft-sprites";
@@ -52,7 +54,6 @@ export interface AirportGateFeature {
   ref?: string;
 }
 
-export type AirportLiveryProfile = "icn" | "sfo" | "eu" | "me" | "global";
 
 export interface AirportMapData {
   scene: string;
@@ -192,6 +193,7 @@ interface ParkedGateStand {
   x: number;
   y: number;
   headingRad: number;
+  livery: AirlineLivery;
   tailColor: string;
   fuselageColor: string;
   heavy: boolean;
@@ -209,58 +211,6 @@ interface ProjectedLandmark extends LandmarkDef {
   x: number;
   y: number;
 }
-
-const ICN_LIVERIES: ReadonlyArray<{ fuselage: string; tail: string; heavy: boolean }> = [
-  { fuselage: "#5ABCE6", tail: "#0E4DA4", heavy: true },  // Korean Air widebody
-  { fuselage: "#5ABCE6", tail: "#0E4DA4", heavy: false }, // Korean Air narrowbody
-  { fuselage: "#F4F3EE", tail: "#C93232", heavy: true },  // Asiana widebody
-  { fuselage: "#FFFFFF", tail: "#FF5A00", heavy: false }, // Jeju Air
-  { fuselage: "#FFFFFF", tail: "#9CC924", heavy: false }, // Jin Air
-  { fuselage: "#FFFFFF", tail: "#D9232E", heavy: false }, // T'way Air
-  { fuselage: "#FFFFFF", tail: "#C89B3C", heavy: true },  // Emirates / Singapore
-  { fuselage: "#F5F8FC", tail: "#0B2D6E", heavy: true },  // Lufthansa / ANA / Delta
-  { fuselage: "#ECE7DD", tail: "#4D148C", heavy: true },  // Cargo
-];
-
-const SFO_LIVERIES: ReadonlyArray<{ fuselage: string; tail: string; heavy: boolean }> = [
-  { fuselage: "#F7F9FC", tail: "#005DAA", heavy: true },  // United Airlines widebody (B77W/B789)
-  { fuselage: "#F7F9FC", tail: "#005DAA", heavy: false }, // United Airlines narrowbody (B738/B38M)
-  { fuselage: "#FFFFFF", tail: "#01426A", heavy: false }, // Alaska Airlines
-  { fuselage: "#F5F8FC", tail: "#003366", heavy: false }, // Delta Air Lines
-  { fuselage: "#FFFFFF", tail: "#C8102E", heavy: false }, // American / Air Canada
-  { fuselage: "#5ABCE6", tail: "#0E4DA4", heavy: true },  // Korean Air (ICN-SFO)
-  { fuselage: "#FFFFFF", tail: "#C89B3C", heavy: true },  // Singapore Airlines (SIN-SFO)
-  { fuselage: "#F5F8FC", tail: "#0B2D6E", heavy: true },  // Lufthansa / ANA / British Airways
-  { fuselage: "#304CB2", tail: "#E51D23", heavy: false }, // Southwest Airlines
-];
-
-const EU_LIVERIES: ReadonlyArray<{ fuselage: string; tail: string; heavy: boolean }> = [
-  { fuselage: "#F7F9FC", tail: "#075AAA", heavy: true },  // British Airways widebody
-  { fuselage: "#F7F9FC", tail: "#075AAA", heavy: false }, // British Airways A320
-  { fuselage: "#FFFFFF", tail: "#C8102E", heavy: true },  // Virgin Atlantic / Swiss / Austrian
-  { fuselage: "#F5F8FC", tail: "#0B2D6E", heavy: false }, // Lufthansa / Air France
-  { fuselage: "#FFFFFF", tail: "#D71921", heavy: true },  // Emirates / Qantas
-  { fuselage: "#5ABCE6", tail: "#0E4DA4", heavy: true },  // Korean Air / KLM
-  { fuselage: "#FFFFFF", tail: "#FF6600", heavy: false }, // easyJet / European LCC
-];
-
-const ME_LIVERIES: ReadonlyArray<{ fuselage: string; tail: string; heavy: boolean }> = [
-  { fuselage: "#FFFFFF", tail: "#D71921", heavy: true },  // Emirates A380 flagship
-  { fuselage: "#FFFFFF", tail: "#D71921", heavy: true },  // Emirates B77W
-  { fuselage: "#F7F9FC", tail: "#0072CE", heavy: false }, // flydubai B738/B38M
-  { fuselage: "#F7F9FC", tail: "#5C0632", heavy: true },  // Qatar / Gulf widebody
-  { fuselage: "#F4EFE6", tail: "#B38A3E", heavy: true },  // Etihad / Singapore
-  { fuselage: "#F5F8FC", tail: "#075AAA", heavy: true },  // British Airways / Lufthansa
-  { fuselage: "#5ABCE6", tail: "#0E4DA4", heavy: true },  // Korean Air
-];
-
-const LIVERY_PROFILES: Record<AirportLiveryProfile, ReadonlyArray<{ fuselage: string; tail: string; heavy: boolean }>> = {
-  icn: ICN_LIVERIES,
-  sfo: SFO_LIVERIES,
-  eu: EU_LIVERIES,
-  me: ME_LIVERIES,
-  global: [...EU_LIVERIES.slice(0, 4), ...SFO_LIVERIES.slice(0, 3), ...ICN_LIVERIES.slice(0, 2)],
-};
 
 /** Boarding bridge tube: underside and top heights above the apron (meters). */
 const BRIDGE_Z0 = 4.2;
@@ -312,13 +262,7 @@ export class AirportMapLayer {
 
   constructor(data: AirportMapData, projection: LocalProjection) {
     this.sceneId = data.scene;
-    this.liveryProfile =
-      data.liveryProfile ??
-      (data.scene === "incheon-airport"
-        ? "icn"
-        : data.scene === "san-francisco-airport"
-          ? "sfo"
-          : "global");
+    this.liveryProfile = SCENE_LIVERY_PROFILES[data.scene] ?? data.liveryProfile ?? "global";
     const toWorld = (pts: [number, number][]): Pt[] =>
       pts.map(([lon, lat]) => {
         const p = projection.lonLatToWorld(lon, lat);
@@ -489,15 +433,6 @@ export class AirportMapLayer {
   }
 
   private buildParkedStands(): ParkedGateStand[] {
-    const isIcn = this.liveryProfile === "icn";
-    const isSfo = this.liveryProfile === "sfo";
-    const paletteSet = LIVERY_PROFILES[this.liveryProfile] ?? LIVERY_PROFILES.global;
-
-    // T2 is north of the concourse (smaller y in local meters) at ICN; T3/Intl G is north at SFO
-    const t2ThresholdY =
-      this.landmarks.find((l) => l.id === "icn-concourse")?.y ?? -200;
-    const sfoCenterY = this.towerPos[1];
-
     const open = this.jetBridges.filter((j) => !j.closed).map((j) => j.pts);
     const plans = planStands({
       bridges: open,
@@ -515,18 +450,12 @@ export class AirportMapLayer {
         if (p.source === "linked") this.fixedLinkLines.add(line);
       }
       const r = p.seed;
-      let livery = paletteSet[Math.floor(r * paletteSet.length) % paletteSet.length];
-      if (isIcn && p.y < t2ThresholdY - 250) {
-        // ICN Terminal 2 (north): predominantly Korean Air SkyTeam blue widebodies + Delta/AF/KLM
-        livery = r < 0.68 ? ICN_LIVERIES[r < 0.45 ? 0 : 1] : ICN_LIVERIES[7];
-      } else if (isSfo && p.y < sfoCenterY) {
-        // SFO Terminal 3 & International G (north): United Airlines flagship hub + Star Alliance widebodies
-        livery = r < 0.64 ? SFO_LIVERIES[r < 0.42 ? 0 : 1] : SFO_LIVERIES[r < 0.82 ? 7 : 6];
-      }
+      const livery = standLivery(this.liveryProfile, r);
       const stand: ParkedGateStand = {
         x: p.x,
         y: p.y,
         headingRad: p.headingRad,
+        livery,
         fuselageColor: livery.fuselage,
         tailColor: livery.tail,
         heavy: p.heavy,
@@ -1288,8 +1217,7 @@ export class AirportMapLayer {
       ctx.fill();
 
       // Tail fin livery
-      ctx.fillStyle = s.tailColor;
-      ctx.fillRect(-sz * 0.84, -sz * 0.09, sz * 0.28, sz * 0.18);
+      drawTailPattern(ctx, s.livery.pattern, -sz * 0.84, -sz * 0.09, sz * 0.28, sz * 0.18, s.tailColor, s.livery.tailAccent);
 
       // Night tail logo floodlight + cabin strip
       if (palette.night > 0.35) {
@@ -1331,8 +1259,9 @@ export class AirportMapLayer {
         pitch: camera.pitch,
         lift: camera.lift,
         ppm,
-        colors: { fuselage: s.fuselageColor, tail: s.tailColor, tailAccent: s.tailColor },
-        livery: `${s.fuselageColor}${s.tailColor}`,
+        colors: { fuselage: s.livery.fuselage, belly: s.livery.belly, tail: s.livery.tail, tailAccent: s.livery.tailAccent, wings: s.livery.wings, engine: s.livery.engine },
+        tailPattern: s.livery.pattern,
+        livery: `${s.fuselageColor}${s.tailColor}${s.livery.pattern}${s.livery.tailAccent}`,
         night,
       });
       if (!baked) continue;
