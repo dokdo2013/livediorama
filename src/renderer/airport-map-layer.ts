@@ -235,6 +235,11 @@ export class AirportMapLayer {
       return [p.x, p.y];
     });
 
+    this.landmarks = (data.landmarks ?? []).map((lm) => {
+      const p = projection.lonLatToWorld(lm.lon, lm.lat);
+      return { ...lm, x: p.x, y: p.y };
+    });
+
     // Build realistic docked turnaround aircraft spaced cleanly across T1, Concourse, and T2 gates
     this.parkedStands = this.buildParkedStands();
 
@@ -244,11 +249,6 @@ export class AirportMapLayer {
 
     // Animated Apron GSE (Ground Support Equipment) loops around T1, Concourse, and T2 aprons
     this.gseLoops = this.buildGseLoops(projection);
-
-    this.landmarks = (data.landmarks ?? []).map((lm) => {
-      const p = projection.lonLatToWorld(lm.lon, lm.lat);
-      return { ...lm, x: p.x, y: p.y };
-    });
   }
 
   private resolveRunwayEndLabels(ref: string, dx: number, dy: number): [string, string] {
