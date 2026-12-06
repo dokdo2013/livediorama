@@ -274,6 +274,180 @@ export const US_CALIFORNIA: RegionStyle = {
   },
 };
 
+export const GB_LONDON: RegionStyle = {
+  id: "gb-london",
+  label: ["London, UK", "영국 런던"],
+  driveSide: "left",
+  streetMix: [
+    ...privateCars(64),
+    { kind: "taxi", color: "#1C1F24", accent: "#F2C94C", label: ["London black cab", "런던 블랙캡"], share: 9 },
+    { kind: "bus", color: "#DC241F", accent: "#F8F8F8", label: ["London red bus", "런던 빨간 버스"], share: 13 },
+    { kind: "van", color: "#F2F0EA", label: ["Royal Mail / delivery van", "배송 밴"], share: 7 },
+    { kind: "truck", color: "#E6E9EE", label: ["Logistics lorry", "물류 트럭"], share: 7 },
+  ],
+  heavyMix: [
+    ...privateCars(58),
+    { kind: "bus", color: "#DC241F", accent: "#F8F8F8", label: ["London red bus", "런던 버스"], share: 10 },
+    { kind: "bus", color: "#F4F6F8", accent: "#1D4E89", label: ["National Express coach", "고속 코치"], share: 8 },
+    ...BOX_TRUCKS.map((v) => ({ ...v, share: 3.5 })),
+    { kind: "tanker", color: "#B3402F", label: ["Aviation fuel tanker", "항공유 탱크로리"], share: 3 },
+  ],
+  road: { centerLine: "#FFFFFF", laneLine: "#FFFFFF", crosswalks: true },
+  roofs: {
+    tints: [
+      { color: "#7D5245", share: 0.30 },
+      { color: "#58606B", share: 0.24 },
+    ],
+    tankShare: 0.02,
+    tankColors: ["#7A838E"],
+    apartmentNumbers: false,
+  },
+};
+
+export const AE_DUBAI: RegionStyle = {
+  id: "ae-dubai",
+  label: ["Dubai, UAE", "아랍에미리트 두바이"],
+  driveSide: "right",
+  streetMix: [
+    ...privateCars(68),
+    { kind: "taxi", color: "#EFE6D5", accent: "#D71921", label: ["Dubai RTA taxi", "두바이 RTA 택시"], share: 10 },
+    { kind: "bus", color: "#F7F8FA", accent: "#D71921", label: ["RTA city bus", "RTA 시내버스"], share: 8 },
+    { kind: "van", color: "#F4F2EC", label: ["Airport shuttle van", "공항 셔틀 밴"], share: 7 },
+    { kind: "truck", color: "#E8E4DC", label: ["Cargo truck", "화물 트럭"], share: 7 },
+  ],
+  heavyMix: [
+    ...privateCars(62),
+    { kind: "bus", color: "#F7F8FA", accent: "#D71921", label: ["RTA express bus", "RTA 급행버스"], share: 8 },
+    ...BOX_TRUCKS.map((v) => ({ ...v, share: 4 })),
+    { kind: "tanker", color: "#C44536", label: ["Fuel tanker", "연료 탱크로리"], share: 6 },
+  ],
+  road: { centerLine: "#F0B429", laneLine: "#FFFFFF", crosswalks: true },
+  roofs: {
+    tints: [
+      { color: "#C9B99F", share: 0.42 },
+      { color: "#A99B88", share: 0.22 },
+    ],
+    tankShare: 0.08,
+    tankColors: ["#ECE8DF"],
+    apartmentNumbers: false,
+  },
+};
+
+export const SG_SINGAPORE: RegionStyle = {
+  id: "sg-singapore",
+  label: ["Singapore", "싱가포르"],
+  driveSide: "left",
+  streetMix: [
+    ...privateCars(58),
+    { kind: "taxi", color: "#1E5AA8", accent: "#F2C94C", label: ["ComfortDelGro taxi (blue)", "싱가포르 택시 (파랑)"], share: 8 },
+    { kind: "taxi", color: "#F2C94C", accent: "#1E5AA8", label: ["CityCab taxi (yellow)", "싱가포르 택시 (노랑)"], share: 5 },
+    { kind: "bus", color: "#3A9D5C", accent: "#F5F7FA", label: ["Lush Green city bus", "싱가포르 시내버스"], share: 11 },
+    { kind: "truck", color: "#F2F0EA", label: ["Port delivery truck", "항만 배달 트럭"], share: 8 },
+    ...BOX_TRUCKS.map((v) => ({ ...v, share: 1.8 })),
+  ],
+  heavyMix: [
+    ...privateCars(38),
+    ...BOX_TRUCKS.map((v) => ({ ...v, share: 8 })),
+    { kind: "truck", color: "#E2B93B", label: ["PSA prime mover", "PSA 컨테이너 트랙터"], share: 8 },
+    { kind: "tanker", color: "#B3402F", label: ["Bunker fuel tanker", "탱크로리"], share: 4 },
+  ],
+  road: { centerLine: "#FFFFFF", laneLine: "#FFFFFF", crosswalks: true },
+  roofs: {
+    tints: [
+      { color: "#9C5B4A", share: 0.22 },
+      { color: "#6E7B85", share: 0.22 },
+    ],
+    tankShare: 0.06,
+    tankColors: ["#D0D7DE"],
+    apartmentNumbers: false,
+  },
+};
+
+export const CH_ZURICH: RegionStyle = {
+  id: "ch-zurich",
+  label: ["Zurich, Switzerland", "스위스 취리히"],
+  driveSide: "right",
+  streetMix: [
+    ...privateCars(66),
+    { kind: "taxi", color: "#F4F5F7", accent: "#F2C94C", label: ["Zurich taxi", "취리히 택시"], share: 5 },
+    { kind: "bus", color: "#F6F8FA", accent: "#1C5AA6", label: ["VBZ city bus (blue/white)", "VBZ 시내버스"], share: 14 },
+    { kind: "van", color: "#F2F0EA", label: ["Swiss Post van", "스위스 우체국 밴"], share: 8 },
+    { kind: "truck", color: "#E6E9EE", label: ["Delivery truck", "배송 트럭"], share: 7 },
+  ],
+  heavyMix: [
+    ...privateCars(66),
+    { kind: "bus", color: "#F5C400", accent: "#1F2630", label: ["PostAuto yellow coach", "스위스 포스트버스"], share: 12 },
+    { kind: "truck", color: "#F2F0EA", label: ["Cargo truck", "화물 트럭"], share: 14 },
+  ],
+  road: { centerLine: "#FFFFFF", laneLine: "#FFFFFF", crosswalks: true },
+  roofs: {
+    tints: [
+      { color: "#A4533E", share: 0.42 },
+      { color: "#6A6F76", share: 0.18 },
+    ],
+    tankShare: 0,
+    tankColors: [],
+    apartmentNumbers: false,
+  },
+};
+
+export const US_NYC: RegionStyle = {
+  id: "us-nyc",
+  label: ["New York City, USA", "미국 뉴욕"],
+  driveSide: "right",
+  streetMix: [
+    ...privateCars(50),
+    { kind: "taxi", color: "#F7B731", accent: "#1A1E24", label: ["NYC yellow cab", "뉴욕 옐로캡"], share: 20 },
+    { kind: "bus", color: "#F5F7FA", accent: "#0039A6", label: ["MTA city bus", "MTA 시내버스"], share: 12 },
+    { kind: "van", color: "#F2F0EA", label: ["Midtown delivery van", "맨해튼 배송 밴"], share: 10 },
+    { kind: "truck", color: "#DCE1E8", label: ["Box truck", "화물 트럭"], share: 8 },
+  ],
+  heavyMix: [
+    ...privateCars(54),
+    { kind: "taxi", color: "#F7B731", accent: "#1A1E24", label: ["NYC yellow cab", "뉴욕 옐로캡"], share: 14 },
+    { kind: "bus", color: "#F5F7FA", accent: "#0039A6", label: ["MTA express bus", "MTA 급행버스"], share: 14 },
+    { kind: "truck", color: "#E2E6EC", label: ["Freight truck", "화물 트럭"], share: 12 },
+  ],
+  road: { centerLine: "#F2C14E", laneLine: "#FFFFFF", crosswalks: true },
+  roofs: {
+    tints: [
+      { color: "#686E75", share: 0.35 },
+      { color: "#8B7D70", share: 0.20 },
+    ],
+    tankShare: 0.18,
+    tankColors: ["#8C6D4F"],
+    apartmentNumbers: false,
+  },
+};
+
+export const PA_PANAMA: RegionStyle = {
+  id: "pa-panama",
+  label: ["Panama Canal, Panama", "파나마 운하"],
+  driveSide: "right",
+  streetMix: [
+    ...privateCars(66),
+    { kind: "taxi", color: "#F2C94C", accent: "#1F2630", label: ["Panama yellow taxi", "파나마 택시"], share: 9 },
+    { kind: "bus", color: "#F4F6F8", accent: "#F28C28", label: ["MiBus city coach", "파나마 시내버스"], share: 10 },
+    { kind: "truck", color: "#ECEAE4", label: ["Canal support truck", "운하 지원 트럭"], share: 8 },
+    ...BOX_TRUCKS.map((v) => ({ ...v, share: 1.2 })),
+  ],
+  heavyMix: [
+    ...privateCars(50),
+    ...BOX_TRUCKS.map((v) => ({ ...v, share: 6 })),
+    { kind: "tanker", color: "#B3402F", label: ["Fuel tanker", "탱크로리"], share: 4 },
+  ],
+  road: { centerLine: "#F2C14E", laneLine: "#FFFFFF", crosswalks: true },
+  roofs: {
+    tints: [
+      { color: "#A85642", share: 0.32 },
+      { color: "#7C868E", share: 0.18 },
+    ],
+    tankShare: 0.05,
+    tankColors: ["#B0B8C0"],
+    apartmentNumbers: false,
+  },
+};
+
 export const GENERIC_REGION: RegionStyle = {
   id: "generic",
   demand: URBAN_DEMAND,
@@ -301,6 +475,12 @@ export const REGION_STYLES: Record<string, RegionStyle> = {
   [JP_TOKYO.id]: JP_TOKYO,
   [NL_ROTTERDAM.id]: NL_ROTTERDAM,
   [US_CALIFORNIA.id]: US_CALIFORNIA,
+  [GB_LONDON.id]: GB_LONDON,
+  [AE_DUBAI.id]: AE_DUBAI,
+  [SG_SINGAPORE.id]: SG_SINGAPORE,
+  [CH_ZURICH.id]: CH_ZURICH,
+  [US_NYC.id]: US_NYC,
+  [PA_PANAMA.id]: PA_PANAMA,
   [GENERIC_REGION.id]: GENERIC_REGION,
 };
 

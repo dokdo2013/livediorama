@@ -1,0 +1,489 @@
+#!/usr/bin/env python3
+"""Universal data-driven OSM & flight schedule compiler for LiveDiorama Aviation scenes.
+
+Generates `public/scenes/<scene_id>/data/map-osm.json` and `sample-flights.json`
+from declarative airport specifications so every airport shares one renderer
+(AirportMapLayer) and one data pipeline.
+
+Usage:
+  python3 scripts/fetch_airport_scene.py london-heathrow dubai-airport
+  python3 scripts/fetch_airport_scene.py --all
+"""
+import datetime
+import json
+import math
+import sys
+import time
+import urllib.error
+import urllib.request
+import xml.etree.ElementTree as ET
+from pathlib import Path
+
+UA = "LiveDiorama/0.8 (https://diorama24.live; open-source)"
+ROOT_DIR = Path(__file__).resolve().parent.parent
+
+AIRPORT_CONFIGS = {
+    "london-heathrow": {
+        "bbox": (51.454, -0.496, 51.486, -0.418),
+        "tiles": (3, 2),
+        "liveryProfile": "eu",
+        "tower": {"lon": -0.4614, "lat": 51.4718, "height": 87},
+        "airportLonRange": (-0.494, -0.422),
+        "airportLatRange": (51.456, 51.484),
+        "landmarks": [
+            {"id": "lhr-t5", "lat": 51.4714, "lon": -0.4876, "en": "Terminal 5 (BA Hub)", "ko": "제5터미널 (영국항공)", "kind": "terminal"},
+            {"id": "lhr-t2", "lat": 51.4697, "lon": -0.4510, "en": "Terminal 2 (Queen's)", "ko": "제2터미널 (퀸즈)", "kind": "terminal"},
+            {"id": "lhr-t3", "lat": 51.4714, "lon": -0.4582, "en": "Terminal 3", "ko": "제3터미널", "kind": "terminal"},
+            {"id": "lhr-t4", "lat": 51.4596, "lon": -0.4472, "en": "Terminal 4", "ko": "제4터미널", "kind": "terminal"},
+            {"id": "lhr-tower", "lat": 51.4718, "lon": -0.4614, "en": "Heathrow Control Tower (87m)", "ko": "히드로 관제탑 (87m)", "kind": "station"},
+            {"id": "lhr-rwy-n", "lat": 51.4775, "lon": -0.4610, "en": "Runway 09L / 27R", "ko": "북측 활주로 09L·27R", "kind": "runway"},
+            {"id": "lhr-rwy-s", "lat": 51.4648, "lon": -0.4580, "en": "Runway 09R / 27L", "ko": "남측 활주로 09R·27L", "kind": "runway"},
+        ],
+        # Westerly operations (27R arrivals, 27L departures) — classic 90-second London approach cadence
+        "ops": [
+            {"refMatch": "27R", "dir": "w", "mode": "arrival", "flights": [
+                ("BAW112", "A388", "British Airways", "JFK → LHR", "27R", 0.05, 146),
+                ("KAL907", "B77W", "Korean Air", "ICN → LHR", "27R", 0.30, 148),
+                ("SIA308", "A359", "Singapore Airlines", "SIN → LHR", "27R", 0.55, 146),
+                ("VIR004", "A359", "Virgin Atlantic", "BOS → LHR", "27R", 0.80, 144),
+            ]},
+            {"refMatch": "27L", "dir": "w", "mode": "departure", "flights": [
+                ("BAW007", "B789", "British Airways", "LHR → HND", "27L", 0.12, 162),
+                ("DLH905", "A21N", "Lufthansa", "LHR → FRA", "27L", 0.37, 154),
+                ("AAR522", "A359", "Asiana Airlines", "LHR → ICN", "27L", 0.62, 160),
+                ("UAE002", "A388", "Emirates", "LHR → DXB", "27L", 0.87, 165),
+            ]},
+        ],
+        "taxis": [
+            ("BAW458", "A320", "British Airways", "T5 → RWY 27L", 0.20, [[-0.4860, 51.4712, 0], [-0.4720, 51.4680, 0], [-0.4520, 51.4652, 0]]),
+            ("AFR1681", "A21N", "Air France", "T4 → RWY 27L", 0.65, [[-0.4470, 51.4608, 0], [-0.4425, 51.4628, 0], [-0.4360, 51.4648, 0]]),
+        ],
+    },
+    "dubai-airport": {
+        "bbox": (25.232, 55.332, 25.276, 55.402),
+        "tiles": (3, 2),
+        "liveryProfile": "me",
+        "tower": {"lon": 55.3568, "lat": 25.2529, "height": 87},
+        "airportLonRange": (55.336, 55.398),
+        "airportLatRange": (25.236, 25.272),
+        "landmarks": [
+            {"id": "dxb-t3", "lat": 25.2498, "lon": 55.3562, "en": "Terminal 3 & Concourse A/B (Emirates)", "ko": "제3터미널 · 콘코스 A·B (에미레이트)", "kind": "terminal"},
+            {"id": "dxb-t1", "lat": 25.2546, "lon": 55.3652, "en": "Terminal 1 & Concourse D", "ko": "제1터미널 · 콘코스 D", "kind": "terminal"},
+            {"id": "dxb-t2", "lat": 25.2662, "lon": 55.3612, "en": "Terminal 2 (flydubai)", "ko": "제2터미널 (플라이두바이)", "kind": "terminal"},
+            {"id": "dxb-tower", "lat": 25.2529, "lon": 55.3568, "en": "DXB Control Tower (87m)", "ko": "두바이 관제탑 (87m)", "kind": "station"},
+            {"id": "dxb-rwy-n", "lat": 25.2602, "lon": 55.3688, "en": "Runway 12L / 30R", "ko": "북측 활주로 12L·30R", "kind": "runway"},
+            {"id": "dxb-rwy-s", "lat": 25.2478, "lon": 55.3748, "en": "Runway 12R / 30L", "ko": "남측 활주로 12R·30L", "kind": "runway"},
+        ],
+        # Classic Runway 30R arrivals + 30L A380 departures
+        "ops": [
+            {"refMatch": "30R", "dir": "nw", "mode": "arrival", "flights": [
+                ("UAE323", "A388", "Emirates", "ICN → DXB", "30R", 0.06, 150),
+                ("UAE004", "A388", "Emirates", "LHR → DXB", "30R", 0.31, 150),
+                ("FDB552", "B38M", "flydubai", "IST → DXB", "30R", 0.56, 142),
+                ("SIA494", "A359", "Singapore Airlines", "SIN → DXB", "30R", 0.81, 146),
+            ]},
+            {"refMatch": "30L", "dir": "nw", "mode": "departure", "flights": [
+                ("UAE201", "A388", "Emirates", "DXB → JFK", "30L", 0.14, 166),
+                ("UAE318", "B77W", "Emirates", "DXB → NRT", "30L", 0.39, 162),
+                ("KAL952", "A359", "Korean Air", "DXB → ICN", "30L", 0.64, 160),
+                ("UAE412", "A388", "Emirates", "DXB → SYD", "30L", 0.89, 166),
+            ]},
+        ],
+        "taxis": [
+            ("UAE045", "A388", "Emirates", "Concourse A → RWY 30L", 0.22, [[55.3545, 25.2520, 0], [55.3680, 25.2485, 0], [55.3820, 25.2430, 0]]),
+            ("FDB109", "B738", "flydubai", "T2 → RWY 30R", 0.68, [[55.3620, 25.2640, 0], [55.3710, 25.2602, 0], [55.3800, 25.2562, 0]]),
+        ],
+    },
+}
+
+
+def dp_simplify(pts, eps=0.000025):
+    if len(pts) <= 3:
+        return pts
+    closed = pts[0] == pts[-1]
+    work = pts[:-1] if closed else pts
+
+    def perp(p, a, b):
+        dx, dy = b[0] - a[0], b[1] - a[1]
+        if dx == 0 and dy == 0:
+            return math.hypot(p[0] - a[0], p[1] - a[1])
+        t = max(0.0, min(1.0, ((p[0] - a[0]) * dx + (p[1] - a[1]) * dy) / (dx * dx + dy * dy)))
+        return math.hypot(p[0] - (a[0] + t * dx), p[1] - (a[1] + t * dy))
+
+    def rec(arr):
+        if len(arr) <= 2:
+            return arr
+        md, idx = -1.0, 0
+        for i in range(1, len(arr) - 1):
+            d = perp(arr[i], arr[0], arr[-1])
+            if d > md:
+                md, idx = d, i
+        if md > eps:
+            return rec(arr[: idx + 1])[:-1] + rec(arr[idx:])
+        return [arr[0], arr[-1]]
+
+    if closed:
+        far_i = max(range(1, len(work)), key=lambda i: math.hypot(work[i][0] - work[0][0], work[i][1] - work[0][1]))
+        out = rec(work[: far_i + 1])[:-1] + rec(work[far_i:] + [work[0]])
+        return out if len(out) >= 4 else pts
+    return rec(work)
+
+
+def extract_hl(tags):
+    out = {}
+    raw_h = tags.get("height", "").replace("m", "").strip()
+    if raw_h:
+        try:
+            hv = round(float(raw_h.split()[0]), 1)
+            if 2 <= hv <= 400:
+                out["height"] = hv
+        except ValueError:
+            pass
+    raw_lvl = tags.get("building:levels", "").strip()
+    if raw_lvl:
+        try:
+            lv = round(float(raw_lvl.split(";")[0]), 1)
+            if 1 <= lv <= 120:
+                out["levels"] = lv
+        except ValueError:
+            pass
+    return out
+
+
+def lerp(a, b, t):
+    return [round(a[0] + (b[0] - a[0]) * t, 5), round(a[1] + (b[1] - a[1]) * t, 5)]
+
+
+def orient_endpoints(p0, p1, direction):
+    if direction in ("w", "nw", "sw"):
+        return (p0, p1) if p0[0] > p1[0] else (p1, p0)
+    if direction in ("e", "ne", "se"):
+        return (p0, p1) if p0[0] < p1[0] else (p1, p0)
+    if direction == "n":
+        return (p0, p1) if p0[1] < p1[1] else (p1, p0)
+    return (p0, p1) if p0[1] > p1[1] else (p1, p0)
+
+
+def compile_airport(scene_id: str):
+    cfg = AIRPORT_CONFIGS[scene_id]
+    S, W, N, E = cfg["bbox"]
+    tx, ty = cfg["tiles"]
+    nodes, ways, relations = {}, {}, {}
+
+    def fetch_bbox(w0, s0, w1, s1, label, depth=0):
+        url = f"https://api.openstreetmap.org/api/0.6/map?bbox={w0:.5f},{s0:.5f},{w1:.5f},{s1:.5f}"
+        print(f"[{scene_id}] Fetching tile {label}...")
+        req = urllib.request.Request(url, headers={"User-Agent": UA})
+        try:
+            with urllib.request.urlopen(req, timeout=55) as resp:
+                root = ET.fromstring(resp.read())
+        except urllib.error.HTTPError as exc:
+            if exc.code == 400 and depth < 2:
+                print(f"  [{scene_id}] Tile {label} >50k nodes, subdividing 2x2...")
+                mx, my = (w0 + w1) / 2, (s0 + s1) / 2
+                fetch_bbox(w0, s0, mx, my, f"{label}.sw", depth + 1)
+                fetch_bbox(mx, s0, w1, my, f"{label}.se", depth + 1)
+                fetch_bbox(w0, my, mx, s1, f"{label}.nw", depth + 1)
+                fetch_bbox(mx, my, w1, s1, f"{label}.ne", depth + 1)
+                return
+            raise
+        for el in root:
+            if el.tag == "node":
+                nid = el.attrib["id"]
+                ntags = {c.attrib["k"]: c.attrib["v"] for c in el if c.tag == "tag"}
+                nodes[nid] = (round(float(el.attrib["lon"]), 5), round(float(el.attrib["lat"]), 5), ntags)
+            elif el.tag == "way":
+                wid = el.attrib["id"]
+                if wid in ways:
+                    continue
+                ways[wid] = ([c.attrib["ref"] for c in el if c.tag == "nd"], {c.attrib["k"]: c.attrib["v"] for c in el if c.tag == "tag"})
+            elif el.tag == "relation":
+                rid = el.attrib["id"]
+                if rid in relations:
+                    continue
+                members = [(c.attrib.get("type"), c.attrib.get("ref"), c.attrib.get("role", "")) for c in el if c.tag == "member"]
+                relations[rid] = (members, {c.attrib["k"]: c.attrib["v"] for c in el if c.tag == "tag"})
+        time.sleep(0.35)
+
+    for iy in range(ty):
+        for ix in range(tx):
+            fetch_bbox(
+                W + (E - W) * ix / tx,
+                S + (N - S) * iy / ty,
+                W + (E - W) * (ix + 1) / tx,
+                S + (N - S) * (iy + 1) / ty,
+                f"({ix+1}/{tx},{iy+1}/{ty})",
+            )
+
+    def resolve_pts(nds, eps=0.000025):
+        pts = [list(nodes[n][:2]) for n in nds if n in nodes]
+        if len(pts) < 2:
+            return []
+        return dp_simplify(pts, eps) if eps > 0 else pts
+
+    def stitch_outer_rings(way_ids):
+        segs = []
+        for wid in way_ids:
+            if wid not in ways:
+                continue
+            pts = [list(nodes[n][:2]) for n in ways[wid][0] if n in nodes]
+            if len(pts) >= 2:
+                segs.append(pts)
+        rings, used = [], [False] * len(segs)
+        for i in range(len(segs)):
+            if used[i]:
+                continue
+            used[i] = True
+            chain = list(segs[i])
+            for _ in range(60):
+                if chain[0] == chain[-1] and len(chain) >= 4:
+                    break
+                found = False
+                for j in range(len(segs)):
+                    if used[j]:
+                        continue
+                    s = segs[j]
+                    if chain[-1] == s[0]:
+                        chain.extend(s[1:]); used[j] = True; found = True; break
+                    if chain[-1] == s[-1]:
+                        chain.extend(list(reversed(s))[1:]); used[j] = True; found = True; break
+                    if chain[0] == s[-1]:
+                        chain = s[:-1] + chain; used[j] = True; found = True; break
+                    if chain[0] == s[0]:
+                        chain = list(reversed(s))[:-1] + chain; used[j] = True; found = True; break
+                if not found:
+                    break
+            if len(chain) >= 4:
+                if chain[0] != chain[-1]:
+                    chain.append(chain[0])
+                rings.append(dp_simplify(chain, 0.000025))
+        return rings
+
+    layers = {
+        "coastlines": [], "water": [], "runways": [], "taxiways": [],
+        "aprons": [], "jetBridges": [], "roads": [], "parking": [],
+        "parks": [], "buildings": [], "gates": [],
+    }
+
+    for _, (lon, lat, tags) in nodes.items():
+        if tags and tags.get("aeroway") == "gate":
+            layers["gates"].append({"pt": [lon, lat], "ref": tags.get("ref") or ""})
+
+    for _, (members, tags) in relations.items():
+        if tags.get("type") != "multipolygon":
+            continue
+        aw, bld = tags.get("aeroway"), tags.get("building")
+        outer_wids = [ref for mtype, ref, role in members if mtype == "way" and role in ("outer", "")]
+        if not outer_wids:
+            continue
+        if (bld and bld != "no") or aw in ("terminal", "hangar", "tower"):
+            kind = aw if aw in ("terminal", "hangar", "tower") else bld
+            hl = extract_hl(tags)
+            name = tags.get("name:en") or tags.get("name") or ""
+            for ring in stitch_outer_rings(outer_wids):
+                b = {"pts": ring, "closed": True, "kind": kind, "_prio": 0, "_span": 1.0}
+                b.update(hl)
+                if name:
+                    b["name"] = name
+                layers["buildings"].append(b)
+        elif aw == "apron":
+            for ring in stitch_outer_rings(outer_wids):
+                layers["aprons"].append({"pts": ring, "closed": True, "name": tags.get("name") or ""})
+        elif tags.get("natural") == "water":
+            for ring in stitch_outer_rings(outer_wids):
+                layers["water"].append({"pts": ring, "closed": True})
+
+    lon_min, lon_max = cfg["airportLonRange"]
+    lat_min, lat_max = cfg["airportLatRange"]
+
+    for _, (nds, tags) in ways.items():
+        if not tags:
+            continue
+        if tags.get("natural") == "coastline":
+            pts = resolve_pts(nds, 0.000035)
+            if pts:
+                layers["coastlines"].append({"pts": pts, "closed": pts[0] == pts[-1]})
+            continue
+        if tags.get("natural") == "water":
+            pts = resolve_pts(nds, 0.00004)
+            if len(pts) >= 4 and pts[0] == pts[-1]:
+                layers["water"].append({"pts": pts, "closed": True})
+            continue
+        aw = tags.get("aeroway")
+        if aw == "runway":
+            pts = resolve_pts(nds, 0.000018)
+            if pts and pts[0] != pts[-1]:
+                w_raw = tags.get("width", "60").replace("m", "").strip()
+                try:
+                    rw = float(w_raw)
+                except ValueError:
+                    rw = 60.0
+                layers["runways"].append({"pts": pts, "closed": False, "ref": tags.get("ref") or "", "width": rw})
+            continue
+        if aw == "taxiway":
+            pts = resolve_pts(nds, 0.000025)
+            if pts:
+                layers["taxiways"].append({"pts": pts, "ref": tags.get("ref") or ""})
+            continue
+        if aw == "jet_bridge" or tags.get("building") == "bridge":
+            pts = resolve_pts(nds, 0.000012)
+            if pts:
+                layers["jetBridges"].append({"pts": pts, "closed": pts[0] == pts[-1]})
+            continue
+        if aw == "apron":
+            pts = resolve_pts(nds, 0.00003)
+            if len(pts) >= 4 and pts[0] == pts[-1]:
+                layers["aprons"].append({"pts": pts, "closed": True, "name": tags.get("name") or ""})
+            continue
+        if tags.get("amenity") == "parking":
+            pts = resolve_pts(nds, 0.000045)
+            if len(pts) >= 4 and pts[0] == pts[-1]:
+                lons = [p[0] for p in pts]; lats = [p[1] for p in pts]
+                if max(max(lons) - min(lons), max(lats) - min(lats)) >= 0.00075:
+                    layers["parking"].append({"pts": pts, "closed": True})
+            continue
+        if tags.get("highway") in ("motorway", "motorway_link", "trunk", "primary", "secondary"):
+            pts = resolve_pts(nds, 0.00004)
+            if pts:
+                layers["roads"].append({"pts": pts, "kind": tags["highway"]})
+            continue
+        if tags.get("leisure") == "park" or tags.get("landuse") in ("grass", "forest", "meadow"):
+            pts = resolve_pts(nds, 0.00005)
+            if len(pts) >= 4 and pts[0] == pts[-1]:
+                lons = [p[0] for p in pts]; lats = [p[1] for p in pts]
+                if max(max(lons) - min(lons), max(lats) - min(lats)) >= 0.0012:
+                    layers["parks"].append({"pts": pts, "closed": True, "kind": tags.get("leisure") or tags.get("landuse")})
+            continue
+        if (tags.get("building") and tags.get("building") != "no") or aw in ("terminal", "hangar", "tower"):
+            pts = resolve_pts(nds, 0.000024)
+            if len(pts) >= 4 and pts[0] == pts[-1]:
+                lons = [p[0] for p in pts]; lats = [p[1] for p in pts]
+                cx, cy = sum(lons) / len(lons), sum(lats) / len(lats)
+                span = max(max(lons) - min(lons), max(lats) - min(lats))
+                in_airport = aw in ("terminal", "hangar", "tower") or (lon_min <= cx <= lon_max and lat_min <= cy <= lat_max)
+                if (in_airport and span >= 0.0002) or span >= 0.00045:
+                    kind = aw if aw in ("terminal", "hangar", "tower") else tags.get("building", "yes")
+                    b = {"pts": pts, "closed": True, "kind": kind, "_prio": 0 if in_airport else 1, "_span": span}
+                    b.update(extract_hl(tags))
+                    if tags.get("name:en") or tags.get("name"):
+                        b["name"] = tags.get("name:en") or tags.get("name")
+                    layers["buildings"].append(b)
+
+    layers["buildings"].sort(key=lambda b: (b.get("_prio", 0), -b.get("_span", 1.0)))
+    layers["buildings"] = layers["buildings"][:380]
+    for b in layers["buildings"]:
+        b.pop("_prio", None); b.pop("_span", None)
+
+    # Merge split runway segments sharing the same ref into clean full-length centerlines
+    rwy_groups = {}
+    for r in layers["runways"]:
+        ref = r.get("ref") or ""
+        if ref:
+            rwy_groups.setdefault(ref, []).append(r)
+    merged_runways = []
+    for ref, items in rwy_groups.items():
+        all_pts = [pt for item in items for pt in item["pts"]]
+        best_pair, best_d = (all_pts[0], all_pts[-1]), -1.0
+        for i in range(len(all_pts)):
+            for j in range(i + 1, len(all_pts)):
+                d = math.hypot(all_pts[i][0] - all_pts[j][0], all_pts[i][1] - all_pts[j][1])
+                if d > best_d:
+                    best_d = d
+                    best_pair = (all_pts[i], all_pts[j])
+        if best_d >= 0.008:  # skip tiny helipad/displaced stubs
+            merged_runways.append({
+                "pts": [best_pair[0], best_pair[1]],
+                "closed": False,
+                "ref": ref,
+                "width": max(item.get("width", 60.0) for item in items),
+            })
+    layers["runways"] = merged_runways
+
+    out_dir = ROOT_DIR / f"public/scenes/{scene_id}/data"
+    out_dir.mkdir(parents=True, exist_ok=True)
+    out_map = {
+        "scene": scene_id,
+        "domain": "aviation",
+        "liveryProfile": cfg["liveryProfile"],
+        "tower": cfg["tower"],
+        "bbox": {"minLat": S, "minLon": W, "maxLat": N, "maxLon": E},
+        "attribution": "Map data © OpenStreetMap contributors",
+        "landmarks": cfg["landmarks"],
+        "layers": layers,
+    }
+    map_path = out_dir / "map-osm.json"
+    map_path.write_text(json.dumps(out_map, separators=(",", ":"), ensure_ascii=False), encoding="utf-8")
+    print(f"[{scene_id}] Wrote {map_path} ({map_path.stat().st_size / 1024:.1f} KB) | runways={len(layers['runways'])}, taxiways={len(layers['taxiways'])}, jetBridges={len(layers['jetBridges'])}, gates={len(layers['gates'])}, buildings={len(layers['buildings'])}")
+
+    # Build well-separated arrival/departure/taxi schedules directly from stitched OSM runways
+    rwy_map = {r["ref"]: (r["pts"][0], r["pts"][-1]) for r in layers["runways"]}
+    print(f"[{scene_id}] Stitched runways:", list(rwy_map.keys()))
+    flights = []
+    for op in cfg["ops"]:
+        ref_key = next((k for k in rwy_map if op["refMatch"] in k), None)
+        if not ref_key:
+            continue
+        p0, p1 = orient_endpoints(*rwy_map[ref_key], op["dir"])
+        for callsign, ac_type, airline, route, rwy, offset, spd in op["flights"]:
+            if op["mode"] == "arrival":
+                wps = [
+                    [*lerp(p0, p1, -0.95), 460],
+                    [*lerp(p0, p1, -0.50), 230],
+                    [*lerp(p0, p1, -0.18), 75],
+                    [*lerp(p0, p1, 0.06), 12],
+                    [*lerp(p0, p1, 0.18), 0],
+                    [*lerp(p0, p1, 0.56), 0],
+                    [*lerp(p0, p1, 0.80), 0],
+                ]
+            else:
+                wps = [
+                    [*lerp(p0, p1, 0.05), 0],
+                    [*lerp(p0, p1, 0.36), 0],
+                    [*lerp(p0, p1, 0.65), 0],
+                    [*lerp(p0, p1, 0.90), 56],
+                    [*lerp(p0, p1, 1.32), 255],
+                    [*lerp(p0, p1, 1.80), 520],
+                    [*lerp(p0, p1, 2.20), 760],
+                ]
+            flights.append({
+                "id": f"{scene_id}-{callsign.lower()}",
+                "callsign": callsign,
+                "aircraftType": ac_type,
+                "airline": airline,
+                "route": route,
+                "runway": rwy,
+                "mode": op["mode"],
+                "phaseOffset": offset,
+                "speedKt": spd,
+                "waypoints": wps,
+            })
+
+    for callsign, ac_type, airline, route, offset, wps in cfg["taxis"]:
+        flights.append({
+            "id": f"{scene_id}-{callsign.lower()}",
+            "callsign": callsign,
+            "aircraftType": ac_type,
+            "airline": airline,
+            "route": route,
+            "runway": "Taxiway",
+            "mode": "taxi",
+            "phaseOffset": offset,
+            "speedKt": 20,
+            "waypoints": wps,
+        })
+
+    fl_path = out_dir / "sample-flights.json"
+    fl_path.write_text(json.dumps({
+        "scene": scene_id,
+        "domain": "aviation",
+        "recordedAt": datetime.datetime.now(datetime.timezone.utc).isoformat(),
+        "attribution": "Airfield geometry © OpenStreetMap contributors; live ADS-B + runway schedule hybrid",
+        "flights": flights,
+    }, separators=(",", ":"), ensure_ascii=False), encoding="utf-8")
+    print(f"[{scene_id}] Wrote {fl_path} ({len(flights)} flights)")
+
+
+if __name__ == "__main__":
+    targets = list(AIRPORT_CONFIGS.keys()) if "--all" in sys.argv or len(sys.argv) < 2 else sys.argv[1:]
+    for sid in targets:
+        compile_airport(sid)

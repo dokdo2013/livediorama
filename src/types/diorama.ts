@@ -15,16 +15,20 @@ export type LiveSceneId =
   | "incheon-airport"
   | "rotterdam-port"
   | "tokyo-station"
-  | "san-francisco-airport";
-export type BlueprintSceneId =
-  | "shinjuku-busta"
-  | "singapore-strait"
+  | "san-francisco-airport"
   | "london-heathrow"
-  | "zurich-hb"
-  | "new-york-gct"
+  | "dubai-airport"
+  | "singapore-strait"
   | "port-of-los-angeles"
   | "panama-canal"
-  | "dubai-airport";
+  | "zurich-hb"
+  | "new-york-gct"
+  | "shinjuku-busta";
+export type BlueprintSceneId =
+  | "tokyo-haneda"
+  | "paris-cdg"
+  | "hamburg-port"
+  | "sydney-harbour";
 export type SceneId = LiveSceneId;
 export type CatalogSceneId = LiveSceneId | BlueprintSceneId;
 export type ReplaySpeed = 60 | 180 | 360;

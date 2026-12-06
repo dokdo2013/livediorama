@@ -35,9 +35,12 @@ export interface AirportGateFeature {
   ref?: string;
 }
 
+export type AirportLiveryProfile = "icn" | "sfo" | "eu" | "me" | "global";
+
 export interface AirportMapData {
   scene: string;
   domain: "aviation";
+  liveryProfile?: AirportLiveryProfile;
   tower?: { lon: number; lat: number; height?: number };
   bbox: GeoBBox;
   attribution: string;
@@ -126,6 +129,34 @@ const SFO_LIVERIES: ReadonlyArray<{ fuselage: string; tail: string; heavy: boole
   { fuselage: "#304CB2", tail: "#E51D23", heavy: false }, // Southwest Airlines
 ];
 
+const EU_LIVERIES: ReadonlyArray<{ fuselage: string; tail: string; heavy: boolean }> = [
+  { fuselage: "#F7F9FC", tail: "#075AAA", heavy: true },  // British Airways widebody
+  { fuselage: "#F7F9FC", tail: "#075AAA", heavy: false }, // British Airways A320
+  { fuselage: "#FFFFFF", tail: "#C8102E", heavy: true },  // Virgin Atlantic / Swiss / Austrian
+  { fuselage: "#F5F8FC", tail: "#0B2D6E", heavy: false }, // Lufthansa / Air France
+  { fuselage: "#FFFFFF", tail: "#D71921", heavy: true },  // Emirates / Qantas
+  { fuselage: "#5ABCE6", tail: "#0E4DA4", heavy: true },  // Korean Air / KLM
+  { fuselage: "#FFFFFF", tail: "#FF6600", heavy: false }, // easyJet / European LCC
+];
+
+const ME_LIVERIES: ReadonlyArray<{ fuselage: string; tail: string; heavy: boolean }> = [
+  { fuselage: "#FFFFFF", tail: "#D71921", heavy: true },  // Emirates A380 flagship
+  { fuselage: "#FFFFFF", tail: "#D71921", heavy: true },  // Emirates B77W
+  { fuselage: "#F7F9FC", tail: "#0072CE", heavy: false }, // flydubai B738/B38M
+  { fuselage: "#F7F9FC", tail: "#5C0632", heavy: true },  // Qatar / Gulf widebody
+  { fuselage: "#F4EFE6", tail: "#B38A3E", heavy: true },  // Etihad / Singapore
+  { fuselage: "#F5F8FC", tail: "#075AAA", heavy: true },  // British Airways / Lufthansa
+  { fuselage: "#5ABCE6", tail: "#0E4DA4", heavy: true },  // Korean Air
+];
+
+const LIVERY_PROFILES: Record<AirportLiveryProfile, ReadonlyArray<{ fuselage: string; tail: string; heavy: boolean }>> = {
+  icn: ICN_LIVERIES,
+  sfo: SFO_LIVERIES,
+  eu: EU_LIVERIES,
+  me: ME_LIVERIES,
+  global: [...EU_LIVERIES.slice(0, 4), ...SFO_LIVERIES.slice(0, 3), ...ICN_LIVERIES.slice(0, 2)],
+};
+
 /**
  * High-Craft 2.5D Airfield Diorama Renderer (Incheon, San Francisco & global Aviation scenes).
  * Renders multipolygon terminal halls with roof rib detailing & glass night glow,
@@ -135,6 +166,7 @@ const SFO_LIVERIES: ReadonlyArray<{ fuselage: string; tail: string; heavy: boole
  */
 export class AirportMapLayer {
   private readonly sceneId: string;
+  private readonly liveryProfile: AirportLiveryProfile;
   private readonly water: Pt[][];
   private readonly runways: ProjectedRunway[];
   private readonly taxiways: Pt[][];
@@ -153,6 +185,13 @@ export class AirportMapLayer {
 
   constructor(data: AirportMapData, projection: LocalProjection) {
     this.sceneId = data.scene;
+    this.liveryProfile =
+      data.liveryProfile ??
+      (data.scene === "incheon-airport"
+        ? "icn"
+        : data.scene === "san-francisco-airport"
+          ? "sfo"
+          : "global");
     const toWorld = (pts: [number, number][]): Pt[] =>
       pts.map(([lon, lat]) => {
         const p = projection.lonLatToWorld(lon, lat);
@@ -299,9 +338,9 @@ export class AirportMapLayer {
       .filter((b) => b.isTerminal)
       .map((b) => [b.cx, b.cy] as Pt);
 
-    const isIcn = this.sceneId === "incheon-airport";
-    const isSfo = this.sceneId === "san-francisco-airport";
-    const paletteSet = isSfo ? SFO_LIVERIES : ICN_LIVERIES;
+    const isIcn = this.liveryProfile === "icn";
+    const isSfo = this.liveryProfile === "sfo";
+    const paletteSet = LIVERY_PROFILES[this.liveryProfile] ?? LIVERY_PROFILES.global;
 
     // T2 is north of the concourse (smaller y in local meters) at ICN; T3/Intl G is north at SFO
     const t2ThresholdY =

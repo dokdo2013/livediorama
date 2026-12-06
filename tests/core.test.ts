@@ -486,7 +486,7 @@ describe("Seasonality & Atlantic-centered World Atlas", () => {
 });
 
 describe("Multi-domain live scenes & CorridorEntityStore", () => {
-  it("registers 8 global live scenes across Asia, Europe, and Americas", () => {
+  it("registers 16 global live scenes across Asia, Middle East, Europe, and Americas", () => {
     expect(SCENE_LIST.map((s) => s.id)).toEqual([
       "busan-north-port",
       "busan-new-port",
@@ -496,6 +496,14 @@ describe("Multi-domain live scenes & CorridorEntityStore", () => {
       "rotterdam-port",
       "tokyo-station",
       "san-francisco-airport",
+      "london-heathrow",
+      "dubai-airport",
+      "singapore-strait",
+      "port-of-los-angeles",
+      "panama-canal",
+      "zurich-hb",
+      "new-york-gct",
+      "shinjuku-busta",
     ]);
     expect(SEOUL_STATION_SCENE.domain).toBe("rail");
     expect(SEOUL_EXPRESS_BUS_SCENE.domain).toBe("transit");
@@ -506,10 +514,8 @@ describe("Multi-domain live scenes & CorridorEntityStore", () => {
     expect(SAN_FRANCISCO_AIRPORT_SCENE.domain).toBe("aviation");
     expect(SAN_FRANCISCO_AIRPORT_SCENE.region).toBe("us-ca");
     expect(TOKYO_STATION_SCENE.stationLevels?.levels.length).toBeGreaterThanOrEqual(4);
-    expect(SEOUL_STATION_SCENE.seasonalAnchors?.length).toBeGreaterThan(0);
-    expect(SEOUL_EXPRESS_BUS_SCENE.seasonalAnchors?.length).toBeGreaterThan(0);
-    expect(INCHEON_AIRPORT_SCENE.seasonalAnchors?.length).toBeGreaterThan(0);
-    expect(SAN_FRANCISCO_AIRPORT_SCENE.seasonalAnchors?.length).toBeGreaterThan(0);
+    expect(SCENE_LIST.every((s) => Boolean(s.region))).toBe(true);
+    expect(SCENE_LIST.every((s) => (s.seasonalAnchors?.length ?? 0) > 0)).toBe(true);
   });
 
   it("drives snow/rain/fog strictly from live METAR weather codes", () => {
