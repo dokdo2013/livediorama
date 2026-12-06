@@ -168,10 +168,14 @@ does not reproduce the finding.
 
 ## Still open
 
-- **FRA pier 11 (28 gates) draws nothing.** Its gates are attributed to a
-  duplicate footprint, not the pier they are mapped to, so the flank logic never
-  runs for them. Fixing it means merging duplicate terminal rings, which moves
-  every other pier's attribution too.
+- **Duplicate terminal footprints are now one pier for attribution.** OSM draws
+  Frankfurt's Terminal 1 Flugsteig A twice (170 and 159 vertices, 46% of one's
+  vertices inside the other), Heathrow five such pairs and Paris CDG twelve.
+  Without unifying them a duplicate copy showed up as a pier with 0 stands even
+  though it owns no gates: measured, Frankfurt's copy #11 has 0 gate nodes within
+  15 m. `canonical[]` now maps each footprint to the one it duplicates so gate,
+  bridge and stand attribution agree on one id per physical pier. Outlines are
+  not merged, so building clearance and drawing are unchanged.
 - **LHR T5A is 7 of 25 gates.** The rest are end caps (intended, PR #27) and
   airframes crossing a different building.
 - **The T5A bridge bundle overlap is not reproduced by the mapped geometry.**

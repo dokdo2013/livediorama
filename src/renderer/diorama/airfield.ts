@@ -376,6 +376,35 @@ export function planStands(input: StandInput, stats?: StandStats): StandPlan[] {
     heavy: 0, gateDirected: 0, gateSide: 0, gateFacet: 0, gateEndCap: 0,
   };
   if (!terminals.length) return [];
+  /**
+   * One physical pier is often mapped as several overlapping footprint ways:
+   * Frankfurt's Terminal 1 Flugsteig A is drawn twice (170 and 159 vertices,
+   * 46% of one's vertices inside the other), Heathrow has five such pairs and
+   * Paris CDG twelve. Attribution by footprint index then splits one pier's
+   * gates between two ids, and the duplicate copy, which owns no gates of its
+   * own, is listed as a pier with 0 stands.
+   *
+   * `canonical[i]` maps every footprint to the first footprint it duplicates, so
+   * gate, bridge and stand attribution agree on one id per physical pier. The
+   * outlines are never merged geometrically: building clearance and drawing are
+   * unchanged, only attribution is unified.
+   */
+  // A duplicate way shares at least this share of its vertices with the other
+  // footprint. Measured: Frankfurt #10/#11 sit at 0.46/0.50, Heathrow's five
+  // pairs at 0.44-0.51, CDG's twelve at 0.30-0.53; genuinely separate piers of
+  // one terminal are below 0.1 (they touch along a wall, they do not nest).
+  const DUPLICATE_SHARE = 0.3;
+  const canonical: number[] = terminals.map((_, i) => i);
+  for (let i = terminals.length - 1; i >= 0; i--) {
+    for (let j = 0; j < i; j++) {
+      const inner = terminals[i].filter(([x, y]) => pointInPolygon(x, y, terminals[j])).length / terminals[i].length;
+      const outer = terminals[j].filter(([x, y]) => pointInPolygon(x, y, terminals[i])).length / terminals[j].length;
+      if (Math.max(inner, outer) >= DUPLICATE_SHARE) { canonical[i] = canonical[j]; break; }
+    }
+  }
+  /** The id a terminal wall belongs to, so duplicates count as one pier. */
+  const pierOf = (index: number | undefined): number | undefined =>
+    index === undefined ? undefined : canonical[index];
   const inside = (p: Pt) => terminals.some((ring) => pointInPolygon(p[0], p[1], ring));
   const nonTerminal = obstacles.filter((o) => !terminals.includes(o));
   // Building boxes once, so the per-candidate scan rejects by box first.
@@ -459,20 +488,28 @@ export function planStands(input: StandInput, stats?: StandStats): StandPlan[] {
   // mapped bridge switched the fallback off.
   const mappedEnds = new Map<number, number>();
   for (const o of oriented) {
-    const end = nearestOnPolys(o[o.length - 1], terminals)!.poly;
+    const end = pierOf(nearestOnPolys(o[o.length - 1], terminals)?.poly)!;
     mappedEnds.set(end, (mappedEnds.get(end) ?? 0) + 1);
   }
   const mapped = new Set([...mappedEnds].filter(([, n]) => n >= GATE_ONLY_MIN).map(([i]) => i));
+  // Grouped by physical pier, not by footprint: a pier mapped as two overlapping
+  // ways keeps all its gates together, so neither copy is left with too few
+  // gates to qualify and neither is skipped as "already handled".
   const gatesPer = new Map<number, { g: Pt; hit: NearestHit; dir?: number }[]>();
   for (const raw of wallGates) {
     const g = gatePoint(raw);
     const hit = nearestOnPolys(g, terminals)!;
-    if (mapped.has(hit.poly)) continue;
-    gatesPer.set(hit.poly, [...(gatesPer.get(hit.poly) ?? []), { g, hit, dir: gateDirection(raw) }]);
+    const pier = pierOf(hit.poly)!;
+    if (mapped.has(pier)) continue;
+    gatesPer.set(pier, [...(gatesPer.get(pier) ?? []), { g, hit, dir: gateDirection(raw) }]);
   }
-  for (const [poly, list] of gatesPer.entries()) {
+  for (const list of gatesPer.values()) {
     if (list.length < GATE_ONLY_MIN) continue;
-    const ring = terminals[poly];
+    // The footprint the most of this pier's gates land on decides the heading
+    // axis; the pier's other copies describe the same building.
+    const votes = new Map<number, number>();
+    for (const { hit } of list) votes.set(hit.poly, (votes.get(hit.poly) ?? 0) + 1);
+    const ring = terminals[[...votes.entries()].sort((a, b) => b[1] - a[1])[0][0]];
     const axis = pierAxis(ring);
     for (const { g, hit, dir } of list) {
       st.gateOnly++;
@@ -640,13 +677,16 @@ export function planStands(input: StandInput, stats?: StandStats): StandPlan[] {
         // a rounded façade while the wing envelope is a rectangle). Demanding
         // 2 m there rejected nearly every flank gate on Heathrow's T5 piers and
         // Frankfurt's A/J piers, so the served pier allows WALL_SETBACK metres.
-        const servedRing = gate ? terminals[nearestOnPolys(gate.foot, terminals)?.poly ?? -1] : undefined;
+        // The pier this stand is docked to, as every footprint of that pier: a
+        // duplicate way of the same building is the same wall.
+        const servedId = gate ? pierOf(nearestOnPolys(gate.foot, terminals)?.poly) : undefined;
+        const servedRings = servedId === undefined ? [] : terminals.filter((_, i) => canonical[i] === servedId);
         let hitBuilding = false;
         for (const h of hulls) {
           const closed = [...h, h[0]];
           for (let oi = 0; oi < obstacles.length && !hitBuilding; oi++) {
             const o = obstacles[oi];
-            const clear = o === servedRing ? WALL_SETBACK : 2;
+            const clear = servedRings.includes(o as Pt[]) ? WALL_SETBACK : 2;
             if (pathHitsRingBoxed(closed, o, obstacleBoxes[oi], clear)) hitBuilding = true;
             else if (pointInPolygon(o[0][0], o[0][1], h)) hitBuilding = true;
           }
