@@ -10,6 +10,8 @@ import * as gtfs from "../functions/api/_gtfsrt.js";
 import * as ferries from "../functions/api/_ferries.js";
 // @ts-ignore -- JS module without declarations
 import { seoulArrivalEtaSec } from "../functions/api/rail.js";
+// @ts-ignore -- JS module without declarations
+import { cleanCallsign as serverCallsign, cleanRegistration } from "../functions/api/flights.js";
 import {
   describeFlightRoute,
   formatGateLine,
@@ -323,5 +325,15 @@ describe("Aircraft card route formatting", () => {
     expect(rows.find((r) => r.id === "arrival")?.value).toBe("Sched 10:10 · Est 09:52");
     expect(rows.find((r) => r.id === "aircraft")?.value).toBe("B77W · HL8208");
     expect(describeFlightRoute(null, labels, "en-GB")).toEqual([]);
+  });
+});
+
+describe("ADS-B callsign cleaning (/api/flights)", () => {
+  it("drops the six-bit '@' padding of an unset flight ID", () => {
+    expect(serverCallsign("@@@@@@@@")).toBe("");
+    expect(serverCallsign("KAL081  ")).toBe("KAL081");
+    expect(serverCallsign("aar7@@@@")).toBe("AAR7");
+    expect(cleanRegistration(" d-aima ")).toBe("D-AIMA");
+    expect(cleanRegistration("@@@@@@")).toBe("");
   });
 });

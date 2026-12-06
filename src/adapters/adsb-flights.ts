@@ -93,6 +93,19 @@ export interface SampleFlightsPayload {
   flights: SampleFlightSeed[];
 }
 
+/**
+ * Label-safe ADS-B callsign. The six-bit identification alphabet decodes 0 as
+ * "@", so an unset flight ID arrives as "@@@@@@@@" (drawn as a row of circled
+ * glyphs at Incheon). Feeds are cleaned server-side too; edge-cached or relayed
+ * payloads pass through here. Falls back to the registration, then the hex.
+ */
+export function cleanCallsign(callsign: string | null | undefined, registration?: string | null, icao24?: string): string {
+  const cs = String(callsign ?? "").toUpperCase().replace(/[^A-Z0-9]/g, "");
+  if (cs) return cs;
+  const reg = String(registration ?? "").toUpperCase().replace(/[^A-Z0-9-]/g, "").replace(/^-+|-+$/g, "");
+  return reg || String(icao24 ?? "").toUpperCase();
+}
+
 export async function fetchLiveFlights(sceneId: string): Promise<LiveFlightsPayload | null> {
   try {
     const res = await viewportApiFetch(`/api/flights?scene=${encodeURIComponent(sceneId)}`);
