@@ -2,7 +2,7 @@
 
 ## Status
 
-- Before: 0/10, no actual render, URL fell back to Busan North Port. After: **pending image review**, not a completed fidelity score.
+- Before: 0/10, no actual render, URL fell back to Busan North Port. PR #30 preview review: **6/10** (TinySFO = 10). Follow-up PR #35 preview review: **7/10**, see "Follow-up 2026-12-07" below.
 - Real `SceneManifest`, `LiveSceneId`, catalog live entry and OSM bundle now resolve `?scene=singapore-changi`.
 - Shared AirportMapLayer, static caches, stand planner and model tower table, no new animation loop.
 - Shared `/api/flights?scene=singapore-changi` allowlist + ADS-B relay scene tuple; WSSS weather and optional AeroAPI airport enrichment. Empty sample-flights asset, no invented movements labelled live. Actual live reception awaits preview/production validation.
@@ -30,3 +30,30 @@
 - Three runways are geographic features, not a claim that all are simultaneously open for civil operations. T5/airbase planned/construction details deliberately not simulated.
 - No preview image score, no day/night visual regression, no browser GPU shader confirmation or live ADS-B response confirmation in this commit-only subtask. Parent must validate preview and deployment before claiming it is live in production.
 - Landmark labels and apron fleet distribution need actual screenshot inspection. 43 stand plans do not establish every gate's physical accuracy.
+
+
+## Follow-up 2026-12-07 (fix/changi-followup)
+
+Review of PR #30 preview (6/10) listed Jewel massing, tower scale, bridges/stands, labels, night lighting and the "4-runway" log. Evidence and changes:
+
+1. **Jewel dome.** [OSM way 744520551](https://www.openstreetmap.org/way/744520551): `height=37`, `roof:shape=dome`, `roof:height=27`, `roof:material=glass`, `roof:colour=#516272`; footprint PCA 204 × 152 m, long axis 26.2° south of east, area 24,600 m². [Wikipedia, Jewel Changi Airport](https://en.wikipedia.org/wiki/Jewel_Changi_Airport): toroidal glass-and-steel roof of 9,000+ panes spanning 200 × 150 m, sloped oculus as the mouth of the 40 m Rain Vortex; "at night, the glowing dome is visible from surrounding areas". [OSM way 720156415](https://www.openstreetmap.org/way/720156415) (HSBC Rain Vortex pool, ~22 m across) puts the oculus 11.7 m off the footprint centroid. Blender `tools/models/changi.py` → `public/models/landmark-changi-jewel.ldm` (2,012 triangles, 59.5 KB, within the 65 KB landmark budget): 10 m wall + 27 m dome rolling over to a 37 m crown near the rim, roof dishing into an off-centre oculus with a glowing water column, diagrid lattice of two 16-rib spiral families, concrete plinth. Profile curve, oculus radius and rib count are approximations, not a survey. Drawn through the shared airport landmark table (`extra`, static block cache, one baked sprite per heading/zoom bucket); the OSM block is no longer extruded but keeps its footprint for the ground shadow, stand obstacles and picking. At night the dome glass uses the lit-interior shader path and a warm ground halo.
+2. **Control tower scale.** [OSM way 173010406](https://www.openstreetmap.org/way/173010406) v11 still `height=78` (its building:parts reach 81 m with `roof:shape=dome`, consistent with the official 81 m AMSL figure). Kept 78 m. The tower goes through the same `drawTowerModel` path as SFO/ICN (sprite metres × zoom, height × sin(tilt)); a test now checks every airport model's baked height equals its table height. On the PR #30 tower capture the tower measures ~128 px against ~50 px for Jewel's 37 m wall (ratio 2.6 incl. cap), i.e. no half-scale bug; the review's ~85 px estimate compared the shaft to Jewel's whole silhouette.
+3. **Stands and bridges (data side, shared planner untouched).**
+   - Duplicate outline: unnamed [way 744653030](https://www.openstreetmap.org/way/744653030) (`aeroway=terminal`, layer 3, level 1) lies 99.9% inside T1 [way 26561741](https://www.openstreetmap.org/way/26561741). It was extruded twice and offered to the planner as a second terminal. Excluded via `excludeWayIds`.
+   - Closed rings: none in Changi data (87 open jet_bridge ways).
+   - Over-long bridges: 8 mapped jet_bridge ways exceed 60 m (A1 68 m, A2 73 m, A14 61 m, A15 71 m, A16 63 m, ways 173011342 61 m, 173011345 69 m, 547383912 93 m, the last at T4 tagged `highway=footway` with four segments). Planned bridge length p90 at the other mapped airports is 21–53 m (LHR max 38, HND 46, JFK 50, CDG 49 m). Without calibrated imagery these cannot be told apart from fixed walkways plus a bridge, so they are omitted (`maxJetBridgeM: 60`) rather than drawn as 60–93 m tubes. Their gates get no invented stand.
+   - Taxiway intrusion: the renderer now drops a planned stand whose airframe envelope comes within 3 m of a mapped taxiway centre line (Changi C26 at the T1 north pier end; 1 SFO and 2 FRA stands also), as a bounding-box filtered pass after `planStands`; `planStands` itself and its runtime are unchanged.
+   - Result: 87 → 79 bridges, 43 → 38 stands, longest drawn bridge 55 m, nearest airframe-to-taxiway 3 m+. The two "wing overlap" pairs in the review are 46–48 m apart and pass the planner's footprint clearance; they stay.
+4. **T3 piers.** OSM T3 is one `building:part` outline ([way 173010413](https://www.openstreetmap.org/way/173010413)) with two small bumps on the airside face and no separate pier geometry; no A/B pier shape is invented.
+5. **Labels.** Terminal labels moved to the pole of inaccessibility of each OSM outline (≥85 m inside every wall). Tower label shortened to "Changi Control Tower" (height in the callout). Labels that would land on a large baked landmark (Jewel's dome) move to their own foot. Runway labels named exactly `Runway <ref>` follow the view along the centre line, so 02R/20L is named where it is visible. Jewel label sits above the dome (height + 14 m).
+6. **Night lighting.** Taxiway lamps (shared, all airports, baked in the static ground layer, sampled once): green centre-line lamps every 30 m, blue edge lamps every 60 m at ±12.5 m, skipped on aprons. Terminal roof lights read warm at night. Jewel dome glows with a ground halo. Tower cab glow and a steady red obstruction lamp (`cabZ`). The "unknown white dot" was the 20C approach-light flasher sitting alone on the extended centre line (confirmed against the night capture: a row of dim dots ending at the flasher on the 02C/20C extension); approach lights now draw steady white barrettes with a soft sequenced flasher.
+7. **Log.** "Running 4-runway airfield timetable replay" was a shared string; it no longer names a runway count, and scenes with an empty timetable (Changi) log "Live ADS-B only, no timetable replay".
+
+### Review of PR #35 preview: 7/10
+
+Captures `/private/tmp/sin-fu-{wide,tower,t3,night}.png` (day 0.62 / 2.0 / 1.5, night 0.9), read-only Claude review against TinySFO = 10.
+
+- Fixed: Jewel torus and oculus, Jewel night glow, T1/T3 labels inside their roofs, 02R/20L label, taxiway intrusion, 4-runway log, tower cab light.
+- Partly: one long bridge (~85 px in the tower view) and two near-touching wing pairs remain within the planner's clearance; blue edge lamps read, green centre lamps blend with the yellow line; approach lights still read as a row of dots; tower label tail touches the Jewel outline.
+- Tower height: the reviewer again read the cab as lower than Jewel's crown. That is perspective (Jewel is 117 m behind the tower, so its far rim rises higher on screen); the model is 78 m and Jewel 37 m on the same scale (test `scales every airport tower model by the same metre rule`).
+- Remaining (top 5): fragmented apron polygons with ground gaps; no terminal window or landside street lighting at night; Rain Vortex water column barely visible and diagrid reads irregular; one long bridge, two near wing pairs, one stand without a clear bridge; HUD counter 0 vs parked aircraft, log in KST vs SGT clock, "TIMETABLE LIVE" badge vs live-only log.

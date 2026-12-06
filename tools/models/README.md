@@ -6,7 +6,7 @@ these Blender Python scripts from published real-world dimensions, exported to `
     blender -b -P tools/models/build_all.py            # everything
     blender -b -P tools/models/build_all.py -- ships   # one family (road, rail, ships, aircraft)
 
-- `landmarks.py` / `seoul284.py` / `busan_bridge.py`: baked architectural landmarks that replace one
+- `landmarks.py` / `seoul284.py` / `busan_bridge.py` / `changi.py` (Changi tower, Jewel dome): baked architectural landmarks that replace one
   mapped feature in a scene (SFO control tower, Culture Station Seoul 284, Busan Harbor Bridge pylon). Evidence and approximation limits for each
   are in `docs/fidelity/`.
 - `ldm.py`: mesh helpers (boxes, cylinders, lofts, body shells with paint bands) and the exporter.

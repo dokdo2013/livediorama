@@ -95,6 +95,17 @@ export interface AirportTowerModel {
   /** Width of the sun shadow drawn on the static ground layer (metres). */
   shadowWidth: number;
   nightColors?: Readonly<Record<string, string>>;
+  /** Glass glows from a lit interior at night (Jewel's dome), instead of going dark. */
+  lit?: boolean;
+  /** Name of the mapped building this model draws. Its footprint still casts the ground shadow,
+   * blocks stands and answers picks; only the extruded block is replaced. */
+  replaces?: string;
+  /** Height of the glazed cab (m): at night it glows and a red obstruction lamp marks the top. */
+  cabZ?: number;
+  /** Radius (m) of the warm glow the lit building throws on the ground at night. */
+  nightHalo?: number;
+  /** Plan semi-axes (m): other labels are moved off the model's screen box. */
+  footprint?: readonly [number, number];
   /** Low-detail stand-in while the model loads or without WebGL: [width, depth, z0, z1] boxes. */
   fallback: ReadonlyArray<{ box: readonly [number, number, number, number]; colors: PrismColors }>;
 }
@@ -115,13 +126,35 @@ export interface AirportExtraTower extends AirportTowerModel {
 export const AIRPORT_TOWERS: Readonly<Record<string, { main: AirportTowerModel; extra?: readonly AirportExtraTower[] }>> = {
   "singapore-changi": {
     main: {
-      model: "landmark-changi-tower", height: 78, shadowWidth: 12,
-      detail: ["~78m AGL (approx.) · Official 81m is AMSL", "지상고 약78m(근사) · 공식81m는 해발고도"],
+      model: "landmark-changi-tower", height: 78, shadowWidth: 12, cabZ: 74,
+      detail: ["~78m AGL (OSM way 173010406) · Official 81m is AMSL", "지상고 약78m(OSM way 173010406) · 공식81m는 해발고도"],
       fallback: [
         { box: [7.6, 7.6, 0, 64], colors: { top: "#d5bda3", sideLit: "#d5bda3", sideDark: "#ac9a88" } },
         { box: [22, 22, 64, 78], colors: { top: "#c7c9be", sideLit: "#334f50", sideDark: "#2a4243" } },
       ],
     },
+    extra: [
+      {
+        // OSM way 744520551 (height=37, roof:shape=dome, roof:height=27, glass) + Wikipedia 200 x 150 m
+        // toroidal roof and off-centre oculus over the Rain Vortex (OSM way 720156415). tools/models/changi.py
+        id: "sin-jewel",
+        title: ["Jewel Changi", "주얼 창이"],
+        lon: 103.989747,
+        lat: 1.360219,
+        model: "landmark-changi-jewel",
+        height: 37,
+        detail: ["37m (OSM) · Toroidal glass dome 200×150m, Rain Vortex oculus", "37m (OSM) · 200×150m 유리 토러스 돔, 레인 보텍스 오큘러스"],
+        shadowWidth: 0,
+        lit: true,
+        replaces: "Jewel Changi Airport",
+        nightHalo: 125,
+        footprint: [100, 75],
+        fallback: [
+          { box: [150, 110, 0, 10], colors: { top: "#8fa3ad", sideLit: "#516272", sideDark: "#3e4c59" } },
+          { box: [120, 86, 10, 37], colors: { top: "#9fb2bb", sideLit: "#5b6d7c", sideDark: "#46566a" } },
+        ],
+      },
+    ],
   },
   "san-francisco-airport": {
     main: {
@@ -201,6 +234,8 @@ interface ExtrudedAirportBuilding {
   /** Passenger terminal: glazed walls and a detailed roof. */
   glass: boolean;
   roofCells: RoofCell[];
+  /** Drawn by a baked landmark model (AirportTowerModel.replaces): no extruded block. */
+  replaced?: boolean;
 }
 
 interface ParkedGateStand {
@@ -224,6 +259,19 @@ interface GseLoop {
 interface ProjectedLandmark extends LandmarkDef {
   x: number;
   y: number;
+}
+
+/** Shortest distance between segments ab and cd (0 when they cross). */
+function segmentGap(a: Pt, b: Pt, c: Pt, d: Pt): number {
+  const cross = (o: Pt, p: Pt, q: Pt): number => (p[0] - o[0]) * (q[1] - o[1]) - (p[1] - o[1]) * (q[0] - o[0]);
+  const d1 = cross(c, d, a), d2 = cross(c, d, b), d3 = cross(a, b, c), d4 = cross(a, b, d);
+  if (((d1 > 0) !== (d2 > 0)) && ((d3 > 0) !== (d4 > 0))) return 0;
+  const toSeg = (p: Pt, u: Pt, v: Pt): number => {
+    const dx = v[0] - u[0], dy = v[1] - u[1];
+    const t = Math.max(0, Math.min(1, ((p[0] - u[0]) * dx + (p[1] - u[1]) * dy) / (dx * dx + dy * dy || 1)));
+    return Math.hypot(p[0] - u[0] - t * dx, p[1] - u[1] - t * dy);
+  };
+  return Math.min(toSeg(a, c, d), toSeg(b, c, d), toSeg(c, a, b), toSeg(d, a, b));
 }
 
 /** Boarding bridge tube: underside and top heights above the apron (meters). */
@@ -411,6 +459,8 @@ export class AirportMapLayer {
       const p = projection.lonLatToWorld(t.lon, t.lat);
       return { ...t, x: p.x, y: p.y };
     });
+    const replaced = new Set([this.towerModel, ...this.extraTowers].map((t) => t?.replaces).filter(Boolean));
+    for (const b of this.buildings) if (replaced.has(b.name)) b.replaced = true;
 
     // Resolve signature ATC Control Tower coordinates & height from scene data or station landmark
     const towerLm = this.landmarks.find((l) => l.kind === "station");
@@ -466,7 +516,7 @@ export class AirportMapLayer {
       gates: this.gates,
       terminals: this.buildings.filter((b) => b.glass).map((b) => b.pts),
       obstacles: this.buildings.map((b) => b.pts),
-    });
+    }).filter((p) => !this.footprintOnTaxiway(standFootprints(p)));
 
     const occupied: ParkedGateStand[] = [];
     for (const p of plans) {
@@ -492,6 +542,30 @@ export class AirportMapLayer {
       if (p.occupied) occupied.push(stand);
     }
     return occupied;
+  }
+
+  /**
+   * A stand whose airframe reaches within TAXI_CLEAR of a mapped taxiway centre line parks on the
+   * taxiway (Changi C26 at the T1 north pier end, review (3)). Bounding boxes keep this a cheap
+   * one-off pass over the segments near each stand; planStands itself is unchanged.
+   */
+  private footprintOnTaxiway(hulls: Pt[][]): boolean {
+    const TAXI_CLEAR = 3;
+    let x0 = Infinity, y0 = Infinity, x1 = -Infinity, y1 = -Infinity;
+    for (const h of hulls) for (const [x, y] of h) { x0 = Math.min(x0, x); y0 = Math.min(y0, y); x1 = Math.max(x1, x); y1 = Math.max(y1, y); }
+    x0 -= TAXI_CLEAR; y0 -= TAXI_CLEAR; x1 += TAXI_CLEAR; y1 += TAXI_CLEAR;
+    for (const tw of this.taxiways) {
+      for (let k = 0; k + 1 < tw.length; k++) {
+        const a = tw[k], b = tw[k + 1];
+        if (Math.max(a[0], b[0]) < x0 || Math.min(a[0], b[0]) > x1 || Math.max(a[1], b[1]) < y0 || Math.min(a[1], b[1]) > y1) continue;
+        for (const h of hulls) {
+          for (let i = 0; i < h.length; i++) {
+            if (segmentGap(a, b, h[i], h[(i + 1) % h.length]) < TAXI_CLEAR) return true;
+          }
+        }
+      }
+    }
+    return false;
   }
 
   /** The telemetry store remains untouched. Only unsafe ground sprites are
@@ -632,7 +706,8 @@ export class AirportMapLayer {
       fascia: m("#EFE2D3", "#3D5573"),
       base: m("#B9AFA2", "#1E2B3D"),
       panel: m("#444C5C", "#18212E"),
-      skylight: m("#97AAB5", "#4F7696"),
+      // Roof lights over lit terminal halls read warm at night.
+      skylight: m("#97AAB5", "#C7A266"),
       unit: m("#C9CCD0", "#4A5C76"),
       ink: m("#24292F", "#0A1019"),
       bridgeTop: m("#DCDDDC", "#5A7396"),
@@ -739,6 +814,9 @@ export class AirportMapLayer {
         ctx.stroke();
       }
 
+      // 6b. Night taxiway lighting: green centre line, blue edge lamps (baked with the static layer)
+      if (t.k > 0.45 && camera.zoom >= 0.22) this.drawTaxiwayLights(ctx, px, t.k);
+
       // 7. Runways
       for (const r of this.runways) {
         this.drawRunway(ctx, r, palette);
@@ -761,6 +839,71 @@ export class AirportMapLayer {
     }
 
     ctx.restore();
+  }
+
+  /** Lamp positions along every taxiway, sampled once: [x, y] pairs for centre and edge lamps. */
+  private taxiLamps: { centre: Float32Array; edge: Float32Array } | null = null;
+
+  private planTaxiwayLamps(): { centre: Float32Array; edge: Float32Array } {
+    const CENTRE_STEP = 30;
+    const EDGE_STEP = 60;
+    const EDGE_OFFSET = 12.5; // half the 23 m painted asphalt plus a lamp setback
+    const centre: number[] = [];
+    const edge: number[] = [];
+    // Apron taxilanes carry no blue edge lamps: skip edge points that fall on an apron.
+    const boxes = this.aprons.map((a) => {
+      let x0 = Infinity, y0 = Infinity, x1 = -Infinity, y1 = -Infinity;
+      for (const [x, y] of a) { x0 = Math.min(x0, x); y0 = Math.min(y0, y); x1 = Math.max(x1, x); y1 = Math.max(y1, y); }
+      return [x0, y0, x1, y1] as const;
+    });
+    const onApron = (x: number, y: number): boolean =>
+      this.aprons.some((a, i) => {
+        const b = boxes[i];
+        return x >= b[0] && x <= b[2] && y >= b[1] && y <= b[3] && pointInPolygon(x, y, a);
+      });
+    for (const tw of this.taxiways) {
+      let carryC = 0;
+      let carryE = EDGE_STEP / 2;
+      for (let k = 0; k + 1 < tw.length; k++) {
+        const a = tw[k], b = tw[k + 1];
+        const len = Math.hypot(b[0] - a[0], b[1] - a[1]);
+        if (len < 0.01) continue;
+        const ux = (b[0] - a[0]) / len, uy = (b[1] - a[1]) / len;
+        for (let d = carryC; d < len; d += CENTRE_STEP) centre.push(a[0] + ux * d, a[1] + uy * d);
+        carryC = (carryC - len) % CENTRE_STEP;
+        if (carryC < 0) carryC += CENTRE_STEP;
+        for (let d = carryE; d < len; d += EDGE_STEP) {
+          const x = a[0] + ux * d, y = a[1] + uy * d;
+          for (const side of [-1, 1]) {
+            const ex = x - uy * EDGE_OFFSET * side, ey = y + ux * EDGE_OFFSET * side;
+            if (!onApron(ex, ey)) edge.push(ex, ey);
+          }
+        }
+        carryE = (carryE - len) % EDGE_STEP;
+        if (carryE < 0) carryE += EDGE_STEP;
+      }
+    }
+    return { centre: new Float32Array(centre), edge: new Float32Array(edge) };
+  }
+
+  /** ICAO taxiway lighting at night: green centre-line lamps and blue edge lamps, a few px each. */
+  private drawTaxiwayLights(ctx: CanvasRenderingContext2D, px: number, k: number): void {
+    this.taxiLamps ??= this.planTaxiwayLamps();
+    const lamp = (pts: Float32Array, color: string, glow: string, r: number): void => {
+      ctx.fillStyle = glow;
+      ctx.beginPath();
+      const g = r * 2.6;
+      for (let i = 0; i < pts.length; i += 2) ctx.rect(pts[i] - g, pts[i + 1] - g, g * 2, g * 2);
+      ctx.fill();
+      ctx.fillStyle = color;
+      ctx.beginPath();
+      for (let i = 0; i < pts.length; i += 2) ctx.rect(pts[i] - r, pts[i + 1] - r, r * 2, r * 2);
+      ctx.fill();
+    };
+    const r = Math.max(0.5, 1.1 * px);
+    const a = Math.min(1, (k - 0.45) / 0.35);
+    lamp(this.taxiLamps.edge, `rgba(96, 140, 255, ${(0.95 * a).toFixed(2)})`, `rgba(70, 110, 255, ${(0.16 * a).toFixed(2)})`, r);
+    lamp(this.taxiLamps.centre, `rgba(98, 236, 140, ${(0.95 * a).toFixed(2)})`, `rgba(70, 220, 120, ${(0.14 * a).toFixed(2)})`, r);
   }
 
   /** Concrete slab joints across every apron, aligned with the main runway. */
@@ -1332,7 +1475,8 @@ export class AirportMapLayer {
     if (mode === "shadow") {
       // Long dramatic sun shadow of every tower (static ground layer)
       this.drawTowerShadow(ctx, cast, tx, ty, h, this.towerModel?.shadowWidth ?? rBase * 1.4);
-      for (const t of this.extraTowers) this.drawTowerShadow(ctx, cast, t.x, t.y, t.height, t.shadowWidth);
+      // A model replacing a mapped building (shadowWidth 0) keeps that footprint's swept shadow instead.
+      for (const t of this.extraTowers) if (t.shadowWidth > 0) this.drawTowerShadow(ctx, cast, t.x, t.y, t.height, t.shadowWidth);
       return;
     }
     if (this.towerModel) {
@@ -1406,7 +1550,7 @@ export class AirportMapLayer {
     const baked = sharedModelSprites().get(tower.model, {
       angle: Math.atan2(d.y, d.x), pitch: camera.pitch, lift: camera.lift,
       ppm: quantisePpm(Math.min(8, Math.max(0.6, camera.zoom * 2))),
-      night, shadow: false,
+      night, shadow: false, lit: night && tower.lit === true,
       colors: night ? tower.nightColors : undefined,
     });
     if (baked) {
@@ -1555,7 +1699,8 @@ export class AirportMapLayer {
         ctx.fill();
       }
 
-      // Sequenced ALS rabbit approach strobes at both approach corridors
+      // Approach lighting: steady white barrettes on the extended centre line, with a sequenced
+      // flasher running toward the threshold (a lone bright dot in the grass read as a stray light).
       const rabbitIdx = Math.floor(nowSec * 10) % 7;
       for (const dir of [-1, 1]) {
         const anchor = dir === -1 ? r.start : r.end;
@@ -1564,13 +1709,68 @@ export class AirportMapLayer {
           const wx = anchor[0] + dir * cos * dist;
           const wy = anchor[1] + dir * sin * dist;
           const p = camera.worldToScreen(wx, wy, 2);
-          const isFlash = 7 - k === rabbitIdx;
-          ctx.fillStyle = isFlash ? "#FFFFFF" : "#7CCDE0";
-          ctx.globalAlpha = (isFlash ? 0.98 : 0.34) * nightGlow;
+          if (p.sx < -20 || p.sx > camera.viewportW + 20 || p.sy < -20 || p.sy > camera.viewportH + 20) continue;
+          ctx.fillStyle = "#F4F7FF";
+          ctx.globalAlpha = 0.7 * nightGlow;
+          for (const off of [-1, 0, 1]) {
+            const q = camera.worldToScreen(wx - sin * off * 5, wy + cos * off * 5, 2);
+            ctx.beginPath();
+            ctx.arc(q.sx, q.sy, 1.2, 0, Math.PI * 2);
+            ctx.fill();
+          }
+          if (7 - k === rabbitIdx) {
+            const g = ctx.createRadialGradient(p.sx, p.sy, 0.5, p.sx, p.sy, 7);
+            g.addColorStop(0, `rgba(255, 255, 255, ${(0.8 * nightGlow).toFixed(3)})`);
+            g.addColorStop(1, "rgba(255, 255, 255, 0)");
+            ctx.globalAlpha = 1;
+            ctx.fillStyle = g;
+            ctx.beginPath();
+            ctx.arc(p.sx, p.sy, 7, 0, Math.PI * 2);
+            ctx.fill();
+          }
+        }
+      }
+    }
+    ctx.globalAlpha = 1;
+
+    // Lit landmarks: warm ground glow round a glowing dome, lit tower cab and its red obstruction lamp.
+    const models: Array<{ m: AirportTowerModel; x: number; y: number }> = [
+      ...(this.towerModel ? [{ m: this.towerModel, x: this.towerPos[0], y: this.towerPos[1] }] : []),
+      ...this.extraTowers.map((t) => ({ m: t as AirportTowerModel, x: t.x, y: t.y })),
+    ];
+    for (const { m, x, y } of models) {
+      if (m.nightHalo) {
+        const c = camera.worldToScreen(x, y, m.height * 0.4);
+        const rad = m.nightHalo * camera.zoom;
+        if (c.sx > -rad && c.sx < camera.viewportW + rad && c.sy > -rad && c.sy < camera.viewportH + rad) {
+          const g = ctx.createRadialGradient(c.sx, c.sy, rad * 0.2, c.sx, c.sy, rad);
+          g.addColorStop(0, `rgba(255, 214, 150, ${(0.22 * nightGlow).toFixed(3)})`);
+          g.addColorStop(1, "rgba(255, 214, 150, 0)");
+          ctx.fillStyle = g;
           ctx.beginPath();
-          ctx.arc(p.sx, p.sy, isFlash ? 3.4 : 1.5, 0, Math.PI * 2);
+          ctx.ellipse(c.sx, c.sy, rad, rad * camera.pitch + m.height * camera.lift * camera.zoom * 0.5, 0, 0, Math.PI * 2);
           ctx.fill();
         }
+      }
+      if (m.cabZ) {
+        const cab = camera.worldToScreen(x, y, m.cabZ);
+        const rad = Math.max(6, 16 * camera.zoom);
+        const g = ctx.createRadialGradient(cab.sx, cab.sy, 1, cab.sx, cab.sy, rad);
+        g.addColorStop(0, `rgba(150, 236, 222, ${(0.55 * nightGlow).toFixed(3)})`);
+        g.addColorStop(1, "rgba(150, 236, 222, 0)");
+        ctx.fillStyle = g;
+        ctx.beginPath();
+        ctx.arc(cab.sx, cab.sy, rad, 0, Math.PI * 2);
+        ctx.fill();
+        // Steady-burning red obstruction lamp on the roof (slow pulse keeps it readable, not a strobe).
+        const top = camera.worldToScreen(x, y, m.height + 0.8);
+        const pulse = 0.75 + 0.25 * Math.sin(nowSec * 1.6);
+        ctx.globalAlpha = 0.95 * nightGlow * pulse;
+        ctx.fillStyle = "#FF4A3D";
+        ctx.beginPath();
+        ctx.arc(top.sx, top.sy, Math.max(1.4, 2.2 * Math.min(1, camera.zoom)), 0, Math.PI * 2);
+        ctx.fill();
+        ctx.globalAlpha = 1;
       }
     }
 
@@ -1621,21 +1821,60 @@ export class AirportMapLayer {
     const candidates: LabelCandidate[] = [];
     ctx.save();
     ctx.font = '600 12px "IBM Plex Sans", "IBM Plex Sans KR", sans-serif';
+    const W = camera.viewportW;
+    const H = camera.viewportH;
+    const onScreen = (q: { sx: number; sy: number }): boolean => q.sx >= 40 && q.sx <= W - 40 && q.sy >= 40 && q.sy <= H - 40;
+    // Screen boxes of large baked landmarks (Jewel's dome): other labels are moved off them.
+    const modelBoxes = this.extraTowers.filter((t) => t.footprint).map((t) => {
+      const r = Math.max(t.footprint![0], t.footprint![1]) * camera.zoom;
+      const base = camera.worldToScreen(t.x, t.y, 0);
+      const top = camera.worldToScreen(t.x, t.y, t.height);
+      return { id: t.id, x1: base.sx - r, x2: base.sx + r, y1: top.sy - r * camera.pitch, y2: base.sy + r * camera.pitch };
+    });
+    const hitsModel = (id: string, x: number, y: number, w: number, h: number): boolean =>
+      modelBoxes.some((m) => m.id !== id && x - w / 2 < m.x2 && x + w / 2 > m.x1 && y - h / 2 < m.y2 && y + h / 2 > m.y1);
+    const centre = camera.screenToWorld(W / 2, H / 2);
     for (const lm of this.landmarks) {
+      const extra = this.extraTowers.find((t) => t.id === lm.id);
       const z =
         lm.kind === "station"
           ? this.towerHeight + 16
-          : lm.kind === "tower"
-            ? (this.extraTowers.find((t) => t.id === lm.id)?.height ?? 60) + 14
-            : lm.kind === "terminal" || lm.kind === "concourse"
-            ? 34
-            : 6;
-      const p = camera.worldToScreen(lm.x, lm.y, z);
-      if (p.sx < 40 || p.sx > camera.viewportW - 40 || p.sy < 40 || p.sy > camera.viewportH - 40) {
-        continue;
+          : extra
+            ? extra.height + 14
+            : lm.kind === "tower"
+              ? 74
+              : lm.kind === "terminal" || lm.kind === "concourse"
+                ? 34
+                : 6;
+      let p = camera.worldToScreen(lm.x, lm.y, z);
+      if (lm.kind === "runway") {
+        // A runway label named exactly after its runway follows the view along the centre line,
+        // so a long runway whose midpoint is off screen is still named where it is visible.
+        const rw = this.runways.find((r) => r.ref && lm.en === `Runway ${r.ref}`);
+        if (rw) {
+          let best: { sx: number; sy: number } | null = null;
+          let bestD = Infinity;
+          for (let i = 1; i < 32; i++) {
+            const f = i / 32;
+            const wx = rw.start[0] + (rw.end[0] - rw.start[0]) * f;
+            const wy = rw.start[1] + (rw.end[1] - rw.start[1]) * f;
+            const q = camera.worldToScreen(wx, wy, z);
+            if (!onScreen(q)) continue;
+            const d = Math.hypot(wx - centre.wx, wy - centre.wy);
+            if (d < bestD) { bestD = d; best = q; }
+          }
+          if (best) p = best;
+        }
       }
+      if (!onScreen(p)) continue;
       const text = pickLocale(lm.en, lm.ko);
       const tw = ctx.measureText(text).width + 14;
+      if (hitsModel(lm.id, p.sx, p.sy, tw, 19)) {
+        // Over a landmark model standing behind it: name it at its own foot instead.
+        const foot = camera.worldToScreen(lm.x, lm.y, 0);
+        const alt = { sx: foot.sx, sy: foot.sy + 16 };
+        if (onScreen(alt) && !hitsModel(lm.id, alt.sx, alt.sy, tw, 19)) p = alt;
+      }
       candidates.push({
         id: lm.id,
         text,
@@ -1676,7 +1915,7 @@ export class AirportMapLayer {
     const view = camera.towardViewer();
     const items: Array<{ depth: number; draw: () => void }> = [];
     for (const b of this.buildings) {
-      if (b.pts.length < 3) continue;
+      if (b.pts.length < 3 || b.replaced) continue;
       items.push({
         depth: camera.depthOf(b.cx, b.cy),
         draw: () => this.drawBuilding(ctx, camera, palette, cast, b, t, px),

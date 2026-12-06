@@ -34,17 +34,28 @@ AIRPORT_CONFIGS = {
         "airportLonRange": (103.969, 104.045),
         "airportLatRange": (1.311, 1.402),
         "landmarks": [
-            {"id": "sin-t1", "lat": 1.3644, "lon": 103.9906, "en": "Terminal 1", "ko": "제1터미널", "kind": "terminal"},
-            {"id": "sin-t2", "lat": 1.3545, "lon": 103.9891, "en": "Terminal 2", "ko": "제2터미널", "kind": "terminal"},
-            {"id": "sin-t3", "lat": 1.3573, "lon": 103.9852, "en": "Terminal 3", "ko": "제3터미널", "kind": "terminal"},
-            {"id": "sin-t4", "lat": 1.3383, "lon": 103.9834, "en": "Terminal 4", "ko": "제4터미널", "kind": "terminal"},
-            {"id": "sin-jewel", "lat": 1.3602, "lon": 103.9898, "en": "Jewel Changi", "ko": "주얼 창이", "kind": "concourse"},
-            {"id": "sin-tower", "lat": 1.3591715, "lon": 103.9893323, "en": "Changi Control Tower (~78m AGL)", "ko": "창이 관제탑 (지상고 약 78m)", "kind": "station"},
+            # Label anchors: pole of inaccessibility of each terminal's OSM outline (≥85 m inside every wall).
+            {"id": "sin-t1", "lat": 1.36163, "lon": 103.99034, "en": "Terminal 1", "ko": "제1터미널", "kind": "terminal"},
+            {"id": "sin-t2", "lat": 1.35448, "lon": 103.98885, "en": "Terminal 2", "ko": "제2터미널", "kind": "terminal"},
+            {"id": "sin-t3", "lat": 1.35675, "lon": 103.98676, "en": "Terminal 3", "ko": "제3터미널", "kind": "terminal"},
+            {"id": "sin-t4", "lat": 1.3382, "lon": 103.98365, "en": "Terminal 4", "ko": "제4터미널", "kind": "terminal"},
+            # Area centroid of OSM way 744520551 (Jewel Changi Airport); drawn by the baked dome model.
+            {"id": "sin-jewel", "lat": 1.360219, "lon": 103.989747, "en": "Jewel Changi", "ko": "주얼 창이", "kind": "concourse"},
+            # Height lives in the callout (OSM height=78, official 81m is AMSL); the label stays short.
+            {"id": "sin-tower", "lat": 1.3591715, "lon": 103.9893323, "en": "Changi Control Tower", "ko": "창이 관제탑", "kind": "station"},
         ],
         # No invented schedule: the scene uses the common live ADS-B feed only.
         "ops": [], "taxis": [],
         "excludeRunwayRefs": ["03/21"],
         "excludeBuildingNames": ["Changi Airport Terminal 5", "Changi Terminal 5"],
+        # way 744653030: unnamed aeroway=terminal, layer=3 level=1, 99.9% inside T1 way 26561741 (a second
+        # outline of T1's upper level, drawn twice and offered to the stand planner as another terminal).
+        "excludeWayIds": ["744653030"],
+        # Mapped jet_bridge ways longer than this are omitted, not drawn: 8 Changi ways (A1, A2, A14, A15,
+        # A16, 173011342, 173011345, 547383912 up to 93 m) exceed every other mapped airport scene except
+        # DXB/SFO outliers, and no calibrated imagery confirms them as a single bridge rather than a fixed
+        # walkway plus bridge. See docs/fidelity/singapore-changi.md.
+        "maxJetBridgeM": 60,
     },
     "london-heathrow": {
         "bbox": (51.454, -0.496, 51.486, -0.418),
@@ -314,6 +325,15 @@ def extract_hl(tags):
     return out
 
 
+def polyline_m(pts):
+    """Length of a lon/lat polyline in metres (local equirectangular)."""
+    total = 0.0
+    for (x0, y0), (x1, y1) in zip(pts, pts[1:]):
+        k = math.cos(math.radians((y0 + y1) / 2))
+        total += math.hypot((x1 - x0) * 111320 * k, (y1 - y0) * 110574)
+    return total
+
+
 def lerp(a, b, t):
     return [round(a[0] + (b[0] - a[0]) * t, 5), round(a[1] + (b[1] - a[1]) * t, 5)]
 
@@ -485,8 +505,10 @@ def compile_airport(scene_id: str):
     lon_min, lon_max = cfg["airportLonRange"]
     lat_min, lat_max = cfg["airportLatRange"]
 
-    for _, (nds, tags) in ways.items():
-        if not tags:
+    exclude_ways = set(cfg.get("excludeWayIds", []))
+    max_bridge_m = cfg.get("maxJetBridgeM")
+    for wid_key, (nds, tags) in ways.items():
+        if not tags or wid_key in exclude_ways:
             continue
         if tags.get("natural") == "coastline":
             pts = resolve_pts(nds, 0.000035)
@@ -516,6 +538,8 @@ def compile_airport(scene_id: str):
             continue
         if aw == "jet_bridge" or tags.get("building") == "bridge":
             pts = resolve_pts(nds, 0.000012)
+            if pts and max_bridge_m and polyline_m(pts) > max_bridge_m:
+                continue
             if pts:
                 layers["jetBridges"].append({"pts": pts, "closed": pts[0] == pts[-1]})
             continue
