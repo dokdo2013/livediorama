@@ -1,4 +1,4 @@
-import { createIconElement, shipCategoryIcon } from "./icons";
+import { createIconElement, shipCategoryIcon, type IconName } from "./icons";
 import { createButton, createIconButton } from "./primitives";
 import type { ShipCategory } from "../types/diorama";
 
@@ -58,6 +58,10 @@ export interface CollectionVesselTile {
   flag: string;
   lengthM: number;
   maxSog: number;
+  /** Optional override icon for non-maritime domains (aviation, rail, bus). */
+  icon?: IconName;
+  /** Optional formatted telemetry summary for non-maritime domains. */
+  metaText?: string;
 }
 
 export interface CollectionModalProps {
@@ -117,14 +121,18 @@ export function createCollectionModal(props: CollectionModalProps): HTMLDivEleme
       const nameSpan = document.createElement("span");
       nameSpan.textContent = v.name;
       top.appendChild(nameSpan);
-      top.appendChild(createIconElement(shipCategoryIcon(v.category), { size: "sm" }));
+      top.appendChild(createIconElement(v.icon ?? shipCategoryIcon(v.category), { size: "sm" }));
       tile.appendChild(top);
 
       const meta = document.createElement("div");
       meta.className = "ld-vessel-tile__meta";
-      const sizeStr = v.lengthM > 0 ? `${Math.round(v.lengthM)}m` : "--";
-      const sogStr = v.maxSog > 0 ? `${v.maxSog.toFixed(1)}kt` : "0.0kt";
-      meta.textContent = `${v.categoryLabel} · ${v.flag || "--"} · ${sizeStr} · ${sogStr}`;
+      if (v.metaText) {
+        meta.textContent = v.metaText;
+      } else {
+        const sizeStr = v.lengthM > 0 ? `${Math.round(v.lengthM)}m` : "--";
+        const sogStr = v.maxSog > 0 ? `${v.maxSog.toFixed(1)}kt` : "0.0kt";
+        meta.textContent = `${v.categoryLabel} · ${v.flag || "--"} · ${sizeStr} · ${sogStr}`;
+      }
       tile.appendChild(meta);
 
       tile.addEventListener("click", () => props.onSelectVessel?.(v.id));

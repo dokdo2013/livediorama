@@ -7,52 +7,61 @@
 [![Code: MIT](https://img.shields.io/badge/Code-MIT-0F7A4F)](./LICENSE)
 [![Assets: CC BY-SA 4.0](https://img.shields.io/badge/Assets-CC_BY--SA_4.0-9A5A06)](./LICENSE-ASSETS.md)
 
-**실제 장소와 실시간 오픈 데이터로 만드는 미니어처 세계.** LiveDiorama v0.3.0은 항만의 움직임을 2D 디오라마로 그립니다. 글로벌 아틀라스에서 현재 운영 중인 항만과 앞으로 추가할 철도·항공 씬을 함께 살펴볼 수 있습니다.
+**실제 장소와 실시간 데이터로 만드는 미니어처 세계.** LiveDiorama는 전 세계 주요 **공항(8) · 항만(9) · 철도역(5) · 버스터미널(2)** 총 24개 글로벌 허브의 움직임을 실제 치수 3D 미니어처 모델, 현지 태양광 조명, 실시간 기상과 함께 살아 움직이는 디오라마로 그려냅니다.
 
-[English](./README.md) · [세계 탐색](https://diorama24.live/?view=world) · [기여 안내](./CONTRIBUTING.md) · [로드맵](./ROADMAP.md) · [변경 기록](./CHANGELOG.md)
+[English](./README.md) · [세계 지도 탐색](https://diorama24.live/?view=world) · [기여 안내](./CONTRIBUTING.md) · [로드맵](./ROADMAP.md) · [변경 기록](./CHANGELOG.md)
 
-## 화면 미리 보기
+## 현재 운영 중인 24개 글로벌 라이브 허브
 
-![영어 주간 테마의 부산항 북항. 건물, 부두, 부산항대교의 정밀 지도 형상](./docs/screenshots/busan-north-port-day.png)
+### 항공 (국제공항 8곳)
+| 허브 | 코드 | 특징 및 실시간 데이터 |
+| :--- | :--- | :--- |
+| [인천국제공항](https://diorama24.live/?scene=incheon-airport) | `RKSI · ICN` | 4개 평행 활주로, T1·탑승동·T2 주기장, 실시간 ADS-B + FlightAware 노선·게이트, RKSI METAR |
+| [샌프란시스코 국제공항](https://diorama24.live/?scene=san-francisco-airport) | `KSFO · SFO` | 28L/28R · 01L/01R 교차 활주로, 실시간 ADS-B + FlightAware, KSFO METAR |
+| [런던 히드로 공항](https://diorama24.live/?scene=london-heathrow) | `EGLL · LHR` | 09/27 평행 활주로, 2~5터미널, 실시간 ADS-B + FlightAware, EGLL METAR |
+| [두바이 국제공항](https://diorama24.live/?scene=dubai-airport) | `OMDB · DXB` | 12/30 평행 활주로, A380 콩코스, 실시간 ADS-B + FlightAware, OMDB METAR |
+| [도쿄 하네다 공항](https://diorama24.live/?scene=tokyo-haneda) | `RJTT · HND` | 도쿄만 A~D 4활주로, 실시간 ADS-B + FlightAware, RJTT METAR |
+| [파리 샤를 드골 공항](https://diorama24.live/?scene=paris-cdg) | `LFPG · CDG` | 08/09 이중 평행 활주로, T1·T2 터미널, 실시간 ADS-B + FlightAware, LFPG METAR |
+| [프랑크푸르트 공항](https://diorama24.live/?scene=frankfurt-airport) | `EDDF · FRA` | 07/25 평행 + 18 서측 활주로, 실시간 ADS-B + FlightAware, EDDF METAR |
+| [뉴욕 JFK 공항](https://diorama24.live/?scene=new-york-jfk) | `KJFK · JFK` | 자메이카만 13/31 · 04/22 활주로, 중앙 터미널 구역, 실시간 ADS-B + FlightAware, KJFK METAR |
 
-**부산항 북항, EN / Day.** OpenStreetMap 기반 건물·부두·교량 형상 위에 실제 항만의 선박 움직임을 표시합니다.
+### 해운 (항만·해협 9곳)
+| 허브 | 코드 | 특징 및 실시간 데이터 |
+| :--- | :--- | :--- |
+| [부산항 북항](https://diorama24.live/?scene=busan-north-port) | `KRPUS · N` | 부산항대교·부두 정밀 지형, Open Waters AIS, 국가교통정보센터 ITS 도로소통, Open-Meteo 실시간 파고 |
+| [부산항 신항](https://diorama24.live/?scene=busan-new-port) | `KRPUS · W` | 공식 PNIT·PNC·HPNT·BNCT 선석표 + Open Waters AIS, 컨테이너 크레인, 실시간 파고 |
+| [로테르담항](https://diorama24.live/?scene=rotterdam-port) | `NLRTM` | 니우에 마스 수로·에라스무스 다리·발하번, Open Waters AIS, TomTom 도로소통 |
+| [싱가포르 해협 · PSA](https://diorama24.live/?scene=singapore-strait) | `SGSIN` | 파시르판장·케펠·브라니 터미널, TSS 항로, Open Waters AIS, 실시간 파고 |
+| [LA / 롱비치항](https://diorama24.live/?scene=port-of-los-angeles) | `USLAX` | 산페드로만·피어 400·롱비치 미들 하버, Open Waters AIS, TomTom 도로소통 |
+| [파나마 운하 (미라플로레스)](https://diorama24.live/?scene=panama-canal) | `PAPTY` | 미라플로레스·코콜리 갑문, 태평양 진입로, Open Waters AIS, 실시간 파고 |
+| [함부르크항](https://diorama24.live/?scene=hamburg-port) | `DEHAM` | 엘베강 항로·부르하르트카이·하펜시티, Open Waters AIS, TomTom 도로소통 |
+| [시드니 하버](https://diorama24.live/?scene=sydney-harbour) | `AUSYD` | 서큘러 키·오페라하우스, TfNSW 실시간 시드니 페리 GTFS-RT + AIS, TomTom 도로소통 |
+| [홍콩 빅토리아 하버](https://diorama24.live/?scene=hong-kong-port) | `HKHKG` | 빅토리아 하버·콰이칭 컨테이너 터미널, Open Waters AIS, TomTom 도로소통 |
 
-![한국어 야간 테마의 부산항 신항. 직사각형 항만 수역과 대형 컨테이너선, 빛나는 크레인](./docs/screenshots/busan-new-port-night.png)
-
-**부산항 신항, KO / Night.** 직사각형 컨테이너 항만 수역, 빛나는 크레인 애니메이션, PNIT·PNC·HPNT 스케줄에서 확인한 접안 대형 컨테이너선 11척을 담았습니다. 선박 수는 데이터 갱신에 따라 달라집니다.
-
-![실시간 해양 씬 핀과 철도·항공 계획 씬을 표시하는 글로벌 월드 아틀라스](./docs/screenshots/world-atlas.png)
-
-**Global World Atlas Explorer.** 운영 중인 해양 씬과 서울역·인천공항 등 Rail / Aviation 계획 씬을 함께 보여 줍니다. [`?view=world`](https://diorama24.live/?view=world)로 열 수 있습니다.
-
-![Harbor Chart Instrument 디자인 시스템의 테마와 언어 조합 6칸을 보여 주는 Storybook](./docs/screenshots/storybook-design-system.png)
-
-**Storybook의 Harbor Chart Instrument.** Day / Dusk / Night × EN / KO 6칸 매트릭스로 테마와 언어별 화면을 비교합니다.
-
-## 현재 제공하는 씬
-
-| 씬 | 도메인 | 상태 | 데이터와 특징 |
-| :--- | :--- | :--- | :--- |
-| [부산항 북항](https://diorama24.live/?scene=busan-north-port) | Maritime | 운영 중 | Open Waters AIS, RKPK METAR, 정밀 OSM 지도, 부산항대교 |
-| [부산항 신항](https://diorama24.live/?scene=busan-new-port) | Maritime | 운영 중 | 무료 공식 PNIT / PNC / HPNT 접안 스케줄과 Open Waters AIS 결합, 컨테이너터미널, RKPK METAR |
-| 서울역 | Rail | 계획 | v0.4의 지상·지하 철도 레이어 |
-| 인천공항 / 샌프란시스코(SFO) | Aviation | 계획 | v0.5의 공항 씬 |
-
-계획 씬에는 아직 실시간 교통 데이터가 연결되어 있지 않습니다. 범위는 [로드맵](./ROADMAP.md)에서 확인할 수 있습니다.
+### 철도 · 고속버스 (도시 환승 허브 7곳)
+| 허브 | 코드 | 특징 및 실시간 데이터 |
+| :--- | :--- | :--- |
+| [서울역](https://diorama24.live/?scene=seoul-station) | `KRSEL · RAIL` | 다층 역사 단면(지상 KTX · 지하 1/4호선 · 공항철도 · GTX-A), 서울 실시간 지하철 + TOPIS 도로소통 |
+| [도쿄역](https://diorama24.live/?scene=tokyo-station) | `JPTYO · RAIL` | 마루노우치·야에스 신칸센 승강장, ODPT 도쿄 실시간 열차, 일본 지역 도장 |
+| [취리히 중앙역](https://diorama24.live/?scene=zurich-hb) | `CHZRH · RAIL` | 26선 글라이스펠트 분기선로 + 지하역, 스위스 SBB 공식 실시간 출발보드 + TomTom 도로소통 |
+| [뉴욕 그랜드센트럴](https://diorama24.live/?scene=new-york-gct) | `USNYC · RAIL` | 파크 애비뉴 터널·복층 승강장, MTA 지하철·메트로노스 공식 GTFS-RT + TomTom 도로소통 |
+| [런던 세인트 판크라스 · 킹스크로스](https://diorama24.live/?scene=london-st-pancras) | `GBLON · RAIL` | 유로스타 HS1 · 이스트코스트 분기선, TfL 실시간 열차 + TfL 실시간 도로소통 |
+| [서울 고속버스터미널](https://diorama24.live/?scene=seoul-express-bus) | `KRSEL · BUS` | 경부·센트럴시티(호남) 승하차 홈·다층 단면, 서울 TOPIS 도로소통 |
+| [바스타 신주쿠](https://diorama24.live/?scene=shinjuku-busta) | `JPTYO · BUS` | 신주쿠 남측 4층 고속버스 덱 · 고슈카이도 진입 램프 |
 
 ## 주요 기능
 
-- **Global World Atlas:** `?view=world`에서 씬 위치를 탐색하고 운영 중인 항만과 Rail / Aviation 계획 씬을 구분합니다.
-- **부산의 두 항만:** 북항의 정밀 해안선과 신항의 컨테이너 항만에 실시간 AIS·기상을 표시합니다. 신항은 공식 터미널 접안 스케줄과 AIS를 결합해 접안 예정·점유 정보와 이동 선박을 함께 보여 줍니다. 스케줄 기반 위치는 배정된 선석이며 AIS로 측정한 좌표가 아닙니다.
-- **멀티 도메인 구조:** `src/domains/`에 Maritime / Rail / Aviation 메타데이터와 타입을 정의합니다. 좌표 투영·카메라·시간·씬 기반 구조를 공유하며, 현재 실시간 렌더링은 해양 씬을 중심으로 제공합니다.
-- **Harbor Chart Instrument:** [DESIGN.md](./DESIGN.md), Day / Dusk / Night 의미 기반 토큰, 커스텀 SVG 아이콘 51종을 사용하며 UI에 이모지를 쓰지 않습니다. [Storybook](https://diorama24.live/storybook/)에서 기본 컴포넌트·HUD 패턴·모달·테마×언어 매트릭스를 확인할 수 있습니다.
-- **실시간과 리플레이:** 실제 AIS를 기록한 6시간 리플레이, `60x / 180x / 360x` 배속, 눈금 스크러버, KST 시각 표시를 제공합니다.
-- **Explore와 Monitor:** 선박을 확대·이동·조회하거나 큰 시계·티커·자동 숨김 컨트롤이 있는 TV형 모니터 화면을 사용할 수 있습니다.
-- **영어와 한국어:** 기본 언어는 영어입니다. UI 또는 `?lang=ko`로 전환하며 strict TypeScript로 메시지 키 일치를 검사합니다.
+- **글로벌 월드 아틀라스 (`?view=world`):** 전 세계 24개 라이브 허브를 권역·도메인(항만·공항·철도·버스)별로 한눈에 탐색합니다.
+- **실제 치수 3D 미니어처 모델 & 15개 지역 팩:** Blender로 제작한 39종 `.ldm` 모델(항공기·선박·열차·버스·트럭·승용차)을 카메라 각도에 맞춰 WebGL 스프라이트로 렌더링하며, 건물 가림 처리·실제 태양 그림자·국가별 차량/도로 도장을 반영합니다.
+- **다층 역사 단면 보기:** 서울역·고속버스터미널 등 복층 허브에서 `L` 키(`[`, `]`)로 지하층을 꺼내 볼 수 있습니다.
+- **현지 시각·조명·실시간 기상:** 각 허브의 실제 현지 시간대에 따라 주간·노을·야간 조명이 자동 전환되며, NOAA METAR와 Open-Meteo 15분 초국지 기상(비·눈·안개·운량) 및 항만 실시간 파고를 반영합니다.
+- **Cartographic Diorama Instrument (`DESIGN.md`):** 주간·노을·야간 WCAG 검증 토큰, 이모지 없는 24x24 커스텀 SVG 아이콘 세트, [Storybook](https://diorama24.live/storybook/) 문서를 제공합니다.
+- **Explore와 TV 모드:** 확대·이동·회전(`Shift+드래그` 또는 두 손가락), 모든 도메인의 관측 도감·상세 카드 조회, TV형 대형 모니터 화면을 지원합니다.
+- **영어와 한국어 (`?lang=ko`):** 24개 전 허브에 걸쳐 strict TypeScript로 한·영 키 일치를 검증합니다.
 
 ## 빠른 시작
 
-개발 환경에 CI와 같은 Node.js 22를 준비하세요. 저장소에 포함된 기록 샘플을 탐색할 때는 API 키가 필요하지 않습니다.
+CI와 같은 Node.js 22 환경을 준비하세요. 저장소에 포함된 지형·샘플 데이터는 API 키 없이 로컬에서 바로 탐색할 수 있습니다.
 
 ```bash
 git clone https://github.com/dokdo2013/livediorama.git
@@ -61,7 +70,7 @@ npm install
 npm exec vite -- --host 127.0.0.1
 ```
 
-Vite가 출력하는 로컬 주소를 여세요. `/?view=world`, `/?scene=busan-new-port`, `/?lang=ko`를 사용할 수 있습니다. 기록 데이터는 리플레이로 확인하세요. 실시간 `/api/*` 경로는 배포 환경의 Cloudflare Pages Functions가 제공하며 Vite만으로 실행되지 않습니다. [배포된 데모](https://diorama24.live)에는 이 엣지 경로가 포함되어 있습니다.
+Vite가 출력하는 로컬 주소를 열고 `/?view=world`, `/?scene=incheon-airport`, `/?scene=zurich-hb`, `/?lang=ko`를 체험해 보세요. 실시간 `/api/*` 경로는 배포 환경의 Cloudflare Pages Functions(`https://diorama24.live`)에서 제공됩니다.
 
 기여 전 검사와 프로덕션 빌드:
 
@@ -73,51 +82,56 @@ npm run build
 npm run build-storybook
 ```
 
-앱은 `dist/`, Storybook은 `dist/storybook/`에 빌드됩니다. 씬 등록·데이터 샘플·리뷰 기준은 [CONTRIBUTING.md](./CONTRIBUTING.md)를 참고하세요.
+앱은 `dist/`, Storybook은 `dist/storybook/`에 빌드됩니다.
 
 ## 아키텍처
 
-어댑터가 실시간 피드와 기록 샘플을 공통 형식으로 변환합니다. 코어는 좌표·카메라·시간·엔티티를 관리하고, 씬 설정이 이를 Canvas 2D 렌더러와 다국어 HUD에 연결합니다.
-
 ```text
-DESIGN.md              Harbor Chart Instrument 디자인 명세
+DESIGN.md              Cartographic Diorama Instrument 디자인 명세
 src/
-  domains/             Maritime / Rail / Aviation 메타데이터와 타입
+  domains/             Maritime / Rail / Transit / Aviation 메타데이터와 타입
+  regions/             15개 지역별 차량·도로·지붕 로컬라이제이션 팩
   types/               공통 TypeScript 계약
-  core/                좌표 투영, 카메라, 시간, 엔티티 상태
-  adapters/            AIS, 터미널 접안 스케줄, METAR, 리플레이
-  scenes/              레지스트리, 씬 매니페스트, 항만 피드, 컨트롤러
-  renderer/            Canvas 2D 지도, 선박, 대기 효과, 월드 아틀라스
-  design-system/       토큰, SVG 아이콘 51종, 기본 컴포넌트, 패턴, 모달
-  i18n/                영어·한국어 메시지
-public/scenes/         가공한 OSM 지도와 씬별 기록 샘플
-public/data/           월드 아틀라스 지도 형상
-functions/api/         Cloudflare Pages 엣지 캐시 데이터 프록시
+  core/                좌표 투영, 틸트 하우스 카메라, 시간대, 엔티티 스토어, 교통 수요
+  adapters/            뷰포트 API 클라이언트, AIS, ADS-B, FlightAware, 실시간 철도·도로·기상
+  scenes/              24개 허브 레지스트리, 이벤트 피드, TV 디렉터, 앱 컨트롤러
+  renderer/            Canvas 2D 항만·도시·공항 레이어, WebGL .ldm 스프라이트, 대기, 월드 아틀라스
+  design-system/       토큰, SVG 아이콘, 기본 컴포넌트, HUD 패턴, 멀티 도메인 모달
+  i18n/                영어·한국어 메시지 카탈로그
+public/
+  models/              39종 실제 치수 3D .ldm 모델
+  scenes/              24개 글로벌 허브 OSM 지도 및 샘플 데이터
+  data/                월드 아틀라스 지도 형상
+functions/
+  _middleware.js       뷰포트 전용 HMAC 세션 쿠키 + HTMLRewriter 토큰 주입
+  api/                 보안 장벽·엣지 캐시 프록시 (ais, flights, rail, traffic, weather, berths, track)
+tools/models/          public/models/*.ldm 생성용 Blender Python 스크립트
+scripts/               데이터 주도 통합 OSM 컴파일러 (airport, maritime, urban)
 stories/               Storybook 컴포넌트와 테마×언어 매트릭스
-tests/                 Vitest 코어·UI 계약·데이터 스키마 검사
-scripts/               지도 가공과 샘플 기록 도구
+tests/                 Vitest 코어·UI 계약·모델·데이터 스키마 검사
 ```
 
 ## 기여와 커뮤니티
 
-[기여 안내](./CONTRIBUTING.md)를 읽고 [이슈 양식](https://github.com/dokdo2013/livediorama/issues/new/choose)으로 새 씬을 제안해 주세요. [행동 강령](./CODE_OF_CONDUCT.md)을 지켜 주시고, 보안 취약점은 [SECURITY.md](./SECURITY.md)에 따라 비공개로 제보해 주세요.
+[기여 안내](./CONTRIBUTING.md)를 읽고 [이슈 양식](https://github.com/dokdo2013/livediorama/issues/new/choose)으로 새 허브를 제안해 주세요. [행동 강령](./CODE_OF_CONDUCT.md)을 지켜 주시고, 보안 취약점은 [SECURITY.md](./SECURITY.md)에 따라 비공개로 제보해 주세요.
 
 ## 라이선스와 출처
 
-세 가지 이용 조건을 구분합니다. 적용 범위와 기여 시 확인할 사항은 [LICENSE-ASSETS.md](./LICENSE-ASSETS.md)에 정리되어 있습니다.
+세 가지 이용 조건을 구분합니다. 자세한 범위는 [LICENSE-ASSETS.md](./LICENSE-ASSETS.md)에 정리되어 있습니다.
 
 1. **소스 코드: [MIT](./LICENSE).** 코드를 재사용할 때 저작권과 허가 고지를 유지하세요.
-2. **직접 제작한 씬 시각 리소스와 번역 문구: [CC BY-SA 4.0](https://creativecommons.org/licenses/by-sa/4.0/).** LiveDiorama 기여자를 표시하고 라이선스 링크와 변경 사항을 밝히며, 수정 저작물에 같은 라이선스를 적용하세요. 외부 데이터에는 원출처의 조건이 적용됩니다.
-3. **외부 데이터: 각 제공처 조건 적용.** 지도 형상은 © [OpenStreetMap contributors](https://www.openstreetmap.org/copyright), ODbL입니다. AIS와 기록 AIS 데이터는 [Open Waters](https://openwaters.io/ais/)·[AISHub](https://www.aishub.net)를 출처로 표시하며 사용량 제한과 상업 이용 조건을 따릅니다. 공식 접안 스케줄의 출처는 PNIT·PNC·HPNT이며, 무료 조회가 무제한 재배포 허가를 뜻하지는 않습니다. 기상 관측은 [NOAA / Aviation Weather Center](https://aviationweather.gov/) METAR(RKPK 포함)를 사용합니다.
+2. **직접 제작한 씬 시각 리소스와 번역 문구: [CC BY-SA 4.0](https://creativecommons.org/licenses/by-sa/4.0/).** LiveDiorama 기여자를 표시하고 라이선스 링크와 변경 사항을 밝히며, 수정 저작물에 같은 라이선스를 적용하세요.
+3. **외부 데이터: 각 제공처 조건 적용.** 지도 형상은 © [OpenStreetMap contributors](https://www.openstreetmap.org/copyright) (ODbL)입니다.
 
 ### 실시간 데이터 출처
 
 API 키는 Cloudflare Pages 환경 변수에서만 읽습니다. 키가 없으면 해당 피드는 정직하게 폴백하며(`live: false` 또는 `route: null`), 데이터를 지어내지 않습니다. 모든 `/api/*`는 동일 출처·HMAC 쿠키·씬 허용 목록 장벽 뒤에서만 동작합니다.
 
-- **항공기 위치:** [adsb.fi](https://adsb.fi), [adsb.lol](https://adsb.lol), [airplanes.live](https://airplanes.live)(15초). 이 피드들이 Cloudflare Workers에서 오는 요청을 막기 때문에, 상시 서버의 HMAC 서명 중계(`ops/adsb-relay/relay.py`, `RELAY_URL` / `RELAY_SECRET`)가 8개 공항 씬에 한해 adsb.fi를 1초 1회 이하, 10초 캐시로 받아 옵니다.
+- **항공기 위치:** [adsb.fi](https://adsb.fi), [adsb.lol](https://adsb.lol), [airplanes.live](https://airplanes.live)(15초). 이 피드들이 Cloudflare Workers에서 오는 요청을 막기 때문에, 상시 서버의 HMAC 서명 중계(`ops/adsb-relay/relay.py`, `RELAY_URL` / `RELAY_SECRET`)가 8개 공항 씬에 한해 `adsb.fi`를 1초 1회 이하, 10초 캐시로 받아 옵니다.
 - **항공편 노선·게이트·시각:** [FlightAware AeroAPI](https://www.flightaware.com/commercial/aeroapi/)(`FLIGHTAWARE_API_KEY`). 공항 보드와 콜사인별 조회를 각각 2시간 캐시하고, 개별 조회는 한 번 갱신에 최대 3건, 하루 최대 190건입니다. 월 최악 비용은 $88.97로 Standard 최소 요금 $100 안입니다(계산식은 `functions/api/_flightaware.js`). Data courtesy of FlightAware.
-- **도로 소통:** [TomTom Traffic Flow](https://developer.tomtom.com/traffic-api)(`TOMTOM_API_KEY`)를 쓰고, 씬 중심점이 도로가 아니면 인근 간선도로 지점을 대신 조회합니다. 한국·일본·파나마는 TomTom 소통 커버리지가 없습니다. 서울역과 고속터미널은 [서울 열린데이터광장](https://data.seoul.go.kr) 실시간 도로소통(TOPIS 링크 속도, `SEOUL_OPENAPI_KEY`)을 씁니다. 부산 두 씬과 서울 대체 경로는 [국가교통정보센터](https://www.its.go.kr/opendata/) 교통소통정보(`ITS_API_KEY`)를 씁니다. 런던은 [TfL](https://tfl.gov.uk) Road API를 씁니다. 일본은 시간대 기반 폴백을 유지합니다.
-- **시드니 하버 페리:** [Transport for NSW Open Data](https://opendata.transport.nsw.gov.au) Sydney Ferries GTFS-RT 차량 위치(`TFNSW_API_KEY`, CC BY 4.0)를 AIS와 병합합니다. AIS와 겹치는 선박은 제거하며, MMSI를 만들어 넣지 않습니다.
-- **철도:** SBB / transport.opendata.ch, TfL, MTA GTFS-RT, 서울 열린데이터광장 실시간 지하철 도착(`SEOUL_API_KEY`), ODPT 도쿄(`ODPT_API_KEY`).
+- **해상 AIS · 선석 · 페리:** [Open Waters AIS](https://openwaters.io/ais/)·[AISHub](https://www.aishub.net), 부산신항 공식 선석표(PNIT·PNC·HPNT·BNCT), [Transport for NSW Open Data](https://opendata.transport.nsw.gov.au) 시드니 페리 GTFS-RT 차량 위치(`TFNSW_API_KEY`, CC BY 4.0)를 AIS와 병합합니다.
+- **도로 소통:** [TomTom Traffic Flow](https://developer.tomtom.com/traffic-api)(`TOMTOM_API_KEY`)를 쓰고, 씬 중심점이 도로가 아니면 인근 간선도로 지점을 대신 조회합니다. 서울역과 고속터미널은 [서울 열린데이터광장](https://data.seoul.go.kr) 실시간 도로소통(TOPIS 링크 속도, `SEOUL_OPENAPI_KEY`)을 씁니다. 부산 두 씬과 서울 대체 경로는 [국가교통정보센터](https://www.its.go.kr/opendata/) 교통소통정보(`ITS_API_KEY`)를 씁니다. 런던은 [TfL](https://tfl.gov.uk) Road API를 씁니다. 일본은 시간대 기반 폴백을 유지합니다.
+- **철도:** SBB / `transport.opendata.ch`, TfL 실시간 도착, MTA GTFS-RT(지하철·메트로노스), 서울 열린데이터광장 실시간 지하철 도착(`SEOUL_API_KEY`), ODPT 도쿄(`ODPT_API_KEY`).
+- **기상 · 해양 파고:** [NOAA / Aviation Weather Center](https://aviationweather.gov/) METAR 및 [Open-Meteo](https://open-meteo.com/) 15분 초국지 기상·실시간 해양 파고·해수온도.
 
-LiveDiorama는 시각화 도구이며 항해용이 아닙니다. 접안 스케줄이나 기록 샘플을 현재 실측 위치로 해석하지 마세요.
+LiveDiorama는 시각화 도구이며 항해·항공·철도 운항용이 아닙니다. 시간표·접안 스케줄이나 기록 샘플을 현재 실측 위치로 해석하지 마세요.

@@ -72,7 +72,7 @@ const MAX_ZOOM = 140;
 
 /**
  * Atlantic-centered, zero-dependency Canvas 2D Global Diorama Atlas.
- * Renders Natural Earth 50m coastlines + 110m borders in the Harbor Chart Instrument
+ * Renders Natural Earth 50m coastlines + 110m borders in the Cartographic Diorama Instrument
  * palette with deep zoom (up to 140 px/deg), smart clustering, hover hints,
  * and one-click diorama entry.
  */

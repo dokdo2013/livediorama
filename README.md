@@ -7,52 +7,61 @@
 [![Code: MIT](https://img.shields.io/badge/Code-MIT-0F7A4F)](./LICENSE)
 [![Assets: CC BY-SA 4.0](https://img.shields.io/badge/Assets-CC_BY--SA_4.0-9A5A06)](./LICENSE-ASSETS.md)
 
-**Real places, live open data, miniature worlds.** LiveDiorama v0.3.0 turns harbor traffic into illustrated 2D dioramas, with a global atlas connecting today's ports to future rail and aviation scenes.
+**Real places, live data, miniature worlds.** LiveDiorama turns 24 major global transport hubs across **Aviation, Maritime, Rail, and Bus Transit** into living illustrated miniature dioramas powered by real-time telemetry, real-scale 3D models, local solar lighting, and live weather.
 
-[한국어](./README.ko.md) · [Explore the world](https://diorama24.live/?view=world) · [Contribute](./CONTRIBUTING.md) · [Roadmap](./ROADMAP.md) · [Changelog](./CHANGELOG.md)
+[한국어](./README.ko.md) · [Explore the World Atlas](https://diorama24.live/?view=world) · [Contribute](./CONTRIBUTING.md) · [Roadmap](./ROADMAP.md) · [Changelog](./CHANGELOG.md)
 
-## See it in action
+## 24 Global Live Hubs
 
-![Busan North Port in the English Day theme, with detailed buildings, piers, and Busan Harbor Bridge](./docs/screenshots/busan-north-port-day.png)
+### Aviation (8 International Airports)
+| Hub | Code | Highlights & Live Feeds |
+| :--- | :--- | :--- |
+| [Incheon International Airport](https://diorama24.live/?scene=incheon-airport) | `RKSI · ICN` | 4 parallel runways, T1/Concourse/T2 aprons, live ADS-B + FlightAware routes & gates, RKSI METAR |
+| [San Francisco International Airport](https://diorama24.live/?scene=san-francisco-airport) | `KSFO · SFO` | Intersecting 28L/28R & 01L/01R runways on San Francisco Bay, live ADS-B + FlightAware, KSFO METAR |
+| [London Heathrow Airport](https://diorama24.live/?scene=london-heathrow) | `EGLL · LHR` | Parallel 09/27 runways, Terminals 2 to 5, live ADS-B + FlightAware, EGLL METAR |
+| [Dubai International Airport](https://diorama24.live/?scene=dubai-airport) | `OMDB · DXB` | Parallel 12/30 runways, Emirates A380 concourses, live ADS-B + FlightAware, OMDB METAR |
+| [Tokyo Haneda Airport](https://diorama24.live/?scene=tokyo-haneda) | `RJTT · HND` | Tokyo Bay 4-runway layout (A to D), live ADS-B + FlightAware, RJTT METAR |
+| [Paris Charles de Gaulle](https://diorama24.live/?scene=paris-cdg) | `LFPG · CDG` | Dual parallel 08/09 runway pairs, T1 & T2 halls, live ADS-B + FlightAware, LFPG METAR |
+| [Frankfurt Airport](https://diorama24.live/?scene=frankfurt-airport) | `EDDF · FRA` | 07/25 parallels + Runway 18 West, live ADS-B + FlightAware, EDDF METAR |
+| [New York JFK Airport](https://diorama24.live/?scene=new-york-jfk) | `KJFK · JFK` | Jamaica Bay 13/31 & 04/22 runway grid, Central Terminal Area, live ADS-B + FlightAware, KJFK METAR |
 
-**Busan North Port, EN / Day.** Precision OpenStreetMap buildings, piers, and bridge geometry frame live harbor traffic.
+### Maritime (9 Global Ports & Straits)
+| Hub | Code | Highlights & Live Feeds |
+| :--- | :--- | :--- |
+| [Busan North Port](https://diorama24.live/?scene=busan-north-port) | `KRPUS · N` | Busan Harbor Bridge, waterfront piers, Open Waters AIS, Korea ITS road flow, Open-Meteo marine waves |
+| [Busan New Port](https://diorama24.live/?scene=busan-new-port) | `KRPUS · W` | Official PNIT / PNC / HPNT / BNCT berth schedules + Open Waters AIS, container cranes, marine waves |
+| [Port of Rotterdam](https://diorama24.live/?scene=rotterdam-port) | `NLRTM` | Nieuwe Maas, Erasmus Bridge, Waalhaven & Maashaven basins, Open Waters AIS, TomTom road flow |
+| [Singapore Strait & PSA](https://diorama24.live/?scene=singapore-strait) | `SGSIN` | Pasir Panjang, Keppel & Brani terminals, TSS shipping lane, Open Waters AIS, marine waves |
+| [Port of Los Angeles / Long Beach](https://diorama24.live/?scene=port-of-los-angeles) | `USLAX` | San Pedro Bay, Pier 400 & Long Beach Middle Harbor, Open Waters AIS, TomTom road flow |
+| [Panama Canal (Miraflores & Cocoli)](https://diorama24.live/?scene=panama-canal) | `PAPTY` | Miraflores & Cocoli locks, Pacific approach, Open Waters AIS, marine waves |
+| [Port of Hamburg](https://diorama24.live/?scene=hamburg-port) | `DEHAM` | Elbe fairway, Burchardkai & HafenCity, Open Waters AIS, TomTom road flow |
+| [Sydney Harbour](https://diorama24.live/?scene=sydney-harbour) | `AUSYD` | Circular Quay, Opera House & Harbour Bridge, TfNSW live Sydney Ferries GTFS-RT + AIS, TomTom road flow |
+| [Hong Kong Victoria Harbour](https://diorama24.live/?scene=hong-kong-port) | `HKHKG` | Victoria Harbour & Kwai Tsing container terminals, Open Waters AIS, TomTom road flow |
 
-![Busan New Port in the Korean Night theme, with container ships and illuminated cranes around a rectangular basin](./docs/screenshots/busan-new-port-night.png)
-
-**Busan New Port, KO / Night.** The rectangular container basin, animated glowing cranes, and 11 berthed mega container ships captured from PNIT, PNC, and HPNT schedules. Vessel counts change with the feed.
-
-![Global World Atlas Explorer with live maritime pins and planned rail and aviation scenes](./docs/screenshots/world-atlas.png)
-
-**Global World Atlas Explorer.** Live maritime pins sit alongside Rail and Aviation blueprints, including Seoul Station and Incheon Airport. Open it with [`?view=world`](https://diorama24.live/?view=world).
-
-![Storybook showing the Harbor Chart Instrument design system across six theme and locale combinations](./docs/screenshots/storybook-design-system.png)
-
-**Harbor Chart Instrument in Storybook.** A six-cell Day / Dusk / Night × EN / KO matrix makes theme and locale differences easy to review.
-
-## What is live
-
-| Scene | Domain | Status | Data and character |
-| :--- | :--- | :--- | :--- |
-| [Busan North Port](https://diorama24.live/?scene=busan-north-port) | Maritime | Live | Open Waters AIS, RKPK METAR, precision OSM geometry, Busan Harbor Bridge |
-| [Busan New Port](https://diorama24.live/?scene=busan-new-port) | Maritime | Live | Zero-cost official PNIT / PNC / HPNT berth schedules combined with Open Waters AIS, container terminals, RKPK METAR |
-| Seoul Station | Rail | Blueprint | Planned surface and underground railway layers for v0.4 |
-| Incheon Airport / San Francisco (SFO) | Aviation | Blueprint | Planned airport scenes for v0.5 |
-
-Blueprints are plans, not live transit feeds. See the [roadmap](./ROADMAP.md) for scope.
+### Rail & Bus Transit (7 Multi-Level Urban Hubs)
+| Hub | Code | Highlights & Live Feeds |
+| :--- | :--- | :--- |
+| [Seoul Station](https://diorama24.live/?scene=seoul-station) | `KRSEL · RAIL` | Multi-level cutaways (Surface KTX, B1/B2 Metro 1 & 4, AREX, GTX-A), Seoul live subway + TOPIS road flow |
+| [Tokyo Station](https://diorama24.live/?scene=tokyo-station) | `JPTYO · RAIL` | Marunouchi & Yaesu Shinkansen decks, ODPT live rail telemetry, regional Japanese liveries |
+| [Zurich HB](https://diorama24.live/?scene=zurich-hb) | `CHZRH · RAIL` | 26-track Gleisfeld fan + underground platforms, live Swiss Open Transport Data (SBB) + TomTom road flow |
+| [New York Grand Central](https://diorama24.live/?scene=new-york-gct) | `USNYC · RAIL` | Park Ave tunnel & multi-level terminal, live MTA Subway & Metro-North GTFS-RT protobuf + TomTom road flow |
+| [London St Pancras & King's Cross](https://diorama24.live/?scene=london-st-pancras) | `GBLON · RAIL` | Eurostar HS1 & East Coast throat, live TfL Rail arrivals + live TfL Road traffic |
+| [Seoul Express Bus Terminal](https://diorama24.live/?scene=seoul-express-bus) | `KRSEL · BUS` | Gyeongbu & Central City Honam express decks, multi-level cutaway, Seoul TOPIS road flow |
+| [Busta Shinjuku](https://diorama24.live/?scene=shinjuku-busta) | `JPTYO · BUS` | Shinjuku South 4F express bus deck & Koshu-Kaido ramp over JR tracks |
 
 ## Highlights
 
-- **Global World Atlas:** Browse scene locations and distinguish live ports from planned Rail and Aviation scenes at `?view=world`.
-- **Two Busan ports:** North Port's detailed waterfront and New Port's container basin share live AIS and weather. New Port combines official terminal berth schedules with AIS so scheduled berth occupancy and moving vessels can appear together. Schedule-derived positions represent assigned berths, not measured AIS fixes.
-- **Multi-Domain Architecture:** `src/domains/` defines Maritime / Rail / Aviation domain metadata and types. Shared projection, camera, time, and scene infrastructure support future domains; the current live renderers focus on maritime scenes.
-- **Harbor Chart Instrument:** [DESIGN.md](./DESIGN.md), semantic Day / Dusk / Night tokens, 51 custom SVG icons, and zero emojis in the UI. [Storybook](https://diorama24.live/storybook/) documents primitives, HUD patterns, modals, and the six-cell Theme × Locale Matrix.
-- **Live and replay:** Recorded six-hour AIS replays with `60x / 180x / 360x` playback, a graduated scrubber, and KST timestamps.
-- **Explore and Monitor:** Pan, zoom, and inspect vessels, or use the TV-style monitor surface with a large clock, ticker, and auto-hiding controls.
-- **English and Korean:** English is the default; switch in the UI or use `?lang=ko`. Strict TypeScript keeps message keys aligned.
+- **Global World Atlas (`?view=world`):** Browse all 24 live hubs by region or domain (Maritime, Aviation, Rail, Bus) on an interactive world map.
+- **Real-Scale 3D Miniature Models & Regional Packs:** 39 Blender-built `.ldm` models (aircraft, ships, trains, buses, trucks, regional cars) baked into camera-matched WebGL sprites with true building occlusion, real solar shadows, and 15 localized region packs (`src/regions/`).
+- **Multi-Level Station Cutaways:** Press `L` (or `[` / `]`) at multi-level hubs to pull underground rail decks out from beneath city blocks.
+- **Authentic Local Time, Lighting & Live Weather:** Each hub uses its real local timezone for Auto Day / Dusk / Night solar lighting, fused with live NOAA METAR + Open-Meteo 15-minute rain, snow, fog, cloud cover, and marine wave height.
+- **Cartographic Diorama Instrument (`DESIGN.md`):** Semantic Day / Dusk / Night tokens, custom 24x24 SVG iconography with zero emojis in the UI, and an interactive [Storybook](https://diorama24.live/storybook/).
+- **Explore & TV Monitor Surfaces:** Pan, zoom, rotate (`Shift+drag` or two fingers), inspect any ship/aircraft/train/bus, browse the Spotted collection modal across every domain, or switch to full-screen TV Mode.
+- **English & Korean (`?lang=ko`):** Strict TypeScript message key parity across all 24 hubs.
 
 ## Quickstart
 
-Use Node.js 22, matching CI, on your development machine. No API key is needed to explore the bundled recorded samples.
+Use Node.js 22 (matching CI). No API key is needed to explore the bundled scene geometry and recorded samples locally.
 
 ```bash
 git clone https://github.com/dokdo2013/livediorama.git
@@ -61,7 +70,7 @@ npm install
 npm exec vite -- --host 127.0.0.1
 ```
 
-Open the local URL printed by Vite. Try `/?view=world`, `/?scene=busan-new-port`, or `/?lang=ko`. Use replay for recorded data; live `/api/*` routes are served by Cloudflare Pages Functions in deployment and are not provided by Vite alone. The [hosted demo](https://diorama24.live) includes those edge routes.
+Open the local URL printed by Vite. Try `/?view=world`, `/?scene=incheon-airport`, `/?scene=zurich-hb`, or `/?lang=ko`. Live `/api/*` routes are served by Cloudflare Pages Functions in deployment (`https://diorama24.live`).
 
 Contributor checks and production builds:
 
@@ -77,47 +86,52 @@ The application builds to `dist/`; Storybook builds to `dist/storybook/`. See [C
 
 ## Architecture
 
-Data adapters normalize live feeds and recorded samples. The shared core handles coordinates, camera, time, and entities. Scene configuration connects those pieces to Canvas 2D rendering and a bilingual HUD.
-
 ```text
-DESIGN.md              Harbor Chart Instrument design specification
+DESIGN.md              Cartographic Diorama Instrument design specification
 src/
-  domains/             Maritime / Rail / Aviation metadata and types
+  domains/             Maritime / Rail / Transit / Aviation metadata and types
+  regions/             15 localized regional vehicle, road, and roof style packs
   types/               Shared TypeScript contracts
-  core/                Projection, camera, time, entity state
-  adapters/            AIS, terminal berth schedules, METAR, replay
-  scenes/              Registry, scene manifests, harbor feed, controller
-  renderer/            Canvas 2D maps, vessels, atmosphere, world atlas
-  design-system/       Tokens, 51 SVG icons, primitives, patterns, modals
-  i18n/                English and Korean messages
-public/scenes/         Compiled OSM maps and recorded scene samples
-public/data/           World atlas geometry
-functions/api/         Cloudflare Pages edge-cached data proxies
-stories/               Storybook components and Theme × Locale Matrix
-tests/                 Vitest core, UI contract, and data-schema checks
-scripts/               Map compilation and sample recording tools
+  core/                Projection, tilted house camera, timezones, entity stores, traffic demand
+  adapters/            Viewport API client, AIS, ADS-B, FlightAware, live rail, traffic, weather
+  scenes/              24-hub registry, event feed, TV director, app controller
+  renderer/            Canvas 2D harbor/urban/airport layers, WebGL .ldm sprites, atmosphere, world atlas
+  design-system/       Tokens, SVG icons, primitives, HUD patterns, cross-domain modals
+  i18n/                English and Korean message catalogs
+public/
+  models/              39 compiled real-scale 3D .ldm models
+  scenes/              Compiled OSM maps and scene samples for 24 global hubs
+  data/                World atlas geometry
+functions/
+  _middleware.js       Viewport-only HMAC session cookie + HTMLRewriter token injection
+  api/                 Guarded, edge-cached proxies (ais, flights, rail, traffic, weather, berths, track)
+tools/models/          Blender Python scripts to rebuild public/models/*.ldm
+scripts/               Unified data-driven OSM compilers (airport, maritime, urban)
+stories/               Storybook components and Theme x Locale Matrix
+tests/                 Vitest core, UI contract, model, and data-schema checks
 ```
 
 ## Contributing and community
 
-Start with [CONTRIBUTING.md](./CONTRIBUTING.md), propose a scene through the [issue forms](https://github.com/dokdo2013/livediorama/issues/new/choose), and follow our [Code of Conduct](./CODE_OF_CONDUCT.md). Report vulnerabilities privately using [SECURITY.md](./SECURITY.md).
+Start with [CONTRIBUTING.md](./CONTRIBUTING.md), propose a new hub through the [issue forms](https://github.com/dokdo2013/livediorama/issues/new/choose), and follow our [Code of Conduct](./CODE_OF_CONDUCT.md). Report vulnerabilities privately using [SECURITY.md](./SECURITY.md).
 
 ## License and attribution
 
 Three separate sets of terms apply. See [LICENSE-ASSETS.md](./LICENSE-ASSETS.md) for scope and contributor requirements.
 
 1. **Source code: [MIT](./LICENSE).** Preserve the copyright and permission notice when reusing code.
-2. **Original scene visuals and localization copy: [CC BY-SA 4.0](https://creativecommons.org/licenses/by-sa/4.0/).** Credit LiveDiorama contributors, link the license, indicate changes, and share adaptations under the same license. Third-party data retains its own terms.
-3. **External data: upstream terms apply.** Map geometry credits © [OpenStreetMap contributors](https://www.openstreetmap.org/copyright), under ODbL. AIS and recorded AIS data credit [Open Waters](https://openwaters.io/ais/) and [AISHub](https://www.aishub.net), subject to their usage limits and commercial-use conditions. Official berth schedules credit PNIT, PNC, and HPNT; zero-cost access does not grant unrestricted redistribution. Weather observations come from [NOAA / Aviation Weather Center](https://aviationweather.gov/) METAR, including RKPK.
+2. **Original scene visuals and localization copy: [CC BY-SA 4.0](https://creativecommons.org/licenses/by-sa/4.0/).** Credit LiveDiorama contributors, link the license, indicate changes, and share adaptations under the same license.
+3. **External data: upstream terms apply.** Map geometry credits © [OpenStreetMap contributors](https://www.openstreetmap.org/copyright) (ODbL).
 
 ### Live data sources and attribution
 
 API keys are read only from Cloudflare Pages environment variables. When a key is absent, the matching feed falls back honestly (`live: false` or `route: null`); nothing is fabricated. Every `/api/*` route stays behind the same-origin, HMAC-cookie, scene-allowlist barrier.
 
-- **Aircraft positions:** [adsb.fi](https://adsb.fi), [adsb.lol](https://adsb.lol), [airplanes.live](https://airplanes.live) (15 s). Because these feeds refuse Cloudflare Workers egress, an HMAC-signed relay on an always-on host (`ops/adsb-relay/relay.py`, `RELAY_URL` / `RELAY_SECRET`, both secret_text because wrangler.toml makes Pages ignore plain-text dashboard vars) fetches adsb.fi for the 8 airport scenes only, at most 1 request per second with a 10 s cache.
+- **Aircraft positions:** [adsb.fi](https://adsb.fi), [adsb.lol](https://adsb.lol), [airplanes.live](https://airplanes.live) (15 s). Because these feeds refuse Cloudflare Workers egress, an HMAC-signed relay on an always-on host (`ops/adsb-relay/relay.py`, `RELAY_URL` / `RELAY_SECRET`, both secret_text because `wrangler.toml` makes Pages ignore plain-text dashboard vars) fetches `adsb.fi` for the 8 airport scenes only, at most 1 request per second with a 10 s cache.
 - **Flight routes, gates, and times:** [FlightAware AeroAPI](https://www.flightaware.com/commercial/aeroapi/) (`FLIGHTAWARE_API_KEY`). Airport boards are cached for 2 h and per-callsign lookups for 2 h, with at most 3 lookups per poll and 190 per day. The worst-case month is $88.97 against the $100 Standard minimum (the calculation is in `functions/api/_flightaware.js`). Data courtesy of FlightAware.
-- **Road flow:** [TomTom Traffic Flow](https://developer.tomtom.com/traffic-api) (`TOMTOM_API_KEY`) with nearby-arterial probes when the scene centre is not a road. Korea, Japan, and Panama have no TomTom flow coverage. For Seoul Station and the Express Bus Terminal, LiveDiorama uses Seoul TOPIS link speeds from the [Seoul Open Data Plaza](https://data.seoul.go.kr) TrafficInfo API (`SEOUL_OPENAPI_KEY`). For Busan (and as a Seoul fallback), it uses the [Korea National ITS](https://www.its.go.kr/opendata/) trafficInfo API (`ITS_API_KEY`). London uses the [TfL](https://tfl.gov.uk) Road API. Japan stays on the time-of-day fallback.
-- **Sydney Harbour ferries:** [Transport for NSW Open Data](https://opendata.transport.nsw.gov.au) Sydney Ferries GTFS-RT vehicle positions (`TFNSW_API_KEY`, CC BY 4.0), merged with AIS. AIS duplicates are removed, and no MMSI is invented.
-- **Rail:** SBB / transport.opendata.ch, TfL, MTA GTFS-RT, Seoul Open Data Plaza realtime subway arrivals (`SEOUL_API_KEY`), and ODPT Tokyo (`ODPT_API_KEY`).
+- **Maritime AIS & Berths:** [Open Waters AIS](https://openwaters.io/ais/) & [AISHub](https://www.aishub.net); official Busan New Port berth schedules (PNIT, PNC, HPNT, BNCT); [Transport for NSW Open Data](https://opendata.transport.nsw.gov.au) Sydney Ferries GTFS-RT vehicle positions (`TFNSW_API_KEY`, CC BY 4.0), merged with AIS without inventing MMSIs.
+- **Road flow:** [TomTom Traffic Flow](https://developer.tomtom.com/traffic-api) (`TOMTOM_API_KEY`) with nearby-arterial probes when the scene centre is not a road. For Seoul Station and the Express Bus Terminal, LiveDiorama uses Seoul TOPIS link speeds from the [Seoul Open Data Plaza](https://data.seoul.go.kr) TrafficInfo API (`SEOUL_OPENAPI_KEY`). For Busan (and as a Seoul fallback), it uses the [Korea National ITS](https://www.its.go.kr/opendata/) trafficInfo API (`ITS_API_KEY`). London uses the [TfL](https://tfl.gov.uk) Road API. Japan stays on the time-of-day fallback.
+- **Rail:** SBB / `transport.opendata.ch`, TfL Live Arrivals, MTA GTFS-RT (Subway & Metro-North), Seoul Open Data Plaza realtime subway arrivals (`SEOUL_API_KEY`), and ODPT Tokyo (`ODPT_API_KEY`).
+- **Weather & Marine Sea State:** [NOAA / Aviation Weather Center](https://aviationweather.gov/) METAR fused with [Open-Meteo](https://open-meteo.com/) 15-minute hyperlocal weather and live marine wave height / sea temperature.
 
-LiveDiorama is a visualization, not a navigation tool. Scheduled berth occupancy and recorded samples must not be treated as current measured positions.
+LiveDiorama is a visualization, not a navigation or operational dispatch tool. Schedule-derived entries and recorded samples must not be treated as current measured positions.

@@ -1,6 +1,6 @@
 # Contributing to LiveDiorama
 
-LiveDiorama v0.3.0 welcomes fixes, documentation, translations, and new places. Read the [Code of Conduct](./CODE_OF_CONDUCT.md), check existing issues, and use the [issue forms](https://github.com/dokdo2013/livediorama/issues/new/choose) for bugs, features, or scene proposals. Security reports belong in the private channels described in [SECURITY.md](./SECURITY.md).
+LiveDiorama v1.2.0 welcomes fixes, documentation, translations, and new global hubs across Maritime, Aviation, Rail, and Transit. Read the [Code of Conduct](./CODE_OF_CONDUCT.md), check existing issues, and use the [issue forms](https://github.com/dokdo2013/livediorama/issues/new/choose) for bugs, features, or hub proposals. Security reports belong in the private channels described in [SECURITY.md](./SECURITY.md).
 
 ## Development setup
 

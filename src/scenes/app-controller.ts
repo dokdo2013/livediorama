@@ -444,6 +444,7 @@ export class LiveDioramaApp {
     this.selectedId = null;
     this.hoveredId = null;
     this.followingId = null;
+    this.collectionFilter = "all";
     this.liveAvailable = false;
     this.liveTraffic = null;
 
@@ -1064,7 +1065,7 @@ export class LiveDioramaApp {
         this.timeBarHandle.scrubber.setProgress(this.timeEngine.replayProgress);
       }
       if (this.timeBarHandle?.clockEl) {
-        this.timeBarHandle.clockEl.textContent = `${this.timeEngine.getKstTimeString(false)} ${t("localTimeKst")}`;
+        this.timeBarHandle.clockEl.textContent = `${this.timeEngine.getLocalTimeString(false)} ${this.timeEngine.tzLabel}`;
       }
       return;
     }
@@ -1091,7 +1092,9 @@ export class LiveDioramaApp {
       onModeChange: (mode) => {
         this.timeEngine.setMode(mode);
         if (mode === "live" && !this.liveAvailable) {
-          void this.pollLiveAis(this.sceneLoadToken);
+          if (this.isMaritimeScene()) void this.pollLiveAis(this.sceneLoadToken);
+          else if (this.isAviationScene()) void this.pollLiveFlights(this.sceneLoadToken);
+          else if (LIVE_RAIL_SCENES.has(this.scene.id)) void this.pollLiveRail(this.sceneLoadToken);
         }
         this.renderTimeBar(true);
         this.renderDynamicHud(true);
@@ -1733,13 +1736,140 @@ export class LiveDioramaApp {
           closeLabel: t("close"),
           intro: t("aboutIntro"),
           dataTitle: t("aboutDataTitle"),
-          credits: [t("aboutMapCredit"), t("aboutAisCredit"), t("aboutWeatherCredit")],
+          credits: [
+            t("aboutMapCredit"),
+            t("aboutAisCredit"),
+            t("aboutAviationCredit"),
+            t("aboutRailTrafficCredit"),
+            t("aboutWeatherCredit"),
+          ],
           vtsNote: t("aboutVtsNote"),
           nextSceneNote: t("aboutNextScene"),
           githubLabel: t("aboutOpenSource"),
           githubUrl: GITHUB_URL,
           storybookLabel: t("aboutStorybook"),
           storybookUrl: STORYBOOK_URL,
+          onClose: () => {
+            this.activeModal = null;
+            this.renderModal();
+          },
+        })
+      );
+      return;
+    }
+
+    if (this.isAviationScene()) {
+      const allFlights = [...this.aviationStore.renderList].sort((a, b) => b.altitudeM - a.altitudeM);
+      const filtered =
+        this.collectionFilter === "airborne"
+          ? allFlights.filter((f) => !f.onGround)
+          : this.collectionFilter === "ground"
+            ? allFlights.filter((f) => f.onGround)
+            : allFlights;
+
+      this.modalRoot.appendChild(
+        createCollectionModal({
+          title: `${t("collectionTitle")} (${allFlights.length})`,
+          subtitle: t("collectionSubtitle", { scene: this.getSceneName() }),
+          emptyText: t("collectionEmpty"),
+          closeLabel: t("close"),
+          activeFilter: this.collectionFilter,
+          filters: [
+            { value: "all", label: t("filterAll") },
+            { value: "airborne", label: t("flightsAirborne") },
+            { value: "ground", label: t("flightsOnGround") },
+          ],
+          vessels: filtered.map((f) => ({
+            id: f.id,
+            name: f.callsign,
+            category: "other",
+            categoryLabel: f.aircraftType,
+            flag: f.route || "",
+            lengthM: 0,
+            maxSog: f.speedKt,
+            icon: "aviation",
+            metaText: [
+              f.aircraftType || "JET",
+              f.route || (f.onGround ? t("flightPhaseGround") : t("flightPhaseCruise")),
+              f.onGround ? `${Math.round(f.speedKt)} ${t("knots")}` : `${Math.round(f.altitudeM)}m`,
+            ].join(" · "),
+          })),
+          onFilterChange: (next) => {
+            this.collectionFilter = next;
+            this.renderModal();
+          },
+          onSelectVessel: (fid) => {
+            this.activeModal = null;
+            this.renderModal();
+            const target = this.aviationStore.getById(fid);
+            if (target) {
+              this.selectedId = target.id;
+              this.camera.focusOn(target.x, target.y, Math.max(this.camera.zoom, 0.34));
+              this.renderVesselCard(true);
+            }
+          },
+          onClose: () => {
+            this.activeModal = null;
+            this.renderModal();
+          },
+        })
+      );
+      return;
+    }
+
+    if (!this.isMaritimeScene()) {
+      const isRail = this.scene.domain === "rail";
+      const allCorridors = [...this.corridorStore.renderList];
+      const filtered =
+        this.collectionFilter === "running"
+          ? allCorridors.filter((c) => c.status !== "boarding")
+          : this.collectionFilter === "boarding"
+            ? allCorridors.filter((c) => c.status === "boarding")
+            : allCorridors;
+
+      this.modalRoot.appendChild(
+        createCollectionModal({
+          title: `${t("collectionTitle")} (${allCorridors.length})`,
+          subtitle: t("collectionSubtitle", { scene: this.getSceneName() }),
+          emptyText: t("collectionEmpty"),
+          closeLabel: t("close"),
+          activeFilter: this.collectionFilter,
+          filters: [
+            { value: "all", label: t("filterAll") },
+            { value: "running", label: isRail ? t("trainsRunning") : t("busesRunning") },
+            { value: "boarding", label: isRail ? t("trainsBoarding") : t("busesBoarding") },
+          ],
+          vessels: filtered.map((c) => ({
+            id: c.id,
+            name: pickLocale(c.name, c.nameKo ?? c.name),
+            category: "other",
+            categoryLabel: c.lineCode ?? c.operator ?? "",
+            flag: c.platform ?? c.bay ?? "",
+            lengthM: 0,
+            maxSog: c.speedKmh,
+            icon: isRail ? "rail" : "bus",
+            metaText: [
+              c.lineCode ?? pickLocale(c.operator ?? "", c.operatorKo ?? c.operator ?? ""),
+              c.platform ?? c.bay ?? "",
+              c.status === "boarding" ? t("statusBoarding") : `${c.speedKmh} ${t("kmh")}`,
+            ]
+              .filter(Boolean)
+              .join(" · "),
+          })),
+          onFilterChange: (next) => {
+            this.collectionFilter = next;
+            this.renderModal();
+          },
+          onSelectVessel: (cid) => {
+            this.activeModal = null;
+            this.renderModal();
+            const target = this.corridorStore.getById(cid);
+            if (target) {
+              this.selectedId = target.id;
+              this.camera.focusOn(target.x, target.y, Math.max(this.camera.zoom, 0.55));
+              this.renderVesselCard(true);
+            }
+          },
           onClose: () => {
             this.activeModal = null;
             this.renderModal();

@@ -1,9 +1,9 @@
 {
   "name": "livediorama",
-  "version": "0.3.0",
+  "version": "1.2.0",
   "private": true,
   "type": "module",
-  "description": "Live real-time open-data 2D miniature web dioramas (Busan North Port & Busan New Port) with TypeScript, Design System, and Storybook.",
+  "description": "Real-time global miniature web dioramas across 24 live maritime, aviation, rail, and transit hubs with TypeScript, Design System, and Storybook.",
   "scripts": {
     "typecheck": "tsc --noEmit",
     "test": "vitest run",

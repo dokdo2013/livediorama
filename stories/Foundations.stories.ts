@@ -12,7 +12,7 @@ import { createPanel, createStatusBadge } from "../src/design-system/primitives"
 import type { ThemeName } from "../src/types/diorama";
 
 const meta: Meta = {
-  title: "Foundations/Harbor Chart Instrument",
+  title: "Foundations/Cartographic Diorama Instrument",
   tags: ["autodocs"],
 };
 
@@ -26,7 +26,7 @@ export const ColorsAndContrast: StoryObj = {
     const intro = createPanel(false);
     intro.style.padding = "16px";
     intro.innerHTML = `<h2 class="ld-headline">Semantic Color Tokens (Day / Dusk / Night)</h2>
-      <p class="ld-body-sm" style="margin:6px 0 0">Opaque Harbor Chart Instrument surfaces with WCAG AA/AAA verified foreground ratios across all 3 themes.</p>`;
+      <p class="ld-body-sm" style="margin:6px 0 0">Opaque Cartographic Diorama Instrument surfaces with WCAG AA/AAA verified foreground ratios across all 3 themes.</p>`;
     root.appendChild(intro);
 
     const themes: ThemeName[] = ["day", "dusk", "night"];
@@ -172,8 +172,8 @@ export const Typography: StoryObj = {
       if (t.family === "mono") sample.className = "ld-mono";
       sample.textContent =
         t.family === "mono"
-          ? "19:42:18 KST · 14.6 kt · MMSI 440123450"
-          : "Busan North Port & 부산항 신항 (KRPUS) — 정박·접안 및 항해 관측";
+          ? "19:42:18 KST · 14.6 kt · FL320 · Gleis 11"
+          : "LiveDiorama Global Hubs · 인천공항 · 취리히 중앙역 · 로테르담항";
 
       const usage = document.createElement("div");
       usage.className = "ld-body-sm";

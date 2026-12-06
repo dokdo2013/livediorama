@@ -65,6 +65,6 @@ describe("Scene Open Data JSON Integrity", () => {
     expect(fs.existsSync(designPath)).toBe(true);
     const content = fs.readFileSync(designPath, "utf8");
     expect(content).toContain("version: alpha");
-    expect(content).toContain("Harbor Chart Instrument");
+    expect(content).toContain("Cartographic Diorama Instrument");
   });
 });
