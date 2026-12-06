@@ -604,11 +604,11 @@ export class AirportMapLayer {
         ctx.stroke();
       }
       // Every stand sits on concrete, even where the map has no apron outline
-      for (const st of this.stands) {
+      for (const st of this.parkedStands) {
         const f = st.heavy ? AIRFRAME.heavy : AIRFRAME.narrow;
         const fx = Math.cos(st.headingRad);
         const fy = Math.sin(st.headingRad);
-        this.tracePoly(ctx, boxRing(st.x - fx * 2, st.y - fy * 2, fx, fy, f.halfLen * 2 + 22, f.span + 12), true);
+        this.tracePoly(ctx, boxRing(st.x - fx * 2, st.y - fy * 2, fx, fy, f.halfLen * 2 + 14, f.span + 8), true);
         ctx.fill();
       }
       if (camera.zoom >= 0.3 && this.aprons.length > 0) this.drawApronJoints(ctx, px, t.k);
@@ -843,7 +843,9 @@ export class AirportMapLayer {
             if (t > 20 && t < best && u >= 0 && u <= 1) best = t;
           }
         }
-        return best < 170 ? best : -1;
+        // Only a taxilane right behind the stand counts: a far one would draw a line across grass.
+        const reach = (s.heavy ? AIRFRAME.heavy.halfLen : AIRFRAME.narrow.halfLen) + 55;
+        return best < reach ? best : -1;
       });
     }
     const hit = index >= 0 ? this.leadIns[index] : -1;
