@@ -300,9 +300,10 @@ export class UrbanMapLayer {
     // 4. Underground subway X-ray layer (translucent neon-tinted tracks beneath ground)
     if (this.subwayTracks.length > 0) {
       ctx.save();
-      ctx.setLineDash([12, 8]);
-      ctx.lineCap = "round";
-      ctx.lineWidth = 5.5;
+      // Thin dashed line in the line color: reads as "below ground" without covering the map.
+      ctx.setLineDash([7, 5]);
+      ctx.lineCap = "butt";
+      ctx.lineWidth = 2.4;
       const fallback =
         palette.night > 0.45 ? "rgba(92, 200, 240, 0.34)" : "rgba(11, 110, 135, 0.22)";
       ctx.globalAlpha = 1;
