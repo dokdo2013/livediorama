@@ -132,7 +132,28 @@ export const en = {
     "Note: Live maritime VHF voice streaming is restricted under Korean telecommunications law, so harbor events are derived from open AIS and public port metadata.",
   aboutOpenSource: "GitHub Repository",
   aboutStorybook: "Design System Storybook",
-  aboutNextScene: "Next planned scene: Seoul Station (KTX + Metro/AREX/GTX-A)",
+  aboutNextScene: "Next planned scenes: Seoul Station (Rail) & Incheon Airport (Aviation)",
+
+  // World Atlas & Multi-domain
+  worldAtlas: "World Atlas",
+  worldAtlasTitle: "Global Diorama Atlas",
+  worldAtlasSubtitle: "Explore live miniature models and planned multi-domain blueprints worldwide",
+  backToScene: "Return to Harbor",
+  enterDiorama: "Open Diorama",
+  proposeScene: "Contribute Scene",
+  domainAll: "All",
+  domainMaritime: "Maritime",
+  domainRail: "Rail",
+  domainAviation: "Aviation",
+  statusLive: "LIVE",
+  statusBlueprint: "BLUEPRINT",
+  dataSources: "Open Data Feeds",
+  verticalLayers: "Vertical Layers",
+  berthScheduleSource: "Official Berth Schedule",
+  aisSource: "Live AIS",
+  vesselSource: "Source",
+  vesselBerth: "Terminal / Berth",
+  logBerthSynced: "Synced {n} berthed ships from official terminal schedules (PNIT/PNC/HPNT)",
 } as const;
 
 export type MessageKey = keyof typeof en;

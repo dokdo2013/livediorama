@@ -1,0 +1,269 @@
+/**
+ * Cloudflare Pages Function: Zero-cost live berth schedule aggregator for Busan New Port.
+ * Fetches official public berth schedules from PNIT (T1), PNC (T2), and HPNT (T4)
+ * with 10-minute edge caching so clients never hit terminal servers directly.
+ */
+
+const BERTH_COORDS = {
+  PNIT: {
+    T1: [128.7876, 35.07712, 90],
+    T2: [128.7918, 35.07712, 90],
+    T3: [128.796, 35.07712, 90],
+  },
+  PNC: {
+    B4: [128.8006, 35.07712, 90],
+    B5: [128.804, 35.07712, 90],
+    B6: [128.8074, 35.07712, 90],
+    B7: [128.8108, 35.07712, 90],
+    B8: [128.8142, 35.07712, 90],
+    B9: [128.8176, 35.07712, 90],
+    B1: [128.8006, 35.07712, 90],
+    B2: [128.804, 35.07712, 90],
+    B3: [128.8074, 35.07712, 90],
+  },
+  HPNT: {
+    T1: [128.8294, 35.07135, 79],
+    T2: [128.8258, 35.07072, 79],
+    T3: [128.8222, 35.0701, 79],
+    T4: [128.8186, 35.06948, 79],
+  },
+};
+
+const DEEP_SEA_CARRIERS = new Set([
+  "MSC", "MAE", "MSK", "HLC", "CMA", "ONE", "HMM", "EMC", "COS", "ZIM", "OOC",
+]);
+
+function stripHtml(str) {
+  return str.replace(/<[^>]+>/g, " ").replace(/\s+/g, " ").trim();
+}
+
+function extractRows(html) {
+  const rows = [];
+  const trRegex = /<tr[^>]*>([\s\S]*?)<\/tr>/gi;
+  let m;
+  while ((m = trRegex.exec(html)) !== null) {
+    const cells = [];
+    const tdRegex = /<t[dh][^>]*>([\s\S]*?)<\/t[dh]>/gi;
+    let c;
+    while ((c = tdRegex.exec(m[1])) !== null) {
+      cells.push(stripHtml(c[1]));
+    }
+    if (cells.length >= 8) rows.push(cells);
+  }
+  return rows;
+}
+
+function parseKstIso(s) {
+  const m = /(\d{4}-\d{2}-\d{2})\s+(\d{2}:\d{2})/.exec(s || "");
+  return m ? `${m[1]}T${m[2]}:00+09:00` : null;
+}
+
+function parseBerthKey(raw) {
+  const m = /^([A-Z]+\d+)/.exec((raw || "").toUpperCase().trim());
+  return m ? m[1] : "";
+}
+
+function parseSide(raw) {
+  const u = (raw || "").toUpperCase();
+  return u.includes("(S)") || u.includes("STAR") ? "S" : "P";
+}
+
+function estimateLength(bayStr, carrier) {
+  const m = /(\d+)\s*\(\d+\)\s*(\d+)/.exec(bayStr || "");
+  if (m) {
+    const span = Math.abs(Number(m[2]) - Number(m[1]));
+    if (span >= 6) return Math.min(400, Math.max(120, Math.round(span * 13.5)));
+  }
+  return DEEP_SEA_CARRIERS.has((carrier || "").toUpperCase()) ? 295 : 175;
+}
+
+function slug(name) {
+  return (name || "").toUpperCase().replace(/[^A-Z0-9]/g, "").slice(0, 14);
+}
+
+async function fetchHtml(url) {
+  const res = await fetch(url, {
+    headers: { "User-Agent": "LiveDiorama/0.3 (+https://diorama24.live)" },
+    cf: { cacheTtl: 600, cacheEverything: true },
+  });
+  if (!res.ok) throw new Error(`HTTP ${res.status}`);
+  return await res.text();
+}
+
+async function parsePnit() {
+  const html = await fetchHtml("https://www.pnitl.com/infoservice/vessel/vslScheduleList.jsp");
+  const out = [];
+  for (const c of extractRows(html)) {
+    if (!/^T\d/.test(c[0])) continue;
+    const berth = parseBerthKey(c[0]);
+    const coord = BERTH_COORDS.PNIT[berth];
+    const name = c[5]?.trim();
+    const atb = parseKstIso(c[8]);
+    if (!coord || !name || !atb) continue;
+    const side = parseSide(c[0]);
+    const carrier = c[1]?.trim() || "";
+    const length = estimateLength(c[4], carrier);
+    out.push({
+      id: `berth-PNIT-${berth}-${slug(name)}`,
+      terminal: "PNIT",
+      berth,
+      side,
+      name,
+      carrier,
+      route: c[6]?.trim() || "",
+      length,
+      beam: Math.round(length * 0.15),
+      lon: coord[0],
+      lat: coord[1],
+      heading: side === "P" ? coord[2] : (coord[2] + 180) % 360,
+      atb,
+      atd: parseKstIso(c[9]),
+    });
+  }
+  return out;
+}
+
+async function parsePnc() {
+  const html = await fetchHtml("https://svc.pncport.com/info/CMS/Ship/Info.pnc?mCode=MN014");
+  const out = [];
+  for (const c of extractRows(html)) {
+    if (!/^\d+$/.test(c[0]) || c.length < 10) continue;
+    const berth = parseBerthKey(c[9]);
+    const coord = BERTH_COORDS.PNC[berth];
+    const name = c[1]?.trim();
+    const atb = parseKstIso(c[7]);
+    if (!coord || !name || !atb) continue;
+    const side = parseSide(c[6]);
+    const carrier = c[4]?.trim() || "";
+    const length = estimateLength("", carrier);
+    out.push({
+      id: `berth-PNC-${berth}-${slug(name)}`,
+      terminal: "PNC",
+      berth,
+      side,
+      name,
+      carrier,
+      route: c[5]?.trim() || "",
+      length,
+      beam: Math.round(length * 0.15),
+      lon: coord[0],
+      lat: coord[1],
+      heading: side === "P" ? coord[2] : (coord[2] + 180) % 360,
+      atb,
+      atd: parseKstIso(c[8]),
+    });
+  }
+  return out;
+}
+
+async function parseHpnt() {
+  const html = await fetchHtml("https://www.hpnt.co.kr/infoservice/vessel/vslScheduleList.jsp");
+  const out = [];
+  for (const c of extractRows(html)) {
+    if (!/^T\d/.test(c[0]) || c.length < 10) continue;
+    const berth = parseBerthKey(c[0]);
+    const coord = BERTH_COORDS.HPNT[berth];
+    const name = c[4]?.trim();
+    const atb = parseKstIso(c[8]);
+    if (!coord || !name || !atb) continue;
+    const side = parseSide(c[0]);
+    const carrier = c[1]?.trim() || "";
+    const length = estimateLength("", carrier);
+    out.push({
+      id: `berth-HPNT-${berth}-${slug(name)}`,
+      terminal: "HPNT",
+      berth,
+      side,
+      name,
+      carrier,
+      route: c[5]?.trim() || "",
+      length,
+      beam: Math.round(length * 0.15),
+      lon: coord[0],
+      lat: coord[1],
+      heading: side === "S" ? coord[2] : (coord[2] + 180) % 360,
+      atb,
+      atd: parseKstIso(c[9]),
+    });
+  }
+  return out;
+}
+
+function selectActiveSlots(calls, nowMs) {
+  const bySlot = new Map();
+  for (const item of calls) {
+    const slot = `${item.terminal}:${item.berth}`;
+    const atbMs = Date.parse(item.atb);
+    const atdMs = item.atd ? Date.parse(item.atd) : atbMs + 18 * 3600 * 1000;
+    if (!Number.isFinite(atbMs)) continue;
+
+    let berthStatus;
+    let rank;
+    let dist;
+    if (atbMs <= nowMs && nowMs <= atdMs) {
+      berthStatus = "berthed";
+      rank = 0;
+      dist = Math.abs(nowMs - atbMs);
+    } else if (nowMs < atbMs && atbMs <= nowMs + 36 * 3600 * 1000) {
+      berthStatus = "scheduled";
+      rank = 1;
+      dist = atbMs - nowMs;
+    } else if (nowMs - 18 * 3600 * 1000 <= atdMs && atdMs < nowMs) {
+      berthStatus = "departed";
+      rank = 2;
+      dist = nowMs - atdMs;
+    } else {
+      continue;
+    }
+
+    const prev = bySlot.get(slot);
+    if (!prev || rank < prev.rank || (rank === prev.rank && dist < prev.dist)) {
+      bySlot.set(slot, { rank, dist, item: { ...item, berthStatus } });
+    }
+  }
+  return [...bySlot.values()]
+    .map((x) => x.item)
+    .sort((a, b) => `${a.terminal}:${a.berth}`.localeCompare(`${b.terminal}:${b.berth}`));
+}
+
+export async function onRequestGet(context) {
+  const url = new URL(context.request.url);
+  const scene = url.searchParams.get("scene") || "busan-new-port";
+  if (scene !== "busan-new-port") {
+    return new Response(JSON.stringify({ scene, berths: [] }), {
+      headers: {
+        "Content-Type": "application/json; charset=utf-8",
+        "Cache-Control": "public, max-age=600",
+      },
+    });
+  }
+
+  const results = await Promise.allSettled([parsePnit(), parsePnc(), parseHpnt()]);
+  const allCalls = [];
+  const sourcesOk = [];
+  const names = ["PNIT", "PNC", "HPNT"];
+  results.forEach((r, idx) => {
+    if (r.status === "fulfilled" && r.value.length > 0) {
+      sourcesOk.push(names[idx]);
+      allCalls.push(...r.value);
+    }
+  });
+
+  const berths = selectActiveSlots(allCalls, Date.now());
+  return new Response(
+    JSON.stringify({
+      scene,
+      recordedAt: new Date().toISOString(),
+      sourcesOk,
+      attribution: "Official Busan New Port Terminal Berth Schedules (PNIT, PNC, HPNT)",
+      berths,
+    }),
+    {
+      headers: {
+        "Content-Type": "application/json; charset=utf-8",
+        "Cache-Control": "public, max-age=600, stale-while-revalidate=300",
+        "Access-Control-Allow-Origin": "*",
+      },
+    }
+  );
+}

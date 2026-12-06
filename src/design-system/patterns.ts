@@ -16,9 +16,12 @@ import {
   type StatusBadgeVariant,
 } from "./primitives";
 import type {
+  CatalogSceneId,
+  DioramaDomain,
   Locale,
   ReplaySpeed,
   SceneId,
+  SceneStatus,
   ShipCategory,
   ThemeMode,
 } from "../types/diorama";
@@ -92,6 +95,7 @@ export interface ScenePanelProps {
     mooredCount: number;
   };
   actions: {
+    worldAtlasLabel?: string;
     tvLabel: string;
     tvActive: boolean;
     collectionLabel: string;
@@ -105,6 +109,7 @@ export interface ScenePanelProps {
     open?: boolean;
   };
   onSceneSelect?: (sceneId: SceneId) => void;
+  onOpenWorldAtlas?: () => void;
   onToggleTv?: () => void;
   onOpenCollection?: () => void;
   onOpenAbout?: () => void;
@@ -129,7 +134,25 @@ export function createScenePanel(props: ScenePanelProps): HTMLDivElement {
   const code = document.createElement("span");
   code.className = "ld-scene-code";
   code.textContent = props.sceneCode;
-  brandRow.appendChild(code);
+  if (props.actions.worldAtlasLabel && props.onOpenWorldAtlas) {
+    const rightGroup = document.createElement("div");
+    rightGroup.style.display = "inline-flex";
+    rightGroup.style.alignItems = "center";
+    rightGroup.style.gap = "6px";
+    rightGroup.appendChild(code);
+    rightGroup.appendChild(
+      createButton({
+        label: props.actions.worldAtlasLabel,
+        icon: "globe",
+        size: "sm",
+        variant: "subtle",
+        onClick: props.onOpenWorldAtlas,
+      })
+    );
+    brandRow.appendChild(rightGroup);
+  } else {
+    brandRow.appendChild(code);
+  }
 
   panel.appendChild(brandRow);
 
@@ -796,4 +819,270 @@ export function createMapLabelSpecimen(props: MapLabelSpecimenProps): HTMLSpanEl
   label.textContent = props.speed ? `${props.text} · ${props.speed}` : props.text;
   chip.appendChild(label);
   return chip;
+}
+
+/* -------------------------------------------------------------------------- */
+/* WorldAtlasPanel & CatalogSceneCard (Global Multi-Domain Explorer)          */
+/* -------------------------------------------------------------------------- */
+
+function domainIcon(domain: DioramaDomain): IconName {
+  if (domain === "rail") return "rail";
+  if (domain === "aviation") return "aviation";
+  return "harbor";
+}
+
+export interface WorldAtlasSceneItem {
+  id: CatalogSceneId;
+  domain: DioramaDomain;
+  status: SceneStatus;
+  name: string;
+  code: string;
+  countryCode: string;
+  summary: string;
+}
+
+export interface WorldAtlasPanelProps {
+  brand: string;
+  title: string;
+  subtitle: string;
+  backLabel: string;
+  domainFilter: DioramaDomain | "all";
+  selectedSceneId: CatalogSceneId | null;
+  domainLabels: {
+    aria: string;
+    all: string;
+    maritime: string;
+    rail: string;
+    aviation: string;
+  };
+  statusLabels: {
+    live: string;
+    blueprint: string;
+  };
+  scenes: readonly WorldAtlasSceneItem[];
+  onBack?: () => void;
+  onDomainFilterChange?: (domain: DioramaDomain | "all") => void;
+  onSelectScene?: (id: CatalogSceneId) => void;
+}
+
+export function createWorldAtlasPanel(props: WorldAtlasPanelProps): HTMLDivElement {
+  const panel = createPanel(false, "ld-scene-panel");
+
+  const brandRow = document.createElement("div");
+  brandRow.className = "ld-scene-panel__brand-row";
+  const brand = document.createElement("div");
+  brand.className = "ld-brand";
+  brand.appendChild(createIconElement("ld-mark", { size: "sm", className: "ld-brand__mark" }));
+  const brandText = document.createElement("span");
+  brandText.textContent = props.brand;
+  brand.appendChild(brandText);
+  brandRow.appendChild(brand);
+
+  brandRow.appendChild(
+    createButton({
+      label: props.backLabel,
+      icon: "harbor",
+      size: "sm",
+      variant: "subtle",
+      onClick: props.onBack,
+    })
+  );
+  panel.appendChild(brandRow);
+
+  const h1 = document.createElement("h1");
+  h1.className = "ld-headline";
+  h1.textContent = props.title;
+  panel.appendChild(h1);
+
+  const sub = document.createElement("div");
+  sub.className = "ld-body-sm";
+  sub.textContent = props.subtitle;
+  panel.appendChild(sub);
+
+  panel.appendChild(
+    createSegmentedControl<DioramaDomain | "all">({
+      ariaLabel: props.domainLabels.aria,
+      value: props.domainFilter,
+      fullWidth: true,
+      items: [
+        { value: "all", label: props.domainLabels.all },
+        { value: "maritime", icon: "harbor", ariaLabel: props.domainLabels.maritime, title: props.domainLabels.maritime },
+        { value: "rail", icon: "rail", ariaLabel: props.domainLabels.rail, title: props.domainLabels.rail },
+        { value: "aviation", icon: "aviation", ariaLabel: props.domainLabels.aviation, title: props.domainLabels.aviation },
+      ],
+      onChange: props.onDomainFilterChange,
+    })
+  );
+
+  const list = document.createElement("div");
+  list.className = "ld-atlas-list";
+  for (const sc of props.scenes) {
+    const btn = document.createElement("button");
+    btn.type = "button";
+    btn.className = sc.id === props.selectedSceneId ? "ld-atlas-item is-active" : "ld-atlas-item";
+
+    const top = document.createElement("div");
+    top.className = "ld-atlas-item__top";
+    const nameWrap = document.createElement("span");
+    nameWrap.className = "ld-atlas-item__name";
+    nameWrap.appendChild(createIconElement(domainIcon(sc.domain), { size: "sm" }));
+    const nameSpan = document.createElement("span");
+    nameSpan.textContent = sc.name;
+    nameWrap.appendChild(nameSpan);
+    top.appendChild(nameWrap);
+
+    top.appendChild(
+      createStatusBadge({
+        variant: sc.status === "live" ? "live" : "replay",
+        label: sc.status === "live" ? props.statusLabels.live : props.statusLabels.blueprint,
+      })
+    );
+    btn.appendChild(top);
+
+    const meta = document.createElement("div");
+    meta.className = "ld-atlas-item__meta ld-mono";
+    meta.textContent = `${sc.countryCode} · ${sc.code}`;
+    btn.appendChild(meta);
+
+    btn.addEventListener("click", () => props.onSelectScene?.(sc.id));
+    list.appendChild(btn);
+  }
+  panel.appendChild(list);
+
+  return panel;
+}
+
+export interface CatalogSceneCardProps {
+  id: CatalogSceneId;
+  domain: DioramaDomain;
+  status: SceneStatus;
+  name: string;
+  code: string;
+  countryCode: string;
+  summary: string;
+  feeds: readonly string[];
+  verticalLayers: readonly string[];
+  labels: {
+    statusLive: string;
+    statusBlueprint: string;
+    feedsTitle: string;
+    layersTitle: string;
+    enterDiorama: string;
+    proposeScene: string;
+    close: string;
+  };
+  contributeUrl: string;
+  onEnter?: () => void;
+  onClose?: () => void;
+}
+
+export function createCatalogSceneCard(props: CatalogSceneCardProps): HTMLDivElement {
+  const card = createPanel(true, "ld-vessel-card");
+
+  const header = document.createElement("div");
+  header.className = "ld-vessel-card__header";
+
+  const ident = document.createElement("div");
+  ident.className = "ld-vessel-card__ident";
+  const iconBox = document.createElement("div");
+  iconBox.className = "ld-vessel-card__icon-box";
+  iconBox.appendChild(createIconElement(domainIcon(props.domain), { size: "md" }));
+  ident.appendChild(iconBox);
+
+  const textCol = document.createElement("div");
+  textCol.style.minWidth = "0";
+  const h2 = document.createElement("h2");
+  h2.className = "ld-vessel-card__name";
+  h2.textContent = props.name;
+  const sub = document.createElement("div");
+  sub.className = "ld-vessel-card__sub";
+  sub.textContent = `${props.countryCode} · ${props.code}`;
+  textCol.appendChild(h2);
+  textCol.appendChild(sub);
+  ident.appendChild(textCol);
+
+  header.appendChild(ident);
+  header.appendChild(
+    createIconButton({
+      icon: "close",
+      ariaLabel: props.labels.close,
+      variant: "ghost",
+      onClick: props.onClose,
+    })
+  );
+  card.appendChild(header);
+
+  const badgeRow = document.createElement("div");
+  badgeRow.appendChild(
+    createStatusBadge({
+      variant: props.status === "live" ? "live" : "replay",
+      label: props.status === "live" ? props.labels.statusLive : props.labels.statusBlueprint,
+    })
+  );
+  card.appendChild(badgeRow);
+
+  const summary = document.createElement("div");
+  summary.className = "ld-body-sm";
+  summary.textContent = props.summary;
+  card.appendChild(summary);
+
+  const feedsLabel = document.createElement("div");
+  feedsLabel.className = "ld-label-sm";
+  feedsLabel.textContent = props.labels.feedsTitle;
+  card.appendChild(feedsLabel);
+
+  const feedsRow = document.createElement("div");
+  feedsRow.className = "ld-chip-row";
+  for (const f of props.feeds) {
+    const chip = document.createElement("span");
+    chip.className = "ld-tag-chip";
+    chip.textContent = f;
+    feedsRow.appendChild(chip);
+  }
+  card.appendChild(feedsRow);
+
+  const layersLabel = document.createElement("div");
+  layersLabel.className = "ld-label-sm";
+  layersLabel.textContent = props.labels.layersTitle;
+  card.appendChild(layersLabel);
+
+  const layersRow = document.createElement("div");
+  layersRow.className = "ld-chip-row";
+  for (const l of props.verticalLayers) {
+    const chip = document.createElement("span");
+    chip.className = "ld-tag-chip";
+    chip.appendChild(createIconElement("layers", { size: 12 }));
+    const sp = document.createElement("span");
+    sp.textContent = l;
+    chip.appendChild(sp);
+    layersRow.appendChild(chip);
+  }
+  card.appendChild(layersRow);
+
+  const footer = document.createElement("div");
+  footer.className = "ld-vessel-card__footer";
+  if (props.status === "live") {
+    footer.appendChild(
+      createButton({
+        label: props.labels.enterDiorama,
+        icon: domainIcon(props.domain),
+        variant: "solid",
+        onClick: props.onEnter,
+      })
+    );
+  } else {
+    const a = document.createElement("a");
+    a.className = "ld-btn ld-btn--solid ld-link-btn";
+    a.href = props.contributeUrl;
+    a.target = "_blank";
+    a.rel = "noopener noreferrer";
+    const sp = document.createElement("span");
+    sp.textContent = props.labels.proposeScene;
+    a.appendChild(sp);
+    a.appendChild(createIconElement("external-link", { size: "sm" }));
+    footer.appendChild(a);
+  }
+  card.appendChild(footer);
+
+  return card;
 }

@@ -2,8 +2,23 @@ export type ThemeName = "day" | "dusk" | "night";
 export type ThemeMode = ThemeName | "auto";
 export type Locale = "en" | "ko";
 export type SurfaceMode = "explore" | "monitor";
-export type SceneId = "busan-north-port" | "busan-new-port";
+export type AppViewMode = "scene" | "world";
+export type DioramaDomain = "maritime" | "rail" | "aviation";
+export type SceneStatus = "live" | "blueprint";
+export type LiveSceneId = "busan-north-port" | "busan-new-port";
+export type BlueprintSceneId =
+  | "seoul-station"
+  | "incheon-airport"
+  | "san-francisco-airport"
+  | "tokyo-station"
+  | "rotterdam-port"
+  | "singapore-strait";
+export type SceneId = LiveSceneId;
+export type CatalogSceneId = LiveSceneId | BlueprintSceneId;
 export type ReplaySpeed = 60 | 180 | 360;
+export type DataSourceOrigin = "ais" | "berth_schedule" | "replay" | "gtfs_rt" | "adsb";
+export type BerthStatus = "berthed" | "scheduled" | "departed";
+
 export type ShipCategory =
   | "cargo"
   | "tanker"
@@ -12,6 +27,17 @@ export type ShipCategory =
   | "fishing"
   | "pleasure"
   | "other";
+
+export type LandmarkKind =
+  | "bridge"
+  | "terminal"
+  | "park"
+  | "pier"
+  | "island"
+  | "channel"
+  | "station"
+  | "runway"
+  | "concourse";
 
 export interface GeoBBox {
   minLat: number;
@@ -35,6 +61,32 @@ export interface LightingState {
   phase: ThemeName;
 }
 
+export interface BerthCallRecord {
+  id: string;
+  terminal: string;
+  berth: string;
+  side: "P" | "S";
+  name: string;
+  carrier: string;
+  route: string;
+  length: number;
+  beam: number;
+  lon: number;
+  lat: number;
+  heading: number;
+  atb: string;
+  atd: string | null;
+  berthStatus: BerthStatus;
+}
+
+export interface BerthSchedulePayload {
+  scene: string;
+  recordedAt: string;
+  sourcesOk?: string[];
+  attribution: string;
+  berths: BerthCallRecord[];
+}
+
 export interface VesselRecord {
   id: string;
   mmsi: number;
@@ -55,6 +107,14 @@ export interface VesselRecord {
   heading: number | null;
   seen: string | null;
   track?: [number, number][];
+  source?: DataSourceOrigin;
+  terminal?: string;
+  berth?: string;
+  carrier?: string;
+  route?: string;
+  atb?: string | null;
+  atd?: string | null;
+  berthStatus?: BerthStatus;
 }
 
 export interface RenderedVessel extends VesselRecord {
@@ -63,6 +123,61 @@ export interface RenderedVessel extends VesselRecord {
   heading: number;
   wake: [number, number][];
 }
+
+/**
+ * Multi-domain discriminated union so Maritime, Rail, and Aviation scenes
+ * share one type-safe core engine (time, camera, projection, selection).
+ */
+export interface MaritimeEntity {
+  domain: "maritime";
+  id: string;
+  name: string;
+  lon: number;
+  lat: number;
+  heading: number;
+  speedMps: number;
+  altitudeM: 0;
+  level: 0;
+  source: DataSourceOrigin;
+  vessel: RenderedVessel;
+}
+
+export interface RailEntity {
+  domain: "rail";
+  id: string;
+  name: string;
+  lon: number;
+  lat: number;
+  heading: number;
+  speedMps: number;
+  altitudeM: number;
+  level: number; // 0 = surface KTX, -1/-2/-3 = underground Metro/AREX/GTX-A
+  source: DataSourceOrigin;
+  lineCode: string;
+  trainNumber: string;
+  cars: number;
+  nextStation: string;
+}
+
+export interface AviationEntity {
+  domain: "aviation";
+  id: string;
+  name: string;
+  lon: number;
+  lat: number;
+  heading: number;
+  speedMps: number;
+  altitudeM: number; // barometric meters MSL
+  level: number;
+  source: DataSourceOrigin;
+  icao24: string;
+  callsign: string;
+  aircraftType: string;
+  onGround: boolean;
+  runway?: string;
+}
+
+export type DioramaEntity = MaritimeEntity | RailEntity | AviationEntity;
 
 export interface SpottedVessel {
   id: string;
@@ -75,6 +190,9 @@ export interface SpottedVessel {
   destination: string;
   firstSeen: number;
   maxSog: number;
+  source?: DataSourceOrigin;
+  terminal?: string;
+  berth?: string;
 }
 
 export interface HarborWeather {
@@ -102,7 +220,7 @@ export interface LandmarkDef {
   lon: number;
   en: string;
   ko: string;
-  kind: "bridge" | "terminal" | "park" | "pier" | "island" | "channel" | "station" | string;
+  kind: LandmarkKind;
 }
 
 export interface OsmPolygon {
@@ -131,6 +249,7 @@ export interface OsmMapData {
   landmarks: LandmarkDef[];
   layers: {
     landPolygons: OsmPolygon[];
+    waterPolygons?: OsmPolygon[];
     coastlines: OsmPolygon[];
     landuse: OsmPolygon[];
     piers: OsmPolygon[];
@@ -142,6 +261,11 @@ export interface OsmMapData {
     cranes: OsmCrane[];
     seamarks: OsmSeamark[];
   };
+}
+
+export interface WorldAtlasData {
+  attribution: string;
+  polygons: [number, number][][];
 }
 
 export interface ContainerYardSeed {
@@ -167,7 +291,9 @@ export interface HarborZoneDef {
 }
 
 export interface SceneManifest {
-  id: SceneId;
+  id: LiveSceneId;
+  domain: DioramaDomain;
+  countryCode: string;
   code: string;
   nameEn: string;
   nameKo: string;
@@ -180,12 +306,31 @@ export interface SceneManifest {
   weatherStation: string;
   mapUrl: string;
   sampleReplayUrl: string;
+  sampleBerthsUrl?: string;
+  liveBerthsApiUrl?: string;
   channelCoords: [number, number][];
   containerYards: ContainerYardSeed[];
   extraCranes?: [number, number][];
   bridgeSpan?: BridgeSpanConfig;
   zones: HarborZoneDef[];
   defaultZoneKey: string;
+}
+
+export interface GlobalSceneCatalogEntry {
+  id: CatalogSceneId;
+  domain: DioramaDomain;
+  status: SceneStatus;
+  countryCode: string;
+  code: string;
+  nameEn: string;
+  nameKo: string;
+  shortEn: string;
+  shortKo: string;
+  coords: { lon: number; lat: number };
+  summaryEn: string;
+  summaryKo: string;
+  feeds: readonly string[];
+  verticalLayers: readonly string[];
 }
 
 export interface HarborEventItem {

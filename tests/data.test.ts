@@ -1,7 +1,12 @@
 import fs from "node:fs";
 import path from "node:path";
 import { describe, expect, it } from "vitest";
-import type { OsmMapData, SampleReplayData } from "../src/types/diorama";
+import type {
+  BerthSchedulePayload,
+  OsmMapData,
+  SampleReplayData,
+  WorldAtlasData,
+} from "../src/types/diorama";
 
 const ROOT = path.resolve(process.cwd());
 
@@ -35,6 +40,25 @@ describe("Scene Open Data JSON Integrity", () => {
       expect(tracked.length).toBeGreaterThanOrEqual(5);
     });
   }
+
+  it("validates Busan New Port official berth schedule fallback and World Atlas land polygons", () => {
+    const berthsPath = path.join(
+      ROOT,
+      "public",
+      "scenes",
+      "busan-new-port",
+      "data",
+      "sample-berths.json"
+    );
+    expect(fs.existsSync(berthsPath)).toBe(true);
+    const berthsData = JSON.parse(fs.readFileSync(berthsPath, "utf8")) as BerthSchedulePayload;
+    expect(berthsData.berths.length).toBeGreaterThanOrEqual(8);
+
+    const atlasPath = path.join(ROOT, "public", "data", "world-atlas.json");
+    expect(fs.existsSync(atlasPath)).toBe(true);
+    const atlas = JSON.parse(fs.readFileSync(atlasPath, "utf8")) as WorldAtlasData;
+    expect(atlas.polygons.length).toBeGreaterThanOrEqual(80);
+  });
 
   it("includes DESIGN.md specification at repo root", () => {
     const designPath = path.join(ROOT, "DESIGN.md");

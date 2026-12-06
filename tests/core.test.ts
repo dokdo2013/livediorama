@@ -9,7 +9,10 @@ import {
   BUSAN_NEW_PORT_SCENE,
   BUSAN_NORTH_PORT_SCENE,
   classifyHarborZone,
+  GLOBAL_SCENE_CATALOG,
 } from "../src/scenes/registry";
+import { berthCallToVessel } from "../src/adapters/berth-schedule";
+import { summarizeEntity } from "../src/domains";
 import { en } from "../src/i18n/en";
 import { ko } from "../src/i18n/ko";
 import { ICON_NAMES, iconSvg } from "../src/design-system/icons";
@@ -157,11 +160,120 @@ describe("Label collision avoidance & Design System integrity", () => {
       expect(emojiRe.test(val)).toBe(false);
     }
 
-    expect(ICON_NAMES.length).toBeGreaterThanOrEqual(42);
+    expect(ICON_NAMES.length).toBeGreaterThanOrEqual(45);
     for (const name of ICON_NAMES) {
       const svg = iconSvg(name);
       expect(svg).toContain('viewBox="0 0 24 24"');
       expect(svg).toContain('stroke-width="1.5"');
     }
+  });
+});
+
+describe("Berth schedule hybrid merger & multi-domain architecture", () => {
+  it("merges official berth schedule without fake MMSI and deduplicates AIS vessels by name", () => {
+    const proj = new LocalProjection(BUSAN_NEW_PORT_SCENE.bbox);
+    const store = new VesselStore(proj);
+    const te = new TimeEngine();
+    te.setMode("live");
+
+    const callA = {
+      id: "berth-PNC-B6-CLIFFORD",
+      terminal: "PNC",
+      berth: "B6",
+      side: "P" as const,
+      name: "CLIFFORD MAERSK",
+      carrier: "MAE",
+      route: "AC3E",
+      length: 295,
+      beam: 44,
+      lon: 128.8074,
+      lat: 35.07712,
+      heading: 90,
+      atb: "2026-12-05T18:00:00+09:00",
+      atd: "2026-12-07T00:01:00+09:00",
+      berthStatus: "berthed" as const,
+    };
+    const callB = {
+      ...callA,
+      id: "berth-PNC-B5-CORCOVADO",
+      berth: "B5",
+      name: "CORCOVADO",
+    };
+    expect(berthCallToVessel(callA).mmsi).toBe(0);
+    expect(berthCallToVessel(callA).source).toBe("berth_schedule");
+
+    store.setBerthSchedule([callA, callB]);
+    store.ingestLiveSnapshot([
+      {
+        id: "538009876",
+        mmsi: 538009876,
+        name: "CORCOVADO",
+        flag: "MH",
+        shipType: 70,
+        length: 299,
+        beam: 48,
+        destination: "KRPUS",
+        navStatus: 0,
+        lon: 128.801,
+        lat: 35.02,
+        sog: 12.1,
+        cog: 15,
+        heading: 15,
+        seen: "2026-12-06T12:00:00Z",
+      },
+    ]);
+
+    const rendered = store.update(0.1, te);
+    expect(rendered).toHaveLength(2);
+    const corcovado = rendered.find((v) => v.name === "CORCOVADO");
+    const clifford = rendered.find((v) => v.name === "CLIFFORD MAERSK");
+    expect(corcovado?.source).toBe("ais");
+    expect(clifford?.source).toBe("berth_schedule");
+    expect(clifford?.mmsi).toBe(0);
+  });
+
+  it("supports Maritime, Rail, and Aviation entities and global atlas catalog", () => {
+    const domains = new Set(GLOBAL_SCENE_CATALOG.map((s) => s.domain));
+    expect(domains.has("maritime")).toBe(true);
+    expect(domains.has("rail")).toBe(true);
+    expect(domains.has("aviation")).toBe(true);
+
+    expect(
+      summarizeEntity({
+        domain: "rail",
+        id: "ktx-101",
+        name: "KTX 101",
+        lon: 126.97,
+        lat: 37.55,
+        heading: 180,
+        speedMps: 30,
+        altitudeM: 0,
+        level: -2,
+        source: "gtfs_rt",
+        lineCode: "AREX",
+        trainNumber: "2041",
+        cars: 6,
+        nextStation: "Seoul Station",
+      })
+    ).toContain("B2");
+
+    expect(
+      summarizeEntity({
+        domain: "aviation",
+        id: "kal001",
+        name: "KAL001",
+        lon: 126.44,
+        lat: 37.46,
+        heading: 330,
+        speedMps: 78,
+        altitudeM: 420,
+        level: 1,
+        source: "adsb",
+        icao24: "71be01",
+        callsign: "KAL001",
+        aircraftType: "B748",
+        onGround: false,
+      })
+    ).toContain("420m");
   });
 });

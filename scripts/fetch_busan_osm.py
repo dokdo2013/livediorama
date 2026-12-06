@@ -1,21 +1,21 @@
 #!/usr/bin/env python3
-"""Fetch Busan North Port geometry from OpenStreetMap v0.6 API (tiled)
-and compile a lightweight vector diorama JSON for Canvas 2D rendering."""
+"""High-precision OpenStreetMap compiler for Busan North Port (부산항 북항).
+Uses Douglas-Peucker simplification (preserving 90-degree quay corners to ~3m),
+water cutouts, building=yes footprints, and wide mainland bbox padding."""
 import json
+import math
 import time
 import urllib.request
 import xml.etree.ElementTree as ET
 from pathlib import Path
 
-# Busan North Port core diorama bounds: Yeongdo, Busan Harbor Bridge,
-# International Passenger Terminal, Jaseongdae/Sinseondae/Gamman/Uam piers, outer channel
 S, W, N, E = 35.068, 129.028, 35.128, 129.124
 TILES_X, TILES_Y = 3, 2
-
-UA = "LiveDiorama/0.1 (https://diorama24.live; open-source)"
+UA = "LiveDiorama/0.3 (https://diorama24.live; open-source)"
 
 nodes = {}
 ways = {}
+relations = []
 
 for iy in range(TILES_Y):
     for ix in range(TILES_X):
@@ -24,11 +24,10 @@ for iy in range(TILES_Y):
         s0 = S + (N - S) * iy / TILES_Y
         s1 = S + (N - S) * (iy + 1) / TILES_Y
         url = f"https://api.openstreetmap.org/api/0.6/map?bbox={w0:.5f},{s0:.5f},{w1:.5f},{s1:.5f}"
-        print(f"Fetching tile ({ix+1}/{TILES_X}, {iy+1}/{TILES_Y}): {w0:.4f},{s0:.4f}..{w1:.4f},{s1:.4f}")
+        print(f"Fetching North Port tile ({ix+1}/{TILES_X}, {iy+1}/{TILES_Y})...")
         req = urllib.request.Request(url, headers={"User-Agent": UA})
         with urllib.request.urlopen(req, timeout=45) as resp:
-            xml_bytes = resp.read()
-        root = ET.fromstring(xml_bytes)
+            root = ET.fromstring(resp.read())
         for el in root:
             if el.tag == "node":
                 nid = el.attrib["id"]
@@ -41,19 +40,60 @@ for iy in range(TILES_Y):
                 nds = [c.attrib["ref"] for c in el if c.tag == "nd"]
                 wtags = {c.attrib["k"]: c.attrib["v"] for c in el if c.tag == "tag"}
                 ways[wid] = (nds, wtags)
-        time.sleep(0.4)
+            elif el.tag == "relation":
+                rtags = {c.attrib["k"]: c.attrib["v"] for c in el if c.tag == "tag"}
+                members = [(c.attrib.get("type"), c.attrib.get("ref"), c.attrib.get("role", "")) for c in el if c.tag == "member"]
+                relations.append((el.attrib["id"], members, rtags))
+        time.sleep(0.35)
 
-print(f"Parsed {len(nodes)} nodes, {len(ways)} ways")
 
-def resolve_pts(nds, step=1):
+def dp_simplify(pts, eps=0.00003):
+    """Douglas-Peucker simplification that preserves sharp architectural corners."""
+    if len(pts) <= 3:
+        return pts
+    closed = pts[0] == pts[-1]
+    work = pts[:-1] if closed else pts
+
+    def perp_dist(p, a, b):
+        dx, dy = b[0] - a[0], b[1] - a[1]
+        if dx == 0 and dy == 0:
+            return math.hypot(p[0] - a[0], p[1] - a[1])
+        t = ((p[0] - a[0]) * dx + (p[1] - a[1]) * dy) / (dx * dx + dy * dy)
+        t = max(0.0, min(1.0, t))
+        return math.hypot(p[0] - (a[0] + t * dx), p[1] - (a[1] + t * dy))
+
+    def rec(arr):
+        if len(arr) <= 2:
+            return arr
+        max_d, idx = -1.0, 0
+        for i in range(1, len(arr) - 1):
+            d = perp_dist(arr[i], arr[0], arr[-1])
+            if d > max_d:
+                max_d, idx = d, i
+        if max_d > eps:
+            left = rec(arr[: idx + 1])
+            right = rec(arr[idx:])
+            return left[:-1] + right
+        return [arr[0], arr[-1]]
+
+    if closed:
+        # Split closed ring at farthest vertex from start so corners don't collapse
+        far_i = max(range(1, len(work)), key=lambda i: math.hypot(work[i][0] - work[0][0], work[i][1] - work[0][1]))
+        part1 = rec(work[: far_i + 1])
+        part2 = rec(work[far_i:] + [work[0]])
+        out = part1[:-1] + part2
+        return out if len(out) >= 4 else pts
+    return rec(work)
+
+
+def resolve_pts(nds, eps=0.00003):
     pts = [list(nodes[n][:2]) for n in nds if n in nodes]
     if len(pts) < 2:
         return []
-    if step > 1 and len(pts) > 10:
-        pts = [pts[i] for i in range(len(pts)) if i == 0 or i == len(pts) - 1 or i % step == 0]
-    return pts
+    return dp_simplify(pts, eps) if eps > 0 else pts
 
-def stitch_coastlines(chains_in):
+
+def stitch_chains(chains_in):
     segs = [list(c) for c in chains_in if len(c) >= 2]
     changed = True
     while changed:
@@ -75,12 +115,11 @@ def stitch_coastlines(chains_in):
                 i += 1
     return segs
 
+
 def bbox_close_polygon(chain, s, w, n, e):
-    """Close an open directed coastline chain (land on left, water on right)
-    along the outer bounding box border in CCW order so land is interior."""
-    pad = 0.02
+    pad = 0.18
     s0, w0, n0, e0 = s - pad, w - pad, n + pad, e + pad
-    # Project start/end to nearest border edge: 0=bottom, 1=right, 2=top, 3=left (CCW perimeter)
+
     def border_pos(pt):
         lon, lat = pt
         dists = [
@@ -101,14 +140,12 @@ def bbox_close_polygon(chain, s, w, n, e):
             proj = [w0, lat]
         return edge + t, proj
 
-    corners = [[e0, s0], [e0, n0], [w0, n0], [w0, s0]]  # after edge 0, 1, 2, 3
+    corners = [[e0, s0], [e0, n0], [w0, n0], [w0, s0]]
     p_end, end_proj = border_pos(chain[-1])
     p_start, start_proj = border_pos(chain[0])
-
     poly = list(chain) + [end_proj]
     cur = p_end
     target = p_start if p_start >= cur else p_start + 4.0
-    # Walk CCW along perimeter corners (land stays on left)
     for k in range(1, 5):
         c_pos = math.floor(cur) + k
         if c_pos < target:
@@ -117,10 +154,10 @@ def bbox_close_polygon(chain, s, w, n, e):
     poly.append(chain[0])
     return poly
 
-import math
 
 layers = {
     "landPolygons": [],
+    "waterPolygons": [],
     "coastlines": [],
     "landuse": [],
     "piers": [],
@@ -132,7 +169,6 @@ layers = {
     "cranes": [],
     "seamarks": [],
 }
-
 raw_coast = []
 
 for nid, (lon, lat, tags) in nodes.items():
@@ -152,25 +188,29 @@ for wid, (nds, tags) in ways.items():
     if not tags:
         continue
     if tags.get("natural") == "coastline":
-        pts = resolve_pts(nds, step=1)
+        pts = resolve_pts(nds, eps=0)
         if pts:
             raw_coast.append(pts)
         continue
-
+    if tags.get("natural") == "water" or tags.get("water") in ("river", "canal", "basin", "harbour", "pond"):
+        pts = resolve_pts(nds, eps=0.00003)
+        if len(pts) >= 4 and pts[0] == pts[-1]:
+            layers["waterPolygons"].append({"pts": pts, "closed": True, "kind": tags.get("water") or "water"})
+        continue
     if tags.get("man_made") in ("breakwater", "groyne"):
-        pts = resolve_pts(nds, step=1)
+        pts = resolve_pts(nds, eps=0.00002)
         if pts:
             layers["breakwaters"].append({"pts": pts, "closed": pts[0] == pts[-1]})
     elif tags.get("man_made") in ("pier", "quay"):
-        pts = resolve_pts(nds, step=1)
+        pts = resolve_pts(nds, eps=0.00002)
         if pts:
             layers["piers"].append({"pts": pts, "closed": pts[0] == pts[-1], "name": tags.get("name:en") or tags.get("name") or ""})
     elif tags.get("man_made") == "crane":
-        pts = resolve_pts(nds, step=1)
+        pts = resolve_pts(nds, eps=0)
         if pts:
-            layers["cranes"].append({"pt": pts[len(pts)//2]})
-    elif tags.get("bridge") == "yes" and tags.get("highway") in ("motorway", "trunk", "primary", "secondary", "motorway_link", "trunk_link"):
-        pts = resolve_pts(nds, step=1)
+            layers["cranes"].append({"pt": pts[len(pts) // 2]})
+    elif tags.get("bridge") == "yes" and tags.get("highway") in ("motorway", "trunk", "primary", "secondary", "tertiary", "motorway_link", "trunk_link"):
+        pts = resolve_pts(nds, eps=0.00002)
         if pts:
             layers["bridges"].append({
                 "pts": pts,
@@ -179,25 +219,25 @@ for wid, (nds, tags) in ways.items():
                 "nameKo": tags.get("name:ko") or tags.get("name") or "",
             })
     elif tags.get("railway") == "rail" and tags.get("tunnel") != "yes":
-        pts = resolve_pts(nds, step=2)
+        pts = resolve_pts(nds, eps=0.00003)
         if pts:
             layers["railways"].append({"pts": pts})
-    elif tags.get("highway") in ("motorway", "trunk", "primary", "secondary") and tags.get("tunnel") != "yes":
-        pts = resolve_pts(nds, step=2)
+    elif tags.get("highway") in ("motorway", "trunk", "primary", "secondary", "tertiary") and tags.get("tunnel") != "yes":
+        pts = resolve_pts(nds, eps=0.00004)
         if pts:
             layers["roads"].append({"pts": pts, "kind": tags["highway"]})
     elif tags.get("landuse") in ("port", "harbour", "industrial", "commercial", "grass", "park", "recreation_ground") or tags.get("leisure") in ("park", "marina"):
-        pts = resolve_pts(nds, step=2)
+        pts = resolve_pts(nds, eps=0.00003)
         if len(pts) >= 4 and pts[0] == pts[-1]:
             layers["landuse"].append({"pts": pts, "kind": tags.get("landuse") or tags.get("leisure")})
-    elif tags.get("building") in ("transportation", "terminal", "industrial", "warehouse", "commercial", "public", "civic"):
-        pts = resolve_pts(nds, step=1)
+    elif tags.get("building") and tags.get("building") != "no":
+        pts = resolve_pts(nds, eps=0.00002)
         if len(pts) >= 4 and pts[0] == pts[-1]:
-            # Keep reasonably sized buildings near the port to keep JSON lean
             lons = [p[0] for p in pts]
             lats = [p[1] for p in pts]
             span = max(max(lons) - min(lons), max(lats) - min(lats))
-            if span >= 0.00045:
+            # Keep port/terminal/large structures (approx >= 55m footprint)
+            if span >= 0.00055:
                 layers["buildings"].append({
                     "pts": pts,
                     "kind": tags["building"],
@@ -205,19 +245,16 @@ for wid, (nds, tags) in ways.items():
                     "nameKo": tags.get("name:ko") or tags.get("name") or "",
                 })
 
-chains = stitch_coastlines(raw_coast)
-for ch in chains:
-    thinned = [ch[i] for i in range(len(ch)) if i == 0 or i == len(ch) - 1 or i % 2 == 0]
-    is_closed = thinned[0] == thinned[-1] and len(thinned) >= 4
-    layers["coastlines"].append({"pts": thinned, "closed": is_closed})
+for ch in stitch_chains(raw_coast):
+    # Preserve exact 90-degree pier/quay corners using 3m Douglas-Peucker!
+    simplified = dp_simplify(ch, eps=0.000025)
+    is_closed = simplified[0] == simplified[-1] and len(simplified) >= 4
+    layers["coastlines"].append({"pts": simplified, "closed": is_closed})
     if is_closed:
-        layers["landPolygons"].append({"pts": thinned, "kind": "island"})
-    elif len(thinned) >= 6:
-        # Close open mainland/Yeongdo boundary chains against outer bbox
-        poly = bbox_close_polygon(thinned, S, W, N, E)
-        layers["landPolygons"].append({"pts": poly, "kind": "mainland"})
+        layers["landPolygons"].append({"pts": simplified, "kind": "island"})
+    elif len(simplified) >= 6:
+        layers["landPolygons"].append({"pts": bbox_close_polygon(simplified, S, W, N, E), "kind": "mainland"})
 
-# Hand-verified key Busan North Port landmarks (bilingual EN/KO labels)
 landmarks = [
     {"id": "busan-harbor-bridge", "lat": 35.1056, "lon": 129.0642, "en": "Busan Harbor Bridge", "ko": "부산항대교", "kind": "bridge"},
     {"id": "intl-passenger-terminal", "lat": 35.1157, "lon": 129.0488, "en": "Int'l Passenger Terminal", "ko": "부산항 국제여객터미널", "kind": "terminal"},

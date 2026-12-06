@@ -56,6 +56,12 @@ const ICON_PATHS = {
     '<path d="M7 10a2.5 2.5 0 1 0 0-5 2.5 2.5 0 0 0 0 5z"/><path d="M7 10v4.5"/><path d="M17 15a2.5 2.5 0 1 0 0-5 2.5 2.5 0 0 0 0 5z"/><path d="M17 15v4.5"/><path d="M4 19h16"/>',
   harbor:
     '<path d="M4 17h16"/><path d="M7 17V9l3-3h4l3 3v8"/><path d="M10 17v-4h4v4"/><path d="M4 20c2 1 4 1 6 0s4-1 6 0 4 1 4 0"/>',
+  rail:
+    '<rect x="6" y="4.5" width="12" height="11.5" rx="2.5"/><path d="M6 10.5h12"/><circle cx="9.2" cy="13.2" r="0.8" fill="currentColor" stroke="none"/><circle cx="14.8" cy="13.2" r="0.8" fill="currentColor" stroke="none"/><path d="M8.5 16L6.5 19.5"/><path d="M15.5 16l2 3.5"/><path d="M7.5 18.5h9"/>',
+  aviation:
+    '<path d="M12 3.5v16.5"/><path d="M4 13l8-4 8 4"/><path d="M8.5 19.5l3.5-2 3.5 2"/>',
+  layers:
+    '<path d="M12 4.5L4 8.5l8 4 8-4-8-4z"/><path d="M4 12.5l8 4 8-4"/><path d="M4 16.5l8 4 8-4"/>',
   "chevron-down": '<path d="M6.5 9.5L12 15l5.5-5.5"/>',
   "chevron-right": '<path d="M9.5 6.5L15 12l-5.5 5.5"/>',
   check: '<path d="M5.5 12.5l4.2 4.2L18.5 8"/>',
@@ -126,8 +132,8 @@ export const ICON_GROUPS: ReadonlyArray<{ title: string; icons: IconName[] }> = 
     icons: ["theme-auto", "sun", "sunset", "moon"],
   },
   {
-    title: "Locale & Scene",
-    icons: ["globe", "scene-switch", "harbor", "chevron-down", "chevron-right", "check"],
+    title: "Locale, Domains & Scene",
+    icons: ["globe", "scene-switch", "harbor", "rail", "aviation", "layers", "chevron-down", "chevron-right", "check"],
   },
   {
     title: "App Utilities",

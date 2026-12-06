@@ -1,5 +1,6 @@
 import type { Meta, StoryObj } from "@storybook/html";
 import {
+  createCatalogSceneCard,
   createControlDock,
   createLoadingCover,
   createMapLabelSpecimen,
@@ -8,9 +9,11 @@ import {
   createSceneSwitcher,
   createTimeBar,
   createVesselCard,
+  createWorldAtlasPanel,
 } from "../src/design-system/patterns";
 import { createPanel } from "../src/design-system/primitives";
-import { t } from "../src/i18n";
+import { GLOBAL_SCENE_CATALOG } from "../src/scenes/registry";
+import { pickLocale, t } from "../src/i18n";
 import type { Locale } from "../src/types/diorama";
 
 const meta: Meta = {
@@ -293,6 +296,81 @@ export const LoadingCover: StoryObj = {
     });
     cover.style.position = "absolute";
     wrap.appendChild(cover);
+    return wrap;
+  },
+};
+
+export const WorldAtlasExplorer: StoryObj = {
+  render: (_args, { globals }) => {
+    const loc = getStoryLocale(globals);
+    const wrap = document.createElement("div");
+    wrap.style.display = "flex";
+    wrap.style.flexWrap = "wrap";
+    wrap.style.gap = "16px";
+    wrap.style.alignItems = "flex-start";
+
+    const panelWrap = document.createElement("div");
+    panelWrap.style.width = "316px";
+    panelWrap.appendChild(
+      createWorldAtlasPanel({
+        brand: t("brand", null, loc),
+        title: t("worldAtlasTitle", null, loc),
+        subtitle: t("worldAtlasSubtitle", null, loc),
+        backLabel: t("backToScene", null, loc),
+        domainFilter: "all",
+        selectedSceneId: "seoul-station",
+        domainLabels: {
+          aria: t("sceneSwitcherLabel", null, loc),
+          all: t("domainAll", null, loc),
+          maritime: t("domainMaritime", null, loc),
+          rail: t("domainRail", null, loc),
+          aviation: t("domainAviation", null, loc),
+        },
+        statusLabels: {
+          live: t("statusLive", null, loc),
+          blueprint: t("statusBlueprint", null, loc),
+        },
+        scenes: GLOBAL_SCENE_CATALOG.map((s) => ({
+          id: s.id,
+          domain: s.domain,
+          status: s.status,
+          name: pickLocale(s.nameEn, s.nameKo, loc),
+          code: s.code,
+          countryCode: s.countryCode,
+          summary: pickLocale(s.summaryEn, s.summaryKo, loc),
+        })),
+      })
+    );
+    wrap.appendChild(panelWrap);
+
+    const railEntry = GLOBAL_SCENE_CATALOG.find((s) => s.id === "seoul-station")!;
+    const cardWrap = document.createElement("div");
+    cardWrap.style.width = "316px";
+    cardWrap.appendChild(
+      createCatalogSceneCard({
+        id: railEntry.id,
+        domain: railEntry.domain,
+        status: railEntry.status,
+        name: pickLocale(railEntry.nameEn, railEntry.nameKo, loc),
+        code: railEntry.code,
+        countryCode: railEntry.countryCode,
+        summary: pickLocale(railEntry.summaryEn, railEntry.summaryKo, loc),
+        feeds: railEntry.feeds,
+        verticalLayers: railEntry.verticalLayers,
+        labels: {
+          statusLive: t("statusLive", null, loc),
+          statusBlueprint: t("statusBlueprint", null, loc),
+          feedsTitle: t("dataSources", null, loc),
+          layersTitle: t("verticalLayers", null, loc),
+          enterDiorama: t("enterDiorama", null, loc),
+          proposeScene: t("proposeScene", null, loc),
+          close: t("close", null, loc),
+        },
+        contributeUrl: "https://github.com/dokdo2013/livediorama",
+      })
+    );
+    wrap.appendChild(cardWrap);
+
     return wrap;
   },
 };

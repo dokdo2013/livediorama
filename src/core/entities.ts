@@ -1,6 +1,12 @@
 import { bearingDegrees, distanceMeters, lerpAngleDeg, type LocalProjection } from "./projection";
+import { berthCallToVessel, normalizeVesselName } from "../adapters/berth-schedule";
 import type { TimeEngine } from "./time-engine";
-import type { RenderedVessel, SpottedVessel, VesselRecord } from "../types/diorama";
+import type {
+  BerthCallRecord,
+  RenderedVessel,
+  SpottedVessel,
+  VesselRecord,
+} from "../types/diorama";
 
 const KNOT_TO_MPS = 0.514444;
 
@@ -74,6 +80,7 @@ export class VesselStore {
   projection: LocalProjection;
   readonly liveVessels = new Map<string, LiveVesselState>();
   replayVessels: ReplayVesselState[] = [];
+  berthVessels: VesselRecord[] = [];
   readonly spotted = new Map<string, SpottedVessel>();
   renderList: RenderedVessel[] = [];
 
@@ -85,8 +92,16 @@ export class VesselStore {
     this.projection = projection;
     this.liveVessels.clear();
     this.replayVessels = [];
+    this.berthVessels = [];
     this.spotted.clear();
     this.renderList = [];
+  }
+
+  setBerthSchedule(calls: readonly BerthCallRecord[]): void {
+    this.berthVessels = calls.map(berthCallToVessel);
+    for (const v of this.berthVessels) {
+      this.recordSpotted(v);
+    }
   }
 
   setReplayDataset(vessels: readonly VesselRecord[]): void {
@@ -105,6 +120,7 @@ export class VesselStore {
       }
       return {
         ...v,
+        source: v.source ?? "replay",
         hasRealTrack: hasTrack && trackMeters > 100,
         trackMeters,
         phaseOffset: (index * 0.137) % 1,
@@ -142,6 +158,7 @@ export class VesselStore {
         existing.shipType = v.shipType || existing.shipType;
         existing.navStatus = v.navStatus ?? existing.navStatus;
         existing.seen = v.seen || existing.seen;
+        existing.source = "ais";
         existing.updatedAt = now;
         if (v.track && v.track.length >= 2) {
           existing.track = v.track;
@@ -149,6 +166,7 @@ export class VesselStore {
       } else {
         this.liveVessels.set(v.id, {
           ...v,
+          source: "ais",
           x: pos.x,
           y: pos.y,
           targetX: pos.x,
@@ -159,7 +177,7 @@ export class VesselStore {
           wake: [[pos.x, pos.y]],
         });
       }
-      this.recordSpotted(v);
+      this.recordSpotted({ ...v, source: "ais" });
     }
 
     for (const [id, v] of this.liveVessels.entries()) {
@@ -189,11 +207,15 @@ export class VesselStore {
       destination: v.destination || prev?.destination || "",
       firstSeen: prev?.firstSeen ?? Date.now(),
       maxSog: Math.max(prev?.maxSog ?? 0, v.sog ?? 0),
+      source: v.source ?? prev?.source,
+      terminal: v.terminal ?? prev?.terminal,
+      berth: v.berth ?? prev?.berth,
     });
   }
 
   update(dtSec: number, timeEngine: TimeEngine): RenderedVessel[] {
     const out: RenderedVessel[] = [];
+    const aisNames = new Set<string>();
 
     if (timeEngine.mode === "live") {
       const now = Date.now();
@@ -222,6 +244,7 @@ export class VesselStore {
           v.wake.push([v.x, v.y]);
           if (v.wake.length > 26) v.wake.shift();
         }
+        aisNames.add(normalizeVesselName(v.name));
         out.push(v);
       }
     } else {
@@ -259,6 +282,7 @@ export class VesselStore {
           }
         }
 
+        aisNames.add(normalizeVesselName(v.name));
         out.push({
           ...v,
           lon,
@@ -270,6 +294,25 @@ export class VesselStore {
           wake,
         });
       }
+    }
+
+    // Merge official terminal berth schedule vessels without duplicating AIS-tracked ships
+    const nowPhase = Date.now() / 1000;
+    for (let i = 0; i < this.berthVessels.length; i++) {
+      const bv = this.berthVessels[i];
+      if (aisNames.has(normalizeVesselName(bv.name))) {
+        continue;
+      }
+      const pos = this.projection.lonLatToWorld(bv.lon, bv.lat);
+      const gentleRoll = Math.sin(nowPhase * 0.6 + i * 1.1) * 0.4;
+      out.push({
+        ...bv,
+        x: pos.x,
+        y: pos.y,
+        heading: ((bv.heading ?? 90) + gentleRoll + 360) % 360,
+        sog: 0,
+        wake: [],
+      });
     }
 
     this.renderList = out;

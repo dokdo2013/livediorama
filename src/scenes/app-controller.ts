@@ -5,10 +5,12 @@ import { VesselStore } from "../core/entities";
 import { OpenWatersAisAdapter } from "../adapters/openwaters-ais";
 import { loadSampleReplay } from "../adapters/replay-adapter";
 import { fetchHarborWeather } from "../adapters/weather-metar";
+import { fetchBerthSchedule } from "../adapters/berth-schedule";
 import { resolvePalette } from "../renderer/palette";
 import { HarborMapLayer } from "../renderer/map-layer";
 import { VesselRenderer, getEffectiveDimensions } from "../renderer/vessel-sprites";
 import { AtmosphereLayer } from "../renderer/atmosphere";
+import { WorldAtlasRenderer } from "../renderer/world-atlas";
 import {
   getLang,
   navStatusLabel,
@@ -21,22 +23,28 @@ import {
 } from "../i18n";
 import {
   getSceneManifest,
+  GLOBAL_SCENE_CATALOG,
   isSceneId,
   SCENE_LIST,
 } from "./registry";
 import { HarborEventFeed, TvDirector } from "./harbor-feed";
 import {
+  createCatalogSceneCard,
   createControlDock,
   createLoadingCover,
   createMonitorOverlay,
   createScenePanel,
   createTimeBar,
   createVesselCard,
+  createWorldAtlasPanel,
   type TimeBarHandle,
 } from "../design-system/patterns";
 import { createAboutModal, createCollectionModal } from "../design-system/modals";
 import type { StatusBadgeVariant } from "../design-system/primitives";
 import type {
+  AppViewMode,
+  CatalogSceneId,
+  DioramaDomain,
   HarborWeather,
   Locale,
   OsmMapData,
@@ -47,9 +55,12 @@ import type {
   SurfaceMode,
   ThemeMode,
   ThemeName,
+  WorldAtlasData,
 } from "../types/diorama";
 
 const GITHUB_URL = "https://github.com/dokdo2013/livediorama";
+const GITHUB_CONTRIBUTE_URL =
+  "https://github.com/dokdo2013/livediorama/issues/new?template=new_scene_proposal.yml";
 const STORYBOOK_URL = "/storybook/";
 
 function detectInitialScene(): SceneId {
@@ -58,6 +69,14 @@ function detectInitialScene(): SceneId {
     if (isSceneId(q)) return q;
   }
   return "busan-north-port";
+}
+
+function detectInitialView(): AppViewMode {
+  if (typeof window !== "undefined") {
+    const v = new URLSearchParams(window.location.search).get("view");
+    if (v === "world") return "world";
+  }
+  return "scene";
 }
 
 export class LiveDioramaApp {
@@ -72,6 +91,13 @@ export class LiveDioramaApp {
   private readonly monitorRoot: HTMLDivElement;
   private readonly modalRoot: HTMLDivElement;
   private loadingEl: HTMLDivElement;
+
+  private appView: AppViewMode = detectInitialView();
+  private worldAtlas = new WorldAtlasRenderer();
+  private worldAtlasLoaded = false;
+  private worldDomainFilter: DioramaDomain | "all" = "all";
+  private worldSelectedId: CatalogSceneId | null = "busan-new-port";
+  private worldHoveredId: CatalogSceneId | null = null;
 
   private scene: SceneManifest;
   private projection: LocalProjection;
@@ -101,9 +127,9 @@ export class LiveDioramaApp {
   private timeBarHandle: TimeBarHandle | null = null;
   private livePollTimer: number | null = null;
   private weatherPollTimer: number | null = null;
+  private berthPollTimer: number | null = null;
   private sceneLoadToken = 0;
 
-  // Pointer interaction state (preserves all Codex static-review fixes)
   private activePointerId: number | null = null;
   private dragging = false;
   private dragStart = { x: 0, y: 0 };
@@ -126,7 +152,6 @@ export class LiveDioramaApp {
     this.vesselRenderer = new VesselRenderer(this.projection);
     this.aisAdapter = new OpenWatersAisAdapter({ bbox: this.scene.aisBbox });
 
-    // Build stage DOM
     this.root.innerHTML = "";
     const stage = document.createElement("div");
     stage.className = "ld-stage";
@@ -134,9 +159,7 @@ export class LiveDioramaApp {
     this.canvas = document.createElement("canvas");
     this.canvas.id = "diorama-canvas";
     const ctx = this.canvas.getContext("2d");
-    if (!ctx) {
-      throw new Error("Canvas 2D context unavailable");
-    }
+    if (!ctx) throw new Error("Canvas 2D context unavailable");
     this.ctx = ctx;
     stage.appendChild(this.canvas);
 
@@ -193,13 +216,14 @@ export class LiveDioramaApp {
   }
 
   private updateDocumentTitle(): void {
-    document.title = `${t("brand")} · ${this.getSceneName()}`;
+    document.title =
+      this.appView === "world"
+        ? `${t("brand")} · ${t("worldAtlasTitle")}`
+        : `${t("brand")} · ${this.getSceneName()}`;
   }
 
   private applyThemeAttribute(theme: ThemeName): void {
-    if (this.currentHudTheme !== theme) {
-      this.currentHudTheme = theme;
-    }
+    this.currentHudTheme = theme;
     if (document.documentElement.dataset.theme !== theme) {
       document.documentElement.dataset.theme = theme;
     }
@@ -213,6 +237,7 @@ export class LiveDioramaApp {
     this.canvas.height = Math.round(h * dpr);
     this.ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
     this.camera.setViewport(w, h);
+    this.worldAtlas.setViewport(w, h);
   }
 
   private resetCameraToScene(): void {
@@ -225,19 +250,73 @@ export class LiveDioramaApp {
 
   async start(): Promise<void> {
     this.resizeCanvas();
+    this.worldAtlas.resetView();
     this.renderStaticHud();
-    await this.loadScene(this.scene.id, false);
+    if (this.appView === "world") {
+      await this.ensureWorldAtlasLoaded();
+      this.showLoading(false);
+      this.renderDynamicHud(true);
+      void this.loadScene(this.scene.id, false, false);
+    } else {
+      await this.loadScene(this.scene.id, false, true);
+    }
     this.startPolling();
     this.lastFrameMs = performance.now();
     requestAnimationFrame(this.frameLoop);
   }
 
-  async switchScene(nextId: SceneId): Promise<void> {
-    if (nextId === this.scene.id) return;
-    await this.loadScene(nextId, true);
+  private async ensureWorldAtlasLoaded(): Promise<void> {
+    if (this.worldAtlasLoaded) return;
+    try {
+      const res = await fetch("/data/world-atlas.json");
+      if (res.ok) {
+        const data = (await res.json()) as WorldAtlasData;
+        this.worldAtlas.setData(data);
+        this.worldAtlasLoaded = true;
+      }
+    } catch (err) {
+      console.error("[LiveDiorama] World Atlas load error:", err);
+    }
   }
 
-  private async loadScene(sceneId: SceneId, announce: boolean): Promise<void> {
+  async openWorldAtlas(): Promise<void> {
+    this.appView = "world";
+    this.surfaceMode = "explore";
+    document.documentElement.dataset.surface = "explore";
+    this.tvDirector.stop();
+    this.worldSelectedId = this.scene.id;
+    this.syncUrlParams();
+    this.updateDocumentTitle();
+    await this.ensureWorldAtlasLoaded();
+    this.worldAtlas.resetView();
+    this.lastScenePanelRenderKey = "";
+    this.lastVesselCardRenderKey = "";
+    this.renderStaticHud();
+    this.renderDynamicHud(true);
+  }
+
+  async enterLiveScene(sceneId: SceneId): Promise<void> {
+    const switching = sceneId !== this.scene.id || !this.mapLayer;
+    this.appView = "scene";
+    this.syncUrlParams();
+    this.updateDocumentTitle();
+    this.lastScenePanelRenderKey = "";
+    this.lastVesselCardRenderKey = "";
+    if (switching) {
+      await this.loadScene(sceneId, true, true);
+    } else {
+      this.renderStaticHud();
+      this.renderDynamicHud(true);
+    }
+  }
+
+  async switchScene(nextId: SceneId): Promise<void> {
+    if (nextId === this.scene.id && this.appView === "scene") return;
+    this.appView = "scene";
+    await this.loadScene(nextId, true, true);
+  }
+
+  private async loadScene(sceneId: SceneId, announce: boolean, showCover: boolean): Promise<void> {
     const token = ++this.sceneLoadToken;
     this.scene = getSceneManifest(sceneId);
     this.selectedId = null;
@@ -246,9 +325,8 @@ export class LiveDioramaApp {
     this.liveAvailable = false;
 
     this.updateDocumentTitle();
-    this.syncSceneUrlParam();
-
-    this.showLoading(true);
+    this.syncUrlParams();
+    if (showCover) this.showLoading(true);
 
     this.projection = new LocalProjection(this.scene.bbox);
     this.camera.setWorldBounds(this.projection.worldBounds);
@@ -258,9 +336,12 @@ export class LiveDioramaApp {
     this.feed.clear();
 
     try {
-      const [mapRes, replay] = await Promise.all([
+      const [mapRes, replay, berthData] = await Promise.all([
         fetch(this.scene.mapUrl),
         loadSampleReplay(this.scene.sampleReplayUrl),
+        this.scene.sampleBerthsUrl || this.scene.liveBerthsApiUrl
+          ? fetchBerthSchedule(this.scene.liveBerthsApiUrl, this.scene.sampleBerthsUrl)
+          : Promise.resolve(null),
       ]);
       if (token !== this.sceneLoadToken) return;
       if (!mapRes.ok) throw new Error(`Map HTTP ${mapRes.status}`);
@@ -268,6 +349,9 @@ export class LiveDioramaApp {
 
       this.mapLayer = new HarborMapLayer(mapData, this.projection, this.scene);
       this.vesselStore.setReplayDataset(replay.vessels);
+      if (berthData && berthData.berths.length > 0) {
+        this.vesselStore.setBerthSchedule(berthData.berths);
+      }
       this.timeEngine.setRecordedAt(replay.recordedAt);
       this.weather = replay.weather;
       this.resetCameraToScene();
@@ -275,24 +359,32 @@ export class LiveDioramaApp {
       if (announce) {
         this.feed.pushSystem("logSceneSwitched", { scene: this.getSceneName() });
       }
+      if (berthData && berthData.berths.length > 0) {
+        this.feed.pushSystem("logBerthSynced", { n: berthData.berths.length });
+      }
       this.feed.pushSystem("logFallbackNotice");
     } catch (err) {
       console.error("[LiveDiorama] Scene load error:", err);
     }
 
     if (token !== this.sceneLoadToken) return;
-    this.showLoading(false);
+    if (showCover) this.showLoading(false);
+    this.lastScenePanelRenderKey = "";
     this.renderStaticHud();
     this.renderDynamicHud(true);
 
-    // Fetch live AIS + weather in background
     void this.pollLiveAis(token);
     void this.pollWeather(token);
   }
 
-  private syncSceneUrlParam(): void {
+  private syncUrlParams(): void {
     try {
       const url = new URL(window.location.href);
+      if (this.appView === "world") {
+        url.searchParams.set("view", "world");
+      } else {
+        url.searchParams.delete("view");
+      }
       if (this.scene.id === "busan-north-port") {
         url.searchParams.delete("scene");
       } else {
@@ -317,12 +409,17 @@ export class LiveDioramaApp {
   private startPolling(): void {
     if (this.livePollTimer != null) window.clearInterval(this.livePollTimer);
     if (this.weatherPollTimer != null) window.clearInterval(this.weatherPollTimer);
+    if (this.berthPollTimer != null) window.clearInterval(this.berthPollTimer);
+
     this.livePollTimer = window.setInterval(() => {
       void this.pollLiveAis(this.sceneLoadToken);
     }, 25_000);
     this.weatherPollTimer = window.setInterval(() => {
       void this.pollWeather(this.sceneLoadToken);
     }, 300_000);
+    this.berthPollTimer = window.setInterval(() => {
+      void this.pollBerths(this.sceneLoadToken);
+    }, 600_000);
   }
 
   private async pollLiveAis(token: number): Promise<void> {
@@ -339,7 +436,20 @@ export class LiveDioramaApp {
         }
       }
     } catch {
-      // keep replay seamlessly
+      // keep replay + berths seamlessly
+    }
+  }
+
+  private async pollBerths(token: number): Promise<void> {
+    if (!this.scene.liveBerthsApiUrl && !this.scene.sampleBerthsUrl) return;
+    const data = await fetchBerthSchedule(
+      this.scene.liveBerthsApiUrl,
+      this.scene.sampleBerthsUrl
+    );
+    if (token !== this.sceneLoadToken) return;
+    if (data && data.berths.length > 0) {
+      this.vesselStore.setBerthSchedule(data.berths);
+      this.renderDynamicHud(true);
     }
   }
 
@@ -354,7 +464,7 @@ export class LiveDioramaApp {
 
   private getBadgeState(): { variant: StatusBadgeVariant; label: string } {
     if (this.timeEngine.mode === "live") {
-      if (this.liveAvailable) {
+      if (this.liveAvailable || this.vesselStore.berthVessels.length > 0) {
         return { variant: "live", label: t("modeLiveBadge") };
       }
       return { variant: "stale", label: t("modeFallbackBadge") };
@@ -371,7 +481,6 @@ export class LiveDioramaApp {
   }
 
   private renderStaticHud(): void {
-    // ControlDock (top-right)
     this.hudTopRight.innerHTML = "";
     this.hudTopRight.appendChild(
       createControlDock({
@@ -395,14 +504,28 @@ export class LiveDioramaApp {
           this.applyThemeAttribute(lighting.phase);
           this.renderStaticHud();
         },
-        onZoomIn: () =>
-          this.camera.zoomAtScreen(1.32, this.camera.viewportW / 2, this.camera.viewportH / 2),
-        onZoomOut: () =>
-          this.camera.zoomAtScreen(0.75, this.camera.viewportW / 2, this.camera.viewportH / 2),
+        onZoomIn: () => {
+          if (this.appView === "world") {
+            this.worldAtlas.zoomAtScreen(1.38, this.worldAtlas.viewportW / 2, this.worldAtlas.viewportH / 2);
+          } else {
+            this.camera.zoomAtScreen(1.32, this.camera.viewportW / 2, this.camera.viewportH / 2);
+          }
+        },
+        onZoomOut: () => {
+          if (this.appView === "world") {
+            this.worldAtlas.zoomAtScreen(0.72, this.worldAtlas.viewportW / 2, this.worldAtlas.viewportH / 2);
+          } else {
+            this.camera.zoomAtScreen(0.75, this.camera.viewportW / 2, this.camera.viewportH / 2);
+          }
+        },
         onRecenter: () => {
-          this.followingId = null;
-          this.resetCameraToScene();
-          this.renderVesselCard();
+          if (this.appView === "world") {
+            this.worldAtlas.resetView();
+          } else {
+            this.followingId = null;
+            this.resetCameraToScene();
+            this.renderVesselCard(true);
+          }
         },
       })
     );
@@ -411,6 +534,15 @@ export class LiveDioramaApp {
   }
 
   private renderTimeBar(force = false): void {
+    if (this.appView === "world") {
+      if (this.lastTimeBarRenderKey !== "WORLD_HIDDEN") {
+        this.lastTimeBarRenderKey = "WORLD_HIDDEN";
+        this.hudBottomCenter.innerHTML = "";
+        this.timeBarHandle = null;
+      }
+      return;
+    }
+
     const badge = this.getBadgeState();
     const key = [
       this.timeEngine.mode,
@@ -475,12 +607,125 @@ export class LiveDioramaApp {
     this.hudBottomCenter.appendChild(this.timeBarHandle.el);
   }
 
+  private renderWorldAtlasHud(force = false): void {
+    const key = [
+      "WORLD",
+      getLang(),
+      this.worldDomainFilter,
+      this.worldSelectedId ?? "",
+    ].join("|");
+
+    if (force || key !== this.lastScenePanelRenderKey) {
+      this.lastScenePanelRenderKey = key;
+      const filtered =
+        this.worldDomainFilter === "all"
+          ? GLOBAL_SCENE_CATALOG
+          : GLOBAL_SCENE_CATALOG.filter((s) => s.domain === this.worldDomainFilter);
+
+      this.hudTopLeft.innerHTML = "";
+      this.hudTopLeft.appendChild(
+        createWorldAtlasPanel({
+          brand: t("brand"),
+          title: t("worldAtlasTitle"),
+          subtitle: t("worldAtlasSubtitle"),
+          backLabel: t("backToScene"),
+          domainFilter: this.worldDomainFilter,
+          selectedSceneId: this.worldSelectedId,
+          domainLabels: {
+            aria: t("sceneSwitcherLabel"),
+            all: t("domainAll"),
+            maritime: t("domainMaritime"),
+            rail: t("domainRail"),
+            aviation: t("domainAviation"),
+          },
+          statusLabels: {
+            live: t("statusLive"),
+            blueprint: t("statusBlueprint"),
+          },
+          scenes: filtered.map((s) => ({
+            id: s.id,
+            domain: s.domain,
+            status: s.status,
+            name: pickLocale(s.nameEn, s.nameKo),
+            code: s.code,
+            countryCode: s.countryCode,
+            summary: pickLocale(s.summaryEn, s.summaryKo),
+          })),
+          onBack: () => void this.enterLiveScene(this.scene.id),
+          onDomainFilterChange: (domain) => {
+            this.worldDomainFilter = domain;
+            this.renderWorldAtlasHud(true);
+          },
+          onSelectScene: (id) => {
+            const entry = GLOBAL_SCENE_CATALOG.find((s) => s.id === id);
+            if (!entry) return;
+            this.worldSelectedId = id;
+            this.worldAtlas.focusOn(entry.coords.lon, entry.coords.lat, 6.2);
+            this.renderWorldAtlasHud(true);
+          },
+        })
+      );
+    }
+
+    // Bottom-right card for selected global scene
+    const selected = GLOBAL_SCENE_CATALOG.find((s) => s.id === this.worldSelectedId) ?? null;
+    const cardKey = selected ? `WORLD_CARD|${selected.id}|${getLang()}` : "";
+    if (!selected) {
+      if (this.lastVesselCardRenderKey !== "") {
+        this.lastVesselCardRenderKey = "";
+        this.hudBottomRight.innerHTML = "";
+      }
+      return;
+    }
+    if (!force && cardKey === this.lastVesselCardRenderKey) return;
+    this.lastVesselCardRenderKey = cardKey;
+    this.hudBottomRight.innerHTML = "";
+    this.hudBottomRight.appendChild(
+      createCatalogSceneCard({
+        id: selected.id,
+        domain: selected.domain,
+        status: selected.status,
+        name: pickLocale(selected.nameEn, selected.nameKo),
+        code: selected.code,
+        countryCode: selected.countryCode,
+        summary: pickLocale(selected.summaryEn, selected.summaryKo),
+        feeds: selected.feeds,
+        verticalLayers: selected.verticalLayers,
+        labels: {
+          statusLive: t("statusLive"),
+          statusBlueprint: t("statusBlueprint"),
+          feedsTitle: t("dataSources"),
+          layersTitle: t("verticalLayers"),
+          enterDiorama: t("enterDiorama"),
+          proposeScene: t("proposeScene"),
+          close: t("close"),
+        },
+        contributeUrl: GITHUB_CONTRIBUTE_URL,
+        onEnter: () => {
+          if (isSceneId(selected.id)) {
+            void this.enterLiveScene(selected.id);
+          }
+        },
+        onClose: () => {
+          this.worldSelectedId = null;
+          this.renderWorldAtlasHud(true);
+        },
+      })
+    );
+  }
+
   private renderDynamicHud(force = false): void {
+    if (this.appView === "world") {
+      this.monitorRoot.innerHTML = "";
+      this.renderTimeBar(false);
+      this.renderWorldAtlasHud(force);
+      return;
+    }
+
     const vessels = this.vesselStore.renderList;
     const underwayCount = vessels.filter((v) => (v.sog || 0) >= 0.8).length;
     const mooredCount = Math.max(0, vessels.length - underwayCount);
     const kstFull = `${this.timeEngine.getKstTimeString(true)} ${t("localTimeKst")}`;
-
     const weatherText = this.formatWeatherText();
     const topEventId = this.feed.events[0]?.id ?? "";
     const scenePanelKey = [
@@ -527,6 +772,7 @@ export class LiveDioramaApp {
               mooredCount,
             },
             actions: {
+              worldAtlasLabel: t("worldAtlas"),
               tvLabel: t("tvMode"),
               tvActive: this.surfaceMode === "monitor",
               collectionLabel: t("collection"),
@@ -545,6 +791,7 @@ export class LiveDioramaApp {
               open: this.logOpen,
             },
             onSceneSelect: (sceneId) => void this.switchScene(sceneId),
+            onOpenWorldAtlas: () => void this.openWorldAtlas(),
             onToggleTv: () => this.toggleMonitorSurface(),
             onOpenCollection: () => {
               this.activeModal = "collection";
@@ -608,12 +855,12 @@ export class LiveDioramaApp {
     }
 
     this.renderTimeBar(false);
-    this.renderVesselCard();
+    this.renderVesselCard(force);
   }
 
   private renderVesselCard(force = false): void {
     const vessel = this.vesselStore.getById(this.selectedId);
-    if (!vessel || this.surfaceMode === "monitor") {
+    if (!vessel || this.surfaceMode === "monitor" || this.appView === "world") {
       if (this.lastVesselCardRenderKey !== "") {
         this.lastVesselCardRenderKey = "";
         this.hudBottomRight.innerHTML = "";
@@ -625,6 +872,7 @@ export class LiveDioramaApp {
     const hdg = Math.round(vessel.heading ?? 0);
     const cog = vessel.cog != null ? Math.round(vessel.cog) : hdg;
     const trackCount = vessel.track?.length ?? 0;
+    const isBerthSchedule = vessel.source === "berth_schedule";
     const key = [
       vessel.id,
       getLang(),
@@ -638,39 +886,44 @@ export class LiveDioramaApp {
     this.lastVesselCardRenderKey = key;
 
     this.hudBottomRight.innerHTML = "";
-
     this.hudBottomRight.appendChild(
       createVesselCard({
         name: vessel.name,
         category: cat,
         categoryLabel: shipCategoryLabel(vessel.shipType),
-        flagAndMmsi: `${vessel.flag || "--"} · ${vessel.mmsi}`,
+        flagAndMmsi: isBerthSchedule
+          ? `${vessel.terminal ?? ""} ${vessel.berth ?? ""}${vessel.carrier ? ` · ${vessel.carrier}` : ""}`
+          : `${vessel.flag || "--"} · ${vessel.mmsi}`,
         speedText: `${(vessel.sog || 0).toFixed(1)} ${t("knots")}`,
         courseText: `${hdg}° / ${cog}°`,
         dimensionsText: `${Math.round(length)}${t("meters")} × ${Math.round(beam)}${t("meters")}`,
         destinationText: vessel.destination || t("notAvailable"),
         statusText: navStatusLabel(vessel.navStatus),
-        trackText: trackCount >= 2 ? t("trackPointsCount", { n: trackCount }) : t("notAvailable"),
+        trackText: isBerthSchedule
+          ? t("berthScheduleSource")
+          : trackCount >= 2
+            ? t("trackPointsCount", { n: trackCount })
+            : t("aisSource"),
         following: this.followingId === vessel.id,
         labels: {
           speed: t("vesselSpeed"),
           course: t("vesselCourse"),
           dimensions: t("vesselDimensions"),
-          destination: t("vesselDestination"),
+          destination: isBerthSchedule ? t("vesselBerth") : t("vesselDestination"),
           status: t("vesselStatus"),
-          track: t("trackPoints"),
+          track: isBerthSchedule ? t("vesselSource") : t("trackPoints"),
           follow: t("followVessel"),
           following: t("followingVessel"),
           close: t("close"),
         },
         onToggleFollow: () => {
           this.followingId = this.followingId === vessel.id ? null : vessel.id;
-          this.renderVesselCard();
+          this.renderVesselCard(true);
         },
         onClose: () => {
           this.selectedId = null;
           this.followingId = null;
-          this.renderVesselCard();
+          this.renderVesselCard(true);
         },
       })
     );
@@ -730,7 +983,7 @@ export class LiveDioramaApp {
           name: v.name,
           category: shipCategoryKey(v.shipType),
           categoryLabel: shipCategoryLabel(v.shipType),
-          flag: v.flag,
+          flag: v.terminal ? `${v.terminal} ${v.berth ?? ""}`.trim() : v.flag,
           lengthM: v.length,
           maxSog: v.maxSog,
         })),
@@ -758,13 +1011,17 @@ export class LiveDioramaApp {
     if (focusCamera) {
       this.camera.focusOn(vessel.x, vessel.y, Math.max(this.camera.zoom, 0.34));
     }
-    this.renderVesselCard();
+    this.renderVesselCard(true);
 
-    if (this.timeEngine.mode === "live" && (!vessel.track || vessel.track.length < 2)) {
+    if (
+      this.timeEngine.mode === "live" &&
+      vessel.mmsi > 0 &&
+      (!vessel.track || vessel.track.length < 2)
+    ) {
       void this.aisAdapter.fetchTrack(vessel.mmsi).then((coords) => {
         if (coords) {
           this.vesselStore.attachTrack(vessel.id, coords);
-          this.renderVesselCard();
+          this.renderVesselCard(true);
         }
       });
     }
@@ -815,7 +1072,7 @@ export class LiveDioramaApp {
       try {
         this.canvas.setPointerCapture(e.pointerId);
       } catch {
-        // ignore synthetic events
+        // ignore
       }
     });
 
@@ -828,18 +1085,28 @@ export class LiveDioramaApp {
           e.clientX - this.dragStart.x,
           e.clientY - this.dragStart.y
         );
-        if (this.draggedDist > 5) {
-          this.followingId = null;
-          if (this.surfaceMode === "monitor") this.tvDirector.stop();
+        if (this.appView === "world") {
+          this.worldAtlas.panByScreen(dx, dy);
+        } else {
+          if (this.draggedDist > 5) {
+            this.followingId = null;
+            if (this.surfaceMode === "monitor") this.tvDirector.stop();
+          }
+          this.camera.panByScreen(dx, dy);
         }
-        this.camera.panByScreen(dx, dy);
         return;
       }
 
       const rect = this.canvas.getBoundingClientRect();
-      const hit = this.vesselRenderer.pick(e.clientX - rect.left, e.clientY - rect.top);
-      this.hoveredId = hit;
-      this.canvas.classList.toggle("is-pointer", Boolean(hit));
+      if (this.appView === "world") {
+        const hit = this.worldAtlas.pick(e.clientX - rect.left, e.clientY - rect.top);
+        this.worldHoveredId = hit;
+        this.canvas.classList.toggle("is-pointer", Boolean(hit));
+      } else {
+        const hit = this.vesselRenderer.pick(e.clientX - rect.left, e.clientY - rect.top);
+        this.hoveredId = hit;
+        this.canvas.classList.toggle("is-pointer", Boolean(hit));
+      }
     });
 
     this.canvas.addEventListener("pointerup", (e) => {
@@ -854,16 +1121,31 @@ export class LiveDioramaApp {
         // ignore
       }
 
-      if (wasClick) {
-        const rect = this.canvas.getBoundingClientRect();
-        const hit = this.vesselRenderer.pick(e.clientX - rect.left, e.clientY - rect.top);
+      if (!wasClick) return;
+      const rect = this.canvas.getBoundingClientRect();
+      if (this.appView === "world") {
+        const hit = this.worldAtlas.pick(e.clientX - rect.left, e.clientY - rect.top);
         if (hit) {
-          this.selectVessel(hit, false);
+          this.worldSelectedId = hit;
+          const entry = GLOBAL_SCENE_CATALOG.find((s) => s.id === hit);
+          if (entry) {
+            this.worldAtlas.focusOn(entry.coords.lon, entry.coords.lat, 6.2);
+          }
+          this.renderWorldAtlasHud(true);
         } else {
-          this.selectedId = null;
-          this.followingId = null;
-          this.renderVesselCard();
+          this.worldSelectedId = null;
+          this.renderWorldAtlasHud(true);
         }
+        return;
+      }
+
+      const hit = this.vesselRenderer.pick(e.clientX - rect.left, e.clientY - rect.top);
+      if (hit) {
+        this.selectVessel(hit, false);
+      } else {
+        this.selectedId = null;
+        this.followingId = null;
+        this.renderVesselCard(true);
       }
     });
 
@@ -880,7 +1162,11 @@ export class LiveDioramaApp {
         e.preventDefault();
         const rect = this.canvas.getBoundingClientRect();
         const factor = e.deltaY < 0 ? 1.15 : 0.87;
-        this.camera.zoomAtScreen(factor, e.clientX - rect.left, e.clientY - rect.top);
+        if (this.appView === "world") {
+          this.worldAtlas.zoomAtScreen(factor, e.clientX - rect.left, e.clientY - rect.top);
+        } else {
+          this.camera.zoomAtScreen(factor, e.clientX - rect.left, e.clientY - rect.top);
+        }
       },
       { passive: false }
     );
@@ -893,12 +1179,14 @@ export class LiveDioramaApp {
         if (this.activeModal) {
           this.activeModal = null;
           this.renderModal();
+        } else if (this.appView === "world") {
+          void this.enterLiveScene(this.scene.id);
         } else if (this.surfaceMode === "monitor") {
           this.toggleMonitorSurface(false);
         } else if (this.selectedId) {
           this.selectedId = null;
           this.followingId = null;
-          this.renderVesselCard();
+          this.renderVesselCard(true);
         }
       }
     });
@@ -925,6 +1213,19 @@ export class LiveDioramaApp {
     this.applyThemeAttribute(hudTheme);
 
     const palette = resolvePalette(lighting);
+
+    if (this.appView === "world") {
+      this.worldAtlas.update(dtSec);
+      this.worldAtlas.draw(this.ctx, palette, GLOBAL_SCENE_CATALOG, {
+        domainFilter: this.worldDomainFilter,
+        selectedId: this.worldSelectedId,
+        hoveredId: this.worldHoveredId,
+        nowSec,
+      });
+      requestAnimationFrame(this.frameLoop);
+      return;
+    }
+
     const vessels: RenderedVessel[] = this.vesselStore.update(dtSec, this.timeEngine);
 
     if (this.surfaceMode === "monitor" && this.tvDirector.enabled) {
@@ -944,7 +1245,13 @@ export class LiveDioramaApp {
 
     if (this.mapLayer) {
       this.mapLayer.drawSea(this.ctx, this.camera, palette, nowSec);
-      this.mapLayer.drawBaseTerrain(this.ctx, this.camera, palette);
+      this.mapLayer.drawBaseTerrain(
+        this.ctx,
+        this.camera,
+        palette,
+        nowSec,
+        this.weather?.windKt ?? 0
+      );
       this.vesselRenderer.draw(this.ctx, this.camera, vessels, palette, {
         selectedId: this.selectedId,
         hoveredId: this.hoveredId,

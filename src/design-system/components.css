@@ -1080,6 +1080,74 @@
   text-decoration: none;
 }
 
+/* World Atlas Panel & Scene List */
+.ld-atlas-list {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  max-height: 290px;
+  overflow-y: auto;
+}
+
+.ld-atlas-item {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  padding: 9px 10px;
+  border-radius: var(--radius-sm);
+  border: 1px solid var(--border-subtle);
+  background: var(--surface-sunken);
+  text-align: left;
+  cursor: pointer;
+  transition: border-color var(--motion-fast) var(--ease-standard),
+    background-color var(--motion-fast) var(--ease-standard);
+}
+
+.ld-atlas-item:hover,
+.ld-atlas-item.is-active {
+  border-color: var(--accent);
+  background: var(--surface-panel);
+}
+
+.ld-atlas-item__top {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+}
+
+.ld-atlas-item__name {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  font-size: var(--text-body);
+  font-weight: 600;
+  color: var(--text-primary);
+}
+
+.ld-atlas-item__meta {
+  font-size: var(--text-label-sm);
+  color: var(--text-tertiary);
+}
+
+.ld-chip-row {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 5px;
+}
+
+.ld-tag-chip {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  padding: 2px 7px;
+  border-radius: var(--radius-xs);
+  background: var(--surface-sunken);
+  border: 1px solid var(--border-subtle);
+  font-size: 11px;
+  color: var(--text-secondary);
+}
+
 /* Map Label HTML Specimen (for Storybook verification) */
 .ld-map-label {
   display: inline-flex;

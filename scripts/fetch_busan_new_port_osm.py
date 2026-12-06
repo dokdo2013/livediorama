@@ -1,5 +1,7 @@
 #!/usr/bin/env python3
-"""Fetch Busan New Port (부산 신항 + 가덕수도) geometry from OpenStreetMap v0.6 API."""
+"""High-precision OpenStreetMap compiler for Busan New Port (부산항 신항 + 가덕수도).
+Preserves exact 90-degree container quay corners via Douglas-Peucker simplification (~3m),
+extracts water basins/canals, port buildings, and extends mainland bbox seamlessly."""
 import json
 import math
 import time
@@ -7,10 +9,9 @@ import urllib.request
 import xml.etree.ElementTree as ET
 from pathlib import Path
 
-# Busan New Port basin, West/North/South Container Terminals, Ungdong, Gadeokdo channel
 S, W, N, E = 34.992, 128.765, 35.098, 128.882
 TILES_X, TILES_Y = 3, 2
-UA = "LiveDiorama/0.2 (https://diorama24.live; open-source)"
+UA = "LiveDiorama/0.3 (https://diorama24.live; open-source)"
 
 nodes = {}
 ways = {}
@@ -40,15 +41,52 @@ for iy in range(TILES_Y):
                 ways[wid] = (nds, wtags)
         time.sleep(0.35)
 
-def resolve_pts(nds, step=1):
+
+def dp_simplify(pts, eps=0.00003):
+    if len(pts) <= 3:
+        return pts
+    closed = pts[0] == pts[-1]
+    work = pts[:-1] if closed else pts
+
+    def perp_dist(p, a, b):
+        dx, dy = b[0] - a[0], b[1] - a[1]
+        if dx == 0 and dy == 0:
+            return math.hypot(p[0] - a[0], p[1] - a[1])
+        t = ((p[0] - a[0]) * dx + (p[1] - a[1]) * dy) / (dx * dx + dy * dy)
+        t = max(0.0, min(1.0, t))
+        return math.hypot(p[0] - (a[0] + t * dx), p[1] - (a[1] + t * dy))
+
+    def rec(arr):
+        if len(arr) <= 2:
+            return arr
+        max_d, idx = -1.0, 0
+        for i in range(1, len(arr) - 1):
+            d = perp_dist(arr[i], arr[0], arr[-1])
+            if d > max_d:
+                max_d, idx = d, i
+        if max_d > eps:
+            left = rec(arr[: idx + 1])
+            right = rec(arr[idx:])
+            return left[:-1] + right
+        return [arr[0], arr[-1]]
+
+    if closed:
+        far_i = max(range(1, len(work)), key=lambda i: math.hypot(work[i][0] - work[0][0], work[i][1] - work[0][1]))
+        part1 = rec(work[: far_i + 1])
+        part2 = rec(work[far_i:] + [work[0]])
+        out = part1[:-1] + part2
+        return out if len(out) >= 4 else pts
+    return rec(work)
+
+
+def resolve_pts(nds, eps=0.00003):
     pts = [list(nodes[n][:2]) for n in nds if n in nodes]
     if len(pts) < 2:
         return []
-    if step > 1 and len(pts) > 10:
-        pts = [pts[i] for i in range(len(pts)) if i == 0 or i == len(pts) - 1 or i % step == 0]
-    return pts
+    return dp_simplify(pts, eps) if eps > 0 else pts
 
-def stitch_coastlines(chains_in):
+
+def stitch_chains(chains_in):
     segs = [list(c) for c in chains_in if len(c) >= 2]
     changed = True
     while changed:
@@ -70,9 +108,11 @@ def stitch_coastlines(chains_in):
                 i += 1
     return segs
 
+
 def bbox_close_polygon(chain, s, w, n, e):
-    pad = 0.025
+    pad = 0.22
     s0, w0, n0, e0 = s - pad, w - pad, n + pad, e + pad
+
     def border_pos(pt):
         lon, lat = pt
         dists = [
@@ -83,10 +123,14 @@ def bbox_close_polygon(chain, s, w, n, e):
         ]
         _, edge, t = min(dists, key=lambda x: x[0])
         t = max(0.0, min(1.0, t))
-        if edge == 0: proj = [lon, s0]
-        elif edge == 1: proj = [e0, lat]
-        elif edge == 2: proj = [lon, n0]
-        else: proj = [w0, lat]
+        if edge == 0:
+            proj = [lon, s0]
+        elif edge == 1:
+            proj = [e0, lat]
+        elif edge == 2:
+            proj = [lon, n0]
+        else:
+            proj = [w0, lat]
         return edge + t, proj
 
     corners = [[e0, s0], [e0, n0], [w0, n0], [w0, s0]]
@@ -103,15 +147,26 @@ def bbox_close_polygon(chain, s, w, n, e):
     poly.append(chain[0])
     return poly
 
+
 layers = {
-    "landPolygons": [], "coastlines": [], "landuse": [], "piers": [],
-    "breakwaters": [], "roads": [], "bridges": [], "railways": [],
-    "buildings": [], "cranes": [], "seamarks": [],
+    "landPolygons": [],
+    "waterPolygons": [],
+    "coastlines": [],
+    "landuse": [],
+    "piers": [],
+    "breakwaters": [],
+    "roads": [],
+    "bridges": [],
+    "railways": [],
+    "buildings": [],
+    "cranes": [],
+    "seamarks": [],
 }
 raw_coast = []
 
 for nid, (lon, lat, tags) in nodes.items():
-    if not tags: continue
+    if not tags:
+        continue
     if tags.get("man_made") == "crane":
         layers["cranes"].append({"pt": [lon, lat]})
     elif tags.get("seamark:type") or tags.get("man_made") == "lighthouse":
@@ -123,59 +178,88 @@ for nid, (lon, lat, tags) in nodes.items():
         })
 
 for wid, (nds, tags) in ways.items():
-    if not tags: continue
+    if not tags:
+        continue
     if tags.get("natural") == "coastline":
-        pts = resolve_pts(nds, step=1)
-        if pts: raw_coast.append(pts)
+        pts = resolve_pts(nds, eps=0)
+        if pts:
+            raw_coast.append(pts)
+        continue
+    if tags.get("natural") == "water" or tags.get("water") in ("river", "canal", "basin", "harbour", "pond"):
+        pts = resolve_pts(nds, eps=0.00003)
+        if len(pts) >= 4 and pts[0] == pts[-1]:
+            layers["waterPolygons"].append({"pts": pts, "closed": True, "kind": tags.get("water") or "water"})
         continue
     if tags.get("man_made") in ("breakwater", "groyne"):
-        pts = resolve_pts(nds, step=1)
-        if pts: layers["breakwaters"].append({"pts": pts, "closed": pts[0] == pts[-1]})
+        pts = resolve_pts(nds, eps=0.00002)
+        if pts:
+            layers["breakwaters"].append({"pts": pts, "closed": pts[0] == pts[-1]})
     elif tags.get("man_made") in ("pier", "quay"):
-        pts = resolve_pts(nds, step=1)
-        if pts: layers["piers"].append({"pts": pts, "closed": pts[0] == pts[-1], "name": tags.get("name:en") or tags.get("name") or ""})
+        pts = resolve_pts(nds, eps=0.00002)
+        if pts:
+            layers["piers"].append({"pts": pts, "closed": pts[0] == pts[-1], "name": tags.get("name:en") or tags.get("name") or ""})
     elif tags.get("man_made") == "crane":
-        pts = resolve_pts(nds, step=1)
-        if pts: layers["cranes"].append({"pt": pts[len(pts)//2]})
-    elif tags.get("bridge") == "yes" and tags.get("highway") in ("motorway", "trunk", "primary", "secondary"):
-        pts = resolve_pts(nds, step=1)
-        if pts: layers["bridges"].append({"pts": pts, "kind": tags.get("highway", ""), "name": tags.get("name:en") or tags.get("name") or "", "nameKo": tags.get("name:ko") or tags.get("name") or ""})
+        pts = resolve_pts(nds, eps=0)
+        if pts:
+            layers["cranes"].append({"pt": pts[len(pts) // 2]})
+    elif tags.get("bridge") == "yes" and tags.get("highway") in ("motorway", "trunk", "primary", "secondary", "tertiary"):
+        pts = resolve_pts(nds, eps=0.00002)
+        if pts:
+            layers["bridges"].append({
+                "pts": pts,
+                "kind": tags.get("highway", ""),
+                "name": tags.get("name:en") or tags.get("name") or "",
+                "nameKo": tags.get("name:ko") or tags.get("name") or "",
+            })
     elif tags.get("railway") == "rail" and tags.get("tunnel") != "yes":
-        pts = resolve_pts(nds, step=2)
-        if pts: layers["railways"].append({"pts": pts})
-    elif tags.get("highway") in ("motorway", "trunk", "primary", "secondary") and tags.get("tunnel") != "yes":
-        pts = resolve_pts(nds, step=2)
-        if pts: layers["roads"].append({"pts": pts, "kind": tags["highway"]})
+        pts = resolve_pts(nds, eps=0.00003)
+        if pts:
+            layers["railways"].append({"pts": pts})
+    elif tags.get("highway") in ("motorway", "trunk", "primary", "secondary", "tertiary") and tags.get("tunnel") != "yes":
+        pts = resolve_pts(nds, eps=0.00004)
+        if pts:
+            layers["roads"].append({"pts": pts, "kind": tags["highway"]})
     elif tags.get("landuse") in ("port", "harbour", "industrial", "commercial", "grass", "park", "recreation_ground") or tags.get("leisure") in ("park", "marina"):
-        pts = resolve_pts(nds, step=2)
+        pts = resolve_pts(nds, eps=0.00003)
         if len(pts) >= 4 and pts[0] == pts[-1]:
             layers["landuse"].append({"pts": pts, "kind": tags.get("landuse") or tags.get("leisure")})
-    elif tags.get("building") in ("transportation", "terminal", "industrial", "warehouse", "commercial", "public"):
-        pts = resolve_pts(nds, step=1)
+    elif tags.get("building") and tags.get("building") != "no":
+        pts = resolve_pts(nds, eps=0.00002)
         if len(pts) >= 4 and pts[0] == pts[-1]:
-            lons = [p[0] for p in pts]; lats = [p[1] for p in pts]
-            if max(max(lons) - min(lons), max(lats) - min(lats)) >= 0.0006:
-                layers["buildings"].append({"pts": pts, "kind": tags["building"], "name": tags.get("name:en") or tags.get("name") or "", "nameKo": tags.get("name:ko") or tags.get("name") or ""})
+            lons = [p[0] for p in pts]
+            lats = [p[1] for p in pts]
+            if max(max(lons) - min(lons), max(lats) - min(lats)) >= 0.00065:
+                layers["buildings"].append({
+                    "pts": pts,
+                    "kind": tags["building"],
+                    "name": tags.get("name:en") or tags.get("name") or "",
+                    "nameKo": tags.get("name:ko") or tags.get("name") or "",
+                })
 
-for ch in stitch_coastlines(raw_coast):
-    thinned = [ch[i] for i in range(len(ch)) if i == 0 or i == len(ch) - 1 or i % 2 == 0]
-    is_closed = thinned[0] == thinned[-1] and len(thinned) >= 4
-    layers["coastlines"].append({"pts": thinned, "closed": is_closed})
+for ch in stitch_chains(raw_coast):
+    # Preserve exact 90-degree corners of PNIT/PNC/HJNC/HPNT/BNCT/BCT/DGT container terminals!
+    simplified = dp_simplify(ch, eps=0.000025)
+    is_closed = simplified[0] == simplified[-1] and len(simplified) >= 4
+    layers["coastlines"].append({"pts": simplified, "closed": is_closed})
     if is_closed:
-        layers["landPolygons"].append({"pts": thinned, "kind": "island"})
-    elif len(thinned) >= 6:
-        layers["landPolygons"].append({"pts": bbox_close_polygon(thinned, S, W, N, E), "kind": "mainland"})
+        layers["landPolygons"].append({"pts": simplified, "kind": "island"})
+    elif len(simplified) >= 6:
+        layers["landPolygons"].append({"pts": bbox_close_polygon(simplified, S, W, N, E), "kind": "mainland"})
 
 landmarks = [
-    {"id": "pnit-north", "lat": 35.0785, "lon": 128.8260, "en": "North Container Terminal (PNIT/PNC)", "ko": "신항 북컨테이너부두", "kind": "pier"},
-    {"id": "west-terminal", "lat": 35.0735, "lon": 128.7980, "en": "West Container Terminal (Automated)", "ko": "신항 서컨테이너부두 (완전자동화)", "kind": "pier"},
-    {"id": "south-terminal", "lat": 35.0638, "lon": 128.8280, "en": "South Container Terminal (HJNC/HPNT)", "ko": "신항 남컨테이너부두", "kind": "pier"},
-    {"id": "feeder-pier", "lat": 35.0780, "lon": 128.8550, "en": "Feeder & Multi-Purpose Pier", "ko": "다목적·피더부두", "kind": "pier"},
-    {"id": "new-port-basin", "lat": 35.0715, "lon": 128.8220, "en": "Busan New Port Basin", "ko": "부산신항 내항", "kind": "channel"},
-    {"id": "gadeok-channel", "lat": 35.0440, "lon": 128.8040, "en": "Gadeokdo Approach Channel", "ko": "가덕수도 진입항로", "kind": "channel"},
-    {"id": "gadeokdo", "lat": 35.0460, "lon": 128.8380, "en": "Gadeokdo Island", "ko": "가덕도", "kind": "island"},
-    {"id": "ungdong-logistics", "lat": 35.0890, "lon": 128.8180, "en": "Ungdong Logistics Complex", "ko": "웅동 배후단지", "kind": "park"},
-    {"id": "new-port-rail", "lat": 35.0865, "lon": 128.8440, "en": "Busan New Port Rail Yard", "ko": "부산신항역 철도기지", "kind": "station"},
+    {"id": "pnit-terminal", "lat": 35.0802, "lon": 128.7920, "en": "PNIT (Terminal 1)", "ko": "PNIT 1부두", "kind": "pier"},
+    {"id": "pnc-terminal", "lat": 35.0802, "lon": 128.8100, "en": "PNC (Terminal 2)", "ko": "PNC 2부두", "kind": "pier"},
+    {"id": "hjnc-terminal", "lat": 35.0802, "lon": 128.8268, "en": "HJNC (Terminal 3)", "ko": "HJNC 3부두", "kind": "pier"},
+    {"id": "hpnt-terminal", "lat": 35.0680, "lon": 128.8265, "en": "HPNT (Terminal 4)", "ko": "HPNT 4부두", "kind": "pier"},
+    {"id": "bnct-terminal", "lat": 35.0660, "lon": 128.8125, "en": "BNCT (Terminal 5)", "ko": "BNCT 5부두", "kind": "pier"},
+    {"id": "bct-terminal", "lat": 35.0642, "lon": 128.7995, "en": "BCT (Terminal 6)", "ko": "BCT 6부두", "kind": "pier"},
+    {"id": "dgt-terminal", "lat": 35.0750, "lon": 128.7815, "en": "DGT Automated (T7)", "ko": "DGT 서컨 완전자동화", "kind": "pier"},
+    {"id": "feeder-pier", "lat": 35.0785, "lon": 128.8550, "en": "Feeder Pier", "ko": "피더부두", "kind": "pier"},
+    {"id": "new-port-basin", "lat": 35.0735, "lon": 128.8120, "en": "Busan New Port Basin", "ko": "부산신항 내항", "kind": "channel"},
+    {"id": "gadeok-channel", "lat": 35.0420, "lon": 128.7980, "en": "Gadeokdo Approach Channel", "ko": "가덕수도 진입항로", "kind": "channel"},
+    {"id": "gadeokdo", "lat": 35.0440, "lon": 128.8360, "en": "Gadeokdo Island", "ko": "가덕도", "kind": "island"},
+    {"id": "ungdong-logistics", "lat": 35.0910, "lon": 128.8140, "en": "Ungdong Logistics", "ko": "웅동 배후단지", "kind": "park"},
+    {"id": "new-port-rail", "lat": 35.0875, "lon": 128.8440, "en": "Busan New Port Rail Yard", "ko": "부산신항역 철도기지", "kind": "station"},
 ]
 
 out = {

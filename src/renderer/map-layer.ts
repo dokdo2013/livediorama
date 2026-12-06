@@ -2,7 +2,13 @@ import { pickLocale } from "../i18n";
 import type { DioramaCamera } from "../core/camera";
 import type { LocalProjection, WorldPoint } from "../core/projection";
 import type { ResolvedMapPalette } from "./palette";
-import type { LandmarkDef, OsmMapData, OsmPolygon, OsmSeamark, SceneManifest } from "../types/diorama";
+import type {
+  LandmarkDef,
+  OsmMapData,
+  OsmPolygon,
+  OsmSeamark,
+  SceneManifest,
+} from "../types/diorama";
 
 interface ProjectedPoly {
   pts: [number, number][];
@@ -41,6 +47,7 @@ export class HarborMapLayer {
   readonly projection: LocalProjection;
   readonly landmarks: ProjectedLandmark[];
   readonly landPolygons: ProjectedPoly[];
+  readonly waterPolygons: ProjectedPoly[];
   readonly coastlines: ProjectedPoly[];
   readonly landuse: ProjectedPoly[];
   readonly piers: ProjectedPoly[];
@@ -77,6 +84,7 @@ export class HarborMapLayer {
 
     const L = mapData.layers;
     this.landPolygons = mapLayer(L.landPolygons);
+    this.waterPolygons = mapLayer(L.waterPolygons);
     this.coastlines = mapLayer(L.coastlines);
     this.landuse = mapLayer(L.landuse);
     this.piers = mapLayer(L.piers);
@@ -196,22 +204,27 @@ export class HarborMapLayer {
   drawBaseTerrain(
     ctx: CanvasRenderingContext2D,
     camera: DioramaCamera,
-    palette: ResolvedMapPalette
+    palette: ResolvedMapPalette,
+    nowSec = 0,
+    windKt = 0
   ): void {
     ctx.save();
     ctx.translate(camera.viewportW / 2, camera.viewportH / 2);
     ctx.scale(camera.zoom, camera.zoom);
     ctx.translate(-camera.x, -camera.y);
 
-    ctx.lineJoin = "round";
+    // 1. Shallow coastal water halo around land polygons
+    ctx.lineJoin = "miter";
+    ctx.miterLimit = 3;
     ctx.lineCap = "round";
     for (const poly of this.landPolygons) {
       this.tracePath(ctx, poly.pts, true);
       ctx.strokeStyle = palette.seaShallow;
-      ctx.lineWidth = 46;
+      ctx.lineWidth = 42;
       ctx.stroke();
     }
 
+    // 2. Landmass fill with subtle diorama drop shadow
     ctx.save();
     ctx.shadowColor = palette.night > 0.5 ? "rgba(0,0,0,0.55)" : "rgba(28,55,70,0.22)";
     ctx.shadowBlur = 14;
@@ -223,6 +236,7 @@ export class HarborMapLayer {
     }
     ctx.restore();
 
+    // 3. Landuse (parks, port yards, industrial zones)
     for (const lu of this.landuse) {
       this.tracePath(ctx, lu.pts, true);
       if (lu.kind === "park" || lu.kind === "grass" || lu.kind === "recreation_ground") {
@@ -235,6 +249,17 @@ export class HarborMapLayer {
       ctx.fill();
     }
 
+    // 4. Inland water cutouts (canals, rivers, port basins carved cleanly on top of land)
+    for (const wp of this.waterPolygons) {
+      this.tracePath(ctx, wp.pts, true);
+      ctx.fillStyle = palette.seaMid;
+      ctx.fill();
+      ctx.strokeStyle = palette.landStroke;
+      ctx.lineWidth = Math.max(1.5, 1.0 / camera.zoom);
+      ctx.stroke();
+    }
+
+    // 5. Breakwaters & piers
     for (const bw of this.breakwaters) {
       this.tracePath(ctx, bw.pts, Boolean(bw.closed));
       if (bw.closed) {
@@ -262,6 +287,7 @@ export class HarborMapLayer {
       }
     }
 
+    // 6. Crisp coastline / quay wall edge (sharp corners preserved!)
     ctx.strokeStyle = palette.landStroke;
     ctx.lineWidth = Math.max(2, 1.4 / camera.zoom);
     for (const c of this.coastlines) {
@@ -269,7 +295,8 @@ export class HarborMapLayer {
       ctx.stroke();
     }
 
-    if (camera.zoom > 0.14) {
+    // 7. Miniature TEU container stacks
+    if (camera.zoom > 0.1) {
       for (const st of this.containerStacks) {
         ctx.save();
         ctx.translate(st.x, st.y);
@@ -284,7 +311,8 @@ export class HarborMapLayer {
       }
     }
 
-    if (camera.zoom > 0.14) {
+    // 8. Railways
+    if (camera.zoom > 0.12) {
       ctx.strokeStyle = palette.rail;
       ctx.lineWidth = Math.max(2.2, 1.2 / camera.zoom);
       for (const r of this.railways) {
@@ -293,22 +321,26 @@ export class HarborMapLayer {
       }
     }
 
+    // 9. Hierarchical roads (motorway/trunk > primary/secondary > tertiary)
     for (const rd of this.roads) {
       const major = rd.kind === "motorway" || rd.kind === "trunk";
-      if (!major && camera.zoom < 0.14) continue;
+      const tertiary = rd.kind === "tertiary";
+      if (tertiary && camera.zoom < 0.2) continue;
+      if (!major && !tertiary && camera.zoom < 0.12) continue;
       this.tracePath(ctx, rd.pts, false);
       ctx.strokeStyle = palette.roadCasing;
-      ctx.lineWidth = major ? 15 : 9;
+      ctx.lineWidth = major ? 15 : tertiary ? 6 : 9;
       ctx.stroke();
       ctx.strokeStyle = major ? palette.roadMajor : palette.roadMinor;
-      ctx.lineWidth = major ? 10 : 6;
+      ctx.lineWidth = major ? 10 : tertiary ? 4 : 6;
       ctx.stroke();
     }
 
-    if (camera.zoom > 0.12) {
+    // 10. Port buildings with 2.5D miniature elevation
+    if (camera.zoom > 0.11) {
       for (const b of this.buildings) {
         ctx.save();
-        ctx.translate(6, 7);
+        ctx.translate(5, 6);
         this.tracePath(ctx, b.pts, true);
         ctx.fillStyle = palette.buildingShadow;
         ctx.fill();
@@ -318,15 +350,18 @@ export class HarborMapLayer {
         ctx.fillStyle = palette.building;
         ctx.fill();
         ctx.strokeStyle = palette.buildingRoof;
-        ctx.lineWidth = 2;
+        ctx.lineWidth = 1.8;
         ctx.stroke();
       }
     }
 
-    if (camera.zoom > 0.12) {
-      for (const cr of this.cranes) {
+    // 11. STS Quay gantry cranes (gentle work cycle unless high winds >= 30kt)
+    const cranesActive = windKt < 30;
+    if (camera.zoom > 0.1) {
+      this.cranes.forEach((cr, idx) => {
+        const trolleyShift = cranesActive ? Math.sin(nowSec * 0.55 + idx * 1.37) * 9 : 0;
         ctx.save();
-        ctx.translate(cr.x, cr.y);
+        ctx.translate(cr.x + trolleyShift, cr.y);
         ctx.fillStyle = "rgba(0,0,0,0.22)";
         ctx.fillRect(-10, -2, 24, 9);
         ctx.fillStyle = palette.crane;
@@ -334,16 +369,16 @@ export class HarborMapLayer {
         ctx.fillStyle = "#f5efe6";
         ctx.fillRect(-4, -5, 8, 9);
         if (palette.night > 0.35) {
-          const glow = ctx.createRadialGradient(0, 0, 2, 0, 0, 32);
-          glow.addColorStop(0, `rgba(255, 224, 150, ${0.42 * palette.night})`);
+          const glow = ctx.createRadialGradient(0, 0, 2, 0, 0, 36);
+          glow.addColorStop(0, `rgba(255, 224, 150, ${0.46 * palette.night})`);
           glow.addColorStop(1, "rgba(255, 224, 150, 0)");
           ctx.fillStyle = glow;
           ctx.beginPath();
-          ctx.arc(0, 0, 32, 0, Math.PI * 2);
+          ctx.arc(0, 0, 36, 0, Math.PI * 2);
           ctx.fill();
         }
         ctx.restore();
-      }
+      });
     }
 
     ctx.restore();
@@ -469,13 +504,14 @@ export class HarborMapLayer {
 
     ctx.restore();
 
-    // Screen-space bilingual landmark labels
+    // Screen-space bilingual landmark labels with simple collision prevention
     ctx.save();
     ctx.textAlign = "center";
     ctx.textBaseline = "middle";
+    const placedBoxes: Array<[number, number, number, number]> = [];
     for (const lm of this.landmarks) {
       const minor = lm.kind === "park" || lm.kind === "station" || lm.kind === "channel";
-      if (minor && camera.zoom < 0.16) continue;
+      if (minor && camera.zoom < 0.14) continue;
       const { sx, sy } = camera.worldToScreen(lm.x, lm.y);
       if (sx < -140 || sx > camera.viewportW + 140 || sy < -40 || sy > camera.viewportH + 40) {
         continue;
@@ -484,6 +520,14 @@ export class HarborMapLayer {
       const label = pickLocale(lm.en, lm.ko);
       const fontSize = lm.kind === "bridge" || lm.kind === "island" ? 12 : 11;
       ctx.font = `600 ${fontSize}px "IBM Plex Sans", "IBM Plex Sans KR", sans-serif`;
+      const tw = ctx.measureText(label).width;
+      const box: [number, number, number, number] = [sx - tw / 2 - 4, sy - 8, sx + tw / 2 + 4, sy + 8];
+      const overlaps = placedBoxes.some(
+        (b) => box[0] < b[2] && box[2] > b[0] && box[1] < b[3] && box[3] > b[1]
+      );
+      if (overlaps) continue;
+      placedBoxes.push(box);
+
       ctx.lineWidth = 3.5;
       ctx.strokeStyle = palette.labelHalo;
       ctx.strokeText(label, sx, sy);
