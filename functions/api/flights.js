@@ -5,6 +5,8 @@
  * When env.FLIGHTAWARE_API_KEY is set, each aircraft gains a `route` object (origin/destination,
  * gates, terminals, times) from FlightAware AeroAPI (see _flightaware.js for the budget math).
  * Enrichment never blocks positions: failures leave `route: null`.
+ * When env.RELAY_URL + env.RELAY_SECRET are set, a home-egress relay fills in when the feeds refuse
+ * Cloudflare egress (see fetchViaRelay).
  */
 import { edgeCachedJson, getAllowedScene, jsonError } from "./_guard.js";
 import { enrichWithFlightAware, loadAirportBoard } from "./_flightaware.js";
@@ -67,41 +69,31 @@ function normalizeAdsbExchangeLike(data, feedTag) {
   return out;
 }
 
-function normalizeOpenSky(data) {
-  const states = Array.isArray(data?.states) ? data.states : [];
-  const out = [];
-  for (const s of states) {
-    const lon = s[5];
-    const lat = s[6];
-    if (typeof lon !== "number" || typeof lat !== "number") continue;
-    const hex = String(s[0] || "").trim().toLowerCase();
-    if (!hex) continue;
-    const callsign = String(s[1] || hex).trim().toUpperCase();
-    const onGround = Boolean(s[8]);
-    const altM = onGround ? 0 : Math.max(0, Math.round(Number(s[7] ?? s[13] ?? 0)));
-    const velMps = typeof s[9] === "number" ? s[9] : 0;
-    const heading =
-      typeof s[10] === "number" ? Math.round(((s[10] % 360) + 360) % 360) : 0;
-    const vrateMps = typeof s[11] === "number" ? s[11] : 0;
-    out.push({
-      id: hex,
-      icao24: hex,
-      callsign,
-      aircraftType: "JET",
-      registration: null,
-      lon: Number(lon.toFixed(5)),
-      lat: Number(lat.toFixed(5)),
-      altitudeM: altM,
-      speedKt: Math.round(velMps / KT_TO_MPS),
-      speedMps: Number(velMps.toFixed(1)),
-      heading,
-      verticalRateFpm: Math.round(vrateMps * 196.85),
-      onGround,
-      source: "adsb",
-      feed: "opensky",
-    });
-  }
-  return out;
+/**
+ * Egress relay (ops/adsb-relay/relay.py, published at env.RELAY_URL through a dedicated Cloudflare
+ * Tunnel on an always-on home host). Workers egress is refused by the free feeds (measured
+ * 2026-12-07 from a Worker: adsb.fi 403, airplanes.live 403, adsb.lol 429 after the shared-IP daily
+ * quota, OpenSky api and auth hosts both time out, so an OpenSky account would not help either).
+ * The relay only serves the 8 aviation scenes, checks an HMAC of `${ts}\n${scene}` with
+ * env.RELAY_SECRET (+-120 s), serialises upstream calls to <= 1 req/s and caches 10 s per scene.
+ * With this function's 15 s edge cache the relay sees at most 8 calls per 15 s per colo.
+ */
+async function fetchViaRelay(env, sceneId) {
+  const base = String(env.RELAY_URL || "").replace(/\/+$/, "");
+  const ts = String(Math.floor(Date.now() / 1000));
+  const key = await crypto.subtle.importKey(
+    "raw",
+    new TextEncoder().encode(String(env.RELAY_SECRET)),
+    { name: "HMAC", hash: "SHA-256" },
+    false,
+    ["sign"]
+  );
+  const mac = await crypto.subtle.sign("HMAC", key, new TextEncoder().encode(`${ts}\n${sceneId}`));
+  const sig = [...new Uint8Array(mac)].map((x) => x.toString(16).padStart(2, "0")).join("");
+  return fetch(`${base}/v1/adsb?scene=${encodeURIComponent(sceneId)}`, {
+    headers: { "X-Relay-Ts": ts, "X-Relay-Sig": sig, Accept: "application/json" },
+    signal: AbortSignal.timeout(8000),
+  });
 }
 
 export async function onRequestGet(context) {
@@ -115,7 +107,7 @@ export async function onRequestGet(context) {
   const { lat, lon, dist } = cfg;
   const faKey = (context.env && context.env.FLIGHTAWARE_API_KEY) || "";
   const faAirport = faKey && cfg.faAirport ? cfg.faAirport : "";
-  const cacheKeyUrl = `https://livediorama.internal/flights-v4/${encodeURIComponent(sceneId)}/${faAirport ? "fa" : "adsb"}`;
+  const cacheKeyUrl = `https://livediorama.internal/flights-v5/${encodeURIComponent(sceneId)}/${faAirport ? "fa" : "adsb"}`;
 
   return edgeCachedJson(context, cacheKeyUrl, 15, async () => {
     // Airport board loads in parallel with ADS-B (edge-cached for BOARD_TTL_SEC, never throws)
@@ -145,7 +137,24 @@ export async function onRequestGet(context) {
       noteErr("adsb.fi", null, err);
     }
 
-    // 2. Secondary: adsb.lol
+    // 2. Egress relay (home IP) when the direct adsb.fi call is refused at the Workers edge
+    const env = context.env || {};
+    if (byHex.size < 3 && env.RELAY_URL && env.RELAY_SECRET) {
+      try {
+        const res = await fetchViaRelay(env, sceneId);
+        if (res.ok) {
+          const data = await res.json();
+          const tag = String(data?.source || "relay");
+          const parsed = normalizeAdsbExchangeLike(data, tag);
+          for (const a of parsed) if (!byHex.has(a.icao24)) byHex.set(a.icao24, a);
+          sourcesOk.push(`relay:${tag}`);
+        } else noteErr("relay", res);
+      } catch (err) {
+        noteErr("relay", null, err);
+      }
+    }
+
+    // 3. adsb.lol direct
     if (byHex.size < 3) {
       try {
         const res = await fetch(
@@ -165,7 +174,7 @@ export async function onRequestGet(context) {
       }
     }
 
-    // 3. airplanes.live (free community ADS-B, same readsb v2 schema, radius in nm, max 250)
+    // 4. airplanes.live (free community ADS-B, same readsb v2 schema, radius in nm, max 250)
     if (byHex.size < 3) {
       try {
         const res = await fetch(
@@ -185,26 +194,6 @@ export async function onRequestGet(context) {
       }
     }
 
-    // 4. Last resort: OpenSky Network
-    if (byHex.size < 2) {
-      try {
-        const dLat = dist * 0.017;
-        const dLon = dist * 0.022;
-        const osUrl = `https://opensky-network.org/api/states/all?lamin=${(lat - dLat).toFixed(3)}&lomin=${(lon - dLon).toFixed(3)}&lamax=${(lat + dLat).toFixed(3)}&lomax=${(lon + dLon).toFixed(3)}`;
-        const res = await fetch(osUrl, {
-          headers: { "User-Agent": "LiveDiorama/1.0 (https://diorama24.live)" },
-          signal: AbortSignal.timeout(3000),
-        });
-        if (res.ok) {
-          const parsed = normalizeOpenSky(await res.json());
-          for (const a of parsed) if (!byHex.has(a.icao24)) byHex.set(a.icao24, a);
-          sourcesOk.push("opensky");
-        } else noteErr("opensky", res);
-      } catch (err) {
-        noteErr("opensky", null, err);
-      }
-    }
-
     const aircraft = [...byHex.values()].slice(0, 120);
     let enrichment = null;
     if (faAirport) {
@@ -218,8 +207,8 @@ export async function onRequestGet(context) {
       sourcesOk,
       sourcesErr,
       attribution: faAirport
-        ? "Live ADS-B via adsb.fi, adsb.lol, airplanes.live & OpenSky Network · Flight schedules and routes by FlightAware AeroAPI"
-        : "Live ADS-B via adsb.fi, adsb.lol, airplanes.live & OpenSky Network",
+        ? "Live ADS-B via adsb.fi, adsb.lol & airplanes.live · Flight schedules and routes by FlightAware AeroAPI"
+        : "Live ADS-B via adsb.fi, adsb.lol & airplanes.live",
       enrichment,
       aircraft,
     };
