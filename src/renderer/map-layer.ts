@@ -39,7 +39,6 @@ import {
 } from "./diorama/cable-stayed";
 import { quantisePpm, sharedModelSprites } from "./models/sprites";
 import type { ShadowCast } from "./diorama/sun";
-import { quantisePpm, sharedModelSprites } from "./models/sprites";
 import {
   CRANE_SPECS,
   HARBOUR_CRANE,
