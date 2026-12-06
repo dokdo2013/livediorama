@@ -109,28 +109,98 @@ export function standFootprints(s: Pick<StandPlan, "x" | "y" | "headingRad" | "h
   ];
 }
 
+/** Where each mapped bridge left the planner (counts only, for reproduction tests). */
+export interface StandStats {
+  /** Open mapped bridge polylines offered to the planner. */
+  bridges: number;
+  /** Near end touches or starts inside a terminal wall (within 12 m). */
+  wallContact: number;
+  /** Near end detached from the wall but joined by a fixed link that a mapped gate node evidences. */
+  gateLinked: number;
+  /** Near end detached and no mapped gate evidences a fixed link. */
+  detached: number;
+  /** Door end too close to, too far from, or inside a terminal. */
+  doorRange: number;
+  /** Duplicate, crossing or rotunda-sharing path of an already accepted stand. */
+  pathClash: number;
+  /** No airframe fits: bridge enters the fuselage or wing away from the front port door. */
+  doorPath: number;
+  /** No airframe fits: airframe would touch a building. */
+  building: number;
+  /** No airframe fits: airframe or bridge would touch another stand. */
+  standOverlap: number;
+  /** Stand limit reached. */
+  capped: number;
+  /** Planned stands. */
+  stands: number;
+  /** Planned stands served by a gate-evidenced fixed link. */
+  linkedStands: number;
+  /** Planned stands with a wide-body airframe. */
+  heavy: number;
+}
+
+/** A detached bridge may start this far from the wall at a rotunda. */
+const MAX_FIXED_LINK = 60;
+/** A gate node within this distance of the wall marks a boarding door in it. */
+const GATE_WALL = 15;
+/** A gate this close to the rotunda end is the one it serves. */
+const GATE_ROTUNDA = 45;
+/** Bridge ends this close share one rotunda (multi-door wide-body stand). */
+const SHARED_ROTUNDA = 8;
+
 /**
  * Only mapped bridges can create a stand. A gate node does not prove a bridge
  * exists (it may be a bus gate). Keep one complete, validated path per stand,
  * rather than drawing raw OSM paths plus guessed links independently.
- * References: https://www.flysfo.com/maps and the OSM source bundled per scene.
+ *
+ * Some airports (Incheon T1/T2) map only the movable apron-drive tunnel: its
+ * rotunda end sits 15-60 m off the pier wall and the fixed walkway is not
+ * mapped. Such a bridge is joined to the wall only when a mapped gate node sits
+ * at that wall next to the rotunda, and the straight fixed link from the wall
+ * clears every other building. Without that gate evidence it stays rejected.
+ * References: https://www.flysfo.com/maps, https://www.openstreetmap.org/relation/3917466
+ * and the OSM source bundled per scene.
  */
-export function planStands(input: StandInput): StandPlan[] {
-  const { bridges, terminals, obstacles } = input;
+export function planStands(input: StandInput, stats?: StandStats): StandPlan[] {
+  const { bridges, terminals, obstacles, gates } = input;
   const max = input.maxStands ?? 140;
+  const st: StandStats = stats ?? {
+    bridges: 0, wallContact: 0, gateLinked: 0, detached: 0, doorRange: 0, pathClash: 0,
+    doorPath: 0, building: 0, standOverlap: 0, capped: 0, stands: 0, linkedStands: 0, heavy: 0,
+  };
   if (!terminals.length) return [];
   const inside = (p: Pt) => terminals.some((ring) => pointInPolygon(p[0], p[1], ring));
-  const candidates: { path: Pt[]; nx: number; ny: number; distance: number }[] = [];
+  const nonTerminal = obstacles.filter((o) => !terminals.includes(o));
+  // Gate nodes at (or just inside) a terminal wall: mapped boarding doors.
+  const wallGates = gates.filter((g) => inside(g) || (nearestOnPolys(g, terminals)?.d ?? Infinity) <= GATE_WALL);
+  const oriented: Pt[][] = [];
   for (const raw of bridges) {
     if (raw.length < 2) continue;
     const a = nearestOnPolys(raw[0], terminals), z = nearestOnPolys(raw[raw.length - 1], terminals);
     if (!a || !z) continue;
     const path = (a.d <= z.d ? [...raw] : [...raw].reverse()).filter((p, i, pts) => !i || Math.hypot(p[0] - pts[i - 1][0], p[1] - pts[i - 1][1]) > 0.01);
-    if (path.length < 2) continue;
+    if (path.length >= 2) oriented.push(path);
+  }
+  st.bridges = oriented.length;
+  const candidates: { path: Pt[]; nx: number; ny: number; distance: number; linked: boolean; shared: boolean }[] = [];
+  for (const path of oriented) {
     const near = nearestOnPolys(path[0], terminals)!;
     const far = nearestOnPolys(path[path.length - 1], terminals)!;
-    // Do not invent missing links from unrelated detached geometry.
-    if ((!inside(path[0]) && near.d > 12) || far.d < 8 || far.d > 95 || inside(path[path.length - 1])) continue;
+    const shared = oriented.some((o) => o !== path && Math.hypot(o[0][0] - path[0][0], o[0][1] - path[0][1]) < SHARED_ROTUNDA);
+    let linked = false;
+    if (!inside(path[0]) && near.d > 12) {
+      // Do not invent missing links from unrelated detached geometry.
+      const foot: Pt = [near.x, near.y];
+      const evidenced = near.d <= MAX_FIXED_LINK &&
+        wallGates.some((g) => Math.hypot(g[0] - path[0][0], g[1] - path[0][1]) <= GATE_ROTUNDA &&
+          (nearestOnPolys(g, terminals)?.d ?? 0) < near.d) &&
+        !nonTerminal.some((o) => pathHitsRing([foot, path[0]], o));
+      if (!evidenced) { st.detached++; continue; }
+      path.unshift(foot);
+      linked = true;
+      st.gateLinked++;
+    } else st.wallContact++;
+    if (far.d < 8 || far.d > 95 || inside(path[path.length - 1])) { st.doorRange++; continue; }
     // Clip at the actual wall intersection, retaining short two-node bridges.
     while (path.length > 1 && inside(path[1])) path.shift();
     if (inside(path[0])) {
@@ -144,17 +214,23 @@ export function planStands(input: StandInput): StandPlan[] {
     const end = path[path.length - 1];
     let nx = near.ey, ny = -near.ex;
     if ((end[0] - near.x) * nx + (end[1] - near.y) * ny < 0) { nx = -nx; ny = -ny; }
-    candidates.push({ path, nx, ny, distance: far.d });
+    candidates.push({ path, nx, ny, distance: far.d, linked, shared });
   }
-  candidates.sort((a, b) => a.distance - b.distance);
+  // Paths mapped to the wall come first; gate-evidenced links never displace them.
+  candidates.sort((a, b) => Number(a.linked) - Number(b.linked) || a.distance - b.distance);
   const stands: StandPlan[] = [];
-  for (const { path, nx, ny, distance } of candidates) {
-    if (stands.length >= max) break;
+  for (const { path, nx, ny, distance, linked, shared } of candidates) {
+    if (stands.length >= max) { st.capped++; continue; }
     // Reversed duplicates, branched duplicates and crossings share the same check.
-    if (stands.some((s) => s.bridges.some((b) => pathClashes(path, b)))) continue;
+    if (stands.some((s) => s.bridges.some((b) => pathClashes(path, b)))) { st.pathClash++; continue; }
     const [doorX, doorY] = path[path.length - 1];
     const seed = hash01(doorX * 0.31, doorY * 0.23);
-    for (const heavy of distance > 40 && seed > 0.4 ? [true, false] : [false]) {
+    // Two apron-drive tunnels from one detached rotunda serve the two forward
+    // doors of a wide-body. (Wall-attached branches are duplicates, not doors.)
+    const order = linked && shared ? [true, false] : distance > 40 && seed > 0.4 ? [true, false] : [false];
+    let reason: "doorPath" | "building" | "standOverlap" = "doorPath";
+    let placed = false;
+    for (const heavy of order) {
       const f = heavy ? AIRFRAME.heavy : AIRFRAME.narrow;
       const fx = -nx, fy = -ny, lx = fy, ly = -fx;
       const s: StandPlan = {
@@ -171,18 +247,23 @@ export function planStands(input: StandInput): StandPlan[] {
       const prev = path[path.length - 2];
       const len = Math.hypot(prev[0] - doorX, prev[1] - doorY);
       safePath.push([doorX + (prev[0] - doorX) * Math.min(1, 2 / len), doorY + (prev[1] - doorY) * Math.min(1, 2 / len)]);
-      if (hulls.some((h) => pathHitsRing(safePath, h))) continue;
-      if (hulls.some((h) => obstacles.some((o) => pathHitsRing([...h, h[0]], o, 2) || pointInPolygon(o[0][0], o[0][1], h)))) continue;
+      if (hulls.some((h) => pathHitsRing(safePath, h))) { reason = "doorPath"; continue; }
+      if (hulls.some((h) => obstacles.some((o) => pathHitsRing([...h, h[0]], o, 2) || pointInPolygon(o[0][0], o[0][1], h)))) { reason = "building"; continue; }
       if (stands.some((other) => {
         const others = standFootprints(other);
         return hulls.some((h) => others.some((o) => pathHitsRing([...h, h[0]], o, 3) || pointInPolygon(o[0][0], o[0][1], h))) ||
           other.bridges.some((b) => hulls.some((h) => pathHitsRing(b, h, 1.8))) ||
           others.some((h) => pathHitsRing(path, h, 1.8));
-      })) continue;
+      })) { reason = "standOverlap"; continue; }
       stands.push(s);
+      placed = true;
+      if (linked) st.linkedStands++;
+      if (heavy) st.heavy++;
       break;
     }
+    if (!placed) st[reason]++;
   }
+  st.stands = stands.length;
   return stands;
 }
 
