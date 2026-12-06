@@ -86,7 +86,7 @@
 - **Round 2, 7.5/10.** The tower was visible, and the overlap with the connector was judged correct. The shaft still read as charcoal.
 - **Round 3, 8/10.** Lighter paint only moved the shaft pixel from (72,69,63) to (95,92,86). The shared solid light floors viewer-facing faces at 0.50.
   - Shaft and head concrete now use the flat material (floor 0.62).
-  - The cab glazing is taller, and the cab is lit at night (`litCab`).
+  - The cab glazing is taller. At night the cab uses the shared `lit` + `cabZ: 40` glow and red obstruction lamp from #35.
 - **Round 4, 8.5/10.** Shaft pixel (135,132,124). Reported: no overlap, clipping, floating or orientation defects.
 
 ## Remaining fidelity gaps
