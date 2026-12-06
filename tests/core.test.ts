@@ -1,6 +1,13 @@
 import { describe, expect, it } from "vitest";
 import { LocalProjection, distanceMeters, bearingDegrees, lerpAngleDeg } from "../src/core/projection";
 import { DioramaCamera } from "../src/core/camera";
+import { planStaticLayer } from "../src/renderer/diorama/static-cache";
+import {
+  estimateBuildingHeight,
+  pointInPolygon,
+  shade,
+  signedArea,
+} from "../src/renderer/diorama/geometry";
 import { TimeEngine, resolveHudTheme } from "../src/core/time-engine";
 import { sampleTrackAt, VesselStore } from "../src/core/entities";
 import { normalizeGeoJsonVessels } from "../src/adapters/openwaters-ais";
@@ -275,5 +282,138 @@ describe("Berth schedule hybrid merger & multi-domain architecture", () => {
         onGround: false,
       })
     ).toContain("420m");
+  });
+});
+
+describe("Diorama house camera (rotated, tilted orthographic view)", () => {
+  const makeCamera = (): DioramaCamera => {
+    const proj = new LocalProjection(BUSAN_NORTH_PORT_SCENE.bbox);
+    const cam = new DioramaCamera(proj.worldBounds);
+    cam.setViewport(1280, 720);
+    cam.setView({ headingDeg: 328, tiltDeg: 45 });
+    cam.fitDefault(120, -340);
+    return cam;
+  };
+
+  it("round-trips ground points through screen space", () => {
+    const cam = makeCamera();
+    const s = cam.worldToScreen(830, -1210);
+    const w = cam.screenToWorld(s.sx, s.sy);
+    expect(w.wx).toBeCloseTo(830, 6);
+    expect(w.wy).toBeCloseTo(-1210, 6);
+  });
+
+  it("keeps the default flat view identical to the legacy top-down mapping", () => {
+    const proj = new LocalProjection(BUSAN_NORTH_PORT_SCENE.bbox);
+    const cam = new DioramaCamera(proj.worldBounds);
+    cam.setViewport(1000, 600);
+    cam.fitDefault(0, 0);
+    const s = cam.worldToScreen(100, 50);
+    expect(s.sx).toBeCloseTo(500 + 100 * cam.zoom, 8);
+    expect(s.sy).toBeCloseTo(300 + 50 * cam.zoom, 8);
+  });
+
+  it("lifts height straight up the screen and matches the up vector", () => {
+    const cam = makeCamera();
+    const ground = cam.worldToScreen(400, 300);
+    const raised = cam.worldToScreen(400, 300, 40);
+    expect(raised.sx).toBeCloseTo(ground.sx, 8);
+    expect(ground.sy - raised.sy).toBeCloseTo(40 * Math.SQRT1_2 * cam.zoom, 6);
+
+    const up = cam.upVector();
+    const viaGround = cam.worldToScreen(400 + up.ux * 40, 300 + up.uy * 40);
+    expect(viaGround.sx).toBeCloseTo(raised.sx, 6);
+    expect(viaGround.sy).toBeCloseTo(raised.sy, 6);
+  });
+
+  it("keeps the point under the cursor fixed while zooming and follows drags", () => {
+    const cam = makeCamera();
+    const anchor = cam.screenToWorld(900, 200);
+    cam.zoomAtScreen(1.6, 900, 200);
+    cam.update(0.1, true);
+    const after = cam.worldToScreen(anchor.wx, anchor.wy);
+    expect(after.sx).toBeCloseTo(900, 4);
+    expect(after.sy).toBeCloseTo(200, 4);
+
+    const grabbed = cam.screenToWorld(300, 300);
+    cam.panByScreen(40, -25);
+    const moved = cam.worldToScreen(grabbed.wx, grabbed.wy);
+    expect(moved.sx).toBeCloseTo(340, 4);
+    expect(moved.sy).toBeCloseTo(275, 4);
+  });
+
+  it("orders depth so points lower on screen are nearer", () => {
+    const cam = makeCamera();
+    const a = cam.screenToWorld(640, 100);
+    const b = cam.screenToWorld(640, 600);
+    expect(cam.depthOf(b.wx, b.wy)).toBeGreaterThan(cam.depthOf(a.wx, a.wy));
+  });
+});
+
+describe("Static layer cache planning", () => {
+  const setup = () => {
+    const proj = new LocalProjection(BUSAN_NORTH_PORT_SCENE.bbox);
+    const cam = new DioramaCamera(proj.worldBounds);
+    cam.setViewport(1280, 720);
+    cam.setView({ headingDeg: 328, tiltDeg: 45 });
+    cam.fitDefault(0, 0);
+    const baked = {
+      x: cam.x,
+      y: cam.y,
+      zoom: cam.zoom,
+      viewportW: 1280,
+      viewportH: 720,
+      margin: 224,
+    };
+    return { cam, baked };
+  };
+  const idle = { settled: true, sinceBakeMs: 5000, keyChanged: false };
+
+  it("bakes when nothing is cached or lighting changed", () => {
+    const { cam, baked } = setup();
+    expect(planStaticLayer(null, cam, idle)).toBe("bake");
+    expect(planStaticLayer(baked, cam, { ...idle, keyChanged: true })).toBe("bake");
+  });
+
+  it("reuses the bake while panning inside the margin and re-bakes past it", () => {
+    const { cam, baked } = setup();
+    expect(planStaticLayer(baked, cam, idle)).toBe("reuse");
+    cam.panByScreen(-150, 90);
+    expect(planStaticLayer(baked, cam, idle)).toBe("reuse");
+    cam.panByScreen(-200, 0);
+    expect(planStaticLayer(baked, cam, idle)).toBe("bake");
+  });
+
+  it("stretches the bake during a zoom animation and re-bakes once settled", () => {
+    const { cam, baked } = setup();
+    cam.zoom *= 1.1;
+    expect(planStaticLayer(baked, cam, { settled: false, sinceBakeMs: 50, keyChanged: false })).toBe("reuse");
+    expect(planStaticLayer(baked, cam, idle)).toBe("bake");
+  });
+});
+
+describe("Diorama geometry helpers", () => {
+  it("prefers surveyed heights and gives stable estimates otherwise", () => {
+    expect(estimateBuildingHeight({ height: 120 }, 900, 1, 2)).toBe(120);
+    expect(estimateBuildingHeight({ levels: 10 }, 900, 1, 2)).toBeCloseTo(35, 5);
+    const a = estimateBuildingHeight({ kind: "yes" }, 500, 310.2, -88.4);
+    const b = estimateBuildingHeight({ kind: "yes" }, 500, 310.2, -88.4);
+    expect(a).toBe(b);
+    expect(a).toBeGreaterThan(3);
+    expect(a).toBeLessThan(80);
+  });
+
+  it("computes winding, containment and shading", () => {
+    const ring: [number, number][] = [
+      [0, 0],
+      [10, 0],
+      [10, 10],
+      [0, 10],
+    ];
+    expect(signedArea(ring)).toBeCloseTo(100, 8);
+    expect(pointInPolygon(5, 5, ring)).toBe(true);
+    expect(pointInPolygon(15, 5, ring)).toBe(false);
+    expect(shade("#808080", 0.5)).toBe("rgb(64,64,64)");
+    expect(shade("rgb(100,100,100)", 2)).toBe("rgb(255,255,255)");
   });
 });

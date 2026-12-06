@@ -1,5 +1,5 @@
 import { LocalProjection } from "../core/projection";
-import { DioramaCamera } from "../core/camera";
+import { DioramaCamera, HOUSE_VIEW } from "../core/camera";
 import { TimeEngine, resolveHudTheme } from "../core/time-engine";
 import { VesselStore } from "../core/entities";
 import { OpenWatersAisAdapter } from "../adapters/openwaters-ais";
@@ -8,6 +8,7 @@ import { fetchHarborWeather } from "../adapters/weather-metar";
 import { fetchBerthSchedule } from "../adapters/berth-schedule";
 import { resolvePalette } from "../renderer/palette";
 import { HarborMapLayer } from "../renderer/map-layer";
+import { StaticLayerCache } from "../renderer/diorama/static-cache";
 import { VesselRenderer, getEffectiveDimensions } from "../renderer/vessel-sprites";
 import { AtmosphereLayer } from "../renderer/atmosphere";
 import { WorldAtlasRenderer } from "../renderer/world-atlas";
@@ -111,6 +112,8 @@ export class LiveDioramaApp {
 
   private aisAdapter: OpenWatersAisAdapter;
   private mapLayer: HarborMapLayer | null = null;
+  private readonly staticLayer = new StaticLayerCache();
+  private dpr = 1;
   private weather: HarborWeather | null = null;
 
   private selectedId: string | null = null;
@@ -147,6 +150,7 @@ export class LiveDioramaApp {
     this.scene = getSceneManifest(detectInitialScene());
     this.projection = new LocalProjection(this.scene.bbox);
     this.camera = new DioramaCamera(this.projection.worldBounds);
+    this.camera.setView(this.scene.view ?? HOUSE_VIEW);
     this.vesselStore = new VesselStore(this.projection);
     this.vesselRenderer = new VesselRenderer(this.projection);
     this.aisAdapter = new OpenWatersAisAdapter({ bbox: this.scene.aisBbox });
@@ -234,6 +238,8 @@ export class LiveDioramaApp {
     this.canvas.width = Math.round(w * dpr);
     this.canvas.height = Math.round(h * dpr);
     this.ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+    this.dpr = dpr;
+    this.staticLayer.invalidate();
     this.camera.setViewport(w, h);
     this.worldAtlas.setViewport(w, h);
   }
@@ -243,6 +249,8 @@ export class LiveDioramaApp {
       this.scene.defaultCenter.lon,
       this.scene.defaultCenter.lat
     );
+    this.camera.setView(this.scene.view ?? HOUSE_VIEW);
+    this.staticLayer.invalidate();
     this.camera.fitDefault(center.x, center.y, 0.88, this.scene.defaultZoomScale ?? 1.12);
   }
 
@@ -328,6 +336,8 @@ export class LiveDioramaApp {
 
     this.projection = new LocalProjection(this.scene.bbox);
     this.camera.setWorldBounds(this.projection.worldBounds);
+    this.camera.setView(this.scene.view ?? HOUSE_VIEW);
+    this.staticLayer.invalidate();
     this.vesselStore.resetForScene(this.projection);
     this.vesselRenderer.setProjection(this.projection);
     this.aisAdapter = new OpenWatersAisAdapter({ bbox: this.scene.aisBbox });
@@ -346,6 +356,7 @@ export class LiveDioramaApp {
       const mapData = (await mapRes.json()) as OsmMapData;
 
       this.mapLayer = new HarborMapLayer(mapData, this.projection, this.scene);
+      this.staticLayer.invalidate();
       this.vesselStore.setReplayDataset(replay.vessels);
       if (berthData && berthData.berths.length > 0) {
         this.vesselStore.setBerthSchedule(berthData.berths);
@@ -1242,20 +1253,21 @@ export class LiveDioramaApp {
     this.camera.update(dtSec, prefersReducedMotion);
 
     if (this.mapLayer) {
-      this.mapLayer.drawSea(this.ctx, this.camera, palette, nowSec);
-      this.mapLayer.drawBaseTerrain(
-        this.ctx,
-        this.camera,
-        palette,
-        nowSec,
-        this.weather?.windKt ?? 0
+      const mapLayer = this.mapLayer;
+      mapLayer.drawSea(this.ctx, this.camera, palette, nowSec);
+      // Static land layer comes from an off-screen bake; lighting is quantized so
+      // the bake is reused between visible lighting steps.
+      const staticKey = `${this.scene.id}|${Math.round(lighting.night * 24)}|${Math.round(lighting.dusk * 24)}`;
+      this.staticLayer.draw(this.ctx, this.camera, this.dpr, staticKey, nowMs, (bakeCtx, bakeCamera) =>
+        mapLayer.drawStatic(bakeCtx, bakeCamera, palette)
       );
       this.vesselRenderer.draw(this.ctx, this.camera, vessels, palette, {
         selectedId: this.selectedId,
         hoveredId: this.hoveredId,
         nowSec,
       });
-      this.mapLayer.drawOverhead(this.ctx, this.camera, palette, nowSec);
+      mapLayer.drawProps(this.ctx, this.camera, palette, nowSec, this.weather?.windKt ?? 0);
+      mapLayer.drawOverhead(this.ctx, this.camera, palette, nowSec);
       this.atmosphere.draw(this.ctx, this.camera, palette, this.weather, nowSec);
     }
 

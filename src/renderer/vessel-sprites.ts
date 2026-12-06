@@ -24,6 +24,28 @@ const CONTAINER_PALETTE = [
   "#319795",
 ];
 
+/** Color of the hull side seen below the deck in the tilted view. */
+const HULL_SIDE_COLOR: Record<ShipCategory, string> = {
+  cargo: "#17212c",
+  tanker: "#5a1d19",
+  passenger: "#b9c4d2",
+  tug: "#9a5a06",
+  fishing: "#1f3a4d",
+  pleasure: "#c7d0db",
+  other: "#2a3644",
+};
+
+/** Hull height above water as a fraction of on-screen length. */
+const FREEBOARD_RATIO: Record<ShipCategory, number> = {
+  cargo: 0.07,
+  tanker: 0.045,
+  passenger: 0.1,
+  tug: 0.12,
+  fishing: 0.1,
+  pleasure: 0.09,
+  other: 0.07,
+};
+
 function hashInt(str: string): number {
   let h = 2166136261;
   for (let i = 0; i < str.length; i++) {
@@ -130,9 +152,7 @@ export class VesselRenderer {
     const selected = vessels.find((v) => v.id === selectedId);
     if (selected && Array.isArray(selected.track) && selected.track.length >= 2) {
       ctx.save();
-      ctx.translate(camera.viewportW / 2, camera.viewportH / 2);
-      ctx.scale(camera.zoom, camera.zoom);
-      ctx.translate(-camera.x, -camera.y);
+      camera.applyGroundTransform(ctx);
 
       ctx.beginPath();
       selected.track.forEach(([lon, lat], i) => {
@@ -151,9 +171,7 @@ export class VesselRenderer {
 
     // 2. Wake trails
     ctx.save();
-    ctx.translate(camera.viewportW / 2, camera.viewportH / 2);
-    ctx.scale(camera.zoom, camera.zoom);
-    ctx.translate(-camera.x, -camera.y);
+    camera.applyGroundTransform(ctx);
 
     for (const v of vessels) {
       if (!v.wake || v.wake.length < 2 || v.sog <= 0.4) continue;
@@ -218,7 +236,10 @@ export class VesselRenderer {
         ctx.stroke();
       }
 
-      ctx.rotate(((v.heading || 0) * Math.PI) / 180);
+      // Lay the hull on the tilted, rotated ground plane.
+      const hullAngle = ((v.heading || 0) * Math.PI) / 180 + camera.rotation;
+      ctx.scale(1, camera.pitch);
+      ctx.rotate(hullAngle);
 
       // Soft water shadow
       ctx.save();
@@ -236,6 +257,25 @@ export class VesselRenderer {
         ctx.moveTo(-scaleBeam * 0.65, -scaleLen * 0.15);
         ctx.quadraticCurveTo(0, -scaleLen * 0.58, scaleBeam * 0.65, -scaleLen * 0.15);
         ctx.stroke();
+      }
+
+      // Freeboard: stack hull slices straight up the screen, then put the deck on top.
+      const freeboard =
+        camera.lift > 0.01 ? Math.max(1.6, Math.min(11, scaleLen * FREEBOARD_RATIO[cat])) * camera.lift : 0;
+      if (freeboard > 0) {
+        const lx = -Math.sin(hullAngle) / camera.pitch;
+        const ly = -Math.cos(hullAngle) / camera.pitch;
+        const slices = Math.max(2, Math.min(7, Math.ceil(freeboard / 1.4)));
+        ctx.fillStyle = HULL_SIDE_COLOR[cat];
+        for (let i = 0; i < slices; i++) {
+          const k = (freeboard * i) / slices;
+          ctx.save();
+          ctx.translate(lx * k, ly * k);
+          this.traceHull(ctx, scaleLen, scaleBeam);
+          ctx.fill();
+          ctx.restore();
+        }
+        ctx.translate(lx * freeboard, ly * freeboard);
       }
 
       this.drawVesselBody(ctx, scaleLen, scaleBeam, cat, v, palette);
