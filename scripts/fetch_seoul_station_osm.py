@@ -15,6 +15,7 @@ UA = "LiveDiorama/0.4 (https://diorama24.live; open-source)"
 
 nodes = {}
 ways = {}
+relations = {}
 
 for iy in range(TILES_Y):
     for ix in range(TILES_X):
@@ -32,6 +33,8 @@ for iy in range(TILES_Y):
                 nid = el.attrib["id"]
                 ntags = {c.attrib["k"]: c.attrib["v"] for c in el if c.tag == "tag"}
                 nodes[nid] = (round(float(el.attrib["lon"]), 5), round(float(el.attrib["lat"]), 5), ntags)
+            elif el.tag == "relation":
+                relations[el.attrib["id"]] = el
             elif el.tag == "way":
                 wid = el.attrib["id"]
                 if wid in ways:
@@ -184,6 +187,20 @@ for wid, (nds, tags) in ways.items():
                 if tags.get("name:en") or tags.get("name"):
                     b["name"] = tags.get("name:en") or tags.get("name")
                 layers["buildings"].append(b)
+
+# The main station is relation 7307085; its three outer ways have NO building
+# tags. The old way-only importer silently discarded the entire modern station.
+from osm_station_buildings import station_buildings
+relation_root = ET.Element("osm")
+for nid, (lon, lat, _) in nodes.items():
+    ET.SubElement(relation_root, "node", id=nid, lon=str(lon), lat=str(lat))
+for wid, (nds, _) in ways.items():
+    way = ET.SubElement(relation_root, "way", id=wid)
+    for ref in nds:
+        ET.SubElement(way, "nd", ref=ref)
+for relation in relations.values():
+    relation_root.append(relation)
+layers["buildings"].extend(station_buildings(relation_root))
 
 landmarks = [
     {"id": "seoul-station-main", "lat": 37.5547, "lon": 126.9707, "en": "Seoul Station (KTX Concourse)", "ko": "서울역 KTX 역사", "kind": "station"},
