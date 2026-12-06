@@ -156,6 +156,23 @@ export const AIRPORT_TOWERS: Readonly<Record<string, { main: AirportTowerModel; 
       },
     ],
   },
+  "sao-paulo-gru": {
+    // OSM node 2591652102 / 6x6 m way 777586119 between T2 and T3. No published height:
+    // ~48m to the radome top is a photo-scale estimate (43-56m). docs/fidelity/sao-paulo-gru.md
+    main: {
+      model: "landmark-gru-tower",
+      height: 48,
+      detail: ["~48m (photo estimate) · Concrete shaft, faceted cab, radome", "약 48m (사진 추정) · 콘크리트 기둥, 다각형 관제실, 레이돔"],
+      shadowWidth: 7,
+      fallback: [
+        { box: [6, 6, 0, 35], colors: { top: "#a39c90", sideLit: "#a39c90", sideDark: "#8e877b" } },
+        { box: [13.5, 12.5, 35, 38], colors: { top: "#9d978d", sideLit: "#9d978d", sideDark: "#5e5a55" } },
+        { box: [12.4, 11.4, 38, 41], colors: { top: "#b5b0a6", sideLit: "#1e2a2e", sideDark: "#161f22" } },
+        { box: [13.9, 12.9, 41, 42], colors: { top: "#b5b0a6", sideLit: "#b5b0a6", sideDark: "#8f8a80" } },
+        { box: [5.4, 5.4, 42.6, 48], colors: { top: "#e9e6dc", sideLit: "#e9e6dc", sideDark: "#bfb6a3" } },
+      ],
+    },
+  },
   "san-francisco-airport": {
     main: {
       model: "landmark-sfo-tower",
@@ -296,6 +313,8 @@ export class AirportMapLayer {
   private readonly roads: Pt[][];
   private readonly parking: Pt[][];
   private readonly parks: Pt[][];
+  /** Woodland / scrub canopy (OSM natural=wood|scrub): darker than mown airfield grass. */
+  private readonly woods: Pt[][];
   private readonly buildings: ExtrudedAirportBuilding[];
   private readonly gates: GateInput[];
   private readonly parkedStands: ParkedGateStand[];
@@ -378,8 +397,13 @@ export class AirportMapLayer {
       .filter((p) => p.pts && p.pts.length >= 4)
       .map((p) => toWorld(p.pts));
 
+    // Only natural=wood|scrub (opted in per airport by the fetch script); landuse=forest keeps the grass tone elsewhere.
+    const isWood = (k?: string) => k === "wood" || k === "scrub";
     this.parks = (data.layers.parks ?? [])
-      .filter((p) => p.pts && p.pts.length >= 4)
+      .filter((p) => p.pts && p.pts.length >= 4 && !isWood(p.kind))
+      .map((p) => toWorld(p.pts));
+    this.woods = (data.layers.parks ?? [])
+      .filter((p) => p.pts && p.pts.length >= 4 && isWood(p.kind))
       .map((p) => toWorld(p.pts));
 
     this.buildings = (data.layers.buildings ?? [])
@@ -788,6 +812,14 @@ export class AirportMapLayer {
       for (const p of this.parks) {
         this.tracePoly(ctx, p, true);
         ctx.fill();
+      }
+      // Woodland canopy, drawn once into the static ground layer.
+      if (this.woods.length > 0) {
+        ctx.fillStyle = shade(t.grass, 0.74);
+        for (const p of this.woods) {
+          this.tracePoly(ctx, p, true);
+          ctx.fill();
+        }
       }
 
       // 3. Car parks (asphalt)

@@ -574,6 +574,42 @@ export const HK_HONGKONG: RegionStyle = {
   },
 };
 
+/**
+ * Greater São Paulo / Guarulhos. White municipal taxis, intercity coaches on the airport
+ * motorways, Brazilian CTB road paint (yellow separates opposing flows, white lane lines),
+ * clay-tile and fibre-cement roofs with blue fibreglass water tanks. Stylisation only.
+ */
+export const BR_SAO_PAULO: RegionStyle = {
+  id: "br-sao-paulo",
+  demand: URBAN_DEMAND,
+  label: ["São Paulo / Guarulhos, Brazil", "브라질 상파울루·과룰류스"],
+  driveSide: "right",
+  streetMix: [
+    ...privateCars(66),
+    { kind: "taxi", color: "#F4F4F2", accent: "#1F2630", label: ["White taxi", "흰색 택시"], share: 9 },
+    { kind: "bus", color: "#F2F3F5", accent: "#2E6DB4", label: ["City bus", "시내버스"], share: 9 },
+    { kind: "van", color: "#F4F2EC", label: ["Airport shuttle van", "공항 셔틀 밴"], share: 7 },
+    { kind: "truck", color: "#E8E4DC", label: ["Delivery truck", "배송 트럭"], share: 9 },
+  ],
+  heavyMix: [
+    ...privateCars(56),
+    { kind: "bus", color: "#F2F3F5", accent: "#2E6DB4", label: ["Intercity coach", "시외버스"], share: 10 },
+    ...BOX_TRUCKS.map((v) => ({ ...v, share: 3 })),
+    { kind: "truck", color: "#E8E4DC", label: ["Air cargo truck", "항공 화물 트럭"], share: 10 },
+    { kind: "tanker", color: "#E9E7E1", label: ["Fuel tanker", "연료 탱크로리"], share: 6 },
+  ],
+  road: { centerLine: "#F2C14E", laneLine: "#FFFFFF", crosswalks: true },
+  roofs: {
+    tints: [
+      { color: "#A8553A", share: 0.34 },
+      { color: "#8E9094", share: 0.30 },
+    ],
+    tankShare: 0.22,
+    tankColors: ["#2E6DB4", "#3B7CC4"],
+    apartmentNumbers: false,
+  },
+};
+
 export const GENERIC_REGION: RegionStyle = {
   id: "generic",
   demand: URBAN_DEMAND,
@@ -611,6 +647,7 @@ export const REGION_STYLES: Record<string, RegionStyle> = {
   [DE_GERMANY.id]: DE_GERMANY,
   [AU_SYDNEY.id]: AU_SYDNEY,
   [HK_HONGKONG.id]: HK_HONGKONG,
+  [BR_SAO_PAULO.id]: BR_SAO_PAULO,
   [GENERIC_REGION.id]: GENERIC_REGION,
 };
 

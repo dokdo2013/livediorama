@@ -428,6 +428,36 @@ export const SINGAPORE_CHANGI_SCENE: SceneManifest = {
   channelCoords: [], containerYards: [], zones: [], defaultZoneKey: "zoneAirport",
 };
 
+/** Real OSM airfield + shared live ADS-B, never a generated flight schedule. */
+export const SAO_PAULO_GRU_SCENE: SceneManifest = {
+  id: "sao-paulo-gru",
+  region: "br-sao-paulo",
+  domain: "aviation",
+  countryCode: "BR",
+  code: "SBGR · GRU",
+  nameEn: "São Paulo Guarulhos",
+  nameKo: "상파울루 과룰류스 공항",
+  shortEn: "São Paulo GRU",
+  shortKo: "상파울루공항",
+  bbox: { minLat: -23.452, minLon: -46.512, maxLat: -23.412, maxLon: -46.438 },
+  aisBbox: { minLat: -23.452, minLon: -46.512, maxLat: -23.412, maxLon: -46.438 },
+  defaultCenter: { lon: -46.4745, lat: -23.4300 },
+  defaultZoomScale: 0.9,
+  // Looking north across both runways to T1–T3 and the cargo terminal behind them.
+  view: { headingDeg: 6, tiltDeg: 45 },
+  weatherStation: "SBGR",
+  mapUrl: "/scenes/sao-paulo-gru/data/map-osm.json",
+  sampleReplayUrl: "/scenes/sao-paulo-gru/data/sample-flights.json",
+  sampleFlightsUrl: "/scenes/sao-paulo-gru/data/sample-flights.json",
+  channelCoords: [],
+  containerYards: [],
+  zones: [
+    { key: "zoneGruTerminals", lon: -46.4810, lat: -23.4270, radiusM: 1300 },
+    { key: "zoneGruRunways", lon: -46.4690, lat: -23.4320, radiusM: 2600 },
+  ],
+  defaultZoneKey: "zoneGruTerminals",
+};
+
 export const SINGAPORE_STRAIT_SCENE: SceneManifest = {
   id: "singapore-strait",
   region: "sg-singapore",
@@ -954,6 +984,7 @@ export const SCENE_MAP = {
   "london-heathrow": LONDON_HEATHROW_SCENE,
   "dubai-airport": DUBAI_AIRPORT_SCENE,
   "singapore-changi": SINGAPORE_CHANGI_SCENE,
+  "sao-paulo-gru": SAO_PAULO_GRU_SCENE,
   "singapore-strait": SINGAPORE_STRAIT_SCENE,
   "port-of-los-angeles": PORT_OF_LA_SCENE,
   "panama-canal": PANAMA_CANAL_SCENE,
@@ -1463,7 +1494,7 @@ export const GLOBAL_SCENE_CATALOG: readonly GlobalSceneCatalogEntry[] = [
   {
     id: "sao-paulo-gru",
     domain: "aviation",
-    status: "blueprint",
+    status: "live",
     countryCode: "BR",
     code: "SBGR · GRU",
     nameEn: "São Paulo Guarulhos",
@@ -1472,9 +1503,9 @@ export const GLOBAL_SCENE_CATALOG: readonly GlobalSceneCatalogEntry[] = [
     shortKo: "상파울루공항",
     coords: { lon: -46.473, lat: -23.4356 },
     summaryEn: "South America's busiest aviation gateway connecting São Paulo with every continent.",
-    summaryKo: "남미 최대 항공 관문 상파울루 과룰류스 듀얼 활주로 설계도.",
+    summaryKo: "남미 최대 항공 관문 상파울루 과룰류스 평행 활주로·1~3터미널 디오라마.",
     feeds: ["adsb.fi / OpenSky ADS-B", "NOAA METAR (SBGR)"],
-    verticalLayers: ["Terminals 1–3", "Runways 09/27"],
+    verticalLayers: ["Terminals 1–3", "Runways 10/28"],
   },
 ];
 

@@ -256,6 +256,8 @@ export const en = {
   zoneLhrRunways: "Runways 09/27",
   zoneDxbTerminals: "DXB Terminals 1–3",
   zoneDxbRunways: "Runways 12/30",
+  zoneGruTerminals: "GRU Terminals 1–3",
+  zoneGruRunways: "Runways 10L/28R & 10R/28L",
   zoneSgPasirPanjang: "Pasir Panjang Terminal",
   zoneSgKeppel: "Keppel & Brani Terminals",
   zoneSgStrait: "Singapore Strait TSS",
