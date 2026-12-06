@@ -1,4 +1,4 @@
-import { hash01, pointInPolygon, signedArea, type Pt } from "./geometry";
+import { hash01, openRing, pointInPolygon, signedArea, type Pt } from "./geometry";
 
 /**
  * Airfield planning and drawing helpers: where aircraft park relative to the
@@ -69,15 +69,30 @@ export interface StandPlan {
   source: "wall" | "linked" | "gate";
 }
 
+/** A mapped `aeroway=gate` node; `dir` is its tagged outward direction (radians) when OSM has one. */
+export interface GateNode {
+  pt: Pt;
+  dir?: number;
+}
+
+/** Gate nodes arrive as bare points (no direction evidence) or with a tagged direction. */
+export type GateInput = Pt | GateNode;
+
 export interface StandInput {
-  /** Open boarding-bridge polylines from the map. */
+  /** Open boarding-bridge polylines from the map, plus closed-ring bridges reduced to centre lines. */
   bridges: readonly (readonly Pt[])[];
-  gates: readonly Pt[];
+  gates: readonly GateInput[];
   terminals: readonly (readonly Pt[])[];
   /** Every building footprint: an airframe may not touch any of them. */
   obstacles: readonly (readonly Pt[])[];
   maxStands?: number;
 }
+
+const gatePoint = (g: GateInput): Pt => (Array.isArray(g) ? (g as Pt) : (g as GateNode).pt);
+
+/** Tagged outward direction of a gate node, or undefined when OSM carries none. */
+const gateDirection = (g: GateInput): number | undefined =>
+  Array.isArray(g) ? undefined : (g as GateNode).dir;
 
 /** Distance between closed segments, including crossings and collinear overlap. */
 function segmentDistance(a: Pt, b: Pt, c: Pt, d: Pt): number {
@@ -148,6 +163,14 @@ export interface StandStats {
   gateStands: number;
   /** Planned stands with a wide-body airframe. */
   heavy: number;
+  /** Wall gate nodes whose OSM tag carried an outward direction (used as is). */
+  gateDirected: number;
+  /** Gate stands parked nose-in off the pier flank along the pier's row direction. */
+  gateSide: number;
+  /** Gate stands that kept their own wall facet normal (no pier row to follow). */
+  gateFacet: number;
+  /** Gate feet on a rounded pier end cap, where no airframe fits inside the footprint. */
+  gateEndCap: number;
 }
 
 /** A detached bridge may start this far from the wall at a rotunda. */
@@ -167,14 +190,22 @@ const GATE_NOSE = 5;
 /** Wall-mounted bridge angle from the wall normal toward the front port door. */
 const GATE_BRIDGE_ANGLE = (35 * Math.PI) / 180;
 /**
- * Clearance between adjacent parked airframe envelopes. A wide-body (code E)
- * pair uses the ICAO Annex 14 (3.13.6) code D/E/F value, 7.5 m: the old 3 m let
- * Incheon T1 wide-body wingtips sit 4 m apart. Two narrow-bodies keep the
- * envelope's 3 m (their wing envelope is already drawn wider than the A321's
- * swept tip), which is what the SFO fixture plan of 75 stands was built on.
+ * Clearance between adjacent parked airframe envelopes. Any pair with a
+ * wide-body (code E) uses the ICAO Annex 14 (3.13.6) code D/E/F value, 7.5 m:
+ * the old 3 m let Incheon T1 wide-body wingtips sit 4.0 m and 6.3 m apart. The
+ * mixed narrow/wide pair takes the same 7.5 m, the upper end of the 4.5-7.5 m
+ * band, because the wide-body's wing envelope dominates the closest approach.
+ * Every pair is checked, not only wide-wide ones (tests/incheon-stands.test.ts
+ * measures the smallest gap per pair type). Two narrow-bodies keep 3 m, which is
+ * this envelope's own wing allowance (drawn wider than an A321's swept tip) and
+ * what the SFO fixture plan of 75 stands was built on.
  */
-const STAND_CLEARANCE = { narrow: 3, heavy: 7.5 } as const;
-/** An apron-drive tunnel parked with no aircraft on the stand retracts to about this length. */
+export const STAND_CLEARANCE = { narrow: 3, mixed: 7.5, heavy: 7.5 } as const;
+/**
+ * An apron-drive tunnel parked with no aircraft on the stand retracts to about
+ * this length: the last span never sticks out further than this from its rotunda
+ * or wall foot. tests/incheon-stands.test.ts measures the drawn reach.
+ */
 export const RETRACTED_TUNNEL = 15;
 
 /**
@@ -192,6 +223,73 @@ export function retractedBridge(path: readonly Pt[]): Pt[] {
     out[out.length - 1] = [a[0] + (b[0] - a[0]) * k, a[1] + (b[1] - a[1]) * k];
   }
   return out;
+}
+
+/**
+ * A gate foot counts as being on the pier's rounded end cap when its wall facet
+ * faces along the pier axis more than across it, by at least this margin
+ * (cosine difference). Below it, the gate is on the flank and parks off the flank.
+ */
+const GATE_END_CAP_BIAS = 0.15;
+/** A gate foot this close to a pier end, along the axis, is on the end cap. */
+const GATE_END_ZONE = 25;
+/**
+ * Below this length-to-width ratio a building has no pier row: its principal
+ * axis is meaningless, so gate headings keep the mapped wall normal instead of
+ * being snapped to an invented axis. Incheon's concourse is 10.8, Heathrow's
+ * square blocks 1.0.
+ */
+const GATE_AXIS_MIN_ASPECT = 2.5;
+
+/**
+ * Long axis of a pier footprint: the direction its gate rows run in, plus the
+ * footprint's own proportions so callers can tell a real pier from a block.
+ */
+function pierAxis(ring: readonly Pt[]): { ux: number; uy: number; min: number; max: number; aspect: number } {
+  const cx = ring.reduce((a, p) => a + p[0], 0) / ring.length;
+  const cy = ring.reduce((a, p) => a + p[1], 0) / ring.length;
+  let sxx = 0, syy = 0, sxy = 0;
+  for (const p of ring) {
+    const dx = p[0] - cx, dy = p[1] - cy;
+    sxx += dx * dx;
+    syy += dy * dy;
+    sxy += dx * dy;
+  }
+  const theta = 0.5 * Math.atan2(2 * sxy, sxx - syy);
+  const ux = Math.cos(theta), uy = Math.sin(theta);
+  const along = ring.map((p) => p[0] * ux + p[1] * uy);
+  const across = ring.map((p) => -p[0] * uy + p[1] * ux);
+  const min = Math.min(...along), max = Math.max(...along);
+  const width = Math.max(...across) - Math.min(...across);
+  return { ux, uy, min, max, aspect: width > 1 ? (max - min) / width : 0 };
+}
+
+/**
+ * Centre line of a closed boarding-bridge footprint (Frankfurt maps every
+ * jet_bridge as a closed polygon, so the open-way filter used to drop all of
+ * them and the scene planned 0 stands from bridges). The footprint's long axis
+ * is its principal component; the centre line runs between the extremes along
+ * it, through the centroid. Pure function: same ring in, same line out.
+ */
+export function bridgeRingCenterline(ring: readonly Pt[]): Pt[] {
+  const pts = openRing(ring);
+  if (pts.length < 3) return pts.map((p) => [p[0], p[1]] as Pt);
+  const cx = pts.reduce((a, p) => a + p[0], 0) / pts.length;
+  const cy = pts.reduce((a, p) => a + p[1], 0) / pts.length;
+  let sxx = 0, syy = 0, sxy = 0;
+  for (const p of pts) {
+    const dx = p[0] - cx, dy = p[1] - cy;
+    sxx += dx * dx;
+    syy += dy * dy;
+    sxy += dx * dy;
+  }
+  const theta = 0.5 * Math.atan2(2 * sxy, sxx - syy);
+  const ux = Math.cos(theta), uy = Math.sin(theta);
+  const along = pts.map((p) => (p[0] - cx) * ux + (p[1] - cy) * uy);
+  const lo = Math.min(...along), hi = Math.max(...along);
+  // A footprint with no usable long axis (round hut) yields the centroid twice; skip it.
+  if (!(hi - lo > 4)) return [];
+  return [[cx + ux * lo, cy + uy * lo], [cx + ux * hi, cy + uy * hi]];
 }
 
 /**
@@ -214,13 +312,14 @@ export function planStands(input: StandInput, stats?: StandStats): StandPlan[] {
   const max = input.maxStands ?? 140;
   const st: StandStats = stats ?? {
     bridges: 0, wallContact: 0, gateLinked: 0, detached: 0, doorRange: 0, pathClash: 0,
-    doorPath: 0, building: 0, standOverlap: 0, capped: 0, stands: 0, linkedStands: 0, gateOnly: 0, gateStands: 0, heavy: 0,
+    doorPath: 0, building: 0, standOverlap: 0, capped: 0, stands: 0, linkedStands: 0, gateOnly: 0, gateStands: 0,
+    heavy: 0, gateDirected: 0, gateSide: 0, gateFacet: 0, gateEndCap: 0,
   };
   if (!terminals.length) return [];
   const inside = (p: Pt) => terminals.some((ring) => pointInPolygon(p[0], p[1], ring));
   const nonTerminal = obstacles.filter((o) => !terminals.includes(o));
   // Gate nodes at (or just inside) a terminal wall: mapped boarding doors.
-  const wallGates = gates.filter((g) => inside(g) || (nearestOnPolys(g, terminals)?.d ?? Infinity) <= GATE_WALL);
+  const wallGates = gates.filter((g) => inside(gatePoint(g)) || (nearestOnPolys(gatePoint(g), terminals)?.d ?? Infinity) <= GATE_WALL);
   const oriented: Pt[][] = [];
   for (const raw of bridges) {
     if (raw.length < 2) continue;
@@ -243,9 +342,9 @@ export function planStands(input: StandInput, stats?: StandStats): StandPlan[] {
       // The link lands where the mapped door is: the gate node sits next to
       // the link's wall foot, not merely somewhere near the rotunda.
       const evidenced = near.d <= MAX_FIXED_LINK &&
-        wallGates.some((g) => Math.hypot(g[0] - path[0][0], g[1] - path[0][1]) <= GATE_ROTUNDA &&
-          Math.hypot(g[0] - foot[0], g[1] - foot[1]) <= GATE_FOOT &&
-          (nearestOnPolys(g, terminals)?.d ?? 0) < near.d) &&
+        wallGates.some((g) => Math.hypot(gatePoint(g)[0] - path[0][0], gatePoint(g)[1] - path[0][1]) <= GATE_ROTUNDA &&
+          Math.hypot(gatePoint(g)[0] - foot[0], gatePoint(g)[1] - foot[1]) <= GATE_FOOT &&
+          (nearestOnPolys(gatePoint(g), terminals)?.d ?? 0) < near.d) &&
         !nonTerminal.some((o) => pathHitsRing([foot, path[0]], o));
       if (!evidenced) { st.detached++; continue; }
       path.unshift(foot);
@@ -274,20 +373,82 @@ export function planStands(input: StandInput, stats?: StandStats): StandPlan[] {
   // wall-mounted bridge to the front port door of a nose-in airframe; every
   // fit and overlap check below still applies. Terminals with any mapped
   // bridge keep the rule that a gate node alone proves nothing.
-  const mapped = new Set(oriented.map((o) => nearestOnPolys(o[0], terminals)!.poly));
-  const gatesPer = new Map<number, { g: Pt; hit: NearestHit }[]>();
-  for (const g of wallGates) {
+  // A terminal counts as having mapped bridges only when at least GATE_ONLY_MIN
+  // bridge ends reach it. One or two rings on a 29-gate pier is unmapped
+  // geometry, not an absence of bridges: Heathrow's 29-gate pier (one closed
+  // footprint) and Frankfurt's piers lost every gate-mounted stand when a single
+  // mapped bridge switched the fallback off.
+  const mappedEnds = new Map<number, number>();
+  for (const o of oriented) {
+    const end = nearestOnPolys(o[o.length - 1], terminals)!.poly;
+    mappedEnds.set(end, (mappedEnds.get(end) ?? 0) + 1);
+  }
+  const mapped = new Set([...mappedEnds].filter(([, n]) => n >= GATE_ONLY_MIN).map(([i]) => i));
+  const gatesPer = new Map<number, { g: Pt; hit: NearestHit; dir?: number }[]>();
+  for (const raw of wallGates) {
+    const g = gatePoint(raw);
     const hit = nearestOnPolys(g, terminals)!;
     if (mapped.has(hit.poly)) continue;
-    gatesPer.set(hit.poly, [...(gatesPer.get(hit.poly) ?? []), { g, hit }]);
+    gatesPer.set(hit.poly, [...(gatesPer.get(hit.poly) ?? []), { g, hit, dir: gateDirection(raw) }]);
   }
-  for (const list of gatesPer.values()) {
+  for (const [poly, list] of gatesPer.entries()) {
     if (list.length < GATE_ONLY_MIN) continue;
-    for (const { g, hit } of list) {
+    const ring = terminals[poly];
+    const axis = pierAxis(ring);
+    for (const { g, hit, dir } of list) {
       st.gateOnly++;
-      let nx = hit.ey, ny = -hit.ex;
-      // Outward normal: away from the terminal interior.
-      if (inside([hit.x + nx * 0.5, hit.y + ny * 0.5])) { nx = -nx; ny = -ny; }
+      let nx: number, ny: number;
+      if (dir !== undefined) {
+        // A tagged gate direction is the way the gate faces: use it as is.
+        nx = Math.cos(dir);
+        ny = Math.sin(dir);
+        if (inside([hit.x + nx * 0.5, hit.y + ny * 0.5])) { nx = -nx; ny = -ny; }
+        st.gateDirected++;
+      } else if (axis.aspect < GATE_AXIS_MIN_ASPECT) {
+        // A block-shaped building has no pier row to follow: its principal axis is
+        // arbitrary, so snapping to it would invent a heading. Keep the mapped
+        // wall normal, which is the only evidence there is.
+        nx = hit.ey;
+        ny = -hit.ex;
+        if (inside([hit.x + nx * 0.5, hit.y + ny * 0.5])) { nx = -nx; ny = -ny; }
+        st.gateFacet++;
+      } else {
+        // No tagged direction. The wall facet the gate node lands on is the only
+        // local evidence, but a rounded pier end is a fan of short facets: taking
+        // each one's normal fanned neighbouring Incheon concourse airframes up to
+        // 93 deg apart, turned the end ones ~45 deg against their row, and pointed
+        // the outermost one nose-out past the building (review (5)).
+        // Snap the facet normal to the pier's two real parking axes instead:
+        // - a gate on the pier flank parks nose-in off the flank (perpendicular to
+        //   the axis its gate rows run in), which is the normal case;
+        // - a gate on the rounded end cap parks nose-in along the axis, standing on
+        //   the apron beyond the pier end, which is how an end stand really works.
+        // The facet decides which of the two the gate belongs to, so a straight
+        // pier keeps its own angle and only the fan is resolved.
+        const outward: [number, number] = [hit.ey, -hit.ex];
+        if (inside([hit.x + outward[0] * 0.5, hit.y + outward[1] * 0.5])) { outward[0] = -outward[0]; outward[1] = -outward[1]; }
+        const sides: [number, number][] = [[-axis.uy, axis.ux], [axis.uy, -axis.ux]];
+        const ends: [number, number][] = [[axis.ux, axis.uy], [-axis.ux, -axis.uy]];
+        const best = (opts: [number, number][]): [number, number, number] =>
+          opts.map((o): [number, number, number] => [o[0], o[1], o[0] * outward[0] + o[1] * outward[1]])
+            .sort((a, b) => b[2] - a[2])[0];
+        const along = hit.x * axis.ux + hit.y * axis.uy;
+        const atEnd = along < axis.min + GATE_END_ZONE || along > axis.max - GATE_END_ZONE;
+        const flank = best(sides);
+        const cap = best(ends);
+        if (atEnd && cap[2] > flank[2] + GATE_END_CAP_BIAS) {
+          // The foot is on the rounded end cap, where the wall faces along the
+          // pier. Parking there either turned the airframe ~45-90 deg against its
+          // row or put it past the building end pointing outboard (both seen in
+          // review (5)), and OSM has no geometry to place an end-cap stand from.
+          // Emit no aircraft at this gate rather than invent one.
+          st.gateEndCap++;
+          continue;
+        }
+        nx = flank[0];
+        ny = flank[1];
+        st.gateSide++;
+      }
       const gateDepth = inside(g) ? 0 : hit.d;
       const depth = gateDepth + GATE_NOSE + (AIRFRAME.heavy.halfLen - AIRFRAME.heavy.doorF);
       const side = depth * Math.tan(GATE_BRIDGE_ANGLE);
@@ -338,7 +499,9 @@ export function planStands(input: StandInput, stats?: StandStats): StandPlan[] {
       if (hulls.some((h) => obstacles.some((o) => pathHitsRing([...h, h[0]], o, 2) || pointInPolygon(o[0][0], o[0][1], h)))) { reason = "building"; continue; }
       if (stands.some((other) => {
         const others = standFootprints(other);
-        const clearance = heavy || other.heavy ? STAND_CLEARANCE.heavy : STAND_CLEARANCE.narrow;
+        const clearance = heavy && other.heavy ? STAND_CLEARANCE.heavy
+          : heavy || other.heavy ? STAND_CLEARANCE.mixed
+            : STAND_CLEARANCE.narrow;
         return hulls.some((h) => others.some((o) => pathHitsRing([...h, h[0]], o, clearance) || pointInPolygon(o[0][0], o[0][1], h))) ||
           other.bridges.some((b) => hulls.some((h) => pathHitsRing(b, h, 1.8))) ||
           others.some((h) => pathHitsRing(path, h, 1.8));

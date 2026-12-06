@@ -38,3 +38,7 @@
 | shanghai-yangshan | pending | [OSM 실물 배치](https://www.openstreetmap.org/#map=16/30.628/122.064), [검수·캡처](baseline-2026-12-07.md#shanghai-yangshan) | 0 (실렌더 없음) / pending | registry blueprint만 존재, 실제 씬·map 데이터 없음 | 실렌더 씬 신규 구현·실물 조사·낮/근접/밤 검수 필요. 부산 북항 fallback은 해당 씬의 결과가 아님 |
 | istanbul-airport | pending | [OSM 실물 배치](https://www.openstreetmap.org/#map=16/41.2753/28.7519), [확인 대상 OSM way/572703385](https://www.openstreetmap.org/way/572703385), [검수·캡처](baseline-2026-12-07.md#istanbul-airport) | 0 (실렌더 없음) / pending | registry blueprint만 존재, 실제 씬·map 데이터 없음 | 실렌더 씬 신규 구현·실물 조사·낮/근접/밤 검수 필요. 부산 북항 fallback은 해당 씬의 결과가 아님 |
 | sao-paulo-gru | pending | [OSM 실물 배치](https://www.openstreetmap.org/#map=16/-23.4356/-46.473), [검수·캡처](baseline-2026-12-07.md#sao-paulo-gru) | 0 (실렌더 없음) / pending | registry blueprint만 존재, 실제 씬·map 데이터 없음 | 실렌더 씬 신규 구현·실물 조사·낮/근접/밤 검수 필요. 부산 북항 fallback은 해당 씬의 결과가 아님 |
+
+## Incheon stand geometry follow-up (pending preview)
+
+Pier-axis headings avoid tiny end-wall facet normals; terminal end-cap gates without usable aircraft room omitted. Mixed/wide pairs now both keep 7.5m, empty tunnel last-span <=15m measured. ICN53 (27 heavy), SFO75 unchanged; closed bridge polygons converted to long-axis centerlines, cross-airport gate evidence tested. Before/after scene scores remain pending visual re-review.

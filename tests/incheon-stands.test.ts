@@ -2,21 +2,36 @@ import { readFileSync } from "node:fs";
 import { describe, expect, it } from "vitest";
 import { LocalProjection } from "../src/core/projection";
 import { SCENE_MAP } from "../src/scenes/registry";
-import { AIRFRAME, nearestOnPolys, planStands, RETRACTED_TUNNEL, retractedBridge, standFootprints, type StandInput, type StandPlan, type StandStats } from "../src/renderer/diorama/airfield";
+import {
+  AIRFRAME,
+  bridgeRingCenterline,
+  nearestOnPolys,
+  planStands,
+  RETRACTED_TUNNEL,
+  retractedBridge,
+  standFootprints,
+  STAND_CLEARANCE,
+  type StandInput,
+  type StandPlan,
+  type StandStats,
+} from "../src/renderer/diorama/airfield";
 import { openRing, pointInPolygon, type Pt } from "../src/renderer/diorama/geometry";
 
 interface MapBundle {
   layers: {
     buildings: { pts: Pt[]; kind?: string; name?: string }[];
     jetBridges: { pts: Pt[]; closed?: boolean }[];
-    gates?: { pt: Pt; ref?: string }[];
+    gates?: { pt: Pt; ref?: string; direction?: number }[];
   };
 }
 
-/** Mirror the renderer's inputs: scene projection, glass terminals, all buildings as obstacles. */
-function rendererInput(scene: "incheon-airport" | "san-francisco-airport"): StandInput {
+/**
+ * Mirror the renderer's inputs: scene projection, glass terminals, all buildings
+ * as obstacles, and the same two bridge stages (open ways as they are, closed
+ */
+function rendererInput(scene: string, withClosedRings = true): StandInput {
   const data = JSON.parse(readFileSync(new URL(`../public/scenes/${scene}/data/map-osm.json`, import.meta.url), "utf8")) as MapBundle;
-  const projection = new LocalProjection(SCENE_MAP[scene].bbox);
+  const projection = new LocalProjection(SCENE_MAP[scene as keyof typeof SCENE_MAP].bbox);
   const world = (pts: Pt[]): Pt[] => pts.map(([lon, lat]) => { const p = projection.lonLatToWorld(lon, lat); return [p.x, p.y]; });
   const buildings = data.layers.buildings.filter((b) => b.pts.length >= 4).map((b) => {
     const kind = (b.kind ?? "yes").toLowerCase();
@@ -29,8 +44,19 @@ function rendererInput(scene: "incheon-airport" | "san-francisco-airport"): Stan
     return { pts: openRing(world(b.pts)), glass };
   });
   return {
-    bridges: data.layers.jetBridges.filter((j) => j.pts.length >= 2 && !j.closed).map((j) => world(j.pts)),
-    gates: (data.layers.gates ?? []).map((g) => world([g.pt])[0]),
+    bridges: [
+      ...data.layers.jetBridges.filter((j) => j.pts.length >= 2 && !j.closed).map((j) => world(j.pts)),
+      ...(withClosedRings
+        ? data.layers.jetBridges
+          .filter((j) => j.closed && j.pts.length >= 3)
+          .map((j) => bridgeRingCenterline(world(j.pts)))
+          .filter((line) => line.length >= 2)
+        : []),
+    ],
+    gates: (data.layers.gates ?? []).map((g) => {
+      const pt = world([g.pt])[0];
+      return g.direction === undefined ? pt : { pt, dir: (g.direction * Math.PI) / 180 };
+    }),
     terminals: buildings.filter((b) => b.glass).map((b) => b.pts),
     obstacles: buildings.map((b) => b.pts),
   };
@@ -41,8 +67,13 @@ const MAX_LINK_FOR_TEST = 60;
 
 const emptyStats = (): StandStats => ({
   bridges: 0, wallContact: 0, gateLinked: 0, detached: 0, doorRange: 0, pathClash: 0,
-  doorPath: 0, building: 0, standOverlap: 0, capped: 0, stands: 0, linkedStands: 0, gateOnly: 0, gateStands: 0, heavy: 0,
+  doorPath: 0, building: 0, standOverlap: 0, capped: 0, stands: 0, linkedStands: 0, gateOnly: 0, gateStands: 0,
+  heavy: 0, gateDirected: 0, gateSide: 0, gateFacet: 0, gateEndCap: 0,
 });
+
+/** Gate positions only; the renderer also keeps an optional tagged direction. */
+const gatePts = (gates: StandInput["gates"]): Pt[] =>
+  gates.map((g) => (Array.isArray(g) ? (g as Pt) : (g as { pt: Pt }).pt));
 
 /** Smallest distance between two parked airframe envelopes (metres). */
 function envelopeGap(a: StandPlan, b: StandPlan): number {
@@ -88,27 +119,32 @@ describe("Incheon mapped stands (OSM T1 relation 3917466, T2, concourse relation
     expect(stats.detached).toBe(33);
     expect(stats.linkedStands).toBe(30);
     expect(stands.filter((s) => s.source === "linked")).toHaveLength(30);
-    expect(stands).toHaveLength(58);
+    // 30 linked + 23 concourse gate stands. Four concourse gates sit on the
+    // rounded end caps, where no stand can be placed from mapped geometry (see
+    // the end-cap test below).
+    expect(stats.gateEndCap).toBe(4);
+    expect(stands).toHaveLength(53);
     expect(planStands(input)).toEqual(stands);
   });
 
   it("parks the concourse (relation 6309696): 30 wall gates, 0 mapped bridges -> wall-mounted bridges", () => {
-    const concourse = input.terminals.findIndex((r) => input.gates.filter((g) => nearestOnPolys(g, [r])!.d <= 15).length === 30);
+    const gates = gatePts(input.gates);
+    const concourse = input.terminals.findIndex((r) => gates.filter((g) => nearestOnPolys(g, [r])!.d <= 15).length === 30);
     expect(concourse).toBeGreaterThanOrEqual(0);
     const ring = input.terminals[concourse];
     // Funnel stage 0: no OSM jet_bridge way ends at the concourse at all.
     expect(input.bridges.filter((b) => nearestOnPolys(b[0], input.terminals)!.poly === concourse ||
       nearestOnPolys(b[b.length - 1], input.terminals)!.poly === concourse)).toHaveLength(0);
     expect(stats.gateOnly).toBe(30);
-    expect(stats.gateStands).toBe(28);
+    expect(stats.gateStands).toBe(23);
     const gateStands = stands.filter((s) => s.source === "gate");
-    expect(gateStands).toHaveLength(28);
+    expect(gateStands).toHaveLength(23);
     for (const s of gateStands) {
       const [wall, door] = s.bridges[0];
       expect(s.bridges[0]).toHaveLength(2);
       expect(nearestOnPolys(wall, [ring])!.d).toBeLessThan(0.01);
       // Every wall-mounted bridge starts at a mapped gate node's wall foot.
-      expect(input.gates.some((g) => Math.hypot(g[0] - wall[0], g[1] - wall[1]) <= 15)).toBe(true);
+      expect(gates.some((g) => Math.hypot(g[0] - wall[0], g[1] - wall[1]) <= 15)).toBe(true);
       expect(Math.hypot(door[0] - wall[0], door[1] - wall[1])).toBeLessThan(40);
     }
   });
@@ -134,37 +170,131 @@ describe("Incheon mapped stands (OSM T1 relation 3917466, T2, concourse relation
     }
   });
 
-  it("keeps ICAO wide-body stand clearance (7.5 m) between parked envelopes", () => {
+  it("keeps ICAO stand clearance for every pair type, wide-wide and mixed alike", () => {
     // PR #16 parked T1 wide-bodies with wing envelopes 4.0 m and 6.3 m apart.
-    let minHeavy = Infinity, minNarrow = Infinity;
-    for (let i = 0; i < stands.length; i++) for (let j = i + 1; j < stands.length; j++) {
-      const gap = envelopeGap(stands[i], stands[j]);
-      if (stands[i].heavy || stands[j].heavy) minHeavy = Math.min(minHeavy, gap);
-      else minNarrow = Math.min(minNarrow, gap);
+    // The earlier check only compared wide-body pairs with each other, so a
+    // narrow-body parked beside a wide-body was never measured against it.
+    let minHeavy = Infinity, minMixed = Infinity, minNarrow = Infinity;
+    for (let i = 0; i < stands.length; i++) {
+      for (let j = i + 1; j < stands.length; j++) {
+        const a = stands[i], b = stands[j];
+        const gap = envelopeGap(a, b);
+        if (a.heavy && b.heavy) minHeavy = Math.min(minHeavy, gap);
+        else if (a.heavy || b.heavy) minMixed = Math.min(minMixed, gap);
+        else minNarrow = Math.min(minNarrow, gap);
+      }
     }
-    expect(minHeavy).toBeGreaterThanOrEqual(7.5);
-    expect(minNarrow).toBeGreaterThanOrEqual(3);
+    console.log(`ICN envelope gaps: wide-wide ${minHeavy.toFixed(2)} m, mixed ${minMixed.toFixed(2)} m, narrow-narrow ${minNarrow.toFixed(2)} m`);
+    expect(minHeavy).toBeGreaterThanOrEqual(STAND_CLEARANCE.heavy);
+    expect(minMixed).toBeGreaterThanOrEqual(STAND_CLEARANCE.mixed);
+    expect(minNarrow).toBeGreaterThanOrEqual(STAND_CLEARANCE.narrow);
   });
 
-  it("retracts the tunnel of an empty stand instead of reaching for a missing door", () => {
+  it("retracts the tunnel of an empty stand: measured reach, not a screenshot", () => {
+    // Screen review could only say "the bridge looks the same as before" (review
+    // (3)). Measure it instead: for every empty stand the drawn polyline's last
+    // span is at most RETRACTED_TUNNEL long, so nothing pokes out toward a door
+    // that is not there (the airframe door sits AIRFRAME.doorF off the centre, so
+    // a full reach is 2-3x this).
+    const length = (line: Pt[]): number =>
+      line.reduce((sum, p, i) => (i ? sum + Math.hypot(p[0] - line[i - 1][0], p[1] - line[i - 1][1]) : 0), 0);
+    const lastSpan = (line: Pt[]): number =>
+      Math.hypot(line[line.length - 1][0] - line[line.length - 2][0], line[line.length - 1][1] - line[line.length - 2][1]);
+
     const empty = stands.filter((s) => !s.occupied);
+    const occupied = stands.filter((s) => s.occupied);
     expect(empty.length).toBeGreaterThan(0);
+    expect(occupied.length).toBeGreaterThan(empty.length);
+
+    let maxEmptySpan = 0, maxEmptyDrawn = 0, minOccupiedFullSpan = Infinity;
     for (const s of empty) {
       const full = s.bridges[0];
       const parked = retractedBridge(full);
       expect(parked).toHaveLength(full.length);
       expect(parked.slice(0, -1)).toEqual(full.slice(0, -1));
-      const a = parked[parked.length - 2], z = parked[parked.length - 1];
-      const fullLen = Math.hypot(full[full.length - 1][0] - a[0], full[full.length - 1][1] - a[1]);
-      expect(Math.hypot(z[0] - a[0], z[1] - a[1])).toBeCloseTo(Math.min(fullLen, RETRACTED_TUNNEL), 6);
+      expect(lastSpan(parked)).toBeLessThanOrEqual(RETRACTED_TUNNEL + 1e-9);
+      expect(lastSpan(parked)).toBeCloseTo(Math.min(lastSpan(full), RETRACTED_TUNNEL), 6);
+      maxEmptySpan = Math.max(maxEmptySpan, lastSpan(parked));
+      maxEmptyDrawn = Math.max(maxEmptyDrawn, length(parked));
     }
+    for (const s of occupied) {
+      // The drawn line of an occupied stand is the bridge as planned.
+      const full = s.bridges[0];
+      expect(lastSpan(full)).toBeGreaterThan(0);
+      minOccupiedFullSpan = Math.min(minOccupiedFullSpan, lastSpan(full));
+    }
+    console.log(`ICN empty-stand tunnels: ${empty.length} of ${stands.length} parked, longest drawn reach ${maxEmptyDrawn.toFixed(1)} m, longest last span ${maxEmptySpan.toFixed(1)} m (cap ${RETRACTED_TUNNEL} m)`);
+    expect(maxEmptySpan).toBeLessThanOrEqual(RETRACTED_TUNNEL + 1e-9);
+    // An empty stand's whole drawn bridge stays inside its own airframe length,
+    // so it cannot reach across the apron to a neighbour.
+    expect(maxEmptyDrawn).toBeLessThan(AIRFRAME.heavy.halfLen * 2);
+    expect(minOccupiedFullSpan).toBeGreaterThan(RETRACTED_TUNNEL * 0.5);
+  });
+
+  it("keeps every concourse airframe in the pier row and inside the building", () => {
+    // Review (5): the concourse's west end had one airframe ~45 deg against its
+    // neighbours and the east end had a cluster with one pointing out past the
+    // building end. Cause: each gate took the normal of whatever short wall facet
+    // its node landed on, and a rounded pier end is a fan of such facets, so
+    // neighbouring headings spread up to 93 deg. Headings now come from the pier's
+    // own parking direction, and gates on the end caps (where no airframe fits
+    // inside the mapped footprint) carry no aircraft at all.
+    const gateStands = stands.filter((s) => s.source === "gate");
+    const headings = gateStands.map((s) => {
+      const d = (s.headingRad * 180) / Math.PI;
+      // A nose-in stand off one flank or the other differs by exactly 180 deg.
+      return ((d % 180) + 180) % 180;
+    });
+    const spread = Math.max(...headings) - Math.min(...headings);
+    console.log(`ICN concourse headings: ${new Set(headings.map((h) => h.toFixed(1))).size} distinct, spread ${spread.toFixed(2)} deg`);
+    // One row per flank: all gate stands share the pier's parking direction.
+    expect(spread).toBeLessThan(1);
+    // No parked envelope leaves the mapped footprint of its pier.
+    for (const s of gateStands) {
+      for (const hull of standFootprints(s)) {
+        for (const [x, y] of hull) {
+          expect(input.terminals.some((r) => pointInPolygon(x, y, r))).toBe(false);
+        }
+      }
+    }
+    // End-cap gates are reported, not silently dropped.
+    expect(stats.gateEndCap).toBe(4);
+    expect(stats.gateSide + stats.gateFacet + stats.gateEndCap + stats.doorRange).toBe(stats.gateOnly);
+  });
+
+  it("converts closed boarding-bridge footprints to centre lines (Frankfurt maps every bridge closed)", () => {
+    // Frankfurt maps all 9 of its jet_bridge ways as closed polygons, and the
+    // renderer dropped every closed way, so that scene planned 0 stands from
+    // bridges. The footprint's long axis gives the centre line.
+    const frankfurt = JSON.parse(readFileSync(new URL("../public/scenes/frankfurt-airport/data/map-osm.json", import.meta.url), "utf8")) as MapBundle;
+    const closed = frankfurt.layers.jetBridges.filter((b) => b.closed);
+    expect(closed).toHaveLength(9);
+    expect(frankfurt.layers.jetBridges.filter((b) => !b.closed)).toHaveLength(0);
+    // The renderer hands the planner scene metres, not degrees.
+    const proj = new LocalProjection(SCENE_MAP["frankfurt-airport"].bbox);
+    const toWorld = (pts: Pt[]): Pt[] => pts.map(([lon, lat]) => { const p = proj.lonLatToWorld(lon, lat); return [p.x, p.y]; });
+    for (const raw of closed) {
+      const ring = toWorld(raw.pts);
+      const line = bridgeRingCenterline(ring);
+      expect(line).toHaveLength(2);
+      // The centre line spans the footprint's long axis, so it is shorter than
+      // half the footprint's perimeter (its own length plus two ends).
+      const perimeter = ring.reduce((sum, p, i) => i ? sum + Math.hypot(p[0] - ring[i - 1][0], p[1] - ring[i - 1][1]) : 0, 0);
+      const len = Math.hypot(line[1][0] - line[0][0], line[1][1] - line[0][1]);
+      expect(len).toBeLessThan(perimeter / 2);
+      // Deterministic and orientation-independent.
+      expect(bridgeRingCenterline(ring)).toEqual(line);
+      expect(bridgeRingCenterline([...ring].reverse()).map((p) => p.map((v) => Math.round(v * 1e6) / 1e6)))
+        .toEqual(line.map((p) => p.map((v) => Math.round(v * 1e6) / 1e6)));
+    }
+    // A ring with no usable long axis (a round hut) is dropped, not guessed at.
+    expect(bridgeRingCenterline([[0, 0], [3, 0], [3, 3], [0, 3]])).toEqual([]);
   });
 
   it("parks wide-bodies where two tunnels share one rotunda", () => {
     expect(stats.heavy).toBeGreaterThan(stands.length * 0.4);
   });
 });
-
 
 describe("SFO stand regression with renderer inputs", () => {
   it("keeps the bundled SFO fixture plan (gates not needed: bridges touch the walls)", () => {
@@ -175,7 +305,8 @@ describe("SFO stand regression with renderer inputs", () => {
     const plans = planStands(input, withGates);
     console.log(`SFO stand funnel without gates: ${JSON.stringify(noGates)}`);
     console.log(`SFO stand funnel with gates: ${JSON.stringify(withGates)}`);
-    expect(noGates.bridges).toBe(133);
+    // 133 open ways + 3 closed footprints now reach the planner as centre lines.
+    expect(noGates.bridges).toBe(136);
     expect(base).toHaveLength(75);
     expect(plans).toHaveLength(75);
     expect(withGates.linkedStands).toBe(0);
@@ -186,5 +317,53 @@ describe("SFO stand regression with renderer inputs", () => {
     const key = (s: { doorX: number; doorY: number }) => `${s.doorX},${s.doorY}`;
     const added = new Set(plans.map(key));
     expect(base.every((s) => added.has(key(s)))).toBe(true);
+  });
+});
+
+describe("Gate-only fallback and closed ring bridges across the bundled airport scenes", () => {
+  const scenes = [
+    "incheon-airport", "san-francisco-airport", "frankfurt-airport",
+    "london-heathrow", "paris-cdg", "dubai-airport", "new-york-jfk", "tokyo-haneda",
+  ];
+
+  it("never loses stands when closed footprints are added as centre lines", () => {
+    // Reviewing the eight mapped airport scenes found Frankfurt planning no stands
+    // from bridges at all, because every one of its jet_bridge ways is a closed
+    // footprint the renderer dropped. Adding them as centre lines must only add
+    // stands: the first attempt took 22 gate stands off Heathrow, because one
+    // mapped ring on a 29-gate pier wrongly switched the gate fallback off for the
+    // whole pier.
+    for (const scene of scenes) {
+      const withRings = emptyStats();
+      const withRingsStands = planStands(rendererInput(scene), withRings);
+      const openStats = emptyStats();
+      const openStands = planStands(rendererInput(scene, false), openStats);
+      expect(withRingsStands.length).toBeGreaterThanOrEqual(openStands.length);
+      expect(withRings.bridges).toBeGreaterThanOrEqual(openStats.bridges);
+      console.log(`${scene}: stands ${openStands.length} -> ${withRingsStands.length}, bridges ${openStats.bridges} -> ${withRings.bridges}`);
+    }
+    // Eight scenes, two full plans each: this is a measurement, not a unit test.
+  }, 30_000);
+
+  it("keeps gate-mounted stands on a pier that maps only a bridge or two", () => {
+    // Heathrow's 29-gate pier maps one closed footprint; its gate-mounted stands
+    // must survive. A terminal with as many mapped bridges as gates keeps the rule
+    // that a gate node alone proves nothing (SFO offers no gate-only stands).
+    const heathrow = emptyStats();
+    planStands(rendererInput("london-heathrow"), heathrow);
+    expect(heathrow.gateStands).toBeGreaterThan(0);
+    const sfo = emptyStats();
+    planStands(rendererInput("san-francisco-airport"), sfo);
+    expect(sfo.gateOnly).toBe(0);
+    expect(sfo.gateStands).toBe(0);
+  });
+
+  it("reaches Frankfurt's terminals from its closed bridge footprints", () => {
+    const frankfurt = emptyStats();
+    planStands(rendererInput("frankfurt-airport"), frankfurt);
+    // All 9 mapped bridges are closed rings; some of them reach a terminal wall.
+    expect(frankfurt.bridges).toBe(9);
+    expect(frankfurt.wallContact + frankfurt.gateLinked + frankfurt.detached).toBe(9);
+    expect(frankfurt.wallContact).toBeGreaterThan(0);
   });
 });
