@@ -1,0 +1,77 @@
+name: Bug report
+description: Report a reproducible problem in a scene, the atlas, or Storybook.
+title: "[Bug]: "
+body:
+  - type: markdown
+    attributes:
+      value: |
+        Thanks for helping improve LiveDiorama. English and Korean reports are welcome.
+        For vulnerabilities, follow [SECURITY.md](https://github.com/dokdo2013/livediorama/blob/main/SECURITY.md) instead of posting details here.
+  - type: checkboxes
+    id: existing-reports
+    attributes:
+      label: Before reporting
+      options:
+        - label: I searched existing issues for this problem.
+          required: true
+  - type: input
+    id: version
+    attributes:
+      label: Version or commit
+      description: Include the deployed URL or your checkout's commit when possible.
+      placeholder: "v0.3.0, https://diorama24.live/?scene=busan-new-port"
+    validations:
+      required: true
+  - type: dropdown
+    id: surface
+    attributes:
+      label: Affected surface
+      options:
+        - Busan North Port
+        - Busan New Port
+        - Global World Atlas
+        - Storybook / design system
+        - Shared UI / other
+    validations:
+      required: true
+  - type: input
+    id: environment
+    attributes:
+      label: Browser, OS, and device
+      placeholder: "Safari 18, macOS, desktop; or Chrome, Android, phone"
+    validations:
+      required: true
+  - type: input
+    id: display-state
+    attributes:
+      label: Theme, locale, and data mode
+      description: Include Day / Dusk / Night, EN / KO, Live / Replay, and Explore / Monitor if relevant.
+      placeholder: "Night, KO, Live, Explore"
+  - type: textarea
+    id: reproduction
+    attributes:
+      label: Steps to reproduce
+      placeholder: |
+        1. Open this scene or URL...
+        2. Select...
+        3. Observe...
+    validations:
+      required: true
+  - type: textarea
+    id: expected
+    attributes:
+      label: Expected behavior
+    validations:
+      required: true
+  - type: textarea
+    id: actual
+    attributes:
+      label: Actual behavior
+      description: For data discrepancies, include the observation time and timezone, feed source, and whether the position came from AIS or a berth schedule.
+    validations:
+      required: true
+  - type: textarea
+    id: evidence
+    attributes:
+      label: Screenshots and sanitized logs
+      description: Attach screenshots or relevant console errors. Remove tokens, credentials, private URLs, and personal information.

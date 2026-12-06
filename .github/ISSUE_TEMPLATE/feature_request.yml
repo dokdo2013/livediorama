@@ -1,0 +1,52 @@
+name: Feature request
+description: Suggest an improvement to LiveDiorama's behavior or design.
+title: "[Feature]: "
+body:
+  - type: markdown
+    attributes:
+      value: |
+        English and Korean proposals are welcome. Check the [roadmap](https://github.com/dokdo2013/livediorama/blob/main/ROADMAP.md) and existing issues first.
+        For a new location, use the New scene proposal form.
+  - type: textarea
+    id: problem
+    attributes:
+      label: What problem would this solve?
+      description: Describe who encounters the problem and a concrete example.
+    validations:
+      required: true
+  - type: dropdown
+    id: area
+    attributes:
+      label: Area
+      options:
+        - Global World Atlas / scene navigation
+        - Maritime
+        - Rail
+        - Aviation
+        - Design system / accessibility / i18n
+        - Data adapters / replay
+        - Documentation / other
+    validations:
+      required: true
+  - type: textarea
+    id: proposal
+    attributes:
+      label: Proposed behavior
+      description: Explain the desired interaction and how someone would know it works.
+    validations:
+      required: true
+  - type: textarea
+    id: alternatives
+    attributes:
+      label: Alternatives considered
+      description: Include any existing workaround.
+  - type: textarea
+    id: constraints
+    attributes:
+      label: Data and design considerations
+      description: Note feed URLs and terms, costs, key-free samples, theme behavior, accessibility, and EN / KO copy where relevant.
+  - type: textarea
+    id: context
+    attributes:
+      label: References or mockups
+      description: Optional examples, sketches, or links. Remove private information.

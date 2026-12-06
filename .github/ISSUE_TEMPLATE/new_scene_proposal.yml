@@ -1,0 +1,92 @@
+name: New scene proposal
+description: Propose a Maritime, Rail, or Aviation scene with data and sample plans.
+title: "[Scene]: "
+body:
+  - type: markdown
+    attributes:
+      value: |
+        Help us bring another real place to the atlas. English and Korean proposals are welcome.
+        Read [CONTRIBUTING.md](https://github.com/dokdo2013/livediorama/blob/main/CONTRIBUTING.md) and the [roadmap](https://github.com/dokdo2013/livediorama/blob/main/ROADMAP.md).
+        Candidate feeds do not need to be integrated yet. Clearly mark unknown access or reuse conditions.
+  - type: dropdown
+    id: domain
+    attributes:
+      label: Domain
+      options:
+        - Maritime
+        - Rail
+        - Aviation
+    validations:
+      required: true
+  - type: input
+    id: location
+    attributes:
+      label: Scene name, city, and country
+      placeholder: "Seoul Station, Seoul, South Korea"
+    validations:
+      required: true
+  - type: input
+    id: scene-id
+    attributes:
+      label: Proposed scene ID
+      description: Use a stable lowercase kebab-case identifier.
+      placeholder: "seoul-station"
+    validations:
+      required: true
+  - type: input
+    id: bbox
+    attributes:
+      label: WGS84 bounding box
+      description: "Use decimal degrees in this order: west longitude, south latitude, east longitude, north latitude. Mark approximate bounds explicitly."
+      placeholder: "[west, south, east, north]"
+    validations:
+      required: true
+  - type: textarea
+    id: character
+    attributes:
+      label: What makes this place a good diorama?
+      description: Describe landmarks, visible movement, and the initial camera view. Link map references if available.
+    validations:
+      required: true
+  - type: textarea
+    id: feeds
+    attributes:
+      label: Open data feeds and attribution
+      description: List exact source URLs, operators, fields, coverage, update frequency, timestamps, access limits, costs / keys, reuse terms, and required credits. Explain whether positions are measured, scheduled, or inferred.
+      placeholder: |
+        Maritime: AIS, official berth schedules, METAR, OSM geometry.
+        Rail: GTFS / GTFS-RT, official train positions or timetables, station geometry.
+        Aviation: permitted aircraft positions, airport geometry, METAR, schedules.
+        Unknown source terms or coverage: ...
+    validations:
+      required: true
+  - type: textarea
+    id: vertical-layers
+    attributes:
+      label: Vertical layers
+      description: Describe layer order, altitude / level units, entity assignment, and visibility controls. For a single-level scene, say so and explain why.
+      placeholder: |
+        Maritime: water, quay, elevated bridge.
+        Rail: surface platforms, underground lines and concourses.
+        Aviation: ground movement, runways, airborne traffic.
+    validations:
+      required: true
+  - type: textarea
+    id: samples
+    attributes:
+      label: Recorded or synthetic sample plan
+      description: Explain how a contributor can run this scene without API keys. Include sample schema, capture duration and timezone, size, provenance, redistribution permission, and stale / offline behavior. Label synthetic data clearly.
+    validations:
+      required: true
+  - type: textarea
+    id: integration
+    attributes:
+      label: Integration and validation plan
+      description: Note domain types, adapters, GLOBAL_SCENE_CATALOG and SCENE_MAP registration, EN / KO labels, SVG needs, Storybook coverage, and focused tests. Distinguish an atlas blueprint from a fully live scene.
+    validations:
+      required: true
+  - type: textarea
+    id: involvement
+    attributes:
+      label: How would you like to help?
+      description: Local knowledge, data research, map preparation, implementation, translations, or review are all useful.

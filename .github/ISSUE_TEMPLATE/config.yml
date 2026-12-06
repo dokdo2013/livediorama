@@ -1,0 +1,11 @@
+blank_issues_enabled: false
+contact_links:
+  - name: Report a vulnerability privately
+    url: https://github.com/dokdo2013/livediorama/blob/main/SECURITY.md
+    about: Use the private reporting channels in our security policy. Do not publish exploit details in an issue.
+  - name: Contribution guide
+    url: https://github.com/dokdo2013/livediorama/blob/main/CONTRIBUTING.md
+    about: Setup, architecture, scene registration, design rules, and CI checks.
+  - name: Roadmap
+    url: https://github.com/dokdo2013/livediorama/blob/main/ROADMAP.md
+    about: Review planned Rail, Aviation, and community port work before proposing a scene.

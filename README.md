@@ -1,70 +1,113 @@
 # LiveDiorama
 
-> **Live real-time open-data 2D miniature web dioramas.**  
-> [한국어 README](./README.ko.md) · Live Demo: [diorama24.live](https://diorama24.live) · Design System Storybook: [diorama24.live/storybook/](https://diorama24.live/storybook/)
+[![CI](https://img.shields.io/github/actions/workflow/status/dokdo2013/livediorama/ci.yml?branch=main&label=CI)](https://github.com/dokdo2013/livediorama/actions/workflows/ci.yml)
+[![Live Demo](https://img.shields.io/badge/Live_Demo-diorama24.live-0B6E87)](https://diorama24.live)
+[![Storybook](https://img.shields.io/badge/Storybook-Design_System-FF4785)](https://diorama24.live/storybook/)
+[![TypeScript](https://img.shields.io/badge/TypeScript-strict-3178C6)](https://www.typescriptlang.org/)
+[![Code: MIT](https://img.shields.io/badge/Code-MIT-0F7A4F)](./LICENSE)
+[![Assets: CC BY-SA 4.0](https://img.shields.io/badge/Assets-CC_BY--SA_4.0-9A5A06)](./LICENSE-ASSETS.md)
 
-**LiveDiorama** turns real-time maritime and transit open data into illustrated 2D miniature dioramas paired with a quiet, WCAG-verified **"Harbor Chart Instrument"** HUD. Built with strict TypeScript (`strict: true`), a unified token-driven Design System (`DESIGN.md` + Storybook), and zero emojis.
+**Real places, live open data, miniature worlds.** LiveDiorama v0.3.0 turns harbor traffic into illustrated 2D dioramas, with a global atlas connecting today's ports to future rail and aviation scenes.
 
-## Scenes
+[한국어](./README.ko.md) · [Explore the world](https://diorama24.live/?view=world) · [Contribute](./CONTRIBUTING.md) · [Roadmap](./ROADMAP.md) · [Changelog](./CHANGELOG.md)
 
-| Scene | Status | Live Data | Highlights |
+## See it in action
+
+![Busan North Port in the English Day theme, with detailed buildings, piers, and Busan Harbor Bridge](./docs/screenshots/busan-north-port-day.png)
+
+**Busan North Port, EN / Day.** Precision OpenStreetMap buildings, piers, and bridge geometry frame live harbor traffic.
+
+![Busan New Port in the Korean Night theme, with container ships and illuminated cranes around a rectangular basin](./docs/screenshots/busan-new-port-night.png)
+
+**Busan New Port, KO / Night.** The rectangular container basin, animated glowing cranes, and 11 berthed mega container ships captured from PNIT, PNC, and HPNT schedules. Vessel counts change with the feed.
+
+![Global World Atlas Explorer with live maritime pins and planned rail and aviation scenes](./docs/screenshots/world-atlas.png)
+
+**Global World Atlas Explorer.** Live maritime pins sit alongside Rail and Aviation blueprints, including Seoul Station and Incheon Airport. Open it with [`?view=world`](https://diorama24.live/?view=world).
+
+![Storybook showing the Harbor Chart Instrument design system across six theme and locale combinations](./docs/screenshots/storybook-design-system.png)
+
+**Harbor Chart Instrument in Storybook.** A six-cell Day / Dusk / Night × EN / KO matrix makes theme and locale differences easy to review.
+
+## What is live
+
+| Scene | Domain | Status | Data and character |
 | :--- | :--- | :--- | :--- |
-| **Busan North Port** (`busan-north-port`) | **Live** | Open Waters AIS (AISHub) · NOAA/AWC METAR (`RKPK`) | Real vessel dimensions & classes, Busan Harbor Bridge night LEDs, 39 OSM quay cranes, 6h Timelapse Replay |
-| **Busan New Port** (`busan-new-port`) | **Live** | Open Waters AIS (AISHub) · NOAA/AWC METAR (`RKPK`) | North/West/South automated container terminals, Gadeokdo approach channel, 300m mega container ships |
-| **Seoul Station** (`seoul-station`) | Planned | Seoul Metro `realtimePosition` · KORAIL/TAGO | 14 surface KTX platforms + underground Metro/AREX/GTX-A layers |
+| [Busan North Port](https://diorama24.live/?scene=busan-north-port) | Maritime | Live | Open Waters AIS, RKPK METAR, precision OSM geometry, Busan Harbor Bridge |
+| [Busan New Port](https://diorama24.live/?scene=busan-new-port) | Maritime | Live | Zero-cost official PNIT / PNC / HPNT berth schedules combined with Open Waters AIS, container terminals, RKPK METAR |
+| Seoul Station | Rail | Blueprint | Planned surface and underground railway layers for v0.4 |
+| Incheon Airport / San Francisco (SFO) | Aviation | Blueprint | Planned airport scenes for v0.5 |
 
-## Key Features
+Blueprints are plans, not live transit feeds. See the [roadmap](./ROADMAP.md) for scope.
 
-- **Strict TypeScript + Multi-Scene Architecture:** Type-safe core projection, camera, time engine, vessel store, Canvas 2D renderer with screen-space label collision avoidance, and instant scene switching (`Busan North Port` ↔ `Busan New Port`, or `?scene=busan-new-port`).
-- **Harbor Chart Instrument Design System (`DESIGN.md` + Storybook):** Semantic Day / Dusk / Night tokens verified for WCAG AA/AAA contrast, 45 custom stroke-1.5 SVG icons (zero emojis), reusable UI primitives/patterns, and a live [Storybook](https://diorama24.live/storybook/) with a 6-cell Day/Dusk/Night × EN/KO visual verification matrix.
-- **Real-time & 6h Timelapse Replay:** Switch between live AIS traffic and a recorded real-world 6-hour timelapse (`60x / 180x / 360x`) with a graduated scrubber and KST timestamp readout.
-- **Explore & Monitor (TV Mode) Surfaces:** Free pan/zoom/inspect in Explore mode, or switch to Monitor mode for a lean-back display with display-scale KST clock, 1-line harbor ticker, and auto-hiding controls.
-- **Bilingual UI (i18n):** English by default with compile-time verified Korean parity (`EN / 한국어` or `?lang=ko`).
+## Highlights
 
-## Project Structure
+- **Global World Atlas:** Browse scene locations and distinguish live ports from planned Rail and Aviation scenes at `?view=world`.
+- **Two Busan ports:** North Port's detailed waterfront and New Port's container basin share live AIS and weather. New Port combines official terminal berth schedules with AIS so scheduled berth occupancy and moving vessels can appear together. Schedule-derived positions represent assigned berths, not measured AIS fixes.
+- **Multi-Domain Architecture:** `src/domains/` defines Maritime / Rail / Aviation domain metadata and types. Shared projection, camera, time, and scene infrastructure support future domains; the current live renderers focus on maritime scenes.
+- **Harbor Chart Instrument:** [DESIGN.md](./DESIGN.md), semantic Day / Dusk / Night tokens, 51 custom SVG icons, and zero emojis in the UI. [Storybook](https://diorama24.live/storybook/) documents primitives, HUD patterns, modals, and the six-cell Theme × Locale Matrix.
+- **Live and replay:** Recorded six-hour AIS replays with `60x / 180x / 360x` playback, a graduated scrubber, and KST timestamps.
+- **Explore and Monitor:** Pan, zoom, and inspect vessels, or use the TV-style monitor surface with a large clock, ticker, and auto-hiding controls.
+- **English and Korean:** English is the default; switch in the UI or use `?lang=ko`. Strict TypeScript keeps message keys aligned.
+
+## Quickstart
+
+Use Node.js 22, matching CI, on your development machine. No API key is needed to explore the bundled recorded samples.
+
+```bash
+git clone https://github.com/dokdo2013/livediorama.git
+cd livediorama
+npm install
+npm exec vite -- --host 127.0.0.1
+```
+
+Open the local URL printed by Vite. Try `/?view=world`, `/?scene=busan-new-port`, or `/?lang=ko`. Use replay for recorded data; live `/api/*` routes are served by Cloudflare Pages Functions in deployment and are not provided by Vite alone. The [hosted demo](https://diorama24.live) includes those edge routes.
+
+Contributor checks and production builds:
+
+```bash
+npm run typecheck
+npm test
+npm run lint:design
+npm run build
+npm run build-storybook
+```
+
+The application builds to `dist/`; Storybook builds to `dist/storybook/`. See [CONTRIBUTING.md](./CONTRIBUTING.md) for scene registration, data samples, and review expectations.
+
+## Architecture
+
+Data adapters normalize live feeds and recorded samples. The shared core handles coordinates, camera, time, and entities. Scene configuration connects those pieces to Canvas 2D rendering and a bilingual HUD.
 
 ```text
-DESIGN.md           # Google DESIGN.md specification (Harbor Chart Instrument)
+DESIGN.md              Harbor Chart Instrument design specification
 src/
-├── design-system/  # Semantic Day/Dusk/Night tokens, 45 SVG icons, primitives, HUD patterns, modals
-├── types/          # Strict TypeScript domain & manifest interfaces
-├── i18n/           # English (default) & Korean (Record<MessageKey, string>)
-├── core/           # Tangent-plane meter projection, camera, time engine, vessel store
-├── adapters/       # Open Waters AIS proxy/direct, sample replay, METAR weather
-├── renderer/       # Multi-scene Canvas 2D map, collision-free vessel sprites, atmosphere
-└── scenes/         # Busan North Port & Busan New Port manifests, harbor feed, app controller
-stories/            # Storybook 8 stories (Foundations, Primitives, HUD Patterns, Modals, 6-Cell Matrix)
-public/scenes/      # OpenStreetMap compiled geometry & recorded real 6h AIS replays
-functions/api/      # Cloudflare Pages Functions edge-caching proxies (AIS 20s, Track 60s, Weather 5m)
-tests/              # Vitest unit, i18n, icon, collision, and data schema tests
+  domains/             Maritime / Rail / Aviation metadata and types
+  types/               Shared TypeScript contracts
+  core/                Projection, camera, time, entity state
+  adapters/            AIS, terminal berth schedules, METAR, replay
+  scenes/              Registry, scene manifests, harbor feed, controller
+  renderer/            Canvas 2D maps, vessels, atmosphere, world atlas
+  design-system/       Tokens, 51 SVG icons, primitives, patterns, modals
+  i18n/                English and Korean messages
+public/scenes/         Compiled OSM maps and recorded scene samples
+public/data/           World atlas geometry
+functions/api/         Cloudflare Pages edge-cached data proxies
+stories/               Storybook components and Theme × Locale Matrix
+tests/                 Vitest core, UI contract, and data-schema checks
+scripts/               Map compilation and sample recording tools
 ```
 
-## Development & Verification
+## Contributing and community
 
-```bash
-npm install
-npm run typecheck        # Strict TypeScript check
-npm test                 # Vitest unit & data schema tests
-npm run lint:design      # Validate DESIGN.md specification
-npm run build            # Production Vite bundle -> dist/
-npm run build-storybook  # Build Design System Storybook -> dist/storybook/
-```
+Start with [CONTRIBUTING.md](./CONTRIBUTING.md), propose a scene through the [issue forms](https://github.com/dokdo2013/livediorama/issues/new/choose), and follow our [Code of Conduct](./CODE_OF_CONDUCT.md). Report vulnerabilities privately using [SECURITY.md](./SECURITY.md).
 
-### Refreshing OSM Map & Sample Replay Data
+## License and attribution
 
-```bash
-python3 scripts/fetch_busan_osm.py
-python3 scripts/record_busan_sample.py
-python3 scripts/fetch_busan_new_port_osm.py
-python3 scripts/record_busan_new_port_sample.py
-```
+Three separate sets of terms apply. See [LICENSE-ASSETS.md](./LICENSE-ASSETS.md) for scope and contributor requirements.
 
-## Licensing & Attribution (3-Part Separation)
+1. **Source code: [MIT](./LICENSE).** Preserve the copyright and permission notice when reusing code.
+2. **Original scene visuals and localization copy: [CC BY-SA 4.0](https://creativecommons.org/licenses/by-sa/4.0/).** Credit LiveDiorama contributors, link the license, indicate changes, and share adaptations under the same license. Third-party data retains its own terms.
+3. **External data: upstream terms apply.** Map geometry credits © [OpenStreetMap contributors](https://www.openstreetmap.org/copyright), under ODbL. AIS and recorded AIS data credit [Open Waters](https://openwaters.io/ais/) and [AISHub](https://www.aishub.net), subject to their usage limits and commercial-use conditions. Official berth schedules credit PNIT, PNC, and HPNT; zero-cost access does not grant unrestricted redistribution. Weather observations come from [NOAA / Aviation Weather Center](https://aviationweather.gov/) METAR, including RKPK.
 
-See [LICENSE](./LICENSE) and [LICENSE-ASSETS.md](./LICENSE-ASSETS.md) for full details:
-- **Source Code:** MIT License (`LICENSE`)
-- **Original Scene Visuals & Copy:** CC BY-SA 4.0 (`LICENSE-ASSETS.md`)
-- **External Open Data:**
-  - Map geometry: © [OpenStreetMap](https://www.openstreetmap.org/copyright) contributors (ODbL)
-  - Vessel positions (AIS): [Open Waters AIS](https://openwaters.io/ais/) · [AISHub](https://www.aishub.net) (personal/non-commercial open-source use; not for navigation)
-  - Weather (METAR): NOAA / Aviation Weather Center (`RKPK`)
+LiveDiorama is a visualization, not a navigation tool. Scheduled berth occupancy and recorded samples must not be treated as current measured positions.
