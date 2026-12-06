@@ -109,6 +109,15 @@ function detectInitialView(): AppViewMode {
   return "scene";
 }
 
+function detectInitialAt(): { lon: number; lat: number; zoom: number | null } | null {
+  if (typeof window === "undefined") return null;
+  const raw = new URLSearchParams(window.location.search).get("at");
+  if (!raw) return null;
+  const [lon, lat, zoom] = raw.split(",").map((v) => Number(v));
+  if (!Number.isFinite(lon) || !Number.isFinite(lat) || Math.abs(lon) > 180 || Math.abs(lat) > 90) return null;
+  return { lon, lat, zoom: Number.isFinite(zoom) && zoom > 0 ? zoom : null };
+}
+
 function detectWxOverride(): string | null {
   if (typeof window !== "undefined") {
     const wx = new URLSearchParams(window.location.search).get("wx");
@@ -165,6 +174,7 @@ export class LiveDioramaApp {
   private mapLayer: HarborMapLayer | null = null;
   private urbanMapLayer: UrbanMapLayer | null = null;
   private airportMapLayer: AirportMapLayer | null = null;
+  private atApplied = false;
   private readonly staticLayer = new StaticLayerCache();
   /** Buildings on their own layer, drawn over ground vehicles and their light beams. */
   private readonly blockLayer = new StaticLayerCache();
@@ -333,6 +343,17 @@ export class LiveDioramaApp {
     this.staticLayer.invalidate();
     this.blockLayer.invalidate();
     this.camera.fitDefault(center.x, center.y, 0.88, this.scene.defaultZoomScale ?? 1.12);
+    // Deep link to an exact view: ?at=lon,lat,zoom (zoom in pixels per meter, optional).
+    const at = detectInitialAt();
+    if (at && !this.atApplied) {
+      this.atApplied = true;
+      const p = this.projection.lonLatToWorld(at.lon, at.lat);
+      this.camera.fitDefault(p.x, p.y, 0.88, this.scene.defaultZoomScale ?? 1.12);
+      if (at.zoom !== null) {
+        this.camera.focusOn(p.x, p.y, at.zoom);
+        this.camera.zoom = this.camera.targetZoom;
+      }
+    }
   }
 
   async start(): Promise<void> {
@@ -430,6 +451,8 @@ export class LiveDioramaApp {
 
     this.projection = new LocalProjection(this.scene.bbox);
     this.camera.setWorldBounds(this.projection.worldBounds);
+    // Airfields have the finest ground detail (stand paint, bridges), so they zoom closer.
+    this.camera.maxZoom = this.scene.domain === "aviation" ? 4.4 : 2.6;
     this.camera.setView(this.scene.view ?? HOUSE_VIEW);
     this.staticLayer.invalidate();
     this.blockLayer.invalidate();
@@ -2195,9 +2218,13 @@ export class LiveDioramaApp {
           airport.parkedModelsReady ? "m" : "f",
         ].join("|");
         this.staticLayer.draw(this.ctx, this.camera, this.dpr, staticKey, nowMs, (bakeCtx, bakeCamera) =>
-          airport.drawStatic(bakeCtx, bakeCamera, palette, cast)
+          airport.drawStatic(bakeCtx, bakeCamera, palette, cast, "ground")
         );
         airport.drawParkedModels(this.ctx, this.camera, palette);
+        // Terminals and boarding bridges go over parked aircraft, so stands behind a pier are hidden by it.
+        this.blockLayer.draw(this.ctx, this.camera, this.dpr, staticKey, nowMs, (bakeCtx, bakeCamera) =>
+          airport.drawStatic(bakeCtx, bakeCamera, palette, cast, "blocks")
+        );
         airport.drawProps(this.ctx, this.camera, palette, nowSec);
         this.aircraftRenderer.draw(this.ctx, this.camera, flights, palette, cast, {
           selectedId: this.selectedId,

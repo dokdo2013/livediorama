@@ -15,6 +15,16 @@ import {
   type Pt,
 } from "./diorama/geometry";
 import type { CalloutTarget } from "./diorama/callout";
+import {
+  AIRFRAME,
+  boxRing,
+  drawPrism,
+  mixHex,
+  nearestOnPolys,
+  planRoofCells,
+  planStands,
+  type RoofCell,
+} from "./diorama/airfield";
 import { resolveNonOverlappingLabels, type LabelCandidate } from "./vessel-sprites";
 import type { GeoBBox, LandmarkDef, OsmPolygon } from "../types/diorama";
 
@@ -82,6 +92,9 @@ interface ExtrudedAirportBuilding {
   seed: number;
   isTerminal: boolean;
   isTower: boolean;
+  /** Passenger terminal: glazed walls and a detailed roof. */
+  glass: boolean;
+  roofCells: RoofCell[];
 }
 
 interface ParkedGateStand {
@@ -91,6 +104,7 @@ interface ParkedGateStand {
   tailColor: string;
   fuselageColor: string;
   heavy: boolean;
+  occupied: boolean;
 }
 
 interface GseLoop {
@@ -157,6 +171,10 @@ const LIVERY_PROFILES: Record<AirportLiveryProfile, ReadonlyArray<{ fuselage: st
   global: [...EU_LIVERIES.slice(0, 4), ...SFO_LIVERIES.slice(0, 3), ...ICN_LIVERIES.slice(0, 2)],
 };
 
+/** Boarding bridge tube: underside and top heights above the apron (meters). */
+const BRIDGE_Z0 = 4.2;
+const BRIDGE_Z1 = 7.2;
+
 /**
  * High-Craft 2.5D Airfield Diorama Renderer (Incheon, San Francisco & global Aviation scenes).
  * Renders multipolygon terminal halls with roof rib detailing & glass night glow,
@@ -178,6 +196,14 @@ export class AirportMapLayer {
   private readonly buildings: ExtrudedAirportBuilding[];
   private readonly gates: Pt[];
   private readonly parkedStands: ParkedGateStand[];
+  /** Every stand, occupied or not (ground markings are painted for all of them). */
+  private readonly stands: ParkedGateStand[] = [];
+  /** Boarding bridges to draw as raised tubes: mapped ones plus derived links. */
+  private readonly bridgeLines: Pt[][] = [];
+  /** Per bridge: the building it leaves and the outward direction there (decides what it is painted over). */
+  private bridgeAnchors: Array<{ b: number; ox: number; oy: number }> | null = null;
+  /** Per stand: how far behind the airframe centre its lead-in line meets a taxiway. */
+  private leadIns: number[] | null = null;
   private readonly gseLoops: GseLoop[];
   private readonly towerPos: Pt;
   private readonly towerHeight: number;
@@ -275,6 +301,16 @@ export class AirportMapLayer {
           : isTerminal
             ? Math.max(baseH, 28)
             : baseH;
+        const lname = name.toLowerCase();
+        const glass =
+          !isTower &&
+          !["parking", "hangar", "train_station", "roof", "carport", "warehouse", "industrial"].includes(kind) &&
+          (kind === "terminal" ||
+            lname.includes("terminal") ||
+            lname.includes("concourse") ||
+            lname.includes("boarding area")) &&
+          !lname.includes("cargo");
+        const seed = hash01(cx, cy);
         return {
           pts: ring,
           cx,
@@ -282,10 +318,17 @@ export class AirportMapLayer {
           height,
           kind,
           name,
-          seed: hash01(cx, cy),
+          seed,
           isTerminal,
           isTower,
+          glass,
+          roofCells: glass && area >= 1500 ? planRoofCells(ring, seed) : [],
         };
+      })
+      .map((b) => {
+        // Piers are two or three storeys: a tall slab would hide the aircraft parked behind it.
+        if (b.glass) b.height = Math.min(24, Math.max(13, b.height * 0.62));
+        return b;
       });
 
     this.gates = (data.layers.gates ?? []).map((g) => {
@@ -333,11 +376,6 @@ export class AirportMapLayer {
   }
 
   private buildParkedStands(): ParkedGateStand[] {
-    const stands: ParkedGateStand[] = [];
-    const terminalCenters = this.buildings
-      .filter((b) => b.isTerminal)
-      .map((b) => [b.cx, b.cy] as Pt);
-
     const isIcn = this.liveryProfile === "icn";
     const isSfo = this.liveryProfile === "sfo";
     const paletteSet = LIVERY_PROFILES[this.liveryProfile] ?? LIVERY_PROFILES.global;
@@ -347,45 +385,49 @@ export class AirportMapLayer {
       this.landmarks.find((l) => l.id === "icn-concourse")?.y ?? -200;
     const sfoCenterY = this.towerPos[1];
 
-    for (let i = 0; i < this.gates.length; i++) {
-      const [gx, gy] = this.gates[i];
-      // Enforce >= 72m separation so parked aircraft fill terminal gates cleanly without overlap
-      if (stands.some((s) => Math.hypot(s.x - gx, s.y - gy) < 72)) continue;
-      if (hash01(gx * 0.13, gy * 0.17) < 0.18) continue;
+    const open = this.jetBridges.filter((j) => !j.closed).map((j) => j.pts);
+    // Mapped bridges often start inside the terminal outline: keep only the part outside the walls.
+    const walls = this.buildings.filter((b) => b.isTerminal).map((b) => b.pts);
+    for (const b of open) {
+      const outside = b.map((p) => !walls.some((w) => pointInPolygon(p[0], p[1], w)));
+      const first = outside.indexOf(true);
+      const last = outside.lastIndexOf(true);
+      if (first < 0) continue;
+      const kept = b.slice(first, last + 1);
+      if (kept.length >= 2) this.bridgeLines.push(kept);
+    }
+    const plans = planStands({
+      bridges: open,
+      gates: this.gates,
+      terminals: this.buildings.filter((b) => b.glass).map((b) => b.pts),
+      obstacles: this.buildings.map((b) => b.pts),
+    });
 
-      let nearCx = gx;
-      let nearCy = gy - 40;
-      let bestD = Infinity;
-      for (const [tx, ty] of terminalCenters) {
-        const d = Math.hypot(tx - gx, ty - gy);
-        if (d < bestD) {
-          bestD = d;
-          nearCx = tx;
-          nearCy = ty;
-        }
-      }
-      const ang = Math.atan2(nearCy - gy, nearCx - gx);
-      const r = hash01(gx * 0.31, gy * 0.23);
-      let livery = paletteSet[Math.floor(r * paletteSet.length)];
-      if (isIcn && gy < t2ThresholdY - 250) {
+    const occupied: ParkedGateStand[] = [];
+    for (const p of plans) {
+      for (const extra of p.bridges) this.bridgeLines.push(extra);
+      const r = p.seed;
+      let livery = paletteSet[Math.floor(r * paletteSet.length) % paletteSet.length];
+      if (isIcn && p.y < t2ThresholdY - 250) {
         // ICN Terminal 2 (north): predominantly Korean Air SkyTeam blue widebodies + Delta/AF/KLM
         livery = r < 0.68 ? ICN_LIVERIES[r < 0.45 ? 0 : 1] : ICN_LIVERIES[7];
-      } else if (isSfo && gy < sfoCenterY) {
+      } else if (isSfo && p.y < sfoCenterY) {
         // SFO Terminal 3 & International G (north): United Airlines flagship hub + Star Alliance widebodies
         livery = r < 0.64 ? SFO_LIVERIES[r < 0.42 ? 0 : 1] : SFO_LIVERIES[r < 0.82 ? 7 : 6];
       }
-
-      stands.push({
-        x: gx - Math.cos(ang) * 26,
-        y: gy - Math.sin(ang) * 26,
-        headingRad: ang,
+      const stand: ParkedGateStand = {
+        x: p.x,
+        y: p.y,
+        headingRad: p.headingRad,
         fuselageColor: livery.fuselage,
         tailColor: livery.tail,
-        heavy: livery.heavy,
-      });
-      if (stands.length >= 48) break;
+        heavy: p.heavy,
+        occupied: p.occupied,
+      };
+      this.stands.push(stand);
+      if (p.occupied) occupied.push(stand);
     }
-    return stands;
+    return occupied;
   }
 
   private buildGseLoops(projection: LocalProjection): GseLoop[] {
@@ -434,30 +476,8 @@ export class AirportMapLayer {
         ],
       ];
       worldRoutes = icnRoutes.map(toPts);
-    } else {
-      // Data-driven apron GSE loops derived from largest terminal building perimeters
-      const terminals = this.buildings
-        .filter((b) => b.isTerminal)
-        .sort((a, b) => Math.abs(signedArea(b.pts)) - Math.abs(signedArea(a.pts)))
-        .slice(-4);
-      for (const b of terminals) {
-        let minX = Infinity, maxX = -Infinity, minY = Infinity, maxY = -Infinity;
-        for (const [x, y] of b.pts) {
-          if (x < minX) minX = x;
-          if (x > maxX) maxX = x;
-          if (y < minY) minY = y;
-          if (y > maxY) maxY = y;
-        }
-        const pad = 28;
-        worldRoutes.push([
-          [minX - pad, minY - pad],
-          [maxX + pad, minY - pad],
-          [maxX + pad, maxY + pad],
-          [minX - pad, maxY + pad],
-          [minX - pad, minY - pad],
-        ]);
-      }
     }
+    // Other airports: parked ground equipment is drawn per stand; no free-roaming loops across grass.
 
     const loops: GseLoop[] = [];
     for (let r = 0; r < worldRoutes.length; r++) {
@@ -484,122 +504,484 @@ export class AirportMapLayer {
       camera.viewportH * 0.5,
       Math.max(camera.viewportW, camera.viewportH) * 0.78
     );
-    grad.addColorStop(0, palette.land);
-    grad.addColorStop(0.76, palette.land);
+    const land = this.tones(palette).land;
+    grad.addColorStop(0, land);
+    grad.addColorStop(0.76, land);
     grad.addColorStop(1, palette.seaMid);
     ctx.fillStyle = grad;
     ctx.fillRect(0, 0, camera.viewportW, camera.viewportH);
+  }
+
+  /** Airfield surface and model colors, eased from day to night. */
+  private tones(palette: ResolvedMapPalette) {
+    const k = Math.max(0, Math.min(1, palette.night + palette.dusk * 0.35));
+    const m = (day: string, night: string): string => mixHex(day, night, k);
+    return {
+      k,
+      land: m("#C8C2AE", "#1C2635"),
+      grass: m("#7F9440", "#182C2B"),
+      apron: m("#E3BE9F", "#253044"),
+      apronEdge: m("#C9A283", "#34445C"),
+      asphalt: m("#66686A", "#1A2433"),
+      shoulder: m("#7F807E", "#222E40"),
+      parking: m("#8A8B88", "#1E2838"),
+      taxiLine: m("#F5C518", "#7A6A34"),
+      paint: m("#FBF7F0", "#5E6A7E"),
+      boxFill: m("#FFEBE0", "#3A3540"),
+      boxEdge: m("#F0452E", "#8C3A34"),
+      roof: m("#FCECDC", "#3A5270"),
+      roofBand: m("#E3CFBA", "#31465F"),
+      plainRoof: m("#E6E2DA", "#34485F"),
+      plainWall: m("#D8D2C6", "#2A3B52"),
+      glassLit: m("#3E96B8", "#2E435E"),
+      glassDark: m("#2C6F8C", "#23344A"),
+      fascia: m("#EFE2D3", "#3D5573"),
+      base: m("#B9AFA2", "#1E2B3D"),
+      panel: m("#444C5C", "#18212E"),
+      skylight: m("#97AAB5", "#4F7696"),
+      unit: m("#C9CCD0", "#4A5C76"),
+      ink: m("#24292F", "#0A1019"),
+      bridgeTop: m("#DCDDDC", "#5A7396"),
+      bridgeSide: m("#949494", "#3A4C66"),
+    };
   }
 
   drawStatic(
     ctx: CanvasRenderingContext2D,
     camera: DioramaCamera,
     palette: ResolvedMapPalette,
-    cast: ShadowCast
+    cast: ShadowCast,
+    /** "ground": surfaces, paint and shadows. "blocks": buildings, bridges and the tower on a transparent layer. */
+    part: "all" | "ground" | "blocks" = "all"
   ): void {
     ctx.save();
-    this.drawBackdrop(ctx, camera, palette);
+    const t = this.tones(palette);
+    // One screen pixel in world meters: keeps painted lines and outlines crisp at every zoom.
+    const px = 1 / Math.max(0.05, camera.zoom);
+    if (part !== "blocks") this.drawBackdrop(ctx, camera, palette);
 
     camera.applyGroundTransform(ctx);
 
-    // 1. Coastal canals & retention water ponds
-    if (this.water.length > 0) {
-      ctx.fillStyle = palette.seaMid;
-      ctx.strokeStyle = palette.seaShallow;
-      ctx.lineWidth = 2.5;
-      for (const w of this.water) {
-        this.tracePoly(ctx, w, true);
+    if (part !== "blocks") {
+      // 1. Coastal canals & retention water ponds
+      if (this.water.length > 0) {
+        ctx.fillStyle = palette.seaMid;
+        ctx.strokeStyle = palette.seaShallow;
+        ctx.lineWidth = 2.5;
+        for (const w of this.water) {
+          this.tracePoly(ctx, w, true);
+          ctx.fill();
+          ctx.stroke();
+        }
+      }
+
+      // 2. Airfield grass
+      ctx.fillStyle = t.grass;
+      for (const p of this.parks) {
+        this.tracePoly(ctx, p, true);
+        ctx.fill();
+      }
+
+      // 3. Car parks (asphalt)
+      if (this.parking.length > 0) {
+        ctx.fillStyle = t.parking;
+        ctx.strokeStyle = shade(t.parking, 0.86);
+        ctx.lineWidth = Math.max(1, px);
+        for (const pk of this.parking) {
+          this.tracePoly(ctx, pk, true);
+          ctx.fill();
+          ctx.stroke();
+        }
+      }
+
+      // 4. Concrete aprons: warm slab color, edge line, slab joints
+      ctx.fillStyle = t.apron;
+      ctx.strokeStyle = t.apronEdge;
+      ctx.lineWidth = Math.max(1.4, px);
+      for (const a of this.aprons) {
+        this.tracePoly(ctx, a, true);
         ctx.fill();
         ctx.stroke();
       }
-    }
-
-    // 2. Airfield grass shoulders & green medians
-    ctx.fillStyle = palette.park;
-    for (const p of this.parks) {
-      this.tracePoly(ctx, p, true);
-      ctx.fill();
-    }
-
-    // 3. Airport parking decks & lots (with subtle bay striping)
-    if (this.parking.length > 0) {
-      ctx.fillStyle = shade(palette.portYard, palette.night > 0.45 ? 0.92 : 0.96);
-      ctx.strokeStyle = palette.landStroke;
-      ctx.lineWidth = 1.4;
-      for (const pk of this.parking) {
-        this.tracePoly(ctx, pk, true);
+      // Every stand sits on concrete, even where the map has no apron outline
+      for (const st of this.parkedStands) {
+        const f = st.heavy ? AIRFRAME.heavy : AIRFRAME.narrow;
+        const fx = Math.cos(st.headingRad);
+        const fy = Math.sin(st.headingRad);
+        this.tracePoly(ctx, boxRing(st.x - fx * 2, st.y - fy * 2, fx, fy, f.halfLen * 2 + 14, f.span + 8), true);
         ctx.fill();
+      }
+      if (camera.zoom >= 0.3 && this.aprons.length > 0) this.drawApronJoints(ctx, px, t.k);
+      if (camera.zoom >= 0.6 && this.parking.length > 0) this.drawParkingBays(ctx, px, t.k);
+
+      // 5. Airport access roads
+      ctx.lineCap = "round";
+      ctx.lineJoin = "round";
+      for (const r of this.roads) {
+        this.tracePoly(ctx, r, false);
+        ctx.strokeStyle = palette.roadCasing;
+        ctx.lineWidth = 18;
+        ctx.stroke();
+        ctx.strokeStyle = palette.roadMajor;
+        ctx.lineWidth = 13.5;
         ctx.stroke();
       }
-    }
 
-    // 4. Concrete terminal aprons with crisp slab borders
-    ctx.fillStyle = palette.portYard;
-    ctx.strokeStyle = palette.landStroke;
-    ctx.lineWidth = 2.2;
-    for (const a of this.aprons) {
-      this.tracePoly(ctx, a, true);
-      ctx.fill();
-      ctx.stroke();
-    }
-
-    // 5. Airport access expressways (Yeongjong / Incheon Bridge approaches)
-    ctx.lineCap = "round";
-    ctx.lineJoin = "round";
-    for (const r of this.roads) {
-      this.tracePoly(ctx, r, false);
-      ctx.strokeStyle = palette.roadCasing;
-      ctx.lineWidth = 18;
-      ctx.stroke();
-      ctx.strokeStyle = palette.roadMajor;
-      ctx.lineWidth = 13.5;
-      ctx.stroke();
-    }
-
-    // 6. Taxiway network (asphalt shoulders + paved surface + ICAO yellow centerlines)
-    ctx.lineCap = "round";
-    ctx.lineJoin = "round";
-    ctx.strokeStyle = palette.night > 0.45 ? "#263345" : "#A6A197";
-    ctx.lineWidth = 24;
-    for (const t of this.taxiways) {
-      this.tracePoly(ctx, t, false);
-      ctx.stroke();
-    }
-    ctx.strokeStyle =
-      palette.night > 0.45 ? "rgba(245, 198, 72, 0.58)" : "rgba(218, 168, 38, 0.85)";
-    ctx.lineWidth = 2.4;
-    for (const t of this.taxiways) {
-      this.tracePoly(ctx, t, false);
-      ctx.stroke();
-    }
-
-    // 7. 4 Parallel Runways with painted runway numbers, piano-key thresholds & hold-short bars
-    for (const r of this.runways) {
-      this.drawRunway(ctx, r, palette);
-    }
-
-    // 8. Gate nose-in T-bar lead-in markings
-    if (this.gates.length > 0) {
-      ctx.fillStyle =
-        palette.night > 0.45 ? "rgba(255, 214, 118, 0.58)" : "rgba(218, 168, 38, 0.78)";
-      for (const [gx, gy] of this.gates) {
-        ctx.beginPath();
-        ctx.arc(gx, gy, 3.0, 0, Math.PI * 2);
-        ctx.fill();
+      // 6. Taxiways: shoulder, asphalt, thin yellow centerline
+      ctx.strokeStyle = t.shoulder;
+      ctx.lineWidth = 27;
+      for (const tw of this.taxiways) {
+        this.tracePoly(ctx, tw, false);
+        ctx.stroke();
       }
+      ctx.strokeStyle = t.asphalt;
+      ctx.lineWidth = 23;
+      for (const tw of this.taxiways) {
+        this.tracePoly(ctx, tw, false);
+        ctx.stroke();
+      }
+      ctx.strokeStyle = t.taxiLine;
+      ctx.lineWidth = Math.max(0.9, 1.5 * px);
+      for (const tw of this.taxiways) {
+        this.tracePoly(ctx, tw, false);
+        ctx.stroke();
+      }
+
+      // 7. Runways
+      for (const r of this.runways) {
+        this.drawRunway(ctx, r, palette);
+      }
+
+      // 8. Stand paint: lead-in line, stop bar, equipment boxes
+      if (camera.zoom >= 0.22) this.drawStandMarkings(ctx, px, t);
+
+      // 9. Shadows on the ground
+      this.drawGroundShadows(ctx, cast);
+      this.drawSignatureControlTower(ctx, camera, palette, cast, "shadow");
+
+      // 10. Flat aircraft while the 3D models load, then parked ground equipment
+      this.drawParkedAircraft(ctx, camera, palette, cast);
+      if (camera.zoom >= 0.55) this.drawStandEquipment(ctx, camera, cast, t, px);
     }
 
-    // 9. Elevated Jet Bridges (85 real OSM passenger boarding bridges)
-    this.drawJetBridges(ctx, camera, palette, cast);
-
-    // 10. Docked turnaround aircraft parked nose-in at T1 / Concourse / T2 gates
-    this.drawParkedAircraft(ctx, camera, palette, cast);
-
-    // 11. Sun-shadowed 2.5D extruded T1, Concourse, T2, hangars & Control Tower
-    this.drawExtrudedBuildings(ctx, camera, palette, cast);
-    this.drawSignatureControlTower(ctx, camera, palette, cast);
+    if (part !== "ground") {
+      this.drawBlocks(ctx, camera, palette, cast, t, px);
+    }
 
     ctx.restore();
+  }
+
+  /** Concrete slab joints across every apron, aligned with the main runway. */
+  private drawApronJoints(ctx: CanvasRenderingContext2D, px: number, night: number): void {
+    let minX = Infinity;
+    let minY = Infinity;
+    let maxX = -Infinity;
+    let maxY = -Infinity;
+    ctx.save();
+    ctx.beginPath();
+    for (const a of this.aprons) {
+      for (let i = 0; i < a.length; i++) {
+        const [x, y] = a[i];
+        if (i === 0) ctx.moveTo(x, y);
+        else ctx.lineTo(x, y);
+        if (x < minX) minX = x;
+        if (x > maxX) maxX = x;
+        if (y < minY) minY = y;
+        if (y > maxY) maxY = y;
+      }
+      ctx.closePath();
+    }
+    ctx.clip();
+    const cx = (minX + maxX) / 2;
+    const cy = (minY + maxY) / 2;
+    const half = Math.hypot(maxX - minX, maxY - minY) / 2;
+    const step = px > 2 ? 60 : 30;
+    ctx.translate(cx, cy);
+    ctx.rotate(this.runways[0]?.angRad ?? 0);
+    ctx.lineWidth = Math.max(0.5, px);
+    for (const [offset, color] of [
+      [0, night > 0.5 ? "rgba(140,170,210,0.07)" : "rgba(255,244,232,0.22)"],
+      [Math.max(0.6, px), night > 0.5 ? "rgba(0,0,0,0.12)" : "rgba(122,84,58,0.13)"],
+    ] as const) {
+      ctx.strokeStyle = color;
+      ctx.beginPath();
+      for (let v = -half; v <= half; v += step) {
+        ctx.moveTo(-half, v + offset);
+        ctx.lineTo(half, v + offset);
+        ctx.moveTo(v + offset, -half);
+        ctx.lineTo(v + offset, half);
+      }
+      ctx.stroke();
+    }
+    ctx.restore();
+  }
+
+  /** Bay rows across the car parks. */
+  private drawParkingBays(ctx: CanvasRenderingContext2D, px: number, night: number): void {
+    ctx.save();
+    ctx.strokeStyle = night > 0.5 ? "rgba(170,190,220,0.10)" : "rgba(255,255,255,0.26)";
+    ctx.lineWidth = Math.max(0.25, 0.7 * px);
+    for (const pk of this.parking) {
+      let minX = Infinity;
+      let minY = Infinity;
+      let maxX = -Infinity;
+      let maxY = -Infinity;
+      let ax = 1;
+      let ay = 0;
+      let longest = 0;
+      for (let i = 0; i < pk.length; i++) {
+        const a = pk[i];
+        const b = pk[(i + 1) % pk.length];
+        if (a[0] < minX) minX = a[0];
+        if (a[0] > maxX) maxX = a[0];
+        if (a[1] < minY) minY = a[1];
+        if (a[1] > maxY) maxY = a[1];
+        const len = Math.hypot(b[0] - a[0], b[1] - a[1]);
+        if (len > longest) {
+          longest = len;
+          ax = (b[0] - a[0]) / len;
+          ay = (b[1] - a[1]) / len;
+        }
+      }
+      const half = Math.hypot(maxX - minX, maxY - minY) / 2;
+      if (half < 20 || half > 700) continue;
+      ctx.save();
+      this.tracePoly(ctx, pk, true);
+      ctx.clip();
+      ctx.translate((minX + maxX) / 2, (minY + maxY) / 2);
+      ctx.rotate(Math.atan2(ay, ax));
+      ctx.beginPath();
+      // Rows 17 m apart: a double line of bays, then the aisle
+      for (let v = -half; v <= half; v += 17) {
+        ctx.moveTo(-half, v);
+        ctx.lineTo(half, v);
+        if (px < 1.2) {
+          for (let u = -half; u <= half; u += 2.7) {
+            ctx.moveTo(u, v - 5);
+            ctx.lineTo(u, v + 5);
+          }
+        }
+      }
+      ctx.stroke();
+      ctx.restore();
+    }
+    ctx.restore();
+  }
+
+  private drawStandMarkings(
+    ctx: CanvasRenderingContext2D,
+    px: number,
+    t: ReturnType<AirportMapLayer["tones"]>
+  ): void {
+    ctx.save();
+    ctx.lineCap = "butt";
+    ctx.lineJoin = "miter";
+    for (const s of this.stands) {
+      const f = s.heavy ? AIRFRAME.heavy : AIRFRAME.narrow;
+      const fx = Math.cos(s.headingRad);
+      const fy = Math.sin(s.headingRad);
+      const lx = fy;
+      const ly = -fx;
+      const noseX = s.x + fx * (f.halfLen - 5);
+      const noseY = s.y + fy * (f.halfLen - 5);
+
+      // Lead-in line from the taxilane to the nose wheel
+      ctx.strokeStyle = t.taxiLine;
+      ctx.lineWidth = Math.max(0.7, 1.3 * px);
+      ctx.beginPath();
+      const back = this.leadInLength(this.stands.indexOf(s), f.halfLen + 6);
+      ctx.moveTo(s.x - fx * back, s.y - fy * back);
+      ctx.lineTo(noseX, noseY);
+      ctx.stroke();
+
+      // Stop bar
+      ctx.strokeStyle = t.paint;
+      ctx.lineWidth = Math.max(0.8, 1.4 * px);
+      ctx.beginPath();
+      ctx.moveTo(noseX + lx * 2.6, noseY + ly * 2.6);
+      ctx.lineTo(noseX - lx * 2.6, noseY - ly * 2.6);
+      ctx.stroke();
+
+      // Equipment restraint boxes (red outline) either side of the nose
+      ctx.fillStyle = t.boxFill;
+      ctx.strokeStyle = t.boxEdge;
+      ctx.lineWidth = Math.max(0.6, 1.4 * px);
+      for (const side of [-1, 1]) {
+        const ring = boxRing(
+          s.x + fx * (f.halfLen - 3) + lx * side * 10.5,
+          s.y + fy * (f.halfLen - 3) + ly * side * 10.5,
+          fx,
+          fy,
+          5.2,
+          5.2
+        );
+        this.tracePoly(ctx, ring, true);
+        ctx.fill();
+        ctx.stroke();
+      }
+    }
+    ctx.restore();
+  }
+
+  /** Distance behind a stand's centre at which its lead-in line reaches the nearest taxiway centerline. */
+  private leadInLength(index: number, fallback: number): number {
+    if (!this.leadIns) {
+      this.leadIns = this.stands.map((s) => {
+        const dx = -Math.cos(s.headingRad);
+        const dy = -Math.sin(s.headingRad);
+        let best = Infinity;
+        for (const tw of this.taxiways) {
+          for (let i = 0; i + 1 < tw.length; i++) {
+            const a = tw[i];
+            const b = tw[i + 1];
+            const ex = b[0] - a[0];
+            const ey = b[1] - a[1];
+            const den = dx * ey - dy * ex;
+            if (Math.abs(den) < 1e-6) continue;
+            const t = ((a[0] - s.x) * ey - (a[1] - s.y) * ex) / den;
+            const u = ((a[0] - s.x) * dy - (a[1] - s.y) * dx) / den;
+            if (t > 20 && t < best && u >= 0 && u <= 1) best = t;
+          }
+        }
+        // Only a taxilane right behind the stand counts: a far one would draw a line across grass.
+        const reach = (s.heavy ? AIRFRAME.heavy.halfLen : AIRFRAME.narrow.halfLen) + 55;
+        return best < reach ? best : -1;
+      });
+    }
+    const hit = index >= 0 ? this.leadIns[index] : -1;
+    return hit > 0 ? hit : fallback;
+  }
+
+  /** Building, bridge shadows as one swept shape per footprint, so tall blocks leave no gap at the base. */
+  private drawGroundShadows(ctx: CanvasRenderingContext2D, cast: ShadowCast): void {
+    ctx.save();
+    // A low sun would smear shadows across the whole apron: cap them near the object's own height.
+    const reach = Math.min(1, 1.1 / Math.max(0.01, Math.hypot(cast.dx, cast.dy)));
+    ctx.fillStyle = `rgba(30, 36, 50, ${(0.24 * cast.strength).toFixed(3)})`;
+    for (const b of this.buildings) {
+      const sx = cast.dx * b.height * reach;
+      const sy = cast.dy * b.height * reach;
+      if (Math.abs(sx) + Math.abs(sy) < 0.3) continue;
+      const pts = b.pts;
+      const n = pts.length;
+      const ccw = signedArea(pts) > 0;
+      ctx.beginPath();
+      // Offset roof outline, wound positively
+      for (let k = 0; k < n; k++) {
+        const p = pts[ccw ? k : n - 1 - k];
+        if (k === 0) ctx.moveTo(p[0] + sx, p[1] + sy);
+        else ctx.lineTo(p[0] + sx, p[1] + sy);
+      }
+      ctx.closePath();
+      // One quad per wall, each wound positively so the union never cancels out
+      for (let i = 0; i < n; i++) {
+        const a = pts[i];
+        const c = pts[(i + 1) % n];
+        const cross = (c[0] - a[0]) * sy - (c[1] - a[1]) * sx;
+        if (cross > 0) {
+          ctx.moveTo(a[0], a[1]);
+          ctx.lineTo(c[0], c[1]);
+          ctx.lineTo(c[0] + sx, c[1] + sy);
+          ctx.lineTo(a[0] + sx, a[1] + sy);
+        } else {
+          ctx.moveTo(a[0], a[1]);
+          ctx.lineTo(a[0] + sx, a[1] + sy);
+          ctx.lineTo(c[0] + sx, c[1] + sy);
+          ctx.lineTo(c[0], c[1]);
+        }
+        ctx.closePath();
+      }
+      ctx.fill("nonzero");
+    }
+
+    // Boarding bridges
+    ctx.strokeStyle = `rgba(30, 36, 50, ${(0.22 * cast.strength).toFixed(3)})`;
+    ctx.lineWidth = 3.6;
+    ctx.lineCap = "round";
+    ctx.lineJoin = "round";
+    const lift = BRIDGE_Z1 * reach;
+    ctx.beginPath();
+    for (const line of this.bridgeLines) {
+      for (let i = 0; i < line.length; i++) {
+        const x = line[i][0] + cast.dx * lift;
+        const y = line[i][1] + cast.dy * lift;
+        if (i === 0) ctx.moveTo(x, y);
+        else ctx.lineTo(x, y);
+      }
+    }
+    ctx.stroke();
+    ctx.restore();
+  }
+
+  /** Tug, baggage carts, belt loader and a service truck parked around each occupied stand. */
+  private drawStandEquipment(
+    ctx: CanvasRenderingContext2D,
+    camera: DioramaCamera,
+    cast: ShadowCast,
+    t: ReturnType<AirportMapLayer["tones"]>,
+    px: number
+  ): void {
+    const up = camera.upVector();
+    const view = camera.towardViewer();
+    const dim = 1 - 0.55 * t.k;
+    const ink = t.ink;
+    const inkWidth = Math.max(0.12, 0.7 * px);
+    const cartColors = ["#3E6FB0", "#C8483A", "#3F8F5A", "#E0A32E"];
+    const items: Array<{ ring: Pt[]; h: number; color: string; depth: number }> = [];
+    const add = (cx: number, cy: number, dx: number, dy: number, len: number, wid: number, h: number, color: string): void => {
+      items.push({ ring: boxRing(cx, cy, dx, dy, len, wid), h, color, depth: camera.depthOf(cx, cy) });
+    };
+    for (const s of this.parkedStands) {
+      const f = s.heavy ? AIRFRAME.heavy : AIRFRAME.narrow;
+      const fx = Math.cos(s.headingRad);
+      const fy = Math.sin(s.headingRad);
+      const lx = fy;
+      const ly = -fx;
+      const r = hash01(s.x * 0.7, s.y * 0.9);
+      // Pushback tug at the nose
+      add(s.x + fx * (f.halfLen + 4.2), s.y + fy * (f.halfLen + 4.2), fx, fy, 5.2, 2.6, 1.7, "#E8B93C");
+      // Baggage cart train along the right side, aft
+      const lateral = f.halfW + 7;
+      for (let i = 0; i < (s.heavy ? 5 : 3); i++) {
+        add(
+          s.x - fx * (5 + i * 4.3) - lx * lateral,
+          s.y - fy * (5 + i * 4.3) - ly * lateral,
+          fx,
+          fy,
+          3.5,
+          1.8,
+          1.5,
+          cartColors[Math.floor(r * 40 + i) % cartColors.length]
+        );
+      }
+      add(s.x - fx * 0.4 - lx * lateral, s.y - fy * 0.4 - ly * lateral, fx, fy, 3.2, 1.9, 1.9, "#F2F2EE");
+      // Belt loader at the forward hold
+      add(s.x + fx * (f.halfLen * 0.42) - lx * (f.halfW + 4.2), s.y + fy * (f.halfLen * 0.42) - ly * (f.halfW + 4.2), lx, ly, 7, 1.9, 1.3, "#EDEDE8");
+      // Catering or fuel truck
+      if (r > 0.35) {
+        add(
+          s.x - fx * (f.halfLen * 0.55) - lx * (f.halfW + 5.5),
+          s.y - fy * (f.halfLen * 0.55) - ly * (f.halfW + 5.5),
+          lx,
+          ly,
+          8,
+          2.7,
+          3.4,
+          r > 0.7 ? "#F4F4F0" : "#D9DDE2"
+        );
+      }
+    }
+    items.sort((a, b) => a.depth - b.depth);
+    for (const it of items) {
+      const c = shade(it.color, dim);
+      drawPrism(ctx, it.ring, 0, it.h, up, view, cast, {
+        top: c,
+        sideLit: shade(c, 0.86),
+        sideDark: shade(c, 0.66),
+        ink,
+        inkWidth,
+      });
+    }
   }
 
   private drawRunway(
@@ -615,12 +997,12 @@ export class AirportMapLayer {
 
     // Paved blast shoulder
     this.tracePoly(ctx, r.pts, false);
-    ctx.strokeStyle = palette.night > 0.45 ? "#1F2B3C" : "#898882";
+    ctx.strokeStyle = palette.night > 0.45 ? "#1F2B3C" : "#7B7C7B";
     ctx.lineWidth = rw + 18;
     ctx.stroke();
 
     // Main runway asphalt (cleanly masks taxiway centerlines crossing onto runway)
-    ctx.strokeStyle = palette.night > 0.45 ? "#131C2A" : "#495059";
+    ctx.strokeStyle = palette.night > 0.45 ? "#131C2A" : "#5E6063";
     ctx.lineWidth = rw;
     ctx.stroke();
 
@@ -701,49 +1083,90 @@ export class AirportMapLayer {
     ctx.restore();
   }
 
-  private drawJetBridges(
+  /** One boarding bridge: raised box tube, rotundas at the joints, a wheeled leg under the long span. */
+  private drawBridge(
     ctx: CanvasRenderingContext2D,
     camera: DioramaCamera,
-    palette: ResolvedMapPalette,
-    cast: ShadowCast
+    cast: ShadowCast,
+    line: readonly Pt[],
+    t: ReturnType<AirportMapLayer["tones"]>,
+    px: number
   ): void {
-    if (this.jetBridges.length === 0) return;
     const up = camera.upVector();
-    const liftM = 6;
-    ctx.save();
-    ctx.lineCap = "round";
-    ctx.lineJoin = "round";
+    const view = camera.towardViewer();
+    const inkWidth = Math.max(0.14, 0.8 * px);
+    const style = {
+      top: t.bridgeTop,
+      sideLit: shade(t.bridgeSide, 1.12),
+      sideDark: t.bridgeSide,
+      ink: t.ink,
+      inkWidth,
+    };
+    const segs: Array<{ a: Pt; b: Pt; depth: number; len: number }> = [];
+    for (let i = 0; i + 1 < line.length; i++) {
+      const a = line[i];
+      const b = line[i + 1];
+      const len = Math.hypot(b[0] - a[0], b[1] - a[1]);
+      if (len < 0.5) continue;
+      segs.push({ a, b, len, depth: camera.depthOf((a[0] + b[0]) / 2, (a[1] + b[1]) / 2) });
+    }
+    if (segs.length === 0) return;
 
-    // Shadow on apron
-    ctx.strokeStyle = "rgba(10, 18, 28, 0.26)";
-    ctx.lineWidth = 6.2;
+    // Legs first (they stand under the tube)
+    const longest = segs.reduce((p, q) => (q.len > p.len ? q : p));
+    ctx.strokeStyle = shade(t.bridgeSide, 0.7);
+    ctx.lineCap = "butt";
+    ctx.lineWidth = 1.1;
     ctx.beginPath();
-    for (const jb of this.jetBridges) {
-      for (let i = 0; i < jb.pts.length; i++) {
-        const px = jb.pts[i][0] + cast.dx * liftM;
-        const py = jb.pts[i][1] + cast.dy * liftM;
-        if (i === 0) ctx.moveTo(px, py);
-        else ctx.lineTo(px, py);
-      }
+    for (const p of [
+      [longest.a[0] + (longest.b[0] - longest.a[0]) * 0.72, longest.a[1] + (longest.b[1] - longest.a[1]) * 0.72],
+    ]) {
+      ctx.moveTo(p[0], p[1]);
+      ctx.lineTo(p[0] + up.ux * BRIDGE_Z0, p[1] + up.uy * BRIDGE_Z0);
     }
     ctx.stroke();
 
-    // Elevated white/silver boarding corridor
-    ctx.translate(up.ux * liftM, up.uy * liftM);
-    ctx.strokeStyle = palette.night > 0.45 ? "#4C6280" : "#DCD7CD";
-    ctx.lineWidth = 5.4;
-    ctx.stroke();
-    ctx.strokeStyle = palette.night > 0.45 ? "#89A9CC" : "#F8F6F0";
-    ctx.lineWidth = 3.2;
-    ctx.beginPath();
-    for (const jb of this.jetBridges) {
-      for (let i = 0; i < jb.pts.length; i++) {
-        if (i === 0) ctx.moveTo(jb.pts[i][0], jb.pts[i][1]);
-        else ctx.lineTo(jb.pts[i][0], jb.pts[i][1]);
-      }
+    segs.sort((p, q) => p.depth - q.depth);
+    for (const s of segs) {
+      const dx = (s.b[0] - s.a[0]) / s.len;
+      const dy = (s.b[1] - s.a[1]) / s.len;
+      const ring = boxRing((s.a[0] + s.b[0]) / 2, (s.a[1] + s.b[1]) / 2, dx, dy, s.len, 3.3);
+      drawPrism(ctx, ring, BRIDGE_Z0, BRIDGE_Z1, up, view, cast, style);
     }
-    ctx.stroke();
-    ctx.restore();
+
+    // Rotundas at both ends and at real bends only
+    for (let i = 0; i < line.length; i++) {
+      const p = line[i];
+      if (i > 0 && i < line.length - 1) {
+        const a = line[i - 1];
+        const c = line[i + 1];
+        const turn = Math.abs(
+          Math.atan2(
+            (p[0] - a[0]) * (c[1] - p[1]) - (p[1] - a[1]) * (c[0] - p[0]),
+            (p[0] - a[0]) * (c[0] - p[0]) + (p[1] - a[1]) * (c[1] - p[1])
+          )
+        );
+        if (turn < 0.3) continue;
+      }
+      const bx = p[0] + up.ux * BRIDGE_Z0;
+      const by = p[1] + up.uy * BRIDGE_Z0;
+      const tx = p[0] + up.ux * (BRIDGE_Z1 + 0.3);
+      const ty = p[1] + up.uy * (BRIDGE_Z1 + 0.3);
+      ctx.strokeStyle = t.bridgeSide;
+      ctx.lineCap = "round";
+      ctx.lineWidth = 3.9;
+      ctx.beginPath();
+      ctx.moveTo(bx, by);
+      ctx.lineTo(tx, ty);
+      ctx.stroke();
+      ctx.fillStyle = t.bridgeTop;
+      ctx.strokeStyle = t.ink;
+      ctx.lineWidth = inkWidth;
+      ctx.beginPath();
+      ctx.arc(tx, ty, 1.95, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.stroke();
+    }
   }
 
   private drawParkedAircraft(
@@ -853,7 +1276,8 @@ export class AirportMapLayer {
     ctx: CanvasRenderingContext2D,
     camera: DioramaCamera,
     palette: ResolvedMapPalette,
-    cast: ShadowCast
+    cast: ShadowCast,
+    mode: "shadow" | "body"
   ): void {
     const [tx, ty] = this.towerPos;
     const up = camera.upVector();
@@ -869,7 +1293,11 @@ export class AirportMapLayer {
     ctx.beginPath();
     ctx.moveTo(tx, ty);
     ctx.lineTo(tx + cast.dx * h, ty + cast.dy * h);
-    ctx.stroke();
+    if (mode === "shadow") {
+      ctx.stroke();
+      ctx.restore();
+      return;
+    }
 
     // Concrete tapered shaft
     ctx.strokeStyle = palette.night > 0.45 ? "#384B66" : "#CFC8BA";
@@ -1099,7 +1527,7 @@ export class AirportMapLayer {
   ): void {
     const candidates: LabelCandidate[] = [];
     ctx.save();
-    ctx.font = '600 11px "IBM Plex Sans", "IBM Plex Sans KR", sans-serif';
+    ctx.font = '600 12px "IBM Plex Sans", "IBM Plex Sans KR", sans-serif';
     for (const lm of this.landmarks) {
       const z =
         lm.kind === "station"
@@ -1128,147 +1556,271 @@ export class AirportMapLayer {
     const placed = resolveNonOverlappingLabels(candidates, 8);
     ctx.textAlign = "center";
     ctx.textBaseline = "middle";
+    // Plain text with a halo: no box, so labels do not cover the model underneath.
+    ctx.lineJoin = "round";
+    ctx.lineWidth = 3.6;
+    ctx.strokeStyle = palette.labelHalo;
+    ctx.fillStyle = palette.labelText;
     for (const lbl of placed) {
-      ctx.fillStyle =
-        palette.night > 0.45 ? "rgba(14, 24, 38, 0.86)" : "rgba(251, 248, 241, 0.90)";
-      ctx.beginPath();
-      ctx.roundRect(lbl.px - lbl.width / 2, lbl.py - lbl.height / 2, lbl.width, lbl.height, 4);
-      ctx.fill();
-      ctx.strokeStyle =
-        palette.night > 0.45 ? "rgba(72, 102, 140, 0.72)" : "rgba(185, 174, 153, 0.82)";
-      ctx.lineWidth = 1;
-      ctx.stroke();
-      ctx.fillStyle = palette.labelText;
+      ctx.strokeText(lbl.text, lbl.px, lbl.py + 0.5);
       ctx.fillText(lbl.text, lbl.px, lbl.py + 0.5);
     }
     ctx.restore();
   }
 
-  private drawExtrudedBuildings(
+  /** Buildings, boarding bridges and the tower, painted back to front. */
+  private drawBlocks(
     ctx: CanvasRenderingContext2D,
     camera: DioramaCamera,
     palette: ResolvedMapPalette,
-    cast: ShadowCast
+    cast: ShadowCast,
+    t: ReturnType<AirportMapLayer["tones"]>,
+    px: number
+  ): void {
+    const up = camera.upVector();
+    const view = camera.towardViewer();
+    const items: Array<{ depth: number; draw: () => void }> = [];
+    for (const b of this.buildings) {
+      if (b.pts.length < 3) continue;
+      items.push({
+        depth: camera.depthOf(b.cx, b.cy),
+        draw: () => this.drawBuilding(ctx, camera, palette, cast, b, t, px),
+      });
+    }
+    if (!this.bridgeAnchors) {
+      const rings = this.buildings.map((b) => b.pts);
+      this.bridgeAnchors = this.bridgeLines.map((line) => {
+        const a = line[0];
+        const z = line[line.length - 1];
+        const ha = nearestOnPolys(a, rings);
+        const hz = nearestOnPolys(z, rings);
+        if (!ha || !hz) return { b: -1, ox: 0, oy: 0 };
+        const nearIsA = ha.d <= hz.d;
+        const h = nearIsA ? ha : hz;
+        const far = nearIsA ? z : a;
+        return { b: h.poly, ox: far[0] - h.x, oy: far[1] - h.y };
+      });
+    }
+    for (let i = 0; i < this.bridgeLines.length; i++) {
+      const line = this.bridgeLines[i];
+      const anchor = this.bridgeAnchors[i];
+      let depth = -Infinity;
+      for (const p of line) depth = Math.max(depth, camera.depthOf(p[0], p[1]));
+      if (anchor.b >= 0) {
+        // In front of its own building when it leaves toward the viewer, behind it otherwise.
+        const home = this.buildings[anchor.b];
+        const front = anchor.ox * view.vx + anchor.oy * view.vy > 0;
+        depth = camera.depthOf(home.cx, home.cy) + (front ? 0.01 : -0.01);
+      }
+      items.push({ depth, draw: () => this.drawBridge(ctx, camera, cast, line, t, px) });
+    }
+    for (const jb of this.jetBridges) {
+      if (!jb.closed || jb.pts.length < 3) continue;
+      const ring = openRing(jb.pts);
+      const [cx, cy] = centroid(ring);
+      items.push({
+        depth: camera.depthOf(cx, cy),
+        draw: () =>
+          drawPrism(ctx, ring, BRIDGE_Z0, BRIDGE_Z1, up, view, cast, {
+            top: t.bridgeTop,
+            sideLit: shade(t.bridgeSide, 1.12),
+            sideDark: t.bridgeSide,
+            ink: t.ink,
+            inkWidth: Math.max(0.14, 0.8 * px),
+          }),
+      });
+    }
+    items.push({
+      depth: camera.depthOf(this.towerPos[0], this.towerPos[1]),
+      draw: () => this.drawSignatureControlTower(ctx, camera, palette, cast, "body"),
+    });
+    items.sort((a, b) => a.depth - b.depth);
+    for (const it of items) it.draw();
+  }
+
+  private drawBuilding(
+    ctx: CanvasRenderingContext2D,
+    camera: DioramaCamera,
+    palette: ResolvedMapPalette,
+    cast: ShadowCast,
+    b: ExtrudedAirportBuilding,
+    t: ReturnType<AirportMapLayer["tones"]>,
+    px: number
   ): void {
     const up = camera.upVector();
     const view = camera.towardViewer();
     const night = palette.night;
+    const h = b.height;
+    const ux = up.ux * h;
+    const uy = up.uy * h;
+    const pts = b.pts;
+    const inkWidth = Math.max(0.3, px);
 
-    const sorted = [...this.buildings].sort(
-      (a, b) => camera.depthOf(a.cx, a.cy) - camera.depthOf(b.cx, b.cy)
-    );
+    const wallLit = b.glass ? t.glassLit : b.isTerminal ? t.plainWall : shade(palette.building, 0.96);
+    const wallDark = b.glass ? t.glassDark : b.isTerminal ? shade(t.plainWall, 0.84) : shade(palette.building, 0.74);
+    const mullions: number[] = [];
+    const detail = b.glass && camera.zoom >= 0.45;
 
-    const wallBase = palette.building;
-    const roofBase = palette.buildingRoof;
-    const wallLight = shade(wallBase, 0.96);
-    const wallDark = shade(wallBase, 0.74);
+    const ccw = signedArea(pts) > 0;
+    ctx.lineJoin = "round";
+    for (let i = 0; i < pts.length; i++) {
+      const a = pts[i];
+      const c = pts[(i + 1) % pts.length];
+      const ex = c[0] - a[0];
+      const ey = c[1] - a[1];
+      const nx = ccw ? ey : -ey;
+      const ny = ccw ? -ex : ex;
+      if (nx * view.vx + ny * view.vy <= 0) continue;
 
-    for (const b of sorted) {
-      const h = b.height;
-      const ux = up.ux * h;
-      const uy = up.uy * h;
-      const pts = b.pts;
-      if (pts.length < 3) continue;
-
-      // Ground cast shadow following sun.ts
-      const shX = cast.dx * h;
-      const shY = cast.dy * h;
-      ctx.beginPath();
-      for (let i = 0; i < pts.length; i++) {
-        const px = pts[i][0] + shX;
-        const py = pts[i][1] + shY;
-        if (i === 0) ctx.moveTo(px, py);
-        else ctx.lineTo(px, py);
-      }
-      ctx.closePath();
-      ctx.fillStyle = palette.buildingShadow;
-      ctx.globalAlpha = 0.34 * cast.strength;
-      ctx.fill();
-      ctx.globalAlpha = 1;
-
-      const ccw = signedArea(pts) > 0;
-      for (let i = 0; i < pts.length; i++) {
-        const a = pts[i];
-        const c = pts[(i + 1) % pts.length];
-        const ex = c[0] - a[0];
-        const ey = c[1] - a[1];
-        const nx = ccw ? ey : -ey;
-        const ny = ccw ? -ex : ex;
-        if (nx * view.vx + ny * view.vy <= 0) continue;
-
-        const len = Math.hypot(ex, ey) || 1;
-        const sunDot = (-nx * cast.dx - ny * cast.dy) / len;
-        ctx.fillStyle = b.isTerminal
-          ? night > 0.45
-            ? sunDot > 0
-              ? "#2E435E"
-              : "#23344A"
-            : sunDot > 0
-              ? "#DDD7CC"
-              : "#C3BCB0"
-          : sunDot > 0
-            ? wallLight
-            : wallDark;
+      const len = Math.hypot(ex, ey) || 1;
+      const lit = (-nx * cast.dx - ny * cast.dy) / len > 0;
+      const band = (k0: number, k1: number, color: string): void => {
         ctx.beginPath();
-        ctx.moveTo(a[0], a[1]);
-        ctx.lineTo(c[0], c[1]);
-        ctx.lineTo(c[0] + ux, c[1] + uy);
-        ctx.lineTo(a[0] + ux, a[1] + uy);
+        ctx.moveTo(a[0] + ux * k0, a[1] + uy * k0);
+        ctx.lineTo(c[0] + ux * k0, c[1] + uy * k0);
+        ctx.lineTo(c[0] + ux * k1, c[1] + uy * k1);
+        ctx.lineTo(a[0] + ux * k1, a[1] + uy * k1);
         ctx.closePath();
+        ctx.fillStyle = color;
         ctx.fill();
-
-        // Warm-cyan architectural glass concourse bands on T1 / T2 / Concourse at night
-        if (night > 0.22 && b.isTerminal && len >= 14) {
-          ctx.fillStyle = `rgba(195, 232, 255, ${(0.56 * night).toFixed(2)})`;
-          ctx.beginPath();
-          ctx.moveTo(a[0] + ux * 0.22, a[1] + uy * 0.22);
-          ctx.lineTo(c[0] + ux * 0.22, c[1] + uy * 0.22);
-          ctx.lineTo(c[0] + ux * 0.74, c[1] + uy * 0.74);
-          ctx.lineTo(a[0] + ux * 0.74, a[1] + uy * 0.74);
-          ctx.closePath();
-          ctx.fill();
+      };
+      band(0, 1, lit ? wallLit : wallDark);
+      if (b.glass) {
+        band(0, 0.13, lit ? t.base : shade(t.base, 0.84));
+        band(0.62, 1, lit ? t.fascia : shade(t.fascia, 0.86));
+        // Lit concourse glazing at night
+        if (night > 0.22 && len >= 14) {
+          band(0.16, 0.58, `rgba(255, 220, 160, ${(0.5 * night).toFixed(2)})`);
+        }
+        if (detail && len >= 9) {
+          const count = Math.floor(len / 7.5);
+          for (let k = 1; k <= count; k++) {
+            const f = k / (count + 1);
+            const mx = a[0] + ex * f;
+            const my = a[1] + ey * f;
+            mullions.push(mx + ux * 0.13, my + uy * 0.13, mx + ux * 0.62, my + uy * 0.62);
+          }
+          mullions.push(a[0] + ux * 0.37, a[1] + uy * 0.37, c[0] + ux * 0.37, c[1] + uy * 0.37);
+          mullions.push(a[0] + ux * 0.62, a[1] + uy * 0.62, c[0] + ux * 0.62, c[1] + uy * 0.62);
         }
       }
+      // Wall corner line
+      ctx.strokeStyle = t.ink;
+      ctx.globalAlpha = 0.5;
+      ctx.lineWidth = inkWidth;
+      ctx.beginPath();
+      ctx.moveTo(a[0], a[1]);
+      ctx.lineTo(a[0] + ux, a[1] + uy);
+      ctx.moveTo(c[0], c[1]);
+      ctx.lineTo(c[0] + ux, c[1] + uy);
+      ctx.moveTo(a[0], a[1]);
+      ctx.lineTo(c[0], c[1]);
+      ctx.stroke();
+      ctx.globalAlpha = 1;
+    }
+    if (mullions.length > 0) {
+      ctx.strokeStyle = night > 0.45 ? "rgba(10, 22, 36, 0.6)" : "rgba(18, 62, 86, 0.55)";
+      ctx.lineWidth = Math.max(0.22, 0.75 * px);
+      ctx.beginPath();
+      for (let i = 0; i < mullions.length; i += 4) {
+        ctx.moveTo(mullions[i], mullions[i + 1]);
+        ctx.lineTo(mullions[i + 2], mullions[i + 3]);
+      }
+      ctx.stroke();
+    }
 
-      // Roof cap with architectural skylight glow for T1/T2/Concourse
+    // Roof
+    const roofPath = (): void => {
       ctx.beginPath();
       for (let i = 0; i < pts.length; i++) {
-        const px = pts[i][0] + ux;
-        const py = pts[i][1] + uy;
-        if (i === 0) ctx.moveTo(px, py);
-        else ctx.lineTo(px, py);
+        if (i === 0) ctx.moveTo(pts[i][0] + ux, pts[i][1] + uy);
+        else ctx.lineTo(pts[i][0] + ux, pts[i][1] + uy);
       }
       ctx.closePath();
-      ctx.fillStyle = b.isTerminal
-        ? night > 0.45
-          ? "#3A5270"
-          : "#ECE9E2"
-        : shade(roofBase, 0.92 + b.seed * 0.14);
-      ctx.fill();
-      ctx.strokeStyle = b.isTerminal
-        ? night > 0.45
-          ? "#6F94BD"
-          : "#B9B1A2"
-        : shade(roofBase, 0.78);
-      ctx.lineWidth = b.isTerminal ? 1.6 : 0.9;
-      ctx.stroke();
+    };
+    roofPath();
+    ctx.fillStyle = b.glass
+      ? t.roof
+      : b.isTerminal
+        ? t.plainRoof
+        : shade(palette.buildingRoof, 0.92 + b.seed * 0.14);
+    ctx.fill();
 
-      // Subtle terminal roof skylight spine along the building centroid
-      if (b.isTerminal) {
-        ctx.save();
-        ctx.clip();
-        ctx.strokeStyle =
-          night > 0.45 ? "rgba(145, 205, 255, 0.28)" : "rgba(255, 255, 255, 0.55)";
-        ctx.lineWidth = 4;
-        for (let k = -4; k <= 4; k++) {
-          ctx.beginPath();
-          ctx.moveTo(b.cx + ux - 500, b.cy + uy + k * 42);
-          ctx.lineTo(b.cx + ux + 500, b.cy + uy + k * 42);
-          ctx.stroke();
+    if (b.glass || b.isTerminal) {
+      // Parapet: a darker band just inside the roof edge
+      ctx.save();
+      ctx.clip();
+      ctx.strokeStyle = b.glass ? t.roofBand : shade(t.plainRoof, 0.9);
+      ctx.lineWidth = Math.min(7, Math.max(3.2, 2.4 * px));
+      roofPath();
+      ctx.stroke();
+      ctx.restore();
+    }
+
+    if (b.roofCells.length > 0 && camera.zoom >= 0.3) {
+      const kinds: Array<[0 | 1, string, number, number]> = [
+        [0, t.panel, 5.6, 3.6],
+        [1, t.skylight, 4.2, 2.4],
+      ];
+      for (const [kind, color, hl, hw] of kinds) {
+        ctx.fillStyle = color;
+        ctx.beginPath();
+        for (const c of b.roofCells) {
+          if (c.kind !== kind) continue;
+          const lx = c.ux * hl;
+          const ly = c.uy * hl;
+          const wx = -c.uy * hw;
+          const wy = c.ux * hw;
+          const x = c.x + ux;
+          const y = c.y + uy;
+          ctx.moveTo(x + lx + wx, y + ly + wy);
+          ctx.lineTo(x + lx - wx, y + ly - wy);
+          ctx.lineTo(x - lx - wx, y - ly - wy);
+          ctx.lineTo(x - lx + wx, y - ly + wy);
+          ctx.closePath();
         }
-        ctx.restore();
+        ctx.fill();
+      }
+      if (camera.zoom >= 1.1) {
+        // Panel seams
+        ctx.strokeStyle = shade(t.panel, 1.28);
+        ctx.lineWidth = Math.max(0.12, 0.6 * px);
+        ctx.beginPath();
+        for (const c of b.roofCells) {
+          if (c.kind !== 0) continue;
+          const x = c.x + ux;
+          const y = c.y + uy;
+          for (const k of [-0.5, 0, 0.5]) {
+            ctx.moveTo(x + c.ux * 5.6 * k * 1.3 - c.uy * 3.6, y + c.uy * 5.6 * k * 1.3 + c.ux * 3.6);
+            ctx.lineTo(x + c.ux * 5.6 * k * 1.3 + c.uy * 3.6, y + c.uy * 5.6 * k * 1.3 - c.ux * 3.6);
+          }
+          ctx.moveTo(x - c.ux * 5.6, y - c.uy * 5.6);
+          ctx.lineTo(x + c.ux * 5.6, y + c.uy * 5.6);
+        }
+        ctx.stroke();
+      }
+      if (camera.zoom >= 0.5) {
+        const unitStyle = {
+          top: t.unit,
+          sideLit: shade(t.unit, 0.86),
+          sideDark: shade(t.unit, 0.68),
+          ink: t.ink,
+          inkWidth: Math.max(0.12, 0.6 * px),
+        };
+        for (const c of b.roofCells) {
+          if (c.kind !== 2) continue;
+          drawPrism(ctx, boxRing(c.x, c.y, c.ux, c.uy, 5.5, 3.6), h, h + 2.4, up, view, cast, unitStyle);
+        }
       }
     }
+
+    // Outline
+    roofPath();
+    ctx.strokeStyle = t.ink;
+    ctx.globalAlpha = b.glass || b.isTerminal ? 0.85 : 0.5;
+    ctx.lineWidth = inkWidth;
+    ctx.stroke();
+    ctx.globalAlpha = 1;
   }
 
   /** Pick an airfield landmark (Control Tower or extruded terminal/hangar) for callout inspection. */
