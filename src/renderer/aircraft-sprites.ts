@@ -1,3 +1,4 @@
+import { AIRLINE_LIVERIES, identifyAirline, drawTailPattern } from "./diorama/airline-liveries";
 import type { DioramaCamera } from "../core/camera";
 import { quantisePpm, sharedModelSprites } from "./models/sprites";
 import { drawBeam, drawLampAt, lampLevel } from "./diorama/lights";
@@ -15,7 +16,8 @@ interface AircraftHitTarget {
   radius: number;
 }
 
-interface AirlineLivery {
+export interface AirlineLivery {
+  pattern?: number;
   fuselage: string;
   belly: string;
   tail: string;
@@ -24,7 +26,9 @@ interface AirlineLivery {
   engine: string;
 }
 
-function getAirlineLivery(callsign: string, airline: string): AirlineLivery {
+export function getAirlineLivery(callsign: string, airline: string): AirlineLivery {
+  const known = identifyAirline(callsign, airline);
+  if (known) return AIRLINE_LIVERIES[known];
   const cs = callsign.toUpperCase();
   const al = airline.toLowerCase();
   if (cs.startsWith("KAL") || al.includes("korean")) {
@@ -187,7 +191,7 @@ function getAirlineLivery(callsign: string, airline: string): AirlineLivery {
       engine: "#05164D",
     };
   }
-  if (cs.startsWith("ANA") || al.includes("ana")) {
+  if (cs.startsWith("ANA") || (al.includes("all nippon") || al === "ana")) {
     return {
       fuselage: "#FFFFFF",
       belly: "#D5DFE9",
@@ -431,6 +435,7 @@ export class AircraftSpriteRenderer {
               wings: livery.wings,
               engine: livery.engine,
             },
+            tailPattern: livery.pattern,
             livery: `${livery.fuselage}${livery.tail}${livery.tailAccent}${livery.engine}`,
             night: palette.night > 0.35,
             lit: true,
@@ -550,13 +555,7 @@ export class AircraftSpriteRenderer {
       ctx.lineWidth = 0.8;
       ctx.stroke();
 
-      // Raised airline vertical tail fin + accent stripe
-      ctx.fillStyle = livery.tail;
-      ctx.beginPath();
-      ctx.roundRect(-size * 0.88, -size * 0.10, size * 0.34, size * 0.20, 1.5);
-      ctx.fill();
-      ctx.fillStyle = livery.tailAccent;
-      ctx.fillRect(-size * 0.76, -size * 0.08, size * 0.11, size * 0.16);
+      drawTailPattern(ctx, livery.pattern ?? 0, -size * 0.88, -size * 0.10, size * 0.34, size * 0.20, livery.tail, livery.tailAccent);
 
       // Cockpit windshield visor
       ctx.fillStyle = "#162638";

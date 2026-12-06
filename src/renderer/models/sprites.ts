@@ -11,6 +11,7 @@ export type Sprite = HTMLCanvasElement | OffscreenCanvas;
 
 export interface SpriteRequest {
   /** Direction the model's nose points, in screen-ground axes (radians, 0 = screen right, clockwise). */
+  tailPattern?: number;
   angle: number;
   /** Camera ground compression cos(tilt) and height lift sin(tilt). */
   pitch: number;
@@ -48,14 +49,20 @@ uniform vec3 uScale;
 uniform vec2 uRot;
 uniform vec2 uView;
 uniform float uInvRadius;
-uniform float uShadow;
-uniform float uNight;
+uniform mediump float uShadow;
+uniform mediump float uNight;
 uniform float uLit;
 uniform vec3 uColors[24];
 uniform float uKinds[24];
-varying vec4 vColor;
+uniform vec4 uTailBounds;
+uniform vec2 uTailSlots;
+varying mediump vec2 vTailUV;
+varying mediump float vTail;
+varying mediump vec4 vColor;
 void main() {
   vec3 p = (uMin + (aPos + 32767.0) / 65534.0 * uSize) * uScale;
+  vTailUV = vec2((p.x / uScale.x - uTailBounds.x) / uTailBounds.z, (p.z / uScale.z - uTailBounds.y) / uTailBounds.w);
+  vTail = (abs(aSlot - uTailSlots.x) < 0.1 || abs(aSlot - uTailSlots.y) < 0.1) ? 1.0 : 0.0;
   float height = p.z;
   if (uShadow > 0.5) { p.x += 0.0; p.z = 0.0; }
   // Model +X forward, +Y left -> screen-ground axes (x right, y toward the viewer).
@@ -95,8 +102,64 @@ void main() {
 
 const FS = `
 precision mediump float;
-varying vec4 vColor;
-void main() { gl_FragColor = vec4(vColor.rgb * vColor.a, vColor.a); }`;
+varying mediump vec4 vColor;
+varying mediump vec2 vTailUV;
+varying mediump float vTail;
+uniform float uPattern;
+uniform mediump float uShadow;
+uniform mediump float uNight;
+uniform vec3 uTailBase;
+uniform vec3 uTailAccent;
+void main() {
+  vec3 c = vColor.rgb;
+  if (uPattern > 0.5 && vTail > 0.99 && uShadow < 0.5) {
+    vec2 uv = vTailUV;
+    // Fin bounding coordinates. Same pattern on both physical sides; camera rotates the mesh.
+    vec2 q = (uv - vec2(0.49, 0.52)) / vec2(0.23, 0.30);
+    float d = length(q);
+    vec3 ink = uTailBase;
+    if (uPattern < 1.5) { // navy Taegeuk approximation, two offset lobes
+      if (d < 1.0 && (q.y > 0.0 || length(q-vec2(-0.4,0.0)) < 0.6)) ink = uTailAccent;
+      if (length(q-vec2(0.4,0.0)) < 0.40) ink = uTailBase;
+    } else if (uPattern < 2.5) { // Asiana saekdong diagonal ribbons
+      float t = uv.x + uv.y * 0.55;
+      if (t > .55) ink = vec3(.90,.10,.17);
+      if (t > .82) ink = vec3(1.0,.73,.07);
+      if (t > 1.07) ink = vec3(.12,.33,.61);
+    } else if (uPattern < 3.5) { // Emirates UAE flag, red leading edge
+      ink = uv.y > .66 ? vec3(0.0,.60,.28) : uv.y > .33 ? vec3(1.0) : vec3(.03);
+      if (uv.x > .72 + .12*uv.y) ink = uTailAccent;
+    } else if (uPattern < 4.5) { // BA flowing Union flag cue, not rectangular flag art
+      float t = uv.y - .60*uv.x;
+      if (abs(t-.13) < .14 || abs(uv.y+.55*uv.x-.82) < .09) ink = vec3(1.0);
+      if (abs(t-.13) < .065) ink = uTailAccent;
+    } else if (uPattern < 5.5 || (uPattern > 7.5 && uPattern < 8.5)) {
+      // JAL red circular crane / LH white or classic yellow crane in ring. Geometric approximation.
+      if (d < 1.0 && d > .78) ink = uTailAccent;
+      if (abs(q.y-.25*abs(q.x)) < .13 && abs(q.x) < .78) ink = uTailAccent;
+      if (length(q-vec2(.22,.16)) < .18) ink = uTailAccent;
+    } else if (uPattern < 6.5) { // ANA white angled lettering cue plus cyan stripe
+      if (uv.x + uv.y*.25 > .80) ink = uTailAccent;
+      if (uv.y > .36 && uv.y < .62 && mod(uv.x*12.0+uv.y*3.0, 2.0) < .6) ink = vec3(1.0);
+    } else if (uPattern < 7.5) { // AF diagonal tricolour
+      float t = uv.x + uv.y*.42;
+      if (t > .40 && t < .65) ink = vec3(.0,.12,.35);
+      if (t > .72 && t < .89) ink = uTailAccent;
+    } else if (uPattern < 9.5) { // Delta red widget
+      if (uv.y > .20 && uv.y < .87 && abs(uv.x-.50) < (.90-uv.y)*.43) ink = uTailAccent;
+    } else if (uPattern < 10.5) { // one of JetBlue's many patterned tails, stylised mosaic
+      if (mod(floor(uv.x*7.0)+floor(uv.y*6.0),3.0) < 1.0) ink = uTailAccent;
+    } else if (uPattern < 11.5) { // American red/white stripes and blue field
+      ink = mod(floor(uv.y*10.0),2.0) < 1.0 ? uTailAccent : vec3(.95);
+      if (uv.x > .52 && uv.y > .42) ink = vec3(.08,.28,.55);
+    } else { // United globe grid
+      if (d < 1.0 && (abs(mod(q.x*4.0,1.0)-.5)<.12 || abs(mod(q.y*4.0,1.0)-.5)<.12)) ink = uTailAccent;
+    }
+    float shade = uNight > .5 ? .45 : .88;
+    c = ink * shade;
+  }
+  gl_FragColor = vec4(c * vColor.a, vColor.a);
+}`;
 
 const MAX_SLOTS = 24;
 const SUPERSAMPLE = 2;
@@ -165,6 +228,7 @@ export class ModelSprites {
     const key = [
       name,
       req.livery ?? "",
+      req.tailPattern ?? 0,
       bucket,
       buckets,
       Math.round(req.pitch * 50),
@@ -232,7 +296,7 @@ export class ModelSprites {
       gl.bindAttribLocation(program, 2, "aSlot");
       gl.linkProgram(program);
       if (!gl.getProgramParameter(program, gl.LINK_STATUS)) throw new Error(gl.getProgramInfoLog(program) ?? "link");
-      for (const u of ["uMin", "uSize", "uScale", "uRot", "uView", "uInvRadius", "uShadow", "uNight", "uLit", "uColors", "uKinds"]) {
+      for (const u of ["uMin", "uSize", "uScale", "uRot", "uView", "uInvRadius", "uShadow", "uNight", "uLit", "uColors", "uKinds", "uTailBounds", "uTailSlots", "uPattern", "uTailBase", "uTailAccent"]) {
         this.uniforms[u] = gl.getUniformLocation(program, u);
       }
       canvas.addEventListener("webglcontextlost", () => {
@@ -312,6 +376,23 @@ export class ModelSprites {
       colors.set(rgb, i * 3);
       kinds[i] = slot.kind === "glass" ? 1 : slot.kind === "light" ? 2 : slot.kind === "dark" ? 3 : 0;
     });
+    // Derive fin bounds from existing tail material slots, never enlarge/rebuild the airframe.
+    const tailSlots = model.slots.map((slot, i) => slot.name === "tail" || slot.name === "tailAccent" ? i : -1).filter(i => i >= 0);
+    let x0 = Infinity, z0 = Infinity, x1 = -Infinity, z1 = -Infinity;
+    const view = new DataView(model.vertices.buffer, model.vertices.byteOffset, model.vertices.byteLength);
+    for (let i = 0; i < model.vertexCount && req.tailPattern; i++) {
+      const at = i * LDM_STRIDE;
+      if (!tailSlots.includes(view.getUint8(at + 9))) continue;
+      const x = model.min[0] + (view.getInt16(at, true) + 32767) / 65534 * size[0];
+      const z = model.min[2] + (view.getInt16(at + 4, true) + 32767) / 65534 * size[2];
+      x0 = Math.min(x0, x); x1 = Math.max(x1, x); z0 = Math.min(z0, z); z1 = Math.max(z1, z);
+    }
+    const hasFin = Number.isFinite(x0) && x1 > x0 && z1 > z0;
+    gl.uniform4f(u.uTailBounds, hasFin ? x0 : 0, hasFin ? z0 : 0, hasFin ? x1 - x0 : 1, hasFin ? z1 - z0 : 1);
+    gl.uniform2f(u.uTailSlots, tailSlots[0] ?? -1, tailSlots[1] ?? -1);
+    gl.uniform1f(u.uPattern, hasFin ? req.tailPattern ?? 0 : 0);
+    gl.uniform3fv(u.uTailBase, hexToRgb(req.colors?.tail ?? "#FFFFFF"));
+    gl.uniform3fv(u.uTailAccent, hexToRgb(req.colors?.tailAccent ?? "#FFFFFF"));
     gl.uniform3fv(u.uColors, colors);
     gl.uniform1fv(u.uKinds, kinds);
 
