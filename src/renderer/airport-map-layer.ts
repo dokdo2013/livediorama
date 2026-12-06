@@ -376,7 +376,16 @@ export class AirportMapLayer {
     const sfoCenterY = this.towerPos[1];
 
     const open = this.jetBridges.filter((j) => !j.closed).map((j) => j.pts);
-    for (const b of open) this.bridgeLines.push(b);
+    // Mapped bridges often start inside the terminal outline: keep only the part outside the walls.
+    const walls = this.buildings.filter((b) => b.isTerminal).map((b) => b.pts);
+    for (const b of open) {
+      const outside = b.map((p) => !walls.some((w) => pointInPolygon(p[0], p[1], w)));
+      const first = outside.indexOf(true);
+      const last = outside.lastIndexOf(true);
+      if (first < 0) continue;
+      const kept = b.slice(first, last + 1);
+      if (kept.length >= 2) this.bridgeLines.push(kept);
+    }
     const plans = planStands({
       bridges: open,
       gates: this.gates,
@@ -499,27 +508,27 @@ export class AirportMapLayer {
     const m = (day: string, night: string): string => mixHex(day, night, k);
     return {
       k,
-      land: m("#BDB89B", "#1C2635"),
+      land: m("#C9C2A6", "#1C2635"),
       grass: m("#7F9440", "#182C2B"),
       apron: m("#E3BE9F", "#253044"),
       apronEdge: m("#C9A283", "#34445C"),
       asphalt: m("#66686A", "#1A2433"),
       shoulder: m("#7F807E", "#222E40"),
       parking: m("#8A8B88", "#1E2838"),
-      taxiLine: m("#F5C518", "#C9A23A"),
-      paint: m("#FBF7F0", "#8E9BB0"),
+      taxiLine: m("#F5C518", "#7A6A34"),
+      paint: m("#FBF7F0", "#5E6A7E"),
       boxFill: m("#FFEBE0", "#3A3540"),
       boxEdge: m("#F0452E", "#8C3A34"),
       roof: m("#FCECDC", "#3A5270"),
       roofBand: m("#E3CFBA", "#31465F"),
       plainRoof: m("#E6E2DA", "#34485F"),
       plainWall: m("#D8D2C6", "#2A3B52"),
-      glassLit: m("#35A7D2", "#2E435E"),
-      glassDark: m("#2A7697", "#23344A"),
+      glassLit: m("#3E96B8", "#2E435E"),
+      glassDark: m("#2C6F8C", "#23344A"),
       fascia: m("#EFE2D3", "#3D5573"),
       base: m("#B9AFA2", "#1E2B3D"),
       panel: m("#444C5C", "#18212E"),
-      skylight: m("#97AAB5", "#6FA6CC"),
+      skylight: m("#97AAB5", "#4F7696"),
       unit: m("#C9CCD0", "#4A5C76"),
       ink: m("#24292F", "#0A1019"),
       bridgeTop: m("#DCDDDC", "#5A7396"),
@@ -762,7 +771,7 @@ export class AirportMapLayer {
       ctx.strokeStyle = t.taxiLine;
       ctx.lineWidth = Math.max(0.7, 1.3 * px);
       ctx.beginPath();
-      ctx.moveTo(s.x - fx * (f.halfLen + 30), s.y - fy * (f.halfLen + 30));
+      ctx.moveTo(s.x - fx * (f.halfLen + 6), s.y - fy * (f.halfLen + 6));
       ctx.lineTo(noseX, noseY);
       ctx.stroke();
 
@@ -770,8 +779,8 @@ export class AirportMapLayer {
       ctx.strokeStyle = t.paint;
       ctx.lineWidth = Math.max(0.8, 1.4 * px);
       ctx.beginPath();
-      ctx.moveTo(noseX + lx * 3.6, noseY + ly * 3.6);
-      ctx.lineTo(noseX - lx * 3.6, noseY - ly * 3.6);
+      ctx.moveTo(noseX + lx * 2.6, noseY + ly * 2.6);
+      ctx.lineTo(noseX - lx * 2.6, noseY - ly * 2.6);
       ctx.stroke();
 
       // Wingtip clearance ticks
@@ -809,10 +818,12 @@ export class AirportMapLayer {
   /** Building, bridge shadows as one swept shape per footprint, so tall blocks leave no gap at the base. */
   private drawGroundShadows(ctx: CanvasRenderingContext2D, cast: ShadowCast): void {
     ctx.save();
-    ctx.fillStyle = `rgba(48, 32, 24, ${(0.3 * cast.strength).toFixed(3)})`;
+    // A low sun would smear shadows across the whole apron: cap them near the object's own height.
+    const reach = Math.min(1, 1.1 / Math.max(0.01, Math.hypot(cast.dx, cast.dy)));
+    ctx.fillStyle = `rgba(30, 36, 50, ${(0.24 * cast.strength).toFixed(3)})`;
     for (const b of this.buildings) {
-      const sx = cast.dx * b.height;
-      const sy = cast.dy * b.height;
+      const sx = cast.dx * b.height * reach;
+      const sy = cast.dy * b.height * reach;
       if (Math.abs(sx) + Math.abs(sy) < 0.3) continue;
       const pts = b.pts;
       const n = pts.length;
@@ -847,11 +858,11 @@ export class AirportMapLayer {
     }
 
     // Boarding bridges
-    ctx.strokeStyle = `rgba(48, 32, 24, ${(0.26 * cast.strength).toFixed(3)})`;
+    ctx.strokeStyle = `rgba(30, 36, 50, ${(0.22 * cast.strength).toFixed(3)})`;
     ctx.lineWidth = 3.6;
     ctx.lineCap = "round";
     ctx.lineJoin = "round";
-    const lift = BRIDGE_Z1;
+    const lift = BRIDGE_Z1 * reach;
     ctx.beginPath();
     for (const line of this.bridgeLines) {
       for (let i = 0; i < line.length; i++) {
@@ -1072,8 +1083,6 @@ export class AirportMapLayer {
     ctx.beginPath();
     for (const p of [
       [longest.a[0] + (longest.b[0] - longest.a[0]) * 0.72, longest.a[1] + (longest.b[1] - longest.a[1]) * 0.72],
-      line[0],
-      line[line.length - 1],
     ]) {
       ctx.moveTo(p[0], p[1]);
       ctx.lineTo(p[0] + up.ux * BRIDGE_Z0, p[1] + up.uy * BRIDGE_Z0);
@@ -1088,15 +1097,27 @@ export class AirportMapLayer {
       drawPrism(ctx, ring, BRIDGE_Z0, BRIDGE_Z1, up, view, cast, style);
     }
 
-    // Rotundas at every joint and both ends
-    for (const p of line) {
+    // Rotundas at both ends and at real bends only
+    for (let i = 0; i < line.length; i++) {
+      const p = line[i];
+      if (i > 0 && i < line.length - 1) {
+        const a = line[i - 1];
+        const c = line[i + 1];
+        const turn = Math.abs(
+          Math.atan2(
+            (p[0] - a[0]) * (c[1] - p[1]) - (p[1] - a[1]) * (c[0] - p[0]),
+            (p[0] - a[0]) * (c[0] - p[0]) + (p[1] - a[1]) * (c[1] - p[1])
+          )
+        );
+        if (turn < 0.3) continue;
+      }
       const bx = p[0] + up.ux * BRIDGE_Z0;
       const by = p[1] + up.uy * BRIDGE_Z0;
       const tx = p[0] + up.ux * (BRIDGE_Z1 + 0.3);
       const ty = p[1] + up.uy * (BRIDGE_Z1 + 0.3);
       ctx.strokeStyle = t.bridgeSide;
       ctx.lineCap = "round";
-      ctx.lineWidth = 4.6;
+      ctx.lineWidth = 3.9;
       ctx.beginPath();
       ctx.moveTo(bx, by);
       ctx.lineTo(tx, ty);
@@ -1105,7 +1126,7 @@ export class AirportMapLayer {
       ctx.strokeStyle = t.ink;
       ctx.lineWidth = inkWidth;
       ctx.beginPath();
-      ctx.arc(tx, ty, 2.3, 0, Math.PI * 2);
+      ctx.arc(tx, ty, 1.95, 0, Math.PI * 2);
       ctx.fill();
       ctx.stroke();
     }
@@ -1469,7 +1490,7 @@ export class AirportMapLayer {
   ): void {
     const candidates: LabelCandidate[] = [];
     ctx.save();
-    ctx.font = '600 11px "IBM Plex Sans", "IBM Plex Sans KR", sans-serif';
+    ctx.font = '600 12px "IBM Plex Sans", "IBM Plex Sans KR", sans-serif';
     for (const lm of this.landmarks) {
       const z =
         lm.kind === "station"
@@ -1500,7 +1521,7 @@ export class AirportMapLayer {
     ctx.textBaseline = "middle";
     // Plain text with a halo: no box, so labels do not cover the model underneath.
     ctx.lineJoin = "round";
-    ctx.lineWidth = 3;
+    ctx.lineWidth = 3.6;
     ctx.strokeStyle = palette.labelHalo;
     ctx.fillStyle = palette.labelText;
     for (const lbl of placed) {
@@ -1607,10 +1628,10 @@ export class AirportMapLayer {
       band(0, 1, lit ? wallLit : wallDark);
       if (b.glass) {
         band(0, 0.13, lit ? t.base : shade(t.base, 0.84));
-        band(0.84, 1, lit ? t.fascia : shade(t.fascia, 0.86));
+        band(0.62, 1, lit ? t.fascia : shade(t.fascia, 0.86));
         // Lit concourse glazing at night
         if (night > 0.22 && len >= 14) {
-          band(0.2, 0.76, `rgba(195, 232, 255, ${(0.5 * night).toFixed(2)})`);
+          band(0.16, 0.58, `rgba(255, 220, 160, ${(0.5 * night).toFixed(2)})`);
         }
         if (detail && len >= 9) {
           const count = Math.floor(len / 7.5);
@@ -1618,9 +1639,10 @@ export class AirportMapLayer {
             const f = k / (count + 1);
             const mx = a[0] + ex * f;
             const my = a[1] + ey * f;
-            mullions.push(mx + ux * 0.13, my + uy * 0.13, mx + ux * 0.84, my + uy * 0.84);
+            mullions.push(mx + ux * 0.13, my + uy * 0.13, mx + ux * 0.62, my + uy * 0.62);
           }
-          mullions.push(a[0] + ux * 0.5, a[1] + uy * 0.5, c[0] + ux * 0.5, c[1] + uy * 0.5);
+          mullions.push(a[0] + ux * 0.37, a[1] + uy * 0.37, c[0] + ux * 0.37, c[1] + uy * 0.37);
+          mullions.push(a[0] + ux * 0.62, a[1] + uy * 0.62, c[0] + ux * 0.62, c[1] + uy * 0.62);
         }
       }
       // Wall corner line

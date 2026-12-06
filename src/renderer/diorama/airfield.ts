@@ -109,11 +109,23 @@ export function planStands(input: StandInput): StandPlan[] {
     const hn = farIsA ? hz : ha;
     if (hf.d < 8 || hf.d > 95) continue;
     if (inAny(far[0], far[1])) continue;
+    // Park square to the wall the bridge leaves from; fall back to the direction away from the nearest wall.
+    let nx = hn.ey;
+    let ny = -hn.ex;
+    const out = (far[0] - hn.x) * nx + (far[1] - hn.y) * ny;
+    if (out < 0) {
+      nx = -nx;
+      ny = -ny;
+    }
+    if (Math.abs(out) < 0.6 * Math.hypot(far[0] - hn.x, far[1] - hn.y)) {
+      nx = (far[0] - hf.x) / hf.d;
+      ny = (far[1] - hf.y) / hf.d;
+    }
     ends.push({
       x: far[0],
       y: far[1],
-      nx: (far[0] - hf.x) / hf.d,
-      ny: (far[1] - hf.y) / hf.d,
+      nx,
+      ny,
       d: hf.d,
       near,
       nearD: hn.d,
@@ -142,6 +154,7 @@ export function planStands(input: StandInput): StandPlan[] {
       const cx = doorX - fx * f.doorF - lx * f.halfW;
       const cy = doorY - fy * f.doorF - ly * f.halfW;
       const probes: Pt[] = [
+        [cx + fx * (f.halfLen + 5), cy + fy * (f.halfLen + 5)],
         [cx + fx * f.halfLen, cy + fy * f.halfLen],
         [cx - fx * 4 + (lx * f.span) / 2, cy - fy * 4 + (ly * f.span) / 2],
         [cx - fx * 4 - (lx * f.span) / 2, cy - fy * 4 - (ly * f.span) / 2],
@@ -150,7 +163,7 @@ export function planStands(input: StandInput): StandPlan[] {
       ];
       if (probes.some(([x, y]) => inAny(x, y))) continue;
       const clash = stands.some(
-        (s) => Math.hypot(s.x - cx, s.y - cy) < 0.5 * (f.span + (s.heavy ? AIRFRAME.heavy.span : AIRFRAME.narrow.span)) * 0.88
+        (s) => Math.hypot(s.x - cx, s.y - cy) < 0.5 * (f.span + (s.heavy ? AIRFRAME.heavy.span : AIRFRAME.narrow.span)) * 1.04
       );
       if (clash) continue;
       stands.push({
@@ -276,20 +289,27 @@ export function planRoofCells(ring: readonly Pt[], seed: number, max = 2400): Ro
   for (let u = minU + stepU / 2; u < maxU; u += stepU, iu++) {
     let iv = 0;
     for (let v = minV + stepV / 2; v < maxV; v += stepV, iv++) {
-      const hb = hash01(Math.floor(iu / 4) * 7.31 + seed * 100, Math.floor(iv / 3) * 3.17);
+      // Arrays of 5 x 3 panels separated by walkways; some blocks stay bare, a few cells carry plant.
+      const aisle = iu % 6 === 5 || iv % 4 === 3;
+      const hb = hash01(Math.floor(iu / 6) * 7.31 + seed * 100, Math.floor(iv / 4) * 3.17);
       const hi = hash01(iu * 1.7 + seed * 10, iv * 2.9);
       let kind: 0 | 1 | 2;
-      if (hi < 0.035) kind = 2;
-      else if (hb < 0.52) kind = 0;
-      else if (hb < 0.62) kind = 1;
+      if (aisle) {
+        if (hi < 0.05) kind = 2;
+        else continue;
+      } else if (hb < 0.62) kind = 0;
       else continue;
       const x = u * ax - v * ay;
       const y = u * ay + v * ax;
       if (!pointInPolygon(x, y, ring)) continue;
       const h = nearestOnPolys([x, y], rings);
       if (!h || h.d < 6.5) continue;
-      const flip = h.ex < 0 || (h.ex === 0 && h.ey < 0) ? -1 : 1;
-      out.push({ x, y, ux: h.ex * flip, uy: h.ey * flip, kind });
+      // Follow the nearest wall, but never flip a quarter turn between two walls of the same wing.
+      const quarter = Math.PI / 2;
+      let rel = Math.atan2(h.ey, h.ex) - Math.atan2(ay, ax);
+      rel -= Math.round(rel / quarter) * quarter;
+      const ang = Math.atan2(ay, ax) + rel;
+      out.push({ x, y, ux: Math.cos(ang), uy: Math.sin(ang), kind });
       if (out.length >= max) return out;
     }
   }

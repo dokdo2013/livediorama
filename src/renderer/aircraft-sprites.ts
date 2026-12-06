@@ -302,7 +302,7 @@ export class AircraftSpriteRenderer {
     });
 
     const candidates: LabelCandidate[] = [];
-    ctx.font = '600 10.5px "IBM Plex Sans", "IBM Plex Sans KR", sans-serif';
+    ctx.font = '600 11.5px "IBM Plex Sans", "IBM Plex Sans KR", sans-serif';
 
     for (const ac of sorted) {
       const visualAltM = ac.onGround ? 3.5 : Math.min(340, 8 + ac.altitudeM * 0.24);
@@ -628,7 +628,7 @@ export class AircraftSpriteRenderer {
 
     const placed = resolveNonOverlappingLabels(candidates, 4);
     ctx.save();
-    ctx.font = '600 10.5px "IBM Plex Sans", "IBM Plex Sans KR", sans-serif';
+    ctx.font = '600 11.5px "IBM Plex Sans", "IBM Plex Sans KR", sans-serif';
     ctx.textAlign = "center";
     ctx.textBaseline = "middle";
     ctx.lineJoin = "round";
