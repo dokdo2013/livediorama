@@ -6,13 +6,13 @@ export interface SeasonState {
   active: SeasonId;
   preference: SeasonPreference;
   isFestive: boolean;
-  snowDensity: number;
   lightWarmth: number;
 }
 
 /**
  * Determines the automatic calendar season.
- * Christmas / Winter Holiday season activates from December 1 through December 28.
+ * Christmas decor (subtle plaza trees & warm garlands only — snowfall is strictly weather-driven)
+ * activates from December 1 through December 28.
  */
 export function detectActiveSeason(date: Date = new Date()): SeasonId {
   const month = date.getMonth() + 1; // 1..12
@@ -34,7 +34,6 @@ export function resolveSeasonState(
     active,
     preference,
     isFestive,
-    snowDensity: isFestive ? 1 : 0,
     lightWarmth: isFestive ? 1 : 0,
   };
 }
@@ -70,8 +69,6 @@ export function cycleSeasonPreference(
   current: SeasonPreference,
   active: SeasonId
 ): SeasonPreference {
-  // Simple two-state feel when user clicks the seasonal toggle:
-  // if festive is currently visible, turn it off; otherwise turn Christmas on.
   if (active === "christmas") return "none";
   return current === "none" ? "christmas" : "christmas";
 }

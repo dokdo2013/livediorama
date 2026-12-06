@@ -197,4 +197,33 @@ export const ko: Record<MessageKey, string> = {
   zoneNamyeongThroat: "남영 방면 분기선",
   zoneGyeongbuTerminal: "경부·영동선 터미널",
   zoneCentralCity: "센트럴시티 (호남선)",
+
+  // Live weather phenomena (METAR)
+  weatherSnow: "눈",
+  weatherRain: "비",
+  weatherSleet: "진눈깨비",
+  weatherFog: "안개",
+
+  // Aviation (Incheon Airport)
+  modeAdsbBadge: "LIVE ADS-B",
+  flightsInView: "항공기",
+  flightsAirborne: "비행·이착륙",
+  flightsOnGround: "지상·주기",
+  aviationLogTitle: "공항 관제 동향 로그",
+  flightCallsign: "편명",
+  flightAircraft: "기종",
+  flightAltitude: "고도",
+  flightGroundSpeed: "대지속도",
+  flightPhase: "비행 단계",
+  flightSquawk: "ICAO24 / 출처",
+  flightPhaseGround: "지상 활주·주기",
+  flightPhaseApproach: "착륙 접근",
+  flightPhaseClimb: "이륙 상승",
+  flightPhaseCruise: "공중 비행",
+  logAdsbLive: "실시간 ADS-B 피드 연결됨 (인천공항 인근 {n}대)",
+  logAdsbFallback: "인천공항 4활주로 운항 리플레이 재생 중 (실시간 ADS-B 20초 갱신)",
+  zoneIcnT1: "제1여객터미널·탑승동",
+  zoneIcnT2: "제2여객터미널 주기장",
+  zoneIcnRunwayWest: "16L/34R · 16R/34L 활주로",
+  zoneIcnRunwayEast: "15L/33R · 15R/33L 활주로",
 };

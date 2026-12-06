@@ -13,13 +13,16 @@ import {
   type CorridorSamplePayload,
   type RenderedCorridorVehicle,
 } from "../core/corridor-entities";
+import { AviationEntityStore, type RenderedAircraft } from "../core/aviation-entities";
 import { OpenWatersAisAdapter } from "../adapters/openwaters-ais";
 import { loadSampleReplay } from "../adapters/replay-adapter";
 import { fetchHarborWeather } from "../adapters/weather-metar";
 import { fetchBerthSchedule } from "../adapters/berth-schedule";
+import { fetchLiveFlights, type SampleFlightsPayload } from "../adapters/adsb-flights";
 import { resolvePalette } from "../renderer/palette";
 import { HarborMapLayer } from "../renderer/map-layer";
 import { UrbanMapLayer, type UrbanMapData } from "../renderer/urban-map-layer";
+import { AirportMapLayer, type AirportMapData } from "../renderer/airport-map-layer";
 import { StaticLayerCache } from "../renderer/diorama/static-cache";
 import { AmbientTraffic, vehicleLabel } from "../renderer/diorama/traffic";
 import { AmbientLife } from "../renderer/diorama/ambient";
@@ -27,7 +30,8 @@ import { drawCallout, type CalloutTarget } from "../renderer/diorama/callout";
 import { shadowCast, sunPosition } from "../renderer/diorama/sun";
 import { VesselRenderer, getEffectiveDimensions } from "../renderer/vessel-sprites";
 import { CorridorSpriteRenderer } from "../renderer/corridor-sprites";
-import { AtmosphereLayer } from "../renderer/atmosphere";
+import { AircraftSpriteRenderer } from "../renderer/aircraft-sprites";
+import { AtmosphereLayer, parseWeatherPhenomena } from "../renderer/atmosphere";
 import { SeasonalOverlayRenderer } from "../renderer/seasonal-overlay";
 import {
   ATLAS_REGION_PRESETS,
@@ -105,6 +109,14 @@ function detectInitialView(): AppViewMode {
   return "scene";
 }
 
+function detectWxOverride(): string | null {
+  if (typeof window !== "undefined") {
+    const wx = new URLSearchParams(window.location.search).get("wx");
+    if (wx) return wx.trim().toUpperCase().slice(0, 16);
+  }
+  return null;
+}
+
 export class LiveDioramaApp {
   private readonly root: HTMLElement;
   private readonly canvas: HTMLCanvasElement;
@@ -125,6 +137,7 @@ export class LiveDioramaApp {
   private worldSelectedId: CatalogSceneId | null = "busan-new-port";
   private worldHovered: WorldAtlasPickResult | null = null;
   private seasonPref: SeasonPreference = loadInitialSeasonPreference();
+  private readonly wxOverride: string | null = detectWxOverride();
 
   private scene: SceneManifest;
   private projection: LocalProjection;
@@ -134,6 +147,8 @@ export class LiveDioramaApp {
   private readonly vesselRenderer: VesselRenderer;
   private readonly corridorStore: CorridorEntityStore;
   private readonly corridorRenderer = new CorridorSpriteRenderer();
+  private readonly aviationStore: AviationEntityStore;
+  private readonly aircraftRenderer = new AircraftSpriteRenderer();
   private readonly atmosphere = new AtmosphereLayer();
   private readonly seasonalOverlay = new SeasonalOverlayRenderer();
   private readonly feed = new HarborEventFeed();
@@ -142,6 +157,7 @@ export class LiveDioramaApp {
   private aisAdapter: OpenWatersAisAdapter;
   private mapLayer: HarborMapLayer | null = null;
   private urbanMapLayer: UrbanMapLayer | null = null;
+  private airportMapLayer: AirportMapLayer | null = null;
   private readonly staticLayer = new StaticLayerCache();
   private dpr = 1;
   private traffic: AmbientTraffic | null = null;
@@ -191,6 +207,7 @@ export class LiveDioramaApp {
     this.vesselStore = new VesselStore(this.projection);
     this.vesselRenderer = new VesselRenderer(this.projection);
     this.corridorStore = new CorridorEntityStore(this.projection);
+    this.aviationStore = new AviationEntityStore(this.projection);
     this.aisAdapter = new OpenWatersAisAdapter({ bbox: this.scene.aisBbox });
 
     this.root.innerHTML = "";
@@ -340,7 +357,9 @@ export class LiveDioramaApp {
   }
 
   async enterLiveScene(sceneId: SceneId): Promise<void> {
-    const switching = sceneId !== this.scene.id || (!this.mapLayer && !this.urbanMapLayer);
+    const switching =
+      sceneId !== this.scene.id ||
+      (!this.mapLayer && !this.urbanMapLayer && !this.airportMapLayer);
     this.appView = "scene";
     this.syncUrlParams();
     this.updateDocumentTitle();
@@ -364,6 +383,10 @@ export class LiveDioramaApp {
     return this.scene.domain === "maritime";
   }
 
+  private isAviationScene(): boolean {
+    return this.scene.domain === "aviation";
+  }
+
   private async loadScene(sceneId: SceneId, announce: boolean, showCover: boolean): Promise<void> {
     const token = ++this.sceneLoadToken;
     this.scene = getSceneManifest(sceneId);
@@ -383,12 +406,14 @@ export class LiveDioramaApp {
     this.vesselStore.resetForScene(this.projection);
     this.vesselRenderer.setProjection(this.projection);
     this.corridorStore.resetForScene(this.projection);
+    this.aviationStore.resetForScene(this.projection);
     this.aisAdapter = new OpenWatersAisAdapter({ bbox: this.scene.aisBbox });
     this.feed.clear();
 
     try {
       if (this.isMaritimeScene()) {
         this.urbanMapLayer = null;
+        this.airportMapLayer = null;
         const [mapRes, replay, berthData] = await Promise.all([
           fetch(this.scene.mapUrl),
           loadSampleReplay(this.scene.sampleReplayUrl),
@@ -400,26 +425,26 @@ export class LiveDioramaApp {
         if (!mapRes.ok) throw new Error(`Map HTTP ${mapRes.status}`);
         const mapData = (await mapRes.json()) as OsmMapData;
 
-      this.mapLayer = new HarborMapLayer(mapData, this.projection, this.scene);
-      this.staticLayer.invalidate();
-      this.traffic = new AmbientTraffic(this.mapLayer.roadChains, this.mapLayer.railChains);
-      const sceneCenter = this.projection.lonLatToWorld(
-        this.scene.defaultCenter.lon,
-        this.scene.defaultCenter.lat
-      );
-      this.ambient = new AmbientLife(
-        this.mapLayer.cranes.map((c): [number, number] => [c.x, c.y]),
-        [sceneCenter.x, sceneCenter.y],
-        Math.max(this.projection.worldBounds.width, this.projection.worldBounds.height)
-      );
-      this.inspect = null;
-      this.vesselStore.setReplayDataset(replay.vessels);
-      if (berthData && berthData.berths.length > 0) {
-        this.vesselStore.setBerthSchedule(berthData.berths);
-      }
-      this.timeEngine.setRecordedAt(replay.recordedAt);
-      this.weather = replay.weather;
-      this.resetCameraToScene();
+        this.mapLayer = new HarborMapLayer(mapData, this.projection, this.scene);
+        this.staticLayer.invalidate();
+        this.traffic = new AmbientTraffic(this.mapLayer.roadChains, this.mapLayer.railChains);
+        const sceneCenter = this.projection.lonLatToWorld(
+          this.scene.defaultCenter.lon,
+          this.scene.defaultCenter.lat
+        );
+        this.ambient = new AmbientLife(
+          this.mapLayer.cranes.map((c): [number, number] => [c.x, c.y]),
+          [sceneCenter.x, sceneCenter.y],
+          Math.max(this.projection.worldBounds.width, this.projection.worldBounds.height)
+        );
+        this.inspect = null;
+        this.vesselStore.setReplayDataset(replay.vessels);
+        if (berthData && berthData.berths.length > 0) {
+          this.vesselStore.setBerthSchedule(berthData.berths);
+        }
+        this.timeEngine.setRecordedAt(replay.recordedAt);
+        this.weather = replay.weather;
+        this.resetCameraToScene();
 
         if (announce) {
           this.feed.pushSystem("logSceneSwitched", { scene: this.getSceneName() });
@@ -428,8 +453,37 @@ export class LiveDioramaApp {
           this.feed.pushSystem("logBerthSynced", { n: berthData.berths.length });
         }
         this.feed.pushSystem("logFallbackNotice");
+      } else if (this.isAviationScene()) {
+        this.mapLayer = null;
+        this.urbanMapLayer = null;
+        const [mapRes, flightsRes] = await Promise.all([
+          fetch(this.scene.mapUrl),
+          fetch(this.scene.sampleFlightsUrl ?? this.scene.sampleReplayUrl),
+        ]);
+        if (token !== this.sceneLoadToken) return;
+        if (!mapRes.ok) throw new Error(`Map HTTP ${mapRes.status}`);
+        const airportData = (await mapRes.json()) as AirportMapData;
+        const flightsPayload = flightsRes.ok
+          ? ((await flightsRes.json()) as SampleFlightsPayload)
+          : null;
+
+        this.airportMapLayer = new AirportMapLayer(airportData, this.projection);
+        this.staticLayer.invalidate();
+        this.aviationStore.setSampleFlights(flightsPayload?.flights ?? []);
+        if (flightsPayload?.recordedAt) {
+          this.timeEngine.setRecordedAt(flightsPayload.recordedAt);
+        }
+        this.timeEngine.setMode("live");
+        this.weather = null;
+        this.resetCameraToScene();
+
+        if (announce) {
+          this.feed.pushSystem("logSceneSwitched", { scene: this.getSceneName() });
+        }
+        this.feed.pushSystem("logAdsbFallback");
       } else {
         this.mapLayer = null;
+        this.airportMapLayer = null;
         const [mapRes, corridorRes] = await Promise.all([
           fetch(this.scene.mapUrl),
           fetch(this.scene.sampleCorridorUrl ?? this.scene.sampleReplayUrl),
@@ -469,6 +523,8 @@ export class LiveDioramaApp {
 
     if (this.isMaritimeScene()) {
       void this.pollLiveAis(token);
+    } else if (this.isAviationScene()) {
+      void this.pollLiveFlights(token);
     }
     void this.pollWeather(token);
   }
@@ -513,8 +569,9 @@ export class LiveDioramaApp {
     if (this.berthPollTimer != null) window.clearInterval(this.berthPollTimer);
 
     this.livePollTimer = window.setInterval(() => {
-      void this.pollLiveAis(this.sceneLoadToken);
-    }, 25_000);
+      if (this.isMaritimeScene()) void this.pollLiveAis(this.sceneLoadToken);
+      else if (this.isAviationScene()) void this.pollLiveFlights(this.sceneLoadToken);
+    }, 20_000);
     this.weatherPollTimer = window.setInterval(() => {
       void this.pollWeather(this.sceneLoadToken);
     }, 300_000);
@@ -542,6 +599,25 @@ export class LiveDioramaApp {
     }
   }
 
+  private async pollLiveFlights(token: number): Promise<void> {
+    if (!this.isAviationScene()) return;
+    const data = await fetchLiveFlights(
+      this.scene.defaultCenter.lat,
+      this.scene.defaultCenter.lon,
+      24
+    );
+    if (token !== this.sceneLoadToken || !data) return;
+    if (data.aircraft.length > 0) {
+      const wasLive = this.liveAvailable;
+      this.liveAvailable = true;
+      this.aviationStore.ingestLiveAircraft(data.aircraft);
+      if (!wasLive) {
+        this.feed.pushSystem("logAdsbLive", { n: data.aircraft.length });
+        this.renderDynamicHud(true);
+      }
+    }
+  }
+
   private async pollBerths(token: number): Promise<void> {
     if (!this.scene.liveBerthsApiUrl && !this.scene.sampleBerthsUrl) return;
     const data = await fetchBerthSchedule(
@@ -565,6 +641,14 @@ export class LiveDioramaApp {
   }
 
   private getBadgeState(): { variant: StatusBadgeVariant; label: string } {
+    if (this.isAviationScene()) {
+      if (this.timeEngine.mode === "replay") {
+        return { variant: "replay", label: t("modeReplayBadge") };
+      }
+      return this.aviationStore.liveCount > 0
+        ? { variant: "live", label: t("modeAdsbBadge") }
+        : { variant: "live", label: t("modeScheduleBadge") };
+    }
     if (!this.isMaritimeScene()) {
       return this.timeEngine.mode === "live"
         ? { variant: "live", label: t("modeScheduleBadge") }
@@ -580,10 +664,14 @@ export class LiveDioramaApp {
   }
 
   private formatWeatherText(): string {
-    if (!this.weather) return "--";
+    const phen = parseWeatherPhenomena(this.weather, this.wxOverride);
     const parts: string[] = [];
-    if (this.weather.tempC != null) parts.push(`${Math.round(this.weather.tempC)}°C`);
-    if (this.weather.windKt != null) parts.push(`${Math.round(this.weather.windKt)} ${t("windUnit")}`);
+    if (this.weather?.tempC != null) parts.push(`${Math.round(this.weather.tempC)}°C`);
+    if (this.weather?.windKt != null) parts.push(`${Math.round(this.weather.windKt)} ${t("windUnit")}`);
+    if (phen.tag === "snow") parts.push(t("weatherSnow"));
+    else if (phen.tag === "sleet") parts.push(t("weatherSleet"));
+    else if (phen.tag === "rain") parts.push(t("weatherRain"));
+    else if (phen.tag === "fog") parts.push(t("weatherFog"));
     return parts.length > 0 ? parts.join(" · ") : "--";
   }
 
@@ -855,24 +943,39 @@ export class LiveDioramaApp {
     }
 
     const isMaritime = this.isMaritimeScene();
+    const isAviation = this.isAviationScene();
     const vessels = this.vesselStore.renderList;
     const corridors = this.corridorStore.renderList;
+    const flights = this.aviationStore.renderList;
 
-    const totalCount = isMaritime ? vessels.length : corridors.length;
+    const totalCount = isMaritime
+      ? vessels.length
+      : isAviation
+        ? flights.length
+        : corridors.length;
     const activeCount = isMaritime
       ? vessels.filter((v) => (v.sog || 0) >= 0.8).length
-      : corridors.filter((c) => c.status !== "boarding").length;
+      : isAviation
+        ? flights.filter((f) => !f.onGround).length
+        : corridors.filter((c) => c.status !== "boarding").length;
     const stoppedCount = Math.max(0, totalCount - activeCount);
 
     const kpiLabels = isMaritime
       ? { total: t("vesselsInView"), active: t("underway"), stopped: t("moored"), log: t("portLogTitle") }
-      : this.scene.domain === "rail"
-        ? { total: t("trainsInView"), active: t("trainsRunning"), stopped: t("trainsBoarding"), log: t("railLogTitle") }
-        : { total: t("busesInView"), active: t("busesRunning"), stopped: t("busesBoarding"), log: t("busLogTitle") };
+      : isAviation
+        ? { total: t("flightsInView"), active: t("flightsAirborne"), stopped: t("flightsOnGround"), log: t("aviationLogTitle") }
+        : this.scene.domain === "rail"
+          ? { total: t("trainsInView"), active: t("trainsRunning"), stopped: t("trainsBoarding"), log: t("railLogTitle") }
+          : { total: t("busesInView"), active: t("busesRunning"), stopped: t("busesBoarding"), log: t("busLogTitle") };
 
     const kstFull = `${this.timeEngine.getKstTimeString(true)} ${t("localTimeKst")}`;
     const weatherText = this.formatWeatherText();
     const topEventId = this.feed.events[0]?.id ?? "";
+    const spottedCount = isMaritime
+      ? this.vesselStore.spotted.size
+      : isAviation
+        ? flights.length
+        : corridors.length;
     const scenePanelKey = [
       this.scene.id,
       getLang(),
@@ -880,7 +983,7 @@ export class LiveDioramaApp {
       totalCount,
       activeCount,
       stoppedCount,
-      isMaritime ? this.vesselStore.spotted.size : corridors.length,
+      spottedCount,
       weatherText,
       topEventId,
       this.feed.events.length,
@@ -922,7 +1025,7 @@ export class LiveDioramaApp {
               tvLabel: t("tvMode"),
               tvActive: this.surfaceMode === "monitor",
               collectionLabel: t("collection"),
-              collectionCount: isMaritime ? this.vesselStore.spotted.size : corridors.length,
+              collectionCount: spottedCount,
               aboutAriaLabel: t("about"),
             },
             log: {
@@ -1098,12 +1201,85 @@ export class LiveDioramaApp {
     );
   }
 
+  private renderAircraftInspectorCard(ac: RenderedAircraft, force: boolean): void {
+    const key = [
+      "AIRCRAFT",
+      ac.id,
+      getLang(),
+      this.followingId === ac.id,
+      ac.altitudeM,
+      ac.speedKt,
+      ac.phase,
+    ].join("|");
+    if (!force && key === this.lastVesselCardRenderKey) return;
+    this.lastVesselCardRenderKey = key;
+
+    const phaseText =
+      ac.phase === "ground"
+        ? t("flightPhaseGround")
+        : ac.phase === "approach"
+          ? t("flightPhaseApproach")
+          : ac.phase === "climb"
+            ? t("flightPhaseClimb")
+            : t("flightPhaseCruise");
+
+    this.hudBottomRight.innerHTML = "";
+    this.hudBottomRight.appendChild(
+      createEntityInspectorCard({
+        name: ac.callsign,
+        subtitle: `${ac.airline} · ${ac.aircraftType}`,
+        icon: "aviation",
+        fields: [
+          { term: t("flightAltitude"), value: ac.onGround ? "GND (0m)" : `${ac.altitudeM} m`, icon: "layers", mono: true },
+          { term: t("flightGroundSpeed"), value: `${ac.speedKt} ${t("knots")}`, icon: "speed", mono: true },
+          { term: t("vesselCourse"), value: `${Math.round(ac.heading)}°`, icon: "heading", mono: true },
+          { term: t("flightPhase"), value: phaseText, icon: "live" },
+          { term: t("busRoute"), value: ac.route ?? ac.runway ?? "RKSI", icon: "destination" },
+          {
+            term: t("flightSquawk"),
+            value: ac.source === "adsb" ? `${ac.icao24.toUpperCase()} · ADS-B` : t("modeScheduleBadge"),
+            icon: "id",
+            mono: true,
+          },
+        ],
+        following: this.followingId === ac.id,
+        labels: {
+          follow: t("followVessel"),
+          following: t("followingVessel"),
+          close: t("close"),
+        },
+        onToggleFollow: () => {
+          this.followingId = this.followingId === ac.id ? null : ac.id;
+          this.renderVesselCard(true);
+        },
+        onClose: () => {
+          this.selectedId = null;
+          this.followingId = null;
+          this.renderVesselCard(true);
+        },
+      })
+    );
+  }
+
   private renderVesselCard(force = false): void {
     if (this.surfaceMode === "monitor" || this.appView === "world") {
       if (this.lastVesselCardRenderKey !== "") {
         this.lastVesselCardRenderKey = "";
         this.hudBottomRight.innerHTML = "";
       }
+      return;
+    }
+
+    if (this.isAviationScene()) {
+      const ac = this.aviationStore.getById(this.selectedId);
+      if (!ac) {
+        if (this.lastVesselCardRenderKey !== "") {
+          this.lastVesselCardRenderKey = "";
+          this.hudBottomRight.innerHTML = "";
+        }
+        return;
+      }
+      this.renderAircraftInspectorCard(ac, force);
       return;
     }
 
@@ -1370,6 +1546,10 @@ export class LiveDioramaApp {
         const hit = this.worldAtlas.pick(e.clientX - rect.left, e.clientY - rect.top);
         this.worldHovered = hit;
         this.canvas.classList.toggle("is-pointer", Boolean(hit));
+      } else if (this.isAviationScene()) {
+        const hit = this.aircraftRenderer.pick(e.clientX - rect.left, e.clientY - rect.top);
+        this.hoveredId = hit;
+        this.canvas.classList.toggle("is-pointer", Boolean(hit));
       } else if (!this.isMaritimeScene()) {
         const hit = this.corridorRenderer.pick(e.clientX - rect.left, e.clientY - rect.top);
         this.hoveredId = hit;
@@ -1422,6 +1602,15 @@ export class LiveDioramaApp {
           this.worldSelectedId = null;
           this.renderWorldAtlasHud(true);
         }
+        return;
+      }
+
+      if (this.isAviationScene()) {
+        const hit = this.aircraftRenderer.pick(e.clientX - rect.left, e.clientY - rect.top);
+        this.inspect = null;
+        this.selectedId = hit ?? null;
+        if (!hit) this.followingId = null;
+        this.renderVesselCard(true);
         return;
       }
 
@@ -1562,15 +1751,71 @@ export class LiveDioramaApp {
         liveLabel: t("statusLive"),
         blueprintLabel: t("statusBlueprint"),
       });
-      this.seasonalOverlay.drawWorldAtlasSnow(
-        this.ctx,
-        this.worldAtlas.viewportW,
-        this.worldAtlas.viewportH,
-        seasonState,
-        nowSec,
-        palette.night,
-        prefersReducedMotion
-      );
+      requestAnimationFrame(this.frameLoop);
+      return;
+    }
+
+    if (this.isAviationScene()) {
+      const flights = this.aviationStore.update(this.timeEngine);
+      if (this.followingId) {
+        const target = this.aviationStore.getById(this.followingId);
+        if (target) {
+          this.camera.focusOn(target.x, target.y, null);
+        }
+      }
+      this.camera.update(dtSec, prefersReducedMotion);
+
+      if (this.airportMapLayer) {
+        const airport = this.airportMapLayer;
+        const cast = shadowCast(
+          sunPosition(
+            this.timeEngine.getDisplayEpochMs(),
+            this.scene.defaultCenter.lat,
+            this.scene.defaultCenter.lon
+          )
+        );
+        airport.drawBackdrop(this.ctx, this.camera, palette);
+        const staticKey = [
+          this.scene.id,
+          Math.round(lighting.night * 24),
+          Math.round(lighting.dusk * 24),
+          cast.dx.toFixed(2),
+          cast.dy.toFixed(2),
+          this.camera.headingDeg.toFixed(1),
+          this.camera.tiltDeg.toFixed(1),
+        ].join("|");
+        this.staticLayer.draw(this.ctx, this.camera, this.dpr, staticKey, nowMs, (bakeCtx, bakeCamera) =>
+          airport.drawStatic(bakeCtx, bakeCamera, palette, cast)
+        );
+        airport.drawProps(this.ctx, this.camera, palette, nowSec);
+        this.aircraftRenderer.draw(this.ctx, this.camera, flights, palette, cast, {
+          selectedId: this.selectedId,
+          hoveredId: this.hoveredId,
+          nowSec,
+        });
+        airport.drawOverhead(this.ctx, this.camera, palette);
+        this.seasonalOverlay.drawScene(
+          this.ctx,
+          this.camera,
+          this.projection,
+          this.scene.seasonalAnchors,
+          palette,
+          seasonState,
+          nowSec
+        );
+        this.atmosphere.draw(this.ctx, this.camera, palette, this.weather, nowSec, {
+          reducedMotion: prefersReducedMotion,
+          wxOverride: this.wxOverride,
+        });
+      }
+
+      if (nowMs - this.lastHudSyncMs > 750) {
+        this.lastHudSyncMs = nowMs;
+        this.renderDynamicHud(false);
+      } else if (this.timeBarHandle?.scrubber && this.timeEngine.mode === "replay") {
+        this.timeBarHandle.scrubber.setProgress(this.timeEngine.replayProgress);
+      }
+
       requestAnimationFrame(this.frameLoop);
       return;
     }
@@ -1599,7 +1844,6 @@ export class LiveDioramaApp {
         });
         urban.drawProps(this.ctx, this.camera, palette, nowSec);
         urban.drawOverhead(this.ctx, this.camera, palette);
-        this.atmosphere.draw(this.ctx, this.camera, palette, this.weather, nowSec);
         this.seasonalOverlay.drawScene(
           this.ctx,
           this.camera,
@@ -1607,10 +1851,12 @@ export class LiveDioramaApp {
           this.scene.seasonalAnchors,
           palette,
           seasonState,
-          nowSec,
-          this.weather?.windKt ?? 0,
-          prefersReducedMotion
+          nowSec
         );
+        this.atmosphere.draw(this.ctx, this.camera, palette, this.weather, nowSec, {
+          reducedMotion: prefersReducedMotion,
+          wxOverride: this.wxOverride,
+        });
       }
 
       if (nowMs - this.lastHudSyncMs > 750) {
@@ -1686,7 +1932,6 @@ export class LiveDioramaApp {
       mapLayer.drawBeacons(this.ctx, cam, palette, nowSec);
       ambient?.drawGulls(this.ctx, cam, palette, nowSec);
       ambient?.drawBeams(this.ctx, cam, palette, nowSec, mapLayer.beamLights);
-      this.atmosphere.draw(this.ctx, cam, palette, this.weather, nowSec);
       this.seasonalOverlay.drawScene(
         this.ctx,
         this.camera,
@@ -1694,10 +1939,12 @@ export class LiveDioramaApp {
         this.scene.seasonalAnchors,
         palette,
         seasonState,
-        nowSec,
-        this.weather?.windKt ?? 0,
-        prefersReducedMotion
+        nowSec
       );
+      this.atmosphere.draw(this.ctx, cam, palette, this.weather, nowSec, {
+        reducedMotion: prefersReducedMotion,
+        wxOverride: this.wxOverride,
+      });
       if (this.inspect) {
         if (nowMs > this.inspectUntilMs) this.inspect = null;
         else drawCallout(this.ctx, cam, palette, this.inspect, nowSec);

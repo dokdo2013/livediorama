@@ -195,6 +195,35 @@ export const en = {
   zoneNamyeongThroat: "Namyeong Rail Throat",
   zoneGyeongbuTerminal: "Gyeongbu Terminal",
   zoneCentralCity: "Central City (Honam)",
+
+  // Live weather phenomena (METAR)
+  weatherSnow: "Snow",
+  weatherRain: "Rain",
+  weatherSleet: "Sleet",
+  weatherFog: "Fog",
+
+  // Aviation (Incheon Airport)
+  modeAdsbBadge: "LIVE ADS-B",
+  flightsInView: "Aircraft",
+  flightsAirborne: "Airborne",
+  flightsOnGround: "Taxi / Gate",
+  aviationLogTitle: "Airfield Activity Log",
+  flightCallsign: "Callsign",
+  flightAircraft: "Aircraft",
+  flightAltitude: "Altitude",
+  flightGroundSpeed: "Ground Speed",
+  flightPhase: "Phase",
+  flightSquawk: "ICAO24 / Feed",
+  flightPhaseGround: "Taxi / Apron",
+  flightPhaseApproach: "Final Approach",
+  flightPhaseClimb: "Departure Climb",
+  flightPhaseCruise: "Airborne",
+  logAdsbLive: "Connected to live ADS-B feed ({n} aircraft around ICN)",
+  logAdsbFallback: "Running ICN 4-runway timetable replay (live ADS-B refreshes every 20s)",
+  zoneIcnT1: "Terminal 1 & Concourse",
+  zoneIcnT2: "Terminal 2 Apron",
+  zoneIcnRunwayWest: "Runways 16L/34R & 16R/34L",
+  zoneIcnRunwayEast: "Runways 15L/33R & 15R/33L",
 } as const;
 
 export type MessageKey = keyof typeof en;

@@ -11,9 +11,9 @@ export type LiveSceneId =
   | "busan-north-port"
   | "busan-new-port"
   | "seoul-station"
-  | "seoul-express-bus";
+  | "seoul-express-bus"
+  | "incheon-airport";
 export type BlueprintSceneId =
-  | "incheon-airport"
   | "san-francisco-airport"
   | "tokyo-station"
   | "shinjuku-busta"
@@ -358,6 +358,7 @@ export interface SceneManifest {
   mapUrl: string;
   sampleReplayUrl: string;
   sampleCorridorUrl?: string;
+  sampleFlightsUrl?: string;
   sampleBerthsUrl?: string;
   liveBerthsApiUrl?: string;
   channelCoords: [number, number][];

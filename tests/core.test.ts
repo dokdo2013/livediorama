@@ -27,6 +27,7 @@ import { resolveNonOverlappingLabels } from "../src/renderer/vessel-sprites";
 import {
   BUSAN_NEW_PORT_SCENE,
   BUSAN_NORTH_PORT_SCENE,
+  INCHEON_AIRPORT_SCENE,
   SEOUL_EXPRESS_BUS_SCENE,
   SEOUL_STATION_SCENE,
   SCENE_LIST,
@@ -34,6 +35,8 @@ import {
   GLOBAL_SCENE_CATALOG,
 } from "../src/scenes/registry";
 import { CorridorEntityStore } from "../src/core/corridor-entities";
+import { AviationEntityStore } from "../src/core/aviation-entities";
+import { parseWeatherPhenomena } from "../src/renderer/atmosphere";
 import { berthCallToVessel } from "../src/adapters/berth-schedule";
 import { summarizeEntity } from "../src/domains";
 import { en } from "../src/i18n/en";
@@ -479,17 +482,62 @@ describe("Seasonality & Atlantic-centered World Atlas", () => {
 });
 
 describe("Multi-domain live scenes & CorridorEntityStore", () => {
-  it("registers 4 live scenes across Maritime, Rail, and Transit domains", () => {
+  it("registers 5 live scenes across Maritime, Rail, Transit, and Aviation domains", () => {
     expect(SCENE_LIST.map((s) => s.id)).toEqual([
       "busan-north-port",
       "busan-new-port",
       "seoul-station",
       "seoul-express-bus",
+      "incheon-airport",
     ]);
     expect(SEOUL_STATION_SCENE.domain).toBe("rail");
     expect(SEOUL_EXPRESS_BUS_SCENE.domain).toBe("transit");
+    expect(INCHEON_AIRPORT_SCENE.domain).toBe("aviation");
     expect(SEOUL_STATION_SCENE.seasonalAnchors?.length).toBeGreaterThan(0);
     expect(SEOUL_EXPRESS_BUS_SCENE.seasonalAnchors?.length).toBeGreaterThan(0);
+    expect(INCHEON_AIRPORT_SCENE.seasonalAnchors?.length).toBeGreaterThan(0);
+  });
+
+  it("drives snow/rain/fog strictly from live METAR weather codes", () => {
+    expect(parseWeatherPhenomena({ station: "RKSI", tempC: -2, windDir: 310, windKt: 8, visib: 10, wx: "", raw: "" }).snow).toBe("none");
+    expect(parseWeatherPhenomena({ station: "RKSI", tempC: -2, windDir: 310, windKt: 8, visib: 3, wx: "-SN", raw: "" }).snow).toBe("light");
+    expect(parseWeatherPhenomena({ station: "RKSI", tempC: -1, windDir: 310, windKt: 12, visib: 1, wx: "+SN BR", raw: "" })).toMatchObject({
+      snow: "heavy",
+      fog: true,
+      tag: "snow",
+    });
+    expect(parseWeatherPhenomena({ station: "RKPK", tempC: 11, windDir: 180, windKt: 14, visib: 5, wx: "RA", raw: "" }).tag).toBe("rain");
+  });
+
+  it("ingests live ADS-B aircraft and Runway 15/33 sample flights at Incheon Airport", () => {
+    const proj = new LocalProjection(INCHEON_AIRPORT_SCENE.bbox);
+    const store = new AviationEntityStore(proj);
+    const te = new TimeEngine();
+    te.setMode("live");
+
+    store.ingestLiveAircraft([
+      {
+        id: "71be01",
+        icao24: "71be01",
+        callsign: "KAL081",
+        aircraftType: "B77W",
+        lon: 126.445,
+        lat: 37.458,
+        altitudeM: 320,
+        speedKt: 155,
+        speedMps: 79.7,
+        heading: 332,
+        verticalRateFpm: -750,
+        onGround: false,
+        source: "adsb",
+      },
+    ]);
+
+    const list = store.update(te);
+    expect(list).toHaveLength(1);
+    expect(list[0].callsign).toBe("KAL081");
+    expect(list[0].airline).toBe("Korean Air");
+    expect(list[0].phase).toBe("approach");
   });
 
   it("articulates multi-car KTX trains and animates express buses along corridors", () => {

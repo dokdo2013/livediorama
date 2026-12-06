@@ -226,11 +226,46 @@ export const SEOUL_EXPRESS_BUS_SCENE: SceneManifest = {
   defaultZoneKey: "zoneGyeongbuTerminal",
 };
 
+export const INCHEON_AIRPORT_SCENE: SceneManifest = {
+  id: "incheon-airport",
+  domain: "aviation",
+  countryCode: "KR",
+  code: "RKSI · ICN",
+  nameEn: "Incheon Int'l Airport",
+  nameKo: "인천국제공항",
+  shortEn: "Incheon ICN",
+  shortKo: "인천공항",
+  bbox: { minLat: 37.434, minLon: 126.404, maxLat: 37.492, maxLon: 126.482 },
+  aisBbox: { minLat: 37.434, minLon: 126.404, maxLat: 37.492, maxLon: 126.482 },
+  defaultCenter: { lon: 126.442, lat: 37.460 },
+  defaultZoomScale: 0.96,
+  view: { headingDeg: 332, tiltDeg: 45 },
+  weatherStation: "RKSI",
+  mapUrl: "/scenes/incheon-airport/data/map-osm.json",
+  sampleReplayUrl: "/scenes/incheon-airport/data/sample-flights.json",
+  sampleFlightsUrl: "/scenes/incheon-airport/data/sample-flights.json",
+  channelCoords: [],
+  containerYards: [],
+  seasonalAnchors: [
+    // Terminal 1 & Terminal 2 understated plaza trees
+    { lon: 126.4512, lat: 37.4480, kind: "tree", scale: 1.3 },
+    { lon: 126.4335, lat: 37.4694, kind: "tree", scale: 1.2 },
+  ],
+  zones: [
+    { key: "zoneIcnT1", lon: 126.4512, lat: 37.4492, radiusM: 1200 },
+    { key: "zoneIcnT2", lon: 126.4342, lat: 37.4683, radiusM: 1200 },
+    { key: "zoneIcnRunwayWest", lon: 126.425, lat: 37.456, radiusM: 2200 },
+    { key: "zoneIcnRunwayEast", lon: 126.455, lat: 37.468, radiusM: 2200 },
+  ],
+  defaultZoneKey: "zoneIcnT1",
+};
+
 export const SCENE_MAP = {
   "busan-north-port": BUSAN_NORTH_PORT_SCENE,
   "busan-new-port": BUSAN_NEW_PORT_SCENE,
   "seoul-station": SEOUL_STATION_SCENE,
   "seoul-express-bus": SEOUL_EXPRESS_BUS_SCENE,
+  "incheon-airport": INCHEON_AIRPORT_SCENE,
 } as const satisfies Record<LiveSceneId, SceneManifest>;
 
 export const SCENE_LIST: readonly SceneManifest[] = Object.values(SCENE_MAP);
@@ -315,7 +350,7 @@ export const GLOBAL_SCENE_CATALOG: readonly GlobalSceneCatalogEntry[] = [
   {
     id: "incheon-airport",
     domain: "aviation",
-    status: "blueprint",
+    status: "live",
     countryCode: "KR",
     code: "RKSI · ICN",
     nameEn: "Incheon Int'l Airport",
@@ -323,9 +358,9 @@ export const GLOBAL_SCENE_CATALOG: readonly GlobalSceneCatalogEntry[] = [
     shortEn: "Incheon ICN",
     shortKo: "인천공항",
     coords: { lon: 126.4407, lat: 37.4602 },
-    summaryEn: "Four parallel runways (15/33 & 16/34), T1/T2 aprons, and ADS-B approach traffic.",
-    summaryKo: "4개 평행 활주로(15/33·16/34), 1·2여객터미널 주기장, ADS-B 이착륙 항적.",
-    feeds: ["OpenSky / airplanes.live ADS-B", "IIAC Flight Status OpenAPI", "METAR (RKSI)"],
+    summaryEn: "Four parallel runways (15/33 & 16/34), T1/T2 aprons, and live ADS-B approach traffic.",
+    summaryKo: "4개 평행 활주로(15/33·16/34), 1·2여객터미널 주기장, 실시간 ADS-B 이착륙 항적.",
+    feeds: ["adsb.lol / OpenSky ADS-B", "NOAA METAR (RKSI)", "OpenStreetMap Airfield"],
     verticalLayers: ["Ground Apron & Taxiways", "Runways (0m AGL)", "Approach Airspace (0..3000m MSL)"],
   },
   {

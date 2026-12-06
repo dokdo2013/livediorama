@@ -407,7 +407,7 @@ export function createControlDock(props: ControlDockProps): HTMLDivElement {
   if (hasSeason && props.labels.seasonToggle) {
     mapGroup.appendChild(
       createIconButton({
-        icon: "snowflake",
+        icon: "pine-tree",
         ariaLabel: props.labels.seasonToggle,
         active: Boolean(props.seasonActive),
         onClick: props.onToggleSeason,

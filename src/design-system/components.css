@@ -593,6 +593,10 @@
   padding: 0 8px;
 }
 
+.ld-scene-switcher .ld-segmented__item:last-child:nth-child(odd) {
+  grid-column: 1 / -1;
+}
+
 .ld-scene-panel__meta {
   display: flex;
   align-items: center;
