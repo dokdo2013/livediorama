@@ -88,6 +88,8 @@
   - Shaft and head concrete now use the flat material (floor 0.62).
   - The cab glazing is taller. At night the cab uses the shared `lit` + `cabZ: 40` glow and red obstruction lamp from #35.
 - **Round 4, 8.5/10.** Shaft pixel (135,132,124). Reported: no overlap, clipping, floating or orientation defects.
+- **Round 5, 8.5/10 (after rebasing onto #35).** No regression. Night rose to 8.5 with the shared taxiway lamps and cab glow; tower 8.0, terminals 7.5, liveries 7.5. No confirmed overlap, clipping, floating or orientation defects.
+  - Two possible cases were checked against the data. The tower point lies inside no building footprint, so it does not pass through the annex roof. The low shapes inside T2 are OSM kerb canopies (`building=roof`, 1-2 levels) and the people-mover station, not misplaced blocks.
 
 ## Remaining fidelity gaps
 
