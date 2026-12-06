@@ -1,0 +1,120 @@
+export const en = {
+  brand: "LiveDiorama",
+  sceneTitle: "Busan North Port",
+  sceneSubtitle: "Tiny live maritime model of Bukhang, Yeongdo & Busan Harbor Bridge",
+  sceneCode: "KRPUS · North Port",
+  loadingTitle: "Opening Busan North Port…",
+  loadingSubtitle: "Warming up harbor tides & real AIS tracks",
+
+  // Modes & controls
+  modeLive: "Live",
+  modeReplay: "6h Timelapse",
+  modeLiveBadge: "LIVE AIS",
+  modeReplayBadge: "REPLAY",
+  modeFallbackBadge: "SAMPLE REPLAY",
+  play: "Play",
+  pause: "Pause",
+  speed: "Speed",
+  tvMode: "TV Mode",
+  tvModeActive: "TV Mode On",
+  collection: "Spotted",
+  about: "About",
+  resetView: "Reset View",
+  zoomIn: "Zoom In",
+  zoomOut: "Zoom Out",
+
+  // Atmosphere / lighting
+  themeAuto: "Auto (KST)",
+  themeDay: "Day",
+  themeDusk: "Dusk",
+  themeNight: "Night",
+
+  // Harbor stats & weather
+  vesselsInView: "Vessels",
+  underway: "Underway",
+  moored: "Moored / Anchored",
+  weatherLabel: "Harbor Weather",
+  windUnit: "kt",
+  localTimeKst: "Busan KST",
+  lastSync: "Updated",
+  justNow: "just now",
+  secAgo: "{n}s ago",
+  minAgo: "{n}m ago",
+
+  // Harbor activity log
+  portLogTitle: "Harbor Activity Log",
+  portLogEmpty: "Watching the channel for vessel movements…",
+  logUnderway: "{name} cruising at {sog} kt ({zone})",
+  logBridgePass: "{name} passing under Busan Harbor Bridge",
+  logBerth: "{name} berthed / stationary near {zone}",
+  logFerryDepart: "Ferry {name} navigating the North Port channel",
+  logFallbackNotice: "Using recorded 6h real Busan AIS replay (switch to Live anytime)",
+  logLiveConnected: "Connected to live Open Waters AIS feed ({n} vessels)",
+
+  // Zones
+  zoneBridge: "Busan Harbor Bridge",
+  zonePassenger: "Int'l Passenger Terminal",
+  zoneJaseongdae: "Jaseongdae Pier",
+  zoneSinseondae: "Sinseondae Terminal",
+  zoneGamman: "Gamman Pier",
+  zoneUam: "Uam Pier",
+  zoneYeongdo: "Yeongdo Coast",
+  zoneChannel: "Outer Channel",
+  zoneInnerHarbor: "North Port Basin",
+
+  // Vessel detail card
+  vesselType: "Class",
+  vesselDimensions: "Size",
+  vesselSpeed: "Speed",
+  vesselCourse: "Heading / COG",
+  vesselDestination: "Destination",
+  vesselMmsi: "MMSI",
+  vesselImo: "IMO",
+  vesselFlag: "Flag",
+  vesselStatus: "Status",
+  vesselCallsign: "Callsign",
+  vesselSeen: "Last AIS",
+  followVessel: "Follow",
+  followingVessel: "Following",
+  close: "Close",
+  unknown: "Unknown",
+  meters: "m",
+  knots: "kt",
+  trackPoints: "6h Track",
+
+  // Ship categories
+  typeCargo: "Cargo / Container",
+  typeTanker: "Tanker",
+  typePassenger: "Passenger / Ferry",
+  typeTug: "Tug / Pilot / Service",
+  typeFishing: "Fishing Vessel",
+  typePleasure: "Yacht / Pleasure",
+  typeOther: "Other Vessel",
+
+  // Nav statuses
+  navUnderway: "Under way (engine)",
+  navAnchored: "At anchor",
+  navMoored: "Moored",
+  navFishing: "Engaged in fishing",
+  navRestricted: "Restricted maneuverability",
+  navUnknown: "Active AIS",
+
+  // Collection drawer
+  collectionTitle: "Spotted Vessels",
+  collectionSubtitle: "Ships observed in this session across Busan North Port",
+  collectionEmpty: "Watch live or timelapse traffic to log vessels.",
+  filterAll: "All",
+
+  // About / Attribution modal
+  aboutTitle: "About LiveDiorama",
+  aboutIntro:
+    "LiveDiorama is an open-source collection of calm, real-time 2D miniature dioramas powered by public open data. Scene 1 models Busan North Port (KRPUS) with real ship dimensions, Busan Harbor Bridge lighting, and 6-hour timelapse replay.",
+  aboutDataTitle: "Open Data & Attribution",
+  aboutMapCredit: "Map geometry © OpenStreetMap contributors (ODbL)",
+  aboutAisCredit: "Vessel AIS: Open Waters AIS (openwaters.io/ais) & AISHub (aishub.net) — non-commercial open-source use, not for navigation.",
+  aboutWeatherCredit: "Weather: NOAA / Aviation Weather Center METAR (RKPK Gimhae/Busan).",
+  aboutVtsNote: "Note: Live maritime VHF voice streaming is restricted under Korean telecommunications law, so harbor events are derived from open AIS & public port metadata.",
+  aboutOpenSource: "Open Source on GitHub",
+  aboutNextScene: "Next planned scene: Seoul Station (KTX + Metro/AREX/GTX-A)",
+  githubRepo: "dokdo2013/livediorama",
+};
