@@ -133,9 +133,9 @@ export const AIRPORT_TOWERS: Readonly<Record<string, { main: AirportTowerModel; 
       detail: ["90m · Tulip tower, GFRC petals (Pininfarina + AECOM)", "90m · 튤립 관제탑, GFRC 꽃잎 외장 (피닌파리나 + AECOM)"],
       nightColors: { glass: "#4f86b8" },
       fallback: [
-        { box: [7, 7, 0, 28], colors: { top: "#d9d7d3", sideLit: "#d9d7d3", sideDark: "#b3b0ab" } },
-        { box: [17, 17, 28, 72], colors: { top: "#ecebe7", sideLit: "#ecebe7", sideDark: "#bfbcb6" } },
-        { box: [12.6, 12.6, 72, 86], colors: { top: "#cfcfcf", sideLit: "#2d4866", sideDark: "#233a52" } },
+        { box: [6, 6, 0, 30], colors: { top: "#eeede9", sideLit: "#eeede9", sideDark: "#c9c7c2" } },
+        { box: [17, 17, 30, 72], colors: { top: "#f7f6f3", sideLit: "#f7f6f3", sideDark: "#cfcdc8" } },
+        { box: [13.4, 13.4, 72, 87], colors: { top: "#f4f3f0", sideLit: "#2d4866", sideDark: "#233a52" } },
       ],
     },
   },
