@@ -1,0 +1,26 @@
+{
+  "name": "livediorama",
+  "version": "0.2.0",
+  "private": true,
+  "type": "module",
+  "description": "Live real-time open-data 2D miniature web dioramas (Busan North Port & Busan New Port) with TypeScript, Design System, and Storybook.",
+  "scripts": {
+    "typecheck": "tsc --noEmit",
+    "test": "vitest run",
+    "build": "vite build",
+    "build-storybook": "storybook build -o dist/storybook",
+    "lint:design": "npx -y @google/design.md lint DESIGN.md"
+  },
+  "devDependencies": {
+    "@storybook/addon-a11y": "^8.6.14",
+    "@storybook/addon-essentials": "^8.6.14",
+    "@storybook/addon-themes": "^8.6.14",
+    "@storybook/html": "^8.6.14",
+    "@storybook/html-vite": "^8.6.14",
+    "@types/node": "^22.14.0",
+    "storybook": "^8.6.14",
+    "typescript": "^5.8.3",
+    "vite": "^6.2.6",
+    "vitest": "^3.1.1"
+  }
+}

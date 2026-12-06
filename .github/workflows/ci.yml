@@ -17,12 +17,34 @@ jobs:
         with:
           node-version: "22"
 
-      - name: Syntax check all ES modules and Pages Functions
-        run: |
-          find public functions tests -type f \( -name "*.js" -o -name "*.mjs" \) -print0 | xargs -0 -n1 node --check
+      - name: Install dependencies
+        run: npm install --no-audit --no-fund
 
-      - name: Run unit & data schema tests
-        run: node --test tests/*.test.mjs
+      - name: Syntax check Cloudflare Pages Functions
+        run: |
+          find functions -type f -name "*.js" -print0 | xargs -0 -n1 node --check
+
+      - name: TypeScript typecheck (strict)
+        run: npm run typecheck
+
+      - name: Run Vitest unit & data schema tests
+        run: npm test
+
+      - name: Lint DESIGN.md specification
+        run: npm run lint:design
+
+      - name: Build LiveDiorama production bundle (Vite)
+        run: npm run build
+
+      - name: Build Design System Storybook into dist/storybook
+        run: npm run build-storybook
+
+      - name: Upload built dist artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: livediorama-dist
+          path: dist/
+          retention-days: 1
 
   deploy:
     needs: verify
@@ -34,9 +56,15 @@ jobs:
     steps:
       - uses: actions/checkout@v4
 
+      - name: Download verified dist artifact
+        uses: actions/download-artifact@v4
+        with:
+          name: livediorama-dist
+          path: dist/
+
       - name: Deploy to Cloudflare Pages
         uses: cloudflare/wrangler-action@v3
         with:
           apiToken: ${{ secrets.CLOUDFLARE_API_TOKEN }}
           accountId: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
-          command: pages deploy public --project-name=livediorama --branch=main
+          command: pages deploy dist --project-name=livediorama --branch=main

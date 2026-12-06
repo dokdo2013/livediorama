@@ -1,0 +1,799 @@
+import {
+  createIconElement,
+  shipCategoryIcon,
+  type IconName,
+} from "./icons";
+import {
+  createButton,
+  createDataRow,
+  createIconButton,
+  createPanel,
+  createScrubber,
+  createSegmentedControl,
+  createStatItem,
+  createStatusBadge,
+  type ScrubberHandle,
+  type StatusBadgeVariant,
+} from "./primitives";
+import type {
+  Locale,
+  ReplaySpeed,
+  SceneId,
+  ShipCategory,
+  ThemeMode,
+} from "../types/diorama";
+
+/* -------------------------------------------------------------------------- */
+/* SceneSwitcher                                                              */
+/* -------------------------------------------------------------------------- */
+
+export interface SceneOption {
+  id: SceneId;
+  label: string;
+  code: string;
+  disabled?: boolean;
+}
+
+export interface SceneSwitcherProps {
+  scenes: readonly SceneOption[];
+  activeSceneId: SceneId;
+  ariaLabel: string;
+  onSelect?: (sceneId: SceneId) => void;
+}
+
+export function createSceneSwitcher(props: SceneSwitcherProps): HTMLDivElement {
+  const wrap = document.createElement("div");
+  wrap.className = "ld-scene-switcher";
+
+  const seg = createSegmentedControl<SceneId>({
+    items: props.scenes.map((s) => ({
+      value: s.id,
+      label: s.label,
+      icon: "harbor",
+      disabled: s.disabled,
+      title: `${s.label} (${s.code})`,
+    })),
+    value: props.activeSceneId,
+    ariaLabel: props.ariaLabel,
+    fullWidth: true,
+    onChange: props.onSelect,
+  });
+
+  wrap.appendChild(seg);
+  return wrap;
+}
+
+/* -------------------------------------------------------------------------- */
+/* ScenePanel                                                                 */
+/* -------------------------------------------------------------------------- */
+
+export interface LogRowView {
+  id: string;
+  time: string;
+  text: string;
+  vesselId?: string | null;
+}
+
+export interface ScenePanelProps {
+  brand: string;
+  sceneTitle: string;
+  sceneCode: string;
+  scenes: readonly SceneOption[];
+  activeSceneId: SceneId;
+  sceneSwitcherAriaLabel: string;
+  clockText: string;
+  weatherText: string;
+  stats: {
+    vesselsLabel: string;
+    vesselsCount: number;
+    underwayLabel: string;
+    underwayCount: number;
+    mooredLabel: string;
+    mooredCount: number;
+  };
+  actions: {
+    tvLabel: string;
+    tvActive: boolean;
+    collectionLabel: string;
+    collectionCount: number;
+    aboutAriaLabel: string;
+  };
+  log: {
+    title: string;
+    emptyText: string;
+    items: readonly LogRowView[];
+    open?: boolean;
+  };
+  onSceneSelect?: (sceneId: SceneId) => void;
+  onToggleTv?: () => void;
+  onOpenCollection?: () => void;
+  onOpenAbout?: () => void;
+  onLogVesselClick?: (vesselId: string) => void;
+}
+
+export function createScenePanel(props: ScenePanelProps): HTMLDivElement {
+  const panel = createPanel(false, "ld-scene-panel");
+
+  // Brand + UN/LOCODE
+  const brandRow = document.createElement("div");
+  brandRow.className = "ld-scene-panel__brand-row";
+
+  const brand = document.createElement("div");
+  brand.className = "ld-brand";
+  brand.appendChild(createIconElement("ld-mark", { size: "sm", className: "ld-brand__mark" }));
+  const brandText = document.createElement("span");
+  brandText.textContent = props.brand;
+  brand.appendChild(brandText);
+  brandRow.appendChild(brand);
+
+  const code = document.createElement("span");
+  code.className = "ld-scene-code";
+  code.textContent = props.sceneCode;
+  brandRow.appendChild(code);
+
+  panel.appendChild(brandRow);
+
+  // Scene headline + Scene Switcher
+  const title = document.createElement("h1");
+  title.className = "ld-headline";
+  title.textContent = props.sceneTitle;
+  panel.appendChild(title);
+
+  panel.appendChild(
+    createSceneSwitcher({
+      scenes: props.scenes,
+      activeSceneId: props.activeSceneId,
+      ariaLabel: props.sceneSwitcherAriaLabel,
+      onSelect: props.onSceneSelect,
+    })
+  );
+
+  // Clock + Weather Meta Strip
+  const meta = document.createElement("div");
+  meta.className = "ld-scene-panel__meta";
+
+  const clock = document.createElement("span");
+  clock.className = "ld-meta-item ld-mono";
+  clock.appendChild(createIconElement("clock", { size: 14 }));
+  const clockSpan = document.createElement("span");
+  clockSpan.textContent = props.clockText;
+  clock.appendChild(clockSpan);
+  meta.appendChild(clock);
+
+  const weather = document.createElement("span");
+  weather.className = "ld-meta-item ld-meta-item--secondary ld-mono";
+  weather.appendChild(createIconElement("wind", { size: 14 }));
+  const weatherSpan = document.createElement("span");
+  weatherSpan.textContent = props.weatherText;
+  weather.appendChild(weatherSpan);
+  meta.appendChild(weather);
+
+  panel.appendChild(meta);
+
+  // 3 KPI Stats
+  const statsGrid = document.createElement("div");
+  statsGrid.className = "ld-stat-grid";
+  statsGrid.appendChild(
+    createStatItem({ label: props.stats.vesselsLabel, value: props.stats.vesselsCount })
+  );
+  statsGrid.appendChild(
+    createStatItem({ label: props.stats.underwayLabel, value: props.stats.underwayCount })
+  );
+  statsGrid.appendChild(
+    createStatItem({ label: props.stats.mooredLabel, value: props.stats.mooredCount })
+  );
+  panel.appendChild(statsGrid);
+
+  // Action Row (TV Mode | Spotted | Info)
+  const actions = document.createElement("div");
+  actions.className = "ld-action-row";
+  actions.appendChild(
+    createButton({
+      label: props.actions.tvLabel,
+      icon: "tv-mode",
+      size: "sm",
+      variant: props.actions.tvActive ? "solid" : "subtle",
+      active: props.actions.tvActive,
+      onClick: props.onToggleTv,
+    })
+  );
+  actions.appendChild(
+    createButton({
+      label: props.actions.collectionLabel,
+      icon: "collection",
+      count: props.actions.collectionCount,
+      size: "sm",
+      variant: "subtle",
+      onClick: props.onOpenCollection,
+    })
+  );
+  actions.appendChild(
+    createIconButton({
+      icon: "info",
+      ariaLabel: props.actions.aboutAriaLabel,
+      onClick: props.onOpenAbout,
+    })
+  );
+  panel.appendChild(actions);
+
+  // Collapsible Harbor Activity Log
+  const details = document.createElement("details");
+  details.className = "ld-log-disclosure";
+  if (props.log.open ?? true) details.open = true;
+
+  const summary = document.createElement("summary");
+  summary.className = "ld-log-disclosure__summary";
+  const sumTitle = document.createElement("span");
+  sumTitle.className = "ld-log-disclosure__title";
+  sumTitle.appendChild(createIconElement("log", { size: 14 }));
+  const sumText = document.createElement("span");
+  sumText.textContent = props.log.title;
+  sumTitle.appendChild(sumText);
+  summary.appendChild(sumTitle);
+  summary.appendChild(
+    createIconElement("chevron-down", { size: 14, className: "ld-log-disclosure__chevron" })
+  );
+  details.appendChild(summary);
+
+  const list = document.createElement("ul");
+  list.className = "ld-log-list";
+  if (props.log.items.length === 0) {
+    const li = document.createElement("li");
+    li.className = "ld-log-item";
+    const t0 = document.createElement("span");
+    t0.className = "ld-log-item__time";
+    t0.textContent = "--:--";
+    const msg = document.createElement("span");
+    msg.textContent = props.log.emptyText;
+    li.appendChild(t0);
+    li.appendChild(msg);
+    list.appendChild(li);
+  } else {
+    for (const item of props.log.items) {
+      const li = document.createElement("li");
+      li.className = item.vesselId ? "ld-log-item ld-log-item--interactive" : "ld-log-item";
+      const tm = document.createElement("span");
+      tm.className = "ld-log-item__time";
+      tm.textContent = item.time;
+      const msg = document.createElement("span");
+      msg.textContent = item.text;
+      li.appendChild(tm);
+      li.appendChild(msg);
+      if (item.vesselId && props.onLogVesselClick) {
+        const vid = item.vesselId;
+        li.addEventListener("click", () => props.onLogVesselClick?.(vid));
+      }
+      list.appendChild(li);
+    }
+  }
+  details.appendChild(list);
+  panel.appendChild(details);
+
+  return panel;
+}
+
+/* -------------------------------------------------------------------------- */
+/* ControlDock (Aligned Right Stack: Locale | Theme | Map)                    */
+/* -------------------------------------------------------------------------- */
+
+export interface ControlDockProps {
+  locale: Locale;
+  themeMode: ThemeMode;
+  labels: {
+    localeAria: string;
+    themeAria: string;
+    themeAuto: string;
+    themeDay: string;
+    themeDusk: string;
+    themeNight: string;
+    zoomIn: string;
+    zoomOut: string;
+    recenter: string;
+  };
+  onLocaleChange?: (locale: Locale) => void;
+  onThemeChange?: (mode: ThemeMode) => void;
+  onZoomIn?: () => void;
+  onZoomOut?: () => void;
+  onRecenter?: () => void;
+}
+
+export function createControlDock(props: ControlDockProps): HTMLDivElement {
+  const dock = createPanel(false, "ld-control-dock");
+
+  // 1. Locale Switch
+  dock.appendChild(
+    createSegmentedControl<Locale>({
+      items: [
+        { value: "en", label: "EN", icon: "globe" },
+        { value: "ko", label: "한국어" },
+      ],
+      value: props.locale,
+      ariaLabel: props.labels.localeAria,
+      fullWidth: true,
+      onChange: props.onLocaleChange,
+    })
+  );
+
+  // 2. Theme Switch (icon-led with clear tooltips & accessible labels)
+  dock.appendChild(
+    createSegmentedControl<ThemeMode>({
+      items: [
+        {
+          value: "auto",
+          icon: "theme-auto",
+          ariaLabel: props.labels.themeAuto,
+          title: props.labels.themeAuto,
+        },
+        {
+          value: "day",
+          icon: "sun",
+          ariaLabel: props.labels.themeDay,
+          title: props.labels.themeDay,
+        },
+        {
+          value: "dusk",
+          icon: "sunset",
+          ariaLabel: props.labels.themeDusk,
+          title: props.labels.themeDusk,
+        },
+        {
+          value: "night",
+          icon: "moon",
+          ariaLabel: props.labels.themeNight,
+          title: props.labels.themeNight,
+        },
+      ],
+      value: props.themeMode,
+      ariaLabel: props.labels.themeAria,
+      fullWidth: true,
+      onChange: props.onThemeChange,
+    })
+  );
+
+  // 3. Map Controls
+  const mapGroup = document.createElement("div");
+  mapGroup.className = "ld-control-dock__map-group";
+  mapGroup.appendChild(
+    createIconButton({
+      icon: "zoom-in",
+      ariaLabel: props.labels.zoomIn,
+      onClick: props.onZoomIn,
+    })
+  );
+  mapGroup.appendChild(
+    createIconButton({
+      icon: "zoom-out",
+      ariaLabel: props.labels.zoomOut,
+      onClick: props.onZoomOut,
+    })
+  );
+  mapGroup.appendChild(
+    createIconButton({
+      icon: "recenter",
+      ariaLabel: props.labels.recenter,
+      onClick: props.onRecenter,
+    })
+  );
+  dock.appendChild(mapGroup);
+
+  return dock;
+}
+
+/* -------------------------------------------------------------------------- */
+/* TimeBar (Single StatusBadge + Mode + Replay Transport + KST Readout)       */
+/* -------------------------------------------------------------------------- */
+
+export interface TimeBarProps {
+  mode: "live" | "replay";
+  badgeVariant: StatusBadgeVariant;
+  badgeLabel: string;
+  playing: boolean;
+  progress: number;
+  speed: ReplaySpeed;
+  replayClockText: string;
+  labels: {
+    modeAria: string;
+    live: string;
+    replay: string;
+    play: string;
+    pause: string;
+    scrubberAria: string;
+    speedAria: string;
+  };
+  onModeChange?: (mode: "live" | "replay") => void;
+  onTogglePlay?: () => void;
+  onSeek?: (progress: number) => void;
+  onSpeedChange?: (speed: ReplaySpeed) => void;
+}
+
+export interface TimeBarHandle {
+  el: HTMLDivElement;
+  scrubber: ScrubberHandle | null;
+  clockEl: HTMLSpanElement | null;
+}
+
+export function createTimeBar(props: TimeBarProps): TimeBarHandle {
+  const bar = createPanel(false, "ld-timebar");
+
+  // Single unified status badge (eliminates top-left duplication)
+  bar.appendChild(
+    createStatusBadge({
+      variant: props.badgeVariant,
+      label: props.badgeLabel,
+    })
+  );
+
+  // Live / 6h Timelapse mode switch
+  bar.appendChild(
+    createSegmentedControl<"live" | "replay">({
+      items: [
+        { value: "live", label: props.labels.live, icon: "live" },
+        { value: "replay", label: props.labels.replay, icon: "timelapse" },
+      ],
+      value: props.mode,
+      ariaLabel: props.labels.modeAria,
+      onChange: props.onModeChange,
+    })
+  );
+
+  let scrubber: ScrubberHandle | null = null;
+  let clockEl: HTMLSpanElement | null = null;
+
+  if (props.mode === "replay") {
+    const transport = document.createElement("div");
+    transport.className = "ld-timebar__transport";
+
+    transport.appendChild(
+      createIconButton({
+        icon: props.playing ? "pause" : "play",
+        ariaLabel: props.playing ? props.labels.pause : props.labels.play,
+        onClick: props.onTogglePlay,
+      })
+    );
+
+    scrubber = createScrubber({
+      progress: props.progress,
+      ariaLabel: props.labels.scrubberAria,
+      ticks: 7,
+      onInput: props.onSeek,
+    });
+    transport.appendChild(scrubber.el);
+
+    const clockWrap = document.createElement("div");
+    clockWrap.className = "ld-timebar__clock";
+    clockWrap.appendChild(createIconElement("clock", { size: 13 }));
+    clockEl = document.createElement("span");
+    clockEl.textContent = props.replayClockText;
+    clockWrap.appendChild(clockEl);
+    transport.appendChild(clockWrap);
+
+    const selectWrap = document.createElement("div");
+    selectWrap.className = "ld-select-wrap";
+    const select = document.createElement("select");
+    select.className = "ld-select";
+    select.setAttribute("aria-label", props.labels.speedAria);
+    for (const sp of [60, 180, 360] as const) {
+      const opt = document.createElement("option");
+      opt.value = String(sp);
+      opt.textContent = `${sp}x`;
+      if (sp === props.speed) opt.selected = true;
+      select.appendChild(opt);
+    }
+    select.addEventListener("change", () => {
+      const v = Number(select.value);
+      if (v === 60 || v === 180 || v === 360) {
+        props.onSpeedChange?.(v);
+      }
+    });
+    selectWrap.appendChild(select);
+    selectWrap.appendChild(
+      createIconElement("chevron-down", { size: 13, className: "ld-select-wrap__chevron" })
+    );
+    transport.appendChild(selectWrap);
+
+    bar.appendChild(transport);
+  }
+
+  return { el: bar, scrubber, clockEl };
+}
+
+/* -------------------------------------------------------------------------- */
+/* VesselCard                                                                 */
+/* -------------------------------------------------------------------------- */
+
+export interface VesselCardProps {
+  name: string;
+  category: ShipCategory;
+  categoryLabel: string;
+  flagAndMmsi: string;
+  speedText: string;
+  courseText: string;
+  dimensionsText: string;
+  destinationText: string;
+  statusText: string;
+  trackText: string;
+  following: boolean;
+  labels: {
+    speed: string;
+    course: string;
+    dimensions: string;
+    destination: string;
+    status: string;
+    track: string;
+    follow: string;
+    following: string;
+    close: string;
+  };
+  onToggleFollow?: () => void;
+  onClose?: () => void;
+}
+
+export function createVesselCard(props: VesselCardProps): HTMLDivElement {
+  const card = createPanel(true, "ld-vessel-card");
+
+  const header = document.createElement("div");
+  header.className = "ld-vessel-card__header";
+
+  const ident = document.createElement("div");
+  ident.className = "ld-vessel-card__ident";
+
+  const iconBox = document.createElement("div");
+  iconBox.className = "ld-vessel-card__icon-box";
+  iconBox.appendChild(createIconElement(shipCategoryIcon(props.category), { size: "md" }));
+  ident.appendChild(iconBox);
+
+  const textCol = document.createElement("div");
+  textCol.style.minWidth = "0";
+  const h2 = document.createElement("h2");
+  h2.className = "ld-vessel-card__name";
+  h2.textContent = props.name;
+  h2.title = props.name;
+  const sub = document.createElement("div");
+  sub.className = "ld-vessel-card__sub";
+  sub.textContent = `${props.categoryLabel} · ${props.flagAndMmsi}`;
+  textCol.appendChild(h2);
+  textCol.appendChild(sub);
+  ident.appendChild(textCol);
+
+  header.appendChild(ident);
+  header.appendChild(
+    createIconButton({
+      icon: "close",
+      ariaLabel: props.labels.close,
+      variant: "ghost",
+      onClick: props.onClose,
+    })
+  );
+  card.appendChild(header);
+
+  const grid = document.createElement("div");
+  grid.className = "ld-vessel-card__grid";
+  grid.appendChild(
+    createDataRow({
+      term: props.labels.speed,
+      value: props.speedText,
+      icon: "underway",
+      mono: true,
+    })
+  );
+  grid.appendChild(
+    createDataRow({
+      term: props.labels.course,
+      value: props.courseText,
+      icon: "heading",
+      mono: true,
+    })
+  );
+  grid.appendChild(
+    createDataRow({
+      term: props.labels.dimensions,
+      value: props.dimensionsText,
+      icon: "ruler",
+      mono: true,
+    })
+  );
+  grid.appendChild(
+    createDataRow({
+      term: props.labels.destination,
+      value: props.destinationText,
+      icon: "destination",
+    })
+  );
+  grid.appendChild(
+    createDataRow({
+      term: props.labels.status,
+      value: props.statusText,
+      icon: "anchor",
+    })
+  );
+  grid.appendChild(
+    createDataRow({
+      term: props.labels.track,
+      value: props.trackText,
+      icon: "track",
+      mono: true,
+    })
+  );
+  card.appendChild(grid);
+
+  const footer = document.createElement("div");
+  footer.className = "ld-vessel-card__footer";
+  footer.appendChild(
+    createButton({
+      label: props.following ? props.labels.following : props.labels.follow,
+      icon: props.following ? "unfollow" : "follow",
+      variant: props.following ? "solid" : "default",
+      active: props.following,
+      onClick: props.onToggleFollow,
+    })
+  );
+  card.appendChild(footer);
+
+  return card;
+}
+
+/* -------------------------------------------------------------------------- */
+/* MonitorOverlay (TV Mode Surface)                                           */
+/* -------------------------------------------------------------------------- */
+
+export interface MonitorOverlayProps {
+  clockText: string;
+  sceneTitle: string;
+  sceneCode: string;
+  badgeVariant: StatusBadgeVariant;
+  badgeLabel: string;
+  tickerText: string;
+  stats: {
+    vesselsLabel: string;
+    vesselsCount: number;
+    underwayLabel: string;
+    underwayCount: number;
+    mooredLabel: string;
+    mooredCount: number;
+  };
+  labels: {
+    exitTv: string;
+    switchScene: string;
+  };
+  chromeIdle?: boolean;
+  onExitTv?: () => void;
+  onSwitchScene?: () => void;
+}
+
+export function createMonitorOverlay(props: MonitorOverlayProps): HTMLDivElement {
+  const root = document.createElement("div");
+  root.className = props.chromeIdle ? "ld-monitor-overlay is-chrome-idle" : "ld-monitor-overlay";
+
+  // Top row: Display clock & scene | Auto-hiding minimal controls
+  const top = document.createElement("div");
+  top.className = "ld-monitor-overlay__top";
+
+  const clockCard = createPanel(true, "ld-monitor-clock-card");
+  const clock = document.createElement("div");
+  clock.className = "ld-monitor-clock";
+  clock.textContent = props.clockText;
+  clockCard.appendChild(clock);
+
+  const sceneRow = document.createElement("div");
+  sceneRow.className = "ld-monitor-scene-row";
+  sceneRow.appendChild(createIconElement("ld-mark", { size: "md", className: "ld-brand__mark" }));
+  const sceneName = document.createElement("span");
+  sceneName.className = "ld-headline";
+  sceneName.textContent = props.sceneTitle;
+  sceneRow.appendChild(sceneName);
+  sceneRow.appendChild(
+    createStatusBadge({ variant: props.badgeVariant, label: props.badgeLabel })
+  );
+  clockCard.appendChild(sceneRow);
+  top.appendChild(clockCard);
+
+  const controls = createPanel(true, "ld-monitor-controls");
+  controls.appendChild(
+    createButton({
+      label: props.labels.switchScene,
+      icon: "scene-switch",
+      variant: "subtle",
+      onClick: props.onSwitchScene,
+    })
+  );
+  controls.appendChild(
+    createButton({
+      label: props.labels.exitTv,
+      icon: "fullscreen-exit",
+      variant: "solid",
+      onClick: props.onExitTv,
+    })
+  );
+  top.appendChild(controls);
+  root.appendChild(top);
+
+  // Bottom bar: 1-line event ticker + 3 KPIs
+  const bottom = createPanel(true, "ld-monitor-bottom");
+  const ticker = document.createElement("div");
+  ticker.className = "ld-monitor-ticker";
+  ticker.appendChild(createIconElement("log", { size: "md" }));
+  const tickerSpan = document.createElement("span");
+  tickerSpan.textContent = props.tickerText;
+  ticker.appendChild(tickerSpan);
+  bottom.appendChild(ticker);
+
+  const kpis = document.createElement("div");
+  kpis.className = "ld-monitor-kpis";
+  const addKpi = (val: number, lbl: string) => {
+    const item = document.createElement("div");
+    item.className = "ld-monitor-kpi";
+    const v = document.createElement("span");
+    v.className = "ld-monitor-kpi__val";
+    v.textContent = String(val);
+    const l = document.createElement("span");
+    l.className = "ld-label-sm";
+    l.textContent = lbl;
+    item.appendChild(v);
+    item.appendChild(l);
+    kpis.appendChild(item);
+  };
+  addKpi(props.stats.vesselsCount, props.stats.vesselsLabel);
+  addKpi(props.stats.underwayCount, props.stats.underwayLabel);
+  addKpi(props.stats.mooredCount, props.stats.mooredLabel);
+  bottom.appendChild(kpis);
+  root.appendChild(bottom);
+
+  return root;
+}
+
+/* -------------------------------------------------------------------------- */
+/* LoadingCover                                                               */
+/* -------------------------------------------------------------------------- */
+
+export interface LoadingCoverProps {
+  title: string;
+  subtitle: string;
+  hidden?: boolean;
+}
+
+export function createLoadingCover(props: LoadingCoverProps): HTMLDivElement {
+  const cover = document.createElement("div");
+  cover.className = props.hidden ? "ld-loading is-hidden" : "ld-loading";
+
+  const card = createPanel(true, "ld-loading__card");
+  const mark = document.createElement("div");
+  mark.className = "ld-loading__mark";
+  mark.appendChild(createIconElement("ld-mark", { size: "lg" }));
+  card.appendChild(mark);
+
+  const h = document.createElement("div");
+  h.className = "ld-title";
+  h.textContent = props.title;
+  card.appendChild(h);
+
+  const sub = document.createElement("div");
+  sub.className = "ld-body-sm";
+  sub.textContent = props.subtitle;
+  card.appendChild(sub);
+
+  cover.appendChild(card);
+  return cover;
+}
+
+/* -------------------------------------------------------------------------- */
+/* MapLabel Specimen (for Storybook validation of canvas label styling)       */
+/* -------------------------------------------------------------------------- */
+
+export interface MapLabelSpecimenProps {
+  text: string;
+  speed?: string;
+  selected?: boolean;
+  icon?: IconName;
+}
+
+export function createMapLabelSpecimen(props: MapLabelSpecimenProps): HTMLSpanElement {
+  const chip = document.createElement("span");
+  chip.className = props.selected ? "ld-map-label ld-map-label--selected" : "ld-map-label";
+  if (props.icon) {
+    chip.appendChild(createIconElement(props.icon, { size: 12 }));
+  }
+  const label = document.createElement("span");
+  label.textContent = props.speed ? `${props.text} · ${props.speed}` : props.text;
+  chip.appendChild(label);
+  return chip;
+}
