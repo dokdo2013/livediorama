@@ -63,6 +63,7 @@ export interface IconButtonProps {
   title?: string;
   variant?: "default" | "ghost" | "solid";
   iconSize?: IconSize;
+  active?: boolean;
   disabled?: boolean;
   onClick?: () => void;
 }
@@ -73,10 +74,14 @@ export function createIconButton(props: IconButtonProps): HTMLButtonElement {
   btn.className = [
     "ld-icon-btn",
     props.variant && props.variant !== "default" ? `ld-icon-btn--${props.variant}` : "",
+    props.active ? "is-active" : "",
   ]
     .filter(Boolean)
     .join(" ");
   btn.setAttribute("aria-label", props.ariaLabel);
+  if (props.active !== undefined) {
+    btn.setAttribute("aria-pressed", String(props.active));
+  }
   btn.title = props.title ?? props.ariaLabel;
   if (props.disabled) btn.disabled = true;
   btn.appendChild(createIconElement(props.icon, { size: props.iconSize ?? "sm" }));

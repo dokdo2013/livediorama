@@ -724,6 +724,12 @@
   width: 100%;
 }
 
+.ld-icon-btn.is-active {
+  background: var(--accent-soft);
+  border-color: var(--accent);
+  color: var(--accent);
+}
+
 /* Pattern: Time Bar */
 .ld-timebar {
   display: flex;
