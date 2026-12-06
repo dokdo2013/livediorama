@@ -11,6 +11,7 @@ Usage:
 """
 import datetime
 import json
+import os
 import math
 import sys
 import time
@@ -23,6 +24,28 @@ UA = "LiveDiorama/0.8 (https://diorama24.live; open-source)"
 ROOT_DIR = Path(__file__).resolve().parent.parent
 
 AIRPORT_CONFIGS = {
+    "singapore-changi": {
+        "bbox": (1.308, 103.966, 1.405, 104.048),
+        "tiles": (3, 3),
+        "liveryProfile": "sin",
+        # OSM way 173010406 centre; OSM height=78m (not an official survey).
+        # Official 81m is AMSL, NOT building height. See scene fidelity notes.
+        "tower": {"lon": 103.9893323, "lat": 1.3591715, "height": 78},
+        "airportLonRange": (103.969, 104.045),
+        "airportLatRange": (1.311, 1.402),
+        "landmarks": [
+            {"id": "sin-t1", "lat": 1.3644, "lon": 103.9906, "en": "Terminal 1", "ko": "제1터미널", "kind": "terminal"},
+            {"id": "sin-t2", "lat": 1.3545, "lon": 103.9891, "en": "Terminal 2", "ko": "제2터미널", "kind": "terminal"},
+            {"id": "sin-t3", "lat": 1.3573, "lon": 103.9852, "en": "Terminal 3", "ko": "제3터미널", "kind": "terminal"},
+            {"id": "sin-t4", "lat": 1.3383, "lon": 103.9834, "en": "Terminal 4", "ko": "제4터미널", "kind": "terminal"},
+            {"id": "sin-jewel", "lat": 1.3602, "lon": 103.9898, "en": "Jewel Changi", "ko": "주얼 창이", "kind": "concourse"},
+            {"id": "sin-tower", "lat": 1.3591715, "lon": 103.9893323, "en": "Changi Control Tower (~78m AGL)", "ko": "창이 관제탑 (지상고 약 78m)", "kind": "station"},
+        ],
+        # No invented schedule: the scene uses the common live ADS-B feed only.
+        "ops": [], "taxis": [],
+        "excludeRunwayRefs": ["03/21"],
+        "excludeBuildingNames": ["Changi Airport Terminal 5", "Changi Terminal 5"],
+    },
     "london-heathrow": {
         "bbox": (51.454, -0.496, 51.486, -0.418),
         "tiles": (3, 2),
@@ -315,12 +338,22 @@ def compile_airport(scene_id: str):
         url = f"https://api.openstreetmap.org/api/0.6/map?bbox={w0:.5f},{s0:.5f},{w1:.5f},{s1:.5f}"
         print(f"[{scene_id}] Fetching tile {label}...")
         req = urllib.request.Request(url, headers={"User-Agent": UA})
+        # Optional raw tile cache avoids redownloading completed tiles after OSM throttles.
+        cache_root = os.environ.get("LIVEDIORAMA_OSM_CACHE")
+        cache = Path(cache_root) / f"{w0:.5f}_{s0:.5f}_{w1:.5f}_{s1:.5f}.osm" if cache_root else None
         try:
-            with urllib.request.urlopen(req, timeout=55) as resp:
-                root = ET.fromstring(resp.read())
+            if cache and cache.exists():
+                root = ET.fromstring(cache.read_bytes())
+            else:
+                with urllib.request.urlopen(req, timeout=55) as resp:
+                    raw = resp.read()
+                root = ET.fromstring(raw)
+                if cache:
+                    cache.parent.mkdir(parents=True, exist_ok=True)
+                    cache.write_bytes(raw)
         except urllib.error.HTTPError as exc:
-            if exc.code == 429 and depth < 3:
-                wait_s = 6 * (depth + 1)
+            if exc.code == 429 and depth < 6:
+                wait_s = 25 * (depth + 1)
                 print(f"  [{scene_id}] HTTP 429 rate-limit on {label}, backing off {wait_s}s...")
                 time.sleep(wait_s)
                 fetch_bbox(w0, s0, w1, s1, label, depth + 1)
@@ -553,7 +586,16 @@ def compile_airport(scene_id: str):
                 "ref": ref,
                 "width": max(item.get("width", 60.0) for item in items),
             })
-    layers["runways"] = merged_runways
+    layers["runways"] = [r for r in merged_runways if r.get("ref") not in cfg.get("excludeRunwayRefs", [])]
+    # Do not render planned T5 or underground Jewel basement as above-ground terminals.
+    if scene_id == "singapore-changi":
+        layers["buildings"] = [b for b in layers["buildings"] if b.get("name") not in
+            cfg.get("excludeBuildingNames", []) + ["Jewel Changi Basement"]]
+        for r in layers["runways"]:
+            a,b = r["pts"]
+            cfg["landmarks"].append({"id":"sin-rwy-" + r["ref"].split("/")[0].lower(),
+                "lon":(a[0]+b[0])/2,"lat":(a[1]+b[1])/2,
+                "en":"Runway " + r["ref"],"ko":"활주로 " + r["ref"],"kind":"runway"})
 
     out_dir = ROOT_DIR / f"public/scenes/{scene_id}/data"
     out_dir.mkdir(parents=True, exist_ok=True)
@@ -633,7 +675,7 @@ def compile_airport(scene_id: str):
         "scene": scene_id,
         "domain": "aviation",
         "recordedAt": datetime.datetime.now(datetime.timezone.utc).isoformat(),
-        "attribution": "Airfield geometry © OpenStreetMap contributors; live ADS-B + runway schedule hybrid",
+        "attribution": ("No synthetic flights. Positions use the shared live ADS-B endpoint." if scene_id == "singapore-changi" else "Airfield geometry © OpenStreetMap contributors; live ADS-B + runway schedule hybrid"),
         "flights": flights,
     }, separators=(",", ":"), ensure_ascii=False), encoding="utf-8")
     print(f"[{scene_id}] Wrote {fl_path} ({len(flights)} flights)")

@@ -5,6 +5,8 @@ export interface AirlineLivery {
 const livery = (fuselage: string, tail: string, tailAccent: string, pattern: number): AirlineLivery =>
   ({ fuselage, tail, tailAccent, pattern, belly: "#D8E0E8", wings: "#DCE3EB", engine: fuselage });
 export const AIRLINE_LIVERIES = {
+  SQ: livery("#FFFFFF", "#102B50", "#EAB747", 13), // stylised golden bird, not exact logo
+  TR: livery("#FFFFFF", "#FFDC00", "#111111", 14), // Scoot yellow / black wordmark cue
   KE: livery("#71C4E5", "#71C4E5", "#142A50", 1), // 2025 navy Taegeuk
   OZ: livery("#F4F3EE", "#4D5058", "#E82335", 2),
   EK: livery("#FFFFFF", "#FFFFFF", "#D71921", 3),
@@ -21,6 +23,7 @@ export const AIRLINE_LIVERIES = {
 } satisfies Record<string, AirlineLivery>;
 export type AirlineId = keyof typeof AIRLINE_LIVERIES;
 const IDENTITIES: Array<[AirlineId, RegExp, RegExp]> = [
+  ["SQ", /^SIA/, /singapore airlines/], ["TR", /^TGW/, /scoot/],
   ["KE", /^KAL/, /korean/], ["OZ", /^AAR/, /asiana/], ["EK", /^UAE/, /emirates/],
   ["BA", /^BAW/, /british/], ["JL", /^JAL/, /japan airlines|^jal$/], ["NH", /^ANA/, /all nippon|^ana$/],
   ["AF", /^AFR/, /air france/], ["LH", /^(DLH|DLA)/, /lufthansa/], ["DL", /^(DAL|EDV)/, /delta/],
@@ -30,13 +33,13 @@ export function identifyAirline(callsign: string, airline = ""): AirlineId | und
   return IDENTITIES.find(([, prefix, name]) => prefix.test(callsign.trim().toUpperCase()) || name.test(airline.toLowerCase()))?.[0];
 }
 export const AIRPORT_LIVERY_PROFILES = {
-  icn: ["KE", "OZ"], hnd: ["JL", "NH"], jfk: ["DL", "B6", "AA"], cdg: ["AF"],
+  sin: ["SQ", "TR"], icn: ["KE", "OZ"], hnd: ["JL", "NH"], jfk: ["DL", "B6", "AA"], cdg: ["AF"],
   fra: ["LH", "LH_CLASSIC"], dxb: ["EK"], lhr: ["BA"], sfo: ["UA", "DL", "AA", "KE", "NH"],
   eu: ["AF", "LH", "BA"], me: ["EK"], global: ["UA", "BA", "AF", "NH", "KE"],
 } as const satisfies Record<string, readonly AirlineId[]>;
 export type AirportLiveryProfile = keyof typeof AIRPORT_LIVERY_PROFILES;
 export const SCENE_LIVERY_PROFILES: Record<string, AirportLiveryProfile> = {
-  "incheon-airport": "icn", "tokyo-haneda": "hnd", "new-york-jfk": "jfk", "paris-cdg": "cdg",
+  "singapore-changi": "sin", "incheon-airport": "icn", "tokyo-haneda": "hnd", "new-york-jfk": "jfk", "paris-cdg": "cdg",
   "frankfurt-airport": "fra", "dubai-airport": "dxb", "london-heathrow": "lhr", "san-francisco-airport": "sfo",
 };
 export function standLivery(profile: AirportLiveryProfile, seed: number): AirlineLivery {
@@ -48,7 +51,12 @@ export function drawTailPattern(ctx: CanvasRenderingContext2D, pattern: number, 
   ctx.save(); ctx.translate(x, y); ctx.beginPath(); ctx.rect(0, 0, w, h); ctx.clip();
   ctx.fillStyle = base; ctx.fillRect(0, 0, w, h);
   ctx.fillStyle = accent;
-  if ([1, 5, 8, 12].includes(pattern)) {
+  if (pattern === 13) {
+    ctx.beginPath(); ctx.moveTo(w*.2,h*.7); ctx.lineTo(w*.75,h*.2); ctx.lineTo(w*.6,h*.6);
+    ctx.lineTo(w*.4,h*.58); ctx.lineTo(w*.27,h*.8); ctx.closePath(); ctx.fill();
+  } else if (pattern === 14) {
+    ctx.save(); ctx.translate(w*.15,h*.55); ctx.rotate(-.18); ctx.fillRect(0,0,w*.7,h*.16); ctx.restore();
+  } else if ([1, 5, 8, 12].includes(pattern)) {
     ctx.beginPath(); ctx.ellipse(w * .52, h * .5, w * .24, h * .35, 0, 0, Math.PI * 2); ctx.fill();
     ctx.fillStyle = base; ctx.fillRect(w * .32, h * .46, w * .4, h * .09);
   } else {

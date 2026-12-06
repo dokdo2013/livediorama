@@ -412,6 +412,21 @@ export const DUBAI_AIRPORT_SCENE: SceneManifest = {
   defaultZoneKey: "zoneDxbTerminals",
 };
 
+/** Real map + shared live ADS-B, never a generated flight schedule. */
+export const SINGAPORE_CHANGI_SCENE: SceneManifest = {
+  id: "singapore-changi", region: "sg-singapore", domain: "aviation", countryCode: "SG",
+  code: "WSSS · SIN", nameEn: "Singapore Changi Airport", nameKo: "싱가포르 창이 공항",
+  shortEn: "Changi SIN", shortKo: "창이공항",
+  bbox: { minLat: 1.308, minLon: 103.966, maxLat: 1.405, maxLon: 104.048 },
+  aisBbox: { minLat: 1.308, minLon: 103.966, maxLat: 1.405, maxLon: 104.048 },
+  defaultCenter: { lon: 103.9915, lat: 1.3598 }, defaultZoomScale: 0.62,
+  view: { headingDeg: 332, tiltDeg: 45 }, weatherStation: "WSSS",
+  mapUrl: "/scenes/singapore-changi/data/map-osm.json",
+  sampleReplayUrl: "/scenes/singapore-changi/data/sample-flights.json",
+  sampleFlightsUrl: "/scenes/singapore-changi/data/sample-flights.json",
+  channelCoords: [], containerYards: [], zones: [], defaultZoneKey: "zoneAirport",
+};
+
 export const SINGAPORE_STRAIT_SCENE: SceneManifest = {
   id: "singapore-strait",
   region: "sg-singapore",
@@ -924,6 +939,7 @@ export const SCENE_MAP = {
   "san-francisco-airport": SAN_FRANCISCO_AIRPORT_SCENE,
   "london-heathrow": LONDON_HEATHROW_SCENE,
   "dubai-airport": DUBAI_AIRPORT_SCENE,
+  "singapore-changi": SINGAPORE_CHANGI_SCENE,
   "singapore-strait": SINGAPORE_STRAIT_SCENE,
   "port-of-los-angeles": PORT_OF_LA_SCENE,
   "panama-canal": PANAMA_CANAL_SCENE,
@@ -1385,7 +1401,7 @@ export const GLOBAL_SCENE_CATALOG: readonly GlobalSceneCatalogEntry[] = [
   {
     id: "singapore-changi",
     domain: "aviation",
-    status: "blueprint",
+    status: "live",
     countryCode: "SG",
     code: "WSSS · SIN",
     nameEn: "Singapore Changi Airport",
@@ -1394,7 +1410,7 @@ export const GLOBAL_SCENE_CATALOG: readonly GlobalSceneCatalogEntry[] = [
     shortKo: "창이공항",
     coords: { lon: 103.9915, lat: 1.3644 },
     summaryEn: "Jewel Changi dome framed by T1–T4 aprons and triple parallel tropical runways.",
-    summaryKo: "주얼 창이 돔을 중심으로 펼쳐진 1~4터미널과 3개 평행 활주로 설계도.",
+    summaryKo: "주얼 창이 돔을 중심으로 펼쳐진 1~4터미널과 3개 평행 활주로 디오라마.",
     feeds: ["adsb.fi / OpenSky ADS-B", "NOAA METAR (WSSS)"],
     verticalLayers: ["Jewel & Terminals", "Runways 02/20"],
   },

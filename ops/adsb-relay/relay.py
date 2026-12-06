@@ -33,6 +33,7 @@ SCENES = {
     "incheon-airport": (37.460, 126.442, 24),
     "san-francisco-airport": (37.618, -122.376, 24),
     "london-heathrow": (51.471, -0.461, 24),
+    "singapore-changi": (1.3598, 103.9915, 24),
     "dubai-airport": (25.253, 55.366, 24),
     "tokyo-haneda": (35.548, 139.784, 24),
     "paris-cdg": (49.009, 2.560, 24),

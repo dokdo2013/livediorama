@@ -494,6 +494,7 @@ describe("Multi-domain live scenes & CorridorEntityStore", () => {
       "san-francisco-airport",
       "london-heathrow",
       "dubai-airport",
+      "singapore-changi",
       "singapore-strait",
       "port-of-los-angeles",
       "panama-canal",

@@ -36,6 +36,7 @@ export const SCENE_ALLOWLIST = {
   "tokyo-station": { domain: "rail", lat: 35.6812, lon: 139.7671, weather: "RJTT", railFeed: "tokyo-odpt", tomtom: false },
   "san-francisco-airport": { domain: "aviation", lat: 37.618, lon: -122.376, dist: 24, weather: "KSFO", faAirport: "KSFO" },
   "london-heathrow": { domain: "aviation", lat: 51.471, lon: -0.461, dist: 24, weather: "EGLL", faAirport: "EGLL" },
+  "singapore-changi": { domain: "aviation", lat: 1.3598, lon: 103.9915, dist: 24, weather: "WSSS", faAirport: "WSSS" },
   "dubai-airport": { domain: "aviation", lat: 25.253, lon: 55.366, dist: 24, weather: "OMDB", faAirport: "OMDB" },
   "singapore-strait": { domain: "maritime", lat: 1.262, lon: 103.815, aisBbox: "1.225,103.745,1.300,103.875", weather: "WSSS" },
   "port-of-los-angeles": { domain: "maritime", lat: 33.736, lon: -118.248, aisBbox: "33.700,-118.305,33.775,-118.175", weather: "KLGB", trafficProbes: [[33.7598, -118.2563], [33.7563, -118.2848], [33.7700, -118.2650]] },

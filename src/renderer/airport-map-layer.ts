@@ -113,6 +113,16 @@ export interface AirportExtraTower extends AirportTowerModel {
  * extra towers they show. Scenes not listed keep the generic shaft, cab and rotating beacon.
  */
 export const AIRPORT_TOWERS: Readonly<Record<string, { main: AirportTowerModel; extra?: readonly AirportExtraTower[] }>> = {
+  "singapore-changi": {
+    main: {
+      model: "landmark-changi-tower", height: 78, shadowWidth: 12,
+      detail: ["~78m AGL (approx.) · Official 81m is AMSL", "지상고 약78m(근사) · 공식81m는 해발고도"],
+      fallback: [
+        { box: [7.6, 7.6, 0, 64], colors: { top: "#d5bda3", sideLit: "#d5bda3", sideDark: "#ac9a88" } },
+        { box: [22, 22, 64, 78], colors: { top: "#c7c9be", sideLit: "#334f50", sideDark: "#2a4243" } },
+      ],
+    },
+  },
   "san-francisco-airport": {
     main: {
       model: "landmark-sfo-tower",
