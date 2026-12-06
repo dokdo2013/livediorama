@@ -14,7 +14,7 @@ import {
   signedArea,
   type Pt,
 } from "./diorama/geometry";
-import { planApronPaint, type ApronPaint, type PaintSegment } from "./diorama/apron-markings";
+import { planApronPaint, planStandSlab, type ApronPaint, type PaintSegment } from "./diorama/apron-markings";
 import type { CalloutTarget } from "./diorama/callout";
 import {
   AIRFRAME,
@@ -205,6 +205,8 @@ export class AirportMapLayer {
   private bridgeAnchors: Array<{ b: number; ox: number; oy: number }> | null = null;
   /** Pure, bounded apron geometry planned once, reused by the static render cache. */
   private readonly standPaint: ApronPaint[];
+  /** Concrete actually laid under each stand: extended to the taxilane so lead-in paint stays on pavement. */
+  private readonly standSlabs: Pt[][];
   private readonly gseLoops: GseLoop[];
   private readonly towerPos: Pt;
   private readonly towerHeight: number;
@@ -359,6 +361,7 @@ export class AirportMapLayer {
 
     // Build realistic docked turnaround aircraft spaced cleanly across terminal gates
     this.parkedStands = this.buildParkedStands();
+    this.standSlabs = this.parkedStands.map((st) => planStandSlab(st, this.taxiways));
     this.standPaint = this.stands.map((stand) =>
       planApronPaint(stand, this.taxiways, this.aprons, this.buildings.map((b) => b.pts)));
 
@@ -606,12 +609,10 @@ export class AirportMapLayer {
         ctx.fill();
         ctx.stroke();
       }
-      // Every stand sits on concrete, even where the map has no apron outline
-      for (const st of this.parkedStands) {
-        const f = st.heavy ? AIRFRAME.heavy : AIRFRAME.narrow;
-        const fx = Math.cos(st.headingRad);
-        const fy = Math.sin(st.headingRad);
-        this.tracePoly(ctx, boxRing(st.x - fx * 2, st.y - fy * 2, fx, fy, f.halfLen * 2 + 14, f.span + 8), true);
+      // Every stand sits on concrete, even where the map has no apron outline. The slab reaches the
+      // taxilane behind it, so a lead-in line never runs over grass.
+      for (const slab of this.standSlabs) {
+        this.tracePoly(ctx, slab, true);
         ctx.fill();
       }
       if (camera.zoom >= 0.3 && this.aprons.length > 0) this.drawApronJoints(ctx, px, t.k);

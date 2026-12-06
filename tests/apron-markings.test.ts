@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { clipApronSegment, planApronPaint } from "../src/renderer/diorama/apron-markings";
+import { clipApronSegment, planApronPaint, planStandSlab, TAXIWAY_ASPHALT_WIDTH } from "../src/renderer/diorama/apron-markings";
 import { pointInPolygon, type Pt } from "../src/renderer/diorama/geometry";
 
 const rect = (x1: number, y1: number, x2: number, y2: number): Pt[] =>
@@ -68,5 +68,19 @@ describe("stylised apron paint geometry", () => {
     expect(Object.values(paint).flat().length).toBeLessThan(50);
     expect(Object.values(paint).flat(3).every(Number.isFinite)).toBe(true);
     expect(clipApronSegment([0, 0], [0, 0], [apron], [])).toEqual([]);
+  });
+
+  it("extends stand concrete to the taxilane so lead-in paint never leaves pavement", () => {
+    const taxi: Pt[][] = [[[-48, -35], [-48, 35]]];
+    const slab = planStandSlab(stand, taxi);
+    const back = Math.min(...slab.map((p) => p[0]));
+    expect(back).toBeLessThan(-48 + TAXIWAY_ASPHALT_WIDTH / 2);
+    expect(back).toBeGreaterThan(-48 - TAXIWAY_ASPHALT_WIDTH / 2 - 8);
+    const paint = planApronPaint(stand, taxi, [apron], []);
+    expect(paint.leadIn).toHaveLength(24);
+    for (const [a, b] of paint.leadIn) {
+      expect(pointInPolygon((a[0] + b[0]) / 2, (a[1] + b[1]) / 2, slab)).toBe(true);
+    }
+    expect(planStandSlab(stand, [])).toEqual(planStandSlab(stand, []));
   });
 });
