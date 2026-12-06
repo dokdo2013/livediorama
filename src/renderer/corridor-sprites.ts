@@ -6,6 +6,7 @@ import type { RenderedCorridorVehicle } from "../core/corridor-entities";
 import type { ResolvedMapPalette } from "./palette";
 import { resolveNonOverlappingLabels, type LabelCandidate } from "./vessel-sprites";
 import { pickLocale } from "../i18n";
+import { busLivery, railLivery } from "./diorama/rail-liveries";
 
 interface CorridorHitTarget {
   id: string;
@@ -14,11 +15,45 @@ interface CorridorHitTarget {
   radius: number;
 }
 
-interface VehicleLivery {
-  body: string;
-  roof: string;
-  stripe: string;
-  nose: string;
+/**
+ * Zoom above which corridor vehicles stop being enlarged for legibility when zoomed out
+ * (`wide` reaches 1). Only past this point may the livery-driven stretch below apply, so
+ * the two enlargement rules never stack.
+ */
+export const LIVERY_ZOOM_FLOOR = 0.9;
+/** Zoom at which the livery stretch reaches full strength. */
+export const LIVERY_ZOOM_FULL = 1.05;
+/** Largest perpendicular stretch. Length is never stretched, so coupled cars stay coupled. */
+export const LIVERY_STRETCH_MAX = 1.7;
+
+/**
+ * Perpendicular stretch applied to train cars and coaches at close zoom so the paint is
+ * readable. A 3.9 m body is only ~5 px tall at the rail max zoom of 2.6, which collapses
+ * body/belt/stripe into one dot; 1.7x lifts that to ~9 px.
+ *
+ * It returns 1 at or below LIVERY_ZOOM_FLOOR, so the zoomed-out traffic-thinning rule
+ * (`wide` in this file, `room` in traffic.ts) keeps its existing behaviour and vehicles do
+ * not grow where they are already enlarged.
+ */
+export function corridorLiveryStretch(zoom: number): number {
+  const t = Math.max(0, Math.min(1, (zoom - LIVERY_ZOOM_FLOOR) / (LIVERY_ZOOM_FULL - LIVERY_ZOOM_FLOOR)));
+  return 1 + (LIVERY_STRETCH_MAX - 1) * t;
+}
+
+/** Nominal body height (m) used to clear labels above a vehicle, ignoring masts. */
+const BODY_HEIGHT_M = { rail: 3.9, transit: 3.5 } as const;
+
+/**
+ * Pixels a vehicle body occupies above its track at this camera, after stretch. The sprite
+ * square is centred on the ground point, so this is also how far the roof sits above it.
+ */
+export function corridorBodyPx(camera: DioramaCamera, domain: "rail" | "transit", stretch: number): number {
+  return BODY_HEIGHT_M[domain] * stretch * camera.lift * camera.zoom;
+}
+
+/** Label baseline offset above the vehicle's ground point, clear of its roof. */
+export function corridorLabelLift(camera: DioramaCamera, domain: "rail" | "transit", stretch: number): number {
+  return Math.max(17, corridorBodyPx(camera, domain, stretch) + 11);
 }
 
 /** 3D model for car `i` of an `n`-car train, chosen from the service's line code. */
@@ -41,98 +76,6 @@ function headingAngle(camera: DioramaCamera, headingDeg: number): number {
   const h = (headingDeg * Math.PI) / 180;
   const d = camera.toScreenGround(Math.sin(h), -Math.cos(h));
   return Math.atan2(d.y, d.x);
-}
-
-function railLivery(lineCode: string): VehicleLivery {
-  const lc = lineCode.toLowerCase();
-  if (lc.includes("cheongryong")) {
-    return { body: "#EBF2F8", roof: "#F7FAFD", stripe: "#13438C", nose: "#D69E2E" };
-  }
-  if (lc.includes("eum")) {
-    return { body: "#E4EDF6", roof: "#F2F7FC", stripe: "#1A73B8", nose: "#1A73B8" };
-  }
-  if (lc.includes("ktx")) {
-    return { body: "#EDF2F7", roof: "#FFFFFF", stripe: "#0E4DA4", nose: "#1E3A5F" };
-  }
-  if (lc.includes("saemaeul")) {
-    return { body: "#C93838", roof: "#E05454", stripe: "#2A323D", nose: "#2A323D" };
-  }
-  if (lc.includes("maeum")) {
-    return { body: "#E6ECEF", roof: "#F5F8FA", stripe: "#1C7E8C", nose: "#1E4C7A" };
-  }
-  if (lc.includes("mugunghwa")) {
-    return { body: "#F0ECE4", roof: "#FAF7F2", stripe: "#C83E37", nose: "#1D4E89" };
-  }
-  if (lc.includes("line 1")) {
-    return { body: "#DCE5F0", roof: "#EEF3FA", stripe: "#0052A4", nose: "#0052A4" };
-  }
-  if (lc.includes("line 4")) {
-    return { body: "#DCEEF7", roof: "#EDF7FC", stripe: "#00A5DE", nose: "#00A5DE" };
-  }
-  if (lc.includes("arex")) {
-    return { body: "#F2F5F8", roof: "#FFFFFF", stripe: "#FF6B00", nose: "#0066B3" };
-  }
-  if (lc.includes("gtx")) {
-    return { body: "#EFEAF2", roof: "#FAF7FC", stripe: "#9A6292", nose: "#6E3B68" };
-  }
-  // Japan Shinkansen & JR Tokyo liveries
-  if (lc.includes("tokaido shinkansen")) {
-    return { body: "#F5F8FC", roof: "#FFFFFF", stripe: "#003D82", nose: "#003D82" };
-  }
-  if (lc.includes("tohoku shinkansen")) {
-    return { body: "#F0F4F5", roof: "#009E8E", stripe: "#E4007F", nose: "#009E8E" };
-  }
-  if (lc.includes("hokuriku shinkansen")) {
-    return { body: "#F5F7FA", roof: "#1A5296", stripe: "#B8862B", nose: "#1A5296" };
-  }
-  if (lc.includes("yamanote")) {
-    return { body: "#E8EDF2", roof: "#F5F7FA", stripe: "#9ACD32", nose: "#7CB820" };
-  }
-  if (lc.includes("chuo")) {
-    return { body: "#ECEFF3", roof: "#F6F8FA", stripe: "#F15A22", nose: "#F15A22" };
-  }
-  if (lc.includes("keihin")) {
-    return { body: "#E8EFF5", roof: "#F5F9FC", stripe: "#00B2E5", nose: "#0095C8" };
-  }
-  if (lc.includes("ueno-tokyo")) {
-    return { body: "#ECEFF3", roof: "#F5F7FA", stripe: "#F68B1E", nose: "#2E8B57" };
-  }
-  if (lc.includes("marunouchi")) {
-    return { body: "#E62020", roof: "#F24444", stripe: "#FFFFFF", nose: "#B51515" };
-  }
-  if (lc.includes("sobu")) {
-    return { body: "#E8EDF2", roof: "#F4F6F9", stripe: "#0068B7", nose: "#F2C94C" };
-  }
-  if (lc.includes("keiyo")) {
-    return { body: "#ECEFF3", roof: "#F6F8FA", stripe: "#C9242F", nose: "#C9242F" };
-  }
-  return { body: "#E4EAF0", roof: "#F4F7FA", stripe: "#0B6E87", nose: "#1B2633" };
-}
-
-function busLivery(operator: string, busClass?: string): VehicleLivery {
-  const op = operator.toLowerCase();
-  if (busClass === "premium") {
-    return { body: "#2B3442", roof: "#3B4657", stripe: "#E2B659", nose: "#E2B659" };
-  }
-  if (op.includes("kumho")) {
-    return { body: "#F8F4EE", roof: "#FFFFFF", stripe: "#C92A32", nose: "#C92A32" };
-  }
-  if (op.includes("jungang")) {
-    return { body: "#F4F8FB", roof: "#FFFFFF", stripe: "#1E78C8", nose: "#165C9E" };
-  }
-  if (op.includes("dongyang")) {
-    return { body: "#FAF5EE", roof: "#FFFFFF", stripe: "#E67322", nose: "#D65A12" };
-  }
-  if (op.includes("dongbu")) {
-    return { body: "#F2F8F4", roof: "#FFFFFF", stripe: "#1E8759", nose: "#146843" };
-  }
-  if (op.includes("chunil")) {
-    return { body: "#EEF4FA", roof: "#FFFFFF", stripe: "#1D448A", nose: "#E6B422" };
-  }
-  if (op.includes("hanil")) {
-    return { body: "#F6F8FA", roof: "#FFFFFF", stripe: "#2A72B5", nose: "#D1453B" };
-  }
-  return { body: "#F2F4F7", roof: "#FFFFFF", stripe: "#0B6E87", nose: "#0B6E87" };
 }
 
 /**
@@ -177,6 +120,8 @@ export class CorridorSpriteRenderer {
     });
 
     const candidates: LabelCandidate[] = [];
+    // Sprite stretch at this zoom, used for both the body and the label clearance.
+    const stretch = corridorLiveryStretch(camera.zoom);
     ctx.font = '600 10.5px "IBM Plex Sans", "IBM Plex Sans KR", sans-serif';
 
     for (const v of sorted) {
@@ -225,7 +170,8 @@ export class CorridorSpriteRenderer {
         ctx.restore();
       }
 
-      // Label candidate
+      // Label candidate. The offset clears the stretched body, so a label never sits on the
+      // roof: the sprite square is centred on the ground point and rises half its height.
       if (!opts.skipLabels && (camera.zoom >= 0.2 || isSelected || isHovered)) {
         const displayName = pickLocale(v.name, v.nameKo ?? v.name);
         const speedSuffix =
@@ -240,7 +186,7 @@ export class CorridorSpriteRenderer {
           id: v.id,
           text: label,
           px: head.sx,
-          py: head.sy - 17,
+          py: head.sy - corridorLabelLift(camera, v.domain, stretch),
           width: tw,
           height: 17,
           priority: isSelected
@@ -309,7 +255,11 @@ export class CorridorSpriteRenderer {
     const liftPx = Math.max(2.5, Math.min(7, 3.8 * camera.zoom));
     // Cars keep their true length (so the train stays coupled) but get wider and taller when zoomed out.
     const wide = 1 + Math.round(Math.max(0, Math.min(1, (0.9 - camera.zoom) / 0.6)) * 4) / 5;
-    const modelPpm = quantisePpm(Math.min(12, Math.max(2, camera.zoom * 2)));
+    // At close zoom the same cars are stretched across their width only, so body/belt/stripe
+    // read as separate bands instead of collapsing into one dot. Length is untouched, so the
+    // coupled consist keeps its spacing.
+    const stretch = corridorLiveryStretch(camera.zoom);
+    const modelPpm = quantisePpm(Math.min(12, Math.max(2, camera.zoom * 2 * stretch)));
 
     ctx.save();
     ctx.globalAlpha = isUnderground ? (isSelected || isHovered ? 0.9 : 0.62) : 1;
@@ -333,9 +283,11 @@ export class CorridorSpriteRenderer {
         pitch: camera.pitch,
         lift: camera.lift,
         ppm: modelPpm,
-        scale: [1, wide, wide],
-        colors: { body: livery.body, stripe: livery.stripe, nose: livery.nose },
-        livery: v.lineCode ?? v.name,
+        scale: [1, wide * stretch, wide * stretch],
+        // `belt` is the upper body above the stripe. Single-colour stock sets it to the body
+        // colour so the band disappears instead of showing the model's neutral grey.
+        colors: { body: livery.body, belt: livery.belt ?? livery.body, stripe: livery.stripe, nose: livery.nose, roof: livery.roof },
+        livery: `${v.lineCode ?? v.name}/${stretch.toFixed(2)}`,
         night: palette.night > 0.35,
         lit: true,
       });
@@ -398,6 +350,14 @@ export class CorridorSpriteRenderer {
       ctx.roundRect(-carLenPx * 0.47, -carWidPx * 0.48, carLenPx * 0.94, carWidPx * 0.96, i === 0 ? 3 : 1.5);
       ctx.fill();
 
+      // Two-tone upper body (E5/E7): paint the half above the stripe, as the 3D `belt` band does.
+      if (livery.belt && i !== 0) {
+        ctx.fillStyle = livery.belt;
+        ctx.beginPath();
+        ctx.roundRect(-carLenPx * 0.46, -carWidPx * 0.48, carLenPx * 0.92, carWidPx * 0.48, 1.5);
+        ctx.fill();
+      }
+
       // Center livery stripe along roof
       ctx.fillStyle = livery.stripe;
       ctx.fillRect(-carLenPx * 0.44, -carWidPx * 0.14, carLenPx * 0.88, carWidPx * 0.28);
@@ -454,18 +414,20 @@ export class CorridorSpriteRenderer {
     const liftPx = Math.max(3, Math.min(7.5, 4.2 * camera.zoom));
 
     const big = 1 + Math.max(0, Math.min(1, (0.9 - camera.zoom) / 0.6));
+    const stretch = corridorLiveryStretch(camera.zoom);
     const coach = sharedModelSprites().get("bus-coach", {
       angle: headingAngle(camera, v.heading),
       pitch: camera.pitch,
       lift: camera.lift,
-      ppm: quantisePpm(Math.min(14, Math.max(4, camera.zoom * big * 2))),
-      colors: { body: livery.body, accent: livery.stripe },
-      livery: `${v.operator ?? v.name}/${v.busClass ?? ""}`,
+      ppm: quantisePpm(Math.min(14, Math.max(4, camera.zoom * big * 2 * stretch))),
+      scale: [1, stretch, stretch],
+      colors: { body: livery.body, accent: livery.stripe, roof: livery.roof },
+      livery: `${v.operator ?? v.name}/${v.busClass ?? ""}/${stretch.toFixed(2)}`,
       night: palette.night > 0.35,
       lit: true,
     });
     if (coach) {
-      const sz = coach.radius * 2 * camera.zoom * big;
+      const sz = coach.radius * 2 * camera.zoom * big * stretch;
       const lamp = lampLevel(palette.night);
       const hr = (v.heading * Math.PI) / 180;
       const light: VehicleLightSpec = {
@@ -475,7 +437,7 @@ export class CorridorSpriteRenderer {
         fy: -Math.cos(hr),
         length: 12,
         width: 2.5,
-        scale: big,
+        scale: big * stretch,
         head: true,
         tail: true,
         beamM: v.status === "boarding" ? 0 : SCENE_LIGHT_RULES.roadBeamLengthM,
