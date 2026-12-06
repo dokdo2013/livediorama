@@ -515,7 +515,15 @@ export class AirportMapLayer {
       bridges: open,
       gates: this.gates,
       terminals: this.buildings.filter((b) => b.glass).map((b) => b.pts),
-      obstacles: this.buildings.map((b) => b.pts),
+      obstacles: [
+        ...this.buildings.map((b) => b.pts),
+        // Control towers are drawn from the scene's tower table or landmark,
+        // never from the building footprints, so no footprint clearance covered
+        // them. Frankfurt's DFS tower stands 10 m from a flank stand that the
+        // gate-evidenced setback search placed: the airframe overlapped the
+        // shaft. A tower is as solid as a building for parking purposes.
+        ...this.towerFootprints(),
+      ],
     }).filter((p) => !this.footprintOnTaxiway(standFootprints(p)));
 
     const occupied: ParkedGateStand[] = [];
@@ -566,6 +574,37 @@ export class AirportMapLayer {
       }
     }
     return false;
+  }
+
+  /**
+   * Ground footprint of every control tower this scene draws. The signature
+   * tower is a tapered shaft with a 21 m cab ring (see
+   * `drawSignatureControlTower`); the baked models are drawn at their own
+   * width, so `shadowWidth` is used where the table has it. Used both as the
+   * parking obstacle and by tests that check what stands up against a tower.
+   */
+  towerFootprints(): Pt[][] {
+    const out: Pt[][] = [];
+    const ring = (x: number, y: number, r: number): Pt[] => {
+      const pts: Pt[] = [];
+      for (let i = 0; i < 12; i++) {
+        const a = (i / 12) * Math.PI * 2;
+        pts.push([x + Math.cos(a) * r, y + Math.sin(a) * r]);
+      }
+      return pts;
+    };
+    const mainR = Math.max(9, (this.towerModel?.shadowWidth ?? 21) * 0.6);
+    out.push(ring(this.towerPos[0], this.towerPos[1], mainR));
+    for (const t of this.extraTowers) out.push(ring(t.x, t.y, Math.max(9, (t.shadowWidth ?? 16) * 0.6)));
+    // A scene can name a tower in its landmark table without listing it in
+    // AIRPORT_TOWERS: the generic shaft is drawn there at 21 m.
+    for (const lm of this.landmarks) {
+      if (lm.kind !== "station") continue;
+      if (Math.hypot(lm.x - this.towerPos[0], lm.y - this.towerPos[1]) < 1) continue;
+      if (this.extraTowers.some((t) => Math.hypot(t.x - lm.x, t.y - lm.y) < 1)) continue;
+      out.push(ring(lm.x, lm.y, 12));
+    }
+    return out;
   }
 
   /** The telemetry store remains untouched. Only unsafe ground sprites are

@@ -115,8 +115,46 @@ function pathClashes(a: readonly Pt[], b: readonly Pt[], clearance = 3.6): boole
   return false;
 }
 
+interface Bounds {
+  x0: number;
+  y0: number;
+  x1: number;
+  y1: number;
+}
+
+const EMPTY_BOUNDS: Bounds = { x0: Infinity, y0: Infinity, x1: -Infinity, y1: -Infinity };
+
+function growBounds(b: Bounds, r: readonly Pt[]): void {
+  for (const [x, y] of r) {
+    if (x < b.x0) b.x0 = x;
+    if (y < b.y0) b.y0 = y;
+    if (x > b.x1) b.x1 = x;
+    if (y > b.y1) b.y1 = y;
+  }
+}
+
 function pathHitsRing(path: readonly Pt[], ring: readonly Pt[], clearance = 0): boolean {
   return path.some(([x, y]) => pointInPolygon(x, y, ring)) || pathClashes(path, [...ring, ring[0]], clearance + 1e-6);
+}
+
+/**
+ * `pathHitsRing` after a bounding-box rejection. A ring and a path that never
+ * come within `clearance` of each other cannot touch, and the box test is two
+ * comparisons per ring corner against a full segment distance per pair, which is
+ * what made the per-candidate building scan the dominant cost (Paris CDG has 380
+ * building rings and 86 stands).
+ */
+function pathHitsRingBoxed(path: readonly Pt[], ring: readonly Pt[], box: Bounds, clearance = 0): boolean {
+  let px0 = Infinity, py0 = Infinity, px1 = -Infinity, py1 = -Infinity;
+  for (const [x, y] of path) {
+    if (x < px0) px0 = x;
+    if (y < py0) py0 = y;
+    if (x > px1) px1 = x;
+    if (y > py1) py1 = y;
+  }
+  if (px1 + clearance < box.x0 || box.x1 + clearance < px0) return false;
+  if (py1 + clearance < box.y0 || box.y1 + clearance < py0) return false;
+  return pathHitsRing(path, ring, clearance);
 }
 
 /** Conservative top-down fuselage, wing and tail envelopes, in scene metres. */
@@ -187,6 +225,28 @@ const SHARED_ROTUNDA = 8;
 const GATE_ONLY_MIN = 6;
 /** Nose clearance in front of the door line a gate node marks (wall-mounted bridge). */
 const GATE_NOSE = 5;
+/**
+ * Extra metres out from the wall a wall-mounted stand may be set back while
+ * its airframe still fits. OSM maps the gate node, not where the nose stops, so
+ * the planner searches this band outwards and takes the first setback that
+ * clears every building and neighbouring stand.
+ */
+const GATE_SETBACKS = [0, 3, 6, 9, 12, 16, 20] as const;
+/** Longest wall-mounted bridge a gate node can evidence (m). */
+const GATE_MAX_BRIDGE = 40;
+/**
+ * How far into the wall of its own pier a wing or stabiliser envelope may reach
+ * (m). The mapped pier outline is a rounded façade and the envelope is a
+ * rectangle drawn slightly wider than a real wingtip, so a nose-in stand at the
+ * correct standoff still overlaps it by a fraction of a metre. Measured on
+ * Heathrow T5A/T5C and Frankfurt A/J: the flank stands that fit overlap 0.25 to
+ * 2.4 m; the ones 19 m in are crossing a different building entirely and stay
+ * rejected. Keeping 0 m here dropped 15 of T5A's 25 gates.
+ */
+const WALL_SETBACK = 3;
+/** Cell size and margin of the placed-stand index (m); see `placeIndex`. */
+const STAND_INDEX_CELL = 120;
+const STAND_INDEX_MARGIN = 60;
 /** Wall-mounted bridge angle from the wall normal toward the front port door. */
 const GATE_BRIDGE_ANGLE = (35 * Math.PI) / 180;
 /**
@@ -316,8 +376,43 @@ export function planStands(input: StandInput, stats?: StandStats): StandPlan[] {
     heavy: 0, gateDirected: 0, gateSide: 0, gateFacet: 0, gateEndCap: 0,
   };
   if (!terminals.length) return [];
+  /**
+   * One physical pier is often mapped as several overlapping footprint ways:
+   * Frankfurt's Terminal 1 Flugsteig A is drawn twice (170 and 159 vertices,
+   * 46% of one's vertices inside the other), Heathrow has five such pairs and
+   * Paris CDG twelve. Attribution by footprint index then splits one pier's
+   * gates between two ids, and the duplicate copy, which owns no gates of its
+   * own, is listed as a pier with 0 stands.
+   *
+   * `canonical[i]` maps every footprint to the first footprint it duplicates, so
+   * gate, bridge and stand attribution agree on one id per physical pier. The
+   * outlines are never merged geometrically: building clearance and drawing are
+   * unchanged, only attribution is unified.
+   */
+  // A duplicate way shares at least this share of its vertices with the other
+  // footprint. Measured: Frankfurt #10/#11 sit at 0.46/0.50, Heathrow's five
+  // pairs at 0.44-0.51, CDG's twelve at 0.30-0.53; genuinely separate piers of
+  // one terminal are below 0.1 (they touch along a wall, they do not nest).
+  const DUPLICATE_SHARE = 0.3;
+  const canonical: number[] = terminals.map((_, i) => i);
+  for (let i = terminals.length - 1; i >= 0; i--) {
+    for (let j = 0; j < i; j++) {
+      const inner = terminals[i].filter(([x, y]) => pointInPolygon(x, y, terminals[j])).length / terminals[i].length;
+      const outer = terminals[j].filter(([x, y]) => pointInPolygon(x, y, terminals[i])).length / terminals[j].length;
+      if (Math.max(inner, outer) >= DUPLICATE_SHARE) { canonical[i] = canonical[j]; break; }
+    }
+  }
+  /** The id a terminal wall belongs to, so duplicates count as one pier. */
+  const pierOf = (index: number | undefined): number | undefined =>
+    index === undefined ? undefined : canonical[index];
   const inside = (p: Pt) => terminals.some((ring) => pointInPolygon(p[0], p[1], ring));
   const nonTerminal = obstacles.filter((o) => !terminals.includes(o));
+  // Building boxes once, so the per-candidate scan rejects by box first.
+  const obstacleBoxes = obstacles.map((o) => {
+    const b: Bounds = { ...EMPTY_BOUNDS };
+    growBounds(b, o);
+    return b;
+  });
   // Gate nodes at (or just inside) a terminal wall: mapped boarding doors.
   const wallGates = gates.filter((g) => inside(gatePoint(g)) || (nearestOnPolys(gatePoint(g), terminals)?.d ?? Infinity) <= GATE_WALL);
   const oriented: Pt[][] = [];
@@ -330,7 +425,20 @@ export function planStands(input: StandInput, stats?: StandStats): StandPlan[] {
   }
   st.bridges = oriented.length;
   type Source = StandPlan["source"];
-  const candidates: { path: Pt[]; nx: number; ny: number; distance: number; source: Source; shared: boolean }[] = [];
+  /**
+   * A gate stand also carries its mapped wall foot and the depth of that foot
+   * behind the wall: OSM marks where the gate is, not where the nose stops, so
+   * the placement loop searches the setback band (GATE_SETBACKS) around it.
+   */
+  const candidates: {
+    path: Pt[];
+    nx: number;
+    ny: number;
+    distance: number;
+    source: Source;
+    shared: boolean;
+    gate?: { foot: Pt; depth: number };
+  }[] = [];
   for (const path of oriented) {
     const near = nearestOnPolys(path[0], terminals)!;
     const far = nearestOnPolys(path[path.length - 1], terminals)!;
@@ -380,20 +488,28 @@ export function planStands(input: StandInput, stats?: StandStats): StandPlan[] {
   // mapped bridge switched the fallback off.
   const mappedEnds = new Map<number, number>();
   for (const o of oriented) {
-    const end = nearestOnPolys(o[o.length - 1], terminals)!.poly;
+    const end = pierOf(nearestOnPolys(o[o.length - 1], terminals)?.poly)!;
     mappedEnds.set(end, (mappedEnds.get(end) ?? 0) + 1);
   }
   const mapped = new Set([...mappedEnds].filter(([, n]) => n >= GATE_ONLY_MIN).map(([i]) => i));
+  // Grouped by physical pier, not by footprint: a pier mapped as two overlapping
+  // ways keeps all its gates together, so neither copy is left with too few
+  // gates to qualify and neither is skipped as "already handled".
   const gatesPer = new Map<number, { g: Pt; hit: NearestHit; dir?: number }[]>();
   for (const raw of wallGates) {
     const g = gatePoint(raw);
     const hit = nearestOnPolys(g, terminals)!;
-    if (mapped.has(hit.poly)) continue;
-    gatesPer.set(hit.poly, [...(gatesPer.get(hit.poly) ?? []), { g, hit, dir: gateDirection(raw) }]);
+    const pier = pierOf(hit.poly)!;
+    if (mapped.has(pier)) continue;
+    gatesPer.set(pier, [...(gatesPer.get(pier) ?? []), { g, hit, dir: gateDirection(raw) }]);
   }
-  for (const [poly, list] of gatesPer.entries()) {
+  for (const list of gatesPer.values()) {
     if (list.length < GATE_ONLY_MIN) continue;
-    const ring = terminals[poly];
+    // The footprint the most of this pier's gates land on decides the heading
+    // axis; the pier's other copies describe the same building.
+    const votes = new Map<number, number>();
+    for (const { hit } of list) votes.set(hit.poly, (votes.get(hit.poly) ?? 0) + 1);
+    const ring = terminals[[...votes.entries()].sort((a, b) => b[1] - a[1])[0][0]];
     const axis = pierAxis(ring);
     for (const { g, hit, dir } of list) {
       st.gateOnly++;
@@ -457,7 +573,7 @@ export function planStands(input: StandInput, stats?: StandStats): StandPlan[] {
       const door: Pt = [hit.x + nx * depth + ny * side, hit.y + ny * depth - nx * side];
       const path: Pt[] = [[hit.x, hit.y], door];
       if (inside(door) || nonTerminal.some((o) => pathHitsRing(path, o))) { st.doorRange++; continue; }
-      candidates.push({ path, nx, ny, distance: depth, source: "gate", shared: false });
+      candidates.push({ path, nx, ny, distance: depth, source: "gate", shared: false, gate: { foot: [hit.x, hit.y], depth: gateDepth } });
     }
   }
   // Paths mapped to the wall come first; gate-evidenced links never displace
@@ -465,53 +581,148 @@ export function planStands(input: StandInput, stats?: StandStats): StandPlan[] {
   const rank: Record<Source, number> = { wall: 0, linked: 1, gate: 2 };
   candidates.sort((a, b) => rank[a.source] - rank[b.source] || a.distance - b.distance);
   const stands: StandPlan[] = [];
-  for (const { path, nx, ny, distance, source, shared } of candidates) {
+  /**
+   * Placed stands indexed by the same grid, each with its hull boxes. The
+   * clearance test only has to look at stands near the candidate: wide-body
+   * clearance is 7.5 m and an airframe envelope is 80 m, so one cell is enough
+   * with a one-cell margin.
+   */
+  const placedCells = new Map<string, { plan: StandPlan; hulls: Pt[][]; box: Bounds }[]>();
+  const placeIndex = (plan: StandPlan): void => {
+    const hulls = standFootprints(plan);
+    const box: Bounds = { ...EMPTY_BOUNDS };
+    for (const h of hulls) growBounds(box, h);
+    const entry = { plan, hulls, box };
+    for (let cx = Math.floor((box.x0 - STAND_INDEX_MARGIN) / STAND_INDEX_CELL); cx <= Math.floor((box.x1 + STAND_INDEX_MARGIN) / STAND_INDEX_CELL); cx++) {
+      for (let cy = Math.floor((box.y0 - STAND_INDEX_MARGIN) / STAND_INDEX_CELL); cy <= Math.floor((box.y1 + STAND_INDEX_MARGIN) / STAND_INDEX_CELL); cy++) {
+        const k = `${cx},${cy}`;
+        const cell = placedCells.get(k);
+        if (cell) cell.push(entry); else placedCells.set(k, [entry]);
+      }
+    }
+  };
+  const nearbyStands = (plan: StandPlan): { plan: StandPlan; hulls: Pt[][]; box: Bounds }[] => {
+    const hulls = standFootprints(plan);
+    const box: Bounds = { ...EMPTY_BOUNDS };
+    for (const h of hulls) growBounds(box, h);
+    const seen = new Set<{ plan: StandPlan; hulls: Pt[][]; box: Bounds }>();
+    for (let cx = Math.floor((box.x0 - STAND_INDEX_MARGIN) / STAND_INDEX_CELL); cx <= Math.floor((box.x1 + STAND_INDEX_MARGIN) / STAND_INDEX_CELL); cx++) {
+      for (let cy = Math.floor((box.y0 - STAND_INDEX_MARGIN) / STAND_INDEX_CELL); cy <= Math.floor((box.y1 + STAND_INDEX_MARGIN) / STAND_INDEX_CELL); cy++) {
+        for (const e of placedCells.get(`${cx},${cy}`) ?? []) seen.add(e);
+      }
+    }
+    return [...seen];
+  };
+  for (const candidate of candidates) {
+    const { path, nx, ny, distance, source, shared, gate } = candidate;
     const linked = source === "linked";
     if (stands.length >= max) { st.capped++; continue; }
     // Reversed duplicates, branched duplicates and crossings share the same check.
     if (stands.some((s) => s.bridges.some((b) => pathClashes(path, b)))) { st.pathClash++; continue; }
-    const [doorX, doorY] = path[path.length - 1];
-    const seed = hash01(doorX * 0.31, doorY * 0.23);
+    const doorEnd = path[path.length - 1];
+    const seed = hash01(doorEnd[0] * 0.31, doorEnd[1] * 0.23);
     // Two apron-drive tunnels from one detached rotunda serve the two forward
     // doors of a wide-body. (Wall-attached branches are duplicates, not doors.)
     // Bare gate nodes at a wide-body concourse take either type.
     const order = linked && shared ? [true, false] : (distance > 40 || source === "gate") && seed > 0.4 ? [true, false] : [false];
-    let reason: "doorPath" | "building" | "standOverlap" = "doorPath";
+    let reason: "doorPath" | "building" | "standOverlap" | "doorRange" = "doorPath";
     let placed = false;
     for (const heavy of order) {
       const f = heavy ? AIRFRAME.heavy : AIRFRAME.narrow;
       const fx = -nx, fy = -ny, lx = fy, ly = -fx;
-      const s: StandPlan = {
-        x: doorX - fx * f.doorF - lx * f.halfW,
-        y: doorY - fy * f.doorF - ly * f.halfW,
-        headingRad: Math.atan2(fy, fx), heavy, occupied: hash01(seed * 91.7, 3.3) > 0.2,
-        doorX, doorY, bridges: [path], seed, source,
-      };
-      const hulls = standFootprints(s);
-      // A bridge must approach the port/front door from outside, never travel
-      // through the fuselage or behind the door across the wing. Permit only
-      // the cab's final 2 metres to touch the fuselage at the door.
-      const safePath: Pt[] = path.slice(0, -1);
-      const prev = path[path.length - 2];
-      const len = Math.hypot(prev[0] - doorX, prev[1] - doorY);
-      safePath.push([doorX + (prev[0] - doorX) * Math.min(1, 2 / len), doorY + (prev[1] - doorY) * Math.min(1, 2 / len)]);
-      if (hulls.some((h) => pathHitsRing(safePath, h))) { reason = "doorPath"; continue; }
-      if (hulls.some((h) => obstacles.some((o) => pathHitsRing([...h, h[0]], o, 2) || pointInPolygon(o[0][0], o[0][1], h)))) { reason = "building"; continue; }
-      if (stands.some((other) => {
-        const others = standFootprints(other);
-        const clearance = heavy && other.heavy ? STAND_CLEARANCE.heavy
-          : heavy || other.heavy ? STAND_CLEARANCE.mixed
-            : STAND_CLEARANCE.narrow;
-        return hulls.some((h) => others.some((o) => pathHitsRing([...h, h[0]], o, clearance) || pointInPolygon(o[0][0], o[0][1], h))) ||
-          other.bridges.some((b) => hulls.some((h) => pathHitsRing(b, h, 1.8))) ||
-          others.some((h) => pathHitsRing(path, h, 1.8));
-      })) { reason = "standOverlap"; continue; }
-      stands.push(s);
-      placed = true;
-      if (linked) st.linkedStands++;
-      if (source === "gate") st.gateStands++;
-      if (heavy) st.heavy++;
-      break;
+      // A mapped bridge's cab already sits on the mapped end, so its stand is
+      // fixed. A gate node only marks the door in the wall: the airframe stands
+      // some metres out on the apron and OSM never says how far, so search the
+      // setback band and take the first position that clears. Without the
+      // search every gate on a pier flank whose wing bay passes over a service
+      // road, a roof or a neighbour was dropped as "touches a building", which
+      // is why Heathrow's T5A/T5C and Frankfurt's A/J piers stayed empty.
+      // Only setbacks whose wall-mounted bridge stays within the length a gate
+      // node can evidence. A gate that needs a longer walkway than that gets no
+      // stand: the node proves a door in the wall, not a 45 m tunnel.
+      const outreach = (setback: number): number =>
+        (gate!.depth + setback + GATE_NOSE + (f.halfLen - f.doorF)) / Math.cos(GATE_BRIDGE_ANGLE);
+      const setbacks = gate ? GATE_SETBACKS.filter((k) => outreach(k) <= GATE_MAX_BRIDGE) : [0];
+      if (!setbacks.length) { reason = "doorRange"; continue; }
+      for (const setback of setbacks) {
+        let standPath = path;
+        let doorX = doorEnd[0], doorY = doorEnd[1];
+        if (gate) {
+          const along = gate.depth + setback + GATE_NOSE + (f.halfLen - f.doorF);
+          const lateral = along * Math.tan(GATE_BRIDGE_ANGLE);
+          doorX = gate.foot[0] + nx * along + ny * lateral;
+          doorY = gate.foot[1] + ny * along - nx * lateral;
+          standPath = [gate.foot, [doorX, doorY]];
+        }
+        const s: StandPlan = {
+          x: doorX - fx * f.doorF - lx * f.halfW,
+          y: doorY - fy * f.doorF - ly * f.halfW,
+          headingRad: Math.atan2(fy, fx), heavy, occupied: hash01(seed * 91.7, 3.3) > 0.2,
+          doorX, doorY, bridges: [standPath], seed, source,
+        };
+        const hulls = standFootprints(s);
+        // A bridge must approach the port/front door from outside, never travel
+        // through the fuselage or behind the door across the wing. Permit only
+        // the cab's final 2 metres to touch the fuselage at the door.
+        const safePath: Pt[] = standPath.slice(0, -1);
+        const prev = standPath[standPath.length - 2];
+        const len = Math.hypot(prev[0] - doorX, prev[1] - doorY) || 1;
+        safePath.push([doorX + (prev[0] - doorX) * Math.min(1, 2 / len), doorY + (prev[1] - doorY) * Math.min(1, 2 / len)]);
+        if (hulls.some((h) => pathHitsRing(safePath, h))) { reason = "doorPath"; continue; }
+        // An airframe keeps 2 m to every building it does not serve, and may not
+        // intersect any building at all. The pier it is docked to is the one
+        // exception: its inboard wing and inboard stabiliser reach across the
+        // apron right into that pier's own wall corner (a nose-in stand stands
+        // only as far out as its nose clearance, and the mapped pier outline is
+        // a rounded façade while the wing envelope is a rectangle). Demanding
+        // 2 m there rejected nearly every flank gate on Heathrow's T5 piers and
+        // Frankfurt's A/J piers, so the served pier allows WALL_SETBACK metres.
+        // The pier this stand is docked to, as every footprint of that pier: a
+        // duplicate way of the same building is the same wall.
+        const servedId = gate ? pierOf(nearestOnPolys(gate.foot, terminals)?.poly) : undefined;
+        const servedRings = servedId === undefined ? [] : terminals.filter((_, i) => canonical[i] === servedId);
+        let hitBuilding = false;
+        for (const h of hulls) {
+          const closed = [...h, h[0]];
+          for (let oi = 0; oi < obstacles.length && !hitBuilding; oi++) {
+            const o = obstacles[oi];
+            const clear = servedRings.includes(o as Pt[]) ? WALL_SETBACK : 2;
+            if (pathHitsRingBoxed(closed, o, obstacleBoxes[oi], clear)) hitBuilding = true;
+            else if (pointInPolygon(o[0][0], o[0][1], h)) hitBuilding = true;
+          }
+          if (hitBuilding) break;
+        }
+        if (hitBuilding) { reason = "building"; continue; }
+        // An airframe may not be straddled by another stand's boarding bridge.
+        // Screen review of Heathrow's T5A east side (1160,745) and (1170,800)
+        // saw aircraft sitting on a bridge bundle. That was a reversed duplicate
+        // tunnel: its own stand was rejected as a path clash, so the "other
+        // stand bridges" rule below never saw it, and nothing checked the raw
+        // mapped lines. A line that only ends on the airframe is fine (its cab
+        // belongs to this very stand), so test the interior of each span.
+        // Only spans whose grid cell the airframe reaches are tested, and each
+        // mapped line once.
+        // Only stands whose box can reach within the widest clearance are
+        // compared: a linear scan over every placed stand each attempt was the
+        // remaining cost on Paris CDG.
+        if (nearbyStands(s).some((other) => {
+          const others = other.hulls;
+          const clearance = heavy && other.plan.heavy ? STAND_CLEARANCE.heavy
+            : heavy || other.plan.heavy ? STAND_CLEARANCE.mixed
+              : STAND_CLEARANCE.narrow;
+          return hulls.some((h) => others.some((o) => pathHitsRingBoxed([...h, h[0]], o, other.box, clearance) || pointInPolygon(o[0][0], o[0][1], h))) ||
+            other.plan.bridges.some((b) => hulls.some((h) => pathHitsRing(b, h, 1.8))) ||
+            others.some((h) => pathHitsRingBoxed(standPath, h, other.box, 1.8));
+        })) { reason = "standOverlap"; continue; }
+        stands.push(s);
+        placeIndex(s);
+        placed = true;
+        if (linked) st.linkedStands++;
+        if (source === "gate") st.gateStands++;
+        if (heavy) st.heavy++;
+        break;
+      }
+      if (placed) break;
     }
     if (!placed) st[reason]++;
   }
