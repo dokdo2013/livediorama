@@ -1,7 +1,7 @@
 ---
 version: alpha
-name: LiveDiorama Harbor Chart Instrument
-description: Warm illustrated maritime miniature map paired with a crisp, quiet cartographic instrument HUD across Day, Dusk, and Night themes.
+name: LiveDiorama Cartographic Diorama Instrument
+description: Warm illustrated global miniature diorama canvas paired with a crisp, quiet cartographic instrument HUD across Day, Dusk, and Night themes.
 colors:
   primary: "#0B6E87"
   secondary: "#4A5866"
@@ -114,10 +114,10 @@ components:
 
 ## Overview
 
-**Harbor Chart Instrument**: The diorama canvas is the hero (~90% of the viewport) with warm hand-crafted maritime colors, while the surrounding HUD behaves like a harbor pilot's precision instrument panel — quiet, legible, and strictly functional.
+**Cartographic Diorama Instrument**: The diorama canvas is the hero (~90% of the viewport) with warm hand-crafted miniature colors across maritime ports, international airports, rail stations, and transit terminals, while the surrounding HUD behaves like a precision cartographic instrument panel: quiet, legible, and strictly functional.
 
 Two primary surfaces are supported:
-- **Explore** (default): Interactive pan/zoom, vessel inspection, scene switching (Busan North Port and Busan New Port), and live/timelapse transport.
+- **Explore** (default): Interactive pan/zoom/rotate/tilt, entity inspection across 24 global hubs, domain filtering, multi-level station views, and live/timelapse transport.
 - **Monitor** (TV Mode): Lean-back display with oversized tabular clock, active scene title, compact live ticker, and auto-hiding controls.
 
 ## Colors
@@ -168,7 +168,7 @@ All semantic tokens are verified for WCAG AA contrast across Day, Dusk, and Nigh
 
 - **Custom SVG Iconography (`src/design-system/icons.ts`):** Unified `24x24` viewBox, `1.5px` stroke, round caps/joins, zero emojis anywhere in the UI.
 - **Primitives:** `Button`, `IconButton`, `SegmentedControl`, `StatusBadge`, `CountChip`, `StatItem`, `DataRow`, `Scrubber`.
-- **HUD Patterns:** `SceneSwitcher` (Busan North Port / Busan New Port), `ScenePanel`, `ControlDock`, `TimeBar` (live/replay mode, play/pause, graduated 6h scrubber with replay timestamp readout, speed selector), `VesselCard`, `MonitorOverlay`.
+- **HUD Patterns:** `SceneSwitcher` (24 global hubs with Maritime / Rail / Bus / Aviation domain filter), `ScenePanel`, `ControlDock`, `TimeBar` (live/replay mode, play/pause, graduated 6h scrubber with local-timezone readout, speed selector), `VesselCard`, `EntityInspectorCard`, `MonitorOverlay`, `WorldAtlasPanel`.
 - **Modals:** `CollectionModal`, `AboutModal`.
 - **Scene tokens (`src/design-system/scene-tokens.ts`):** everything drawn inside the canvas follows three tiers. (1) `SCENE_LIGHTS` and `SCENE_LIGHT_RULES` define every emitted light (headlight, taillight, cabin, street lamp, obstruction, navigation port/starboard/white, strobe, landing) and how lamps behave (switch-on darkness, lamp sizes in meters, beam reach). (2) `sceneOverlay()` resolves canvas-drawn UI (callouts, station level tabs, toasts) from the same theme tokens as the DOM HUD. (3) Paint that describes the real world (operator liveries, region packs in `src/regions`, model material slots in `tools/models`) is data and stays with its data.
 - **Scene lighting (`src/renderer/diorama/lights.ts`):** one model for all vehicles. Lamps are additive glows at real positions on the model; headlight and landing beams are cones on the ground plane. Order is always beam, vehicle, lamps.

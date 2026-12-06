@@ -94,6 +94,8 @@ export const AboutModal: StoryObj = {
       credits: [
         t("aboutMapCredit", null, loc),
         t("aboutAisCredit", null, loc),
+        t("aboutAviationCredit", null, loc),
+        t("aboutRailTrafficCredit", null, loc),
         t("aboutWeatherCredit", null, loc),
       ],
       vtsNote: t("aboutVtsNote", null, loc),

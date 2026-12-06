@@ -4,9 +4,9 @@ export const en = {
   sceneNorthShort: "North Port",
   sceneNewTitle: "Busan New Port",
   sceneNewShort: "New Port",
-  sceneSwitcherLabel: "Select harbor scene",
+  sceneSwitcherLabel: "Select diorama hub",
   loadingTitle: "Opening {scene}...",
-  loadingSubtitle: "Loading harbor chart geometry and real AIS tracks",
+  loadingSubtitle: "Loading precision OSM geometry and live real-time feeds",
 
   // Modes & controls
   modeLive: "Live",
@@ -25,7 +25,7 @@ export const en = {
   speed: "Speed",
   tvMode: "TV Mode",
   tvModeExit: "Exit TV Mode",
-  switchScene: "Switch Port",
+  switchScene: "Switch Hub",
   collection: "Spotted",
   about: "About",
   resetView: "Reset View",
@@ -42,13 +42,13 @@ export const en = {
   vesselsInView: "Vessels",
   underway: "Underway",
   moored: "Moored",
-  weatherLabel: "Harbor Weather",
+  weatherLabel: "Local Weather",
   windUnit: "kt",
   localTimeKst: "KST",
 
-  // Harbor activity log
+  // Hub activity log
   portLogTitle: "Harbor Activity Log",
-  portLogEmpty: "Watching the harbor channel for vessel movements...",
+  portLogEmpty: "Monitoring live hub movements...",
   logUnderway: "{name} cruising at {sog} kt ({zone})",
   logBridgePass: "{name} passing under Busan Harbor Bridge",
   logBerth: "{name} berthed / stationary near {zone}",
@@ -114,31 +114,37 @@ export const en = {
   navUnknown: "Active AIS",
 
   // Collection modal
-  collectionTitle: "Spotted Vessels",
-  collectionSubtitle: "Ships observed in this session across {scene}",
-  collectionEmpty: "Watch live or timelapse traffic to log vessels.",
+  collectionTitle: "Spotted Traffic",
+  collectionSubtitle: "Live traffic observed in this session across {scene}",
+  collectionEmpty: "Watch live or timelapse traffic to log activity.",
   filterAll: "All",
 
   // About / Attribution modal
   aboutTitle: "About LiveDiorama",
   aboutIntro:
-    "LiveDiorama is an open-source collection of real-time 2D miniature dioramas powered by public open data. Switch between Busan North Port and Busan New Port (KRPUS) with real vessel dimensions, Day/Dusk/Night harbor lighting, and 6-hour timelapse replay.",
-  aboutDataTitle: "Open Data & Attribution",
+    "LiveDiorama is an open-source collection of 24 real-time miniature web dioramas across global ports, international airports, rail hubs, and bus terminals, featuring real-scale 3D models, local solar lighting, and live weather.",
+  aboutDataTitle: "Live Data Sources & Attribution",
   aboutMapCredit: "Map geometry © OpenStreetMap contributors (ODbL)",
   aboutAisCredit:
-    "Vessel AIS: Open Waters AIS (openwaters.io/ais) & AISHub (aishub.net) — non-commercial open-source use, not for navigation.",
-  aboutWeatherCredit: "Weather: NOAA / Aviation Weather Center METAR (RKPK Gimhae/Busan).",
+    "Maritime: Open Waters AIS, official Busan terminal berth schedules (PNIT/PNC/HPNT/BNCT), and TfNSW Sydney Ferries GTFS-RT.",
+  aboutAviationCredit:
+    "Aviation: Live ADS-B (adsb.fi / adsb.lol / airplanes.live) enriched with FlightAware AeroAPI routes, gates, and schedules.",
+  aboutRailTrafficCredit:
+    "Rail & Road: SBB Open Transport Data, TfL Live Rail & Road, MTA GTFS-RT, Seoul Open Data / TOPIS, Korea ITS, ODPT Tokyo, and TomTom Traffic Flow.",
+  aboutWeatherCredit:
+    "Weather & Marine: NOAA / Aviation Weather Center METAR fused with Open-Meteo 15-min hyperlocal weather and marine sea state.",
   aboutVtsNote:
-    "Note: Live maritime VHF voice streaming is restricted under Korean telecommunications law, so harbor events are derived from open AIS and public port metadata.",
+    "Note: LiveDiorama is a visualization for exploration and observation, not for navigation or operational dispatch. Schedule-derived entries are labeled transparently when a live feed is unavailable.",
   aboutOpenSource: "GitHub Repository",
   aboutStorybook: "Design System Storybook",
-  aboutNextScene: "Next planned scenes: Seoul Station (Rail) & Incheon Airport (Aviation)",
+  aboutNextScene:
+    "24 live global hubs: Maritime (9), Aviation (8), Rail (5), and Bus Transit (2). Propose new hubs on GitHub.",
 
   // World Atlas & Multi-domain
   worldAtlas: "World Atlas",
   worldAtlasTitle: "Global Diorama Atlas",
-  worldAtlasSubtitle: "Explore live miniature models and planned multi-domain blueprints worldwide",
-  backToScene: "Return to Harbor",
+  worldAtlasSubtitle: "Explore 24 live global hubs across Maritime, Aviation, Rail, and Transit",
+  backToScene: "Back to Diorama",
   enterDiorama: "Open Diorama",
   proposeScene: "Contribute Scene",
   domainAll: "All",

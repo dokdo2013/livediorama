@@ -6,9 +6,9 @@ export const ko: Record<MessageKey, string> = {
   sceneNorthShort: "북항",
   sceneNewTitle: "부산항 신항",
   sceneNewShort: "신항",
-  sceneSwitcherLabel: "항만 씬 선택",
+  sceneSwitcherLabel: "디오라마 허브 선택",
   loadingTitle: "{scene}을(를) 여는 중...",
-  loadingSubtitle: "항만 지형과 실제 선박 AIS 항적을 불러오고 있습니다",
+  loadingSubtitle: "정밀 OSM 지형과 실시간 오픈 데이터를 불러오고 있습니다",
 
   // Modes & controls
   modeLive: "실시간",
@@ -27,8 +27,8 @@ export const ko: Record<MessageKey, string> = {
   speed: "배속",
   tvMode: "TV 모드",
   tvModeExit: "TV 모드 종료",
-  switchScene: "항구 전환",
-  collection: "선박 도감",
+  switchScene: "허브 전환",
+  collection: "관측 도감",
   about: "정보",
   resetView: "시점 초기화",
   zoomIn: "확대",
@@ -44,13 +44,13 @@ export const ko: Record<MessageKey, string> = {
   vesselsInView: "선박",
   underway: "항해 중",
   moored: "정박·접안",
-  weatherLabel: "부산 기상",
+  weatherLabel: "현지 기상",
   windUnit: "노트",
   localTimeKst: "KST",
 
-  // Harbor activity log
+  // Hub activity log
   portLogTitle: "항만 동향 로그",
-  portLogEmpty: "항로의 선박 움직임을 관측하고 있습니다...",
+  portLogEmpty: "실시간 허브 움직임을 관측하고 있습니다...",
   logUnderway: "{name}, {sog}노트로 항해 중 ({zone})",
   logBridgePass: "{name}, 부산항대교 아래 통과",
   logBerth: "{name}, {zone} 부근 정박·접안",
@@ -116,31 +116,37 @@ export const ko: Record<MessageKey, string> = {
   navUnknown: "AIS 수신 중",
 
   // Collection modal
-  collectionTitle: "관측 선박 도감",
-  collectionSubtitle: "이번 세션에서 {scene}에 나타난 선박 목록",
-  collectionEmpty: "실시간 또는 타임랩스 화면에서 선박을 관측해 보세요.",
+  collectionTitle: "관측 도감",
+  collectionSubtitle: "이번 세션에서 {scene}에 관측된 이동체 목록",
+  collectionEmpty: "실시간 또는 타임랩스 화면에서 이동체를 관측해 보세요.",
   filterAll: "전체",
 
   // About / Attribution modal
   aboutTitle: "LiveDiorama 소개",
   aboutIntro:
-    "LiveDiorama는 실시간 공공·오픈 데이터를 2D 미니어처 웹 디오라마로 그려내는 오픈소스 프로젝트입니다. 부산항 북항과 부산항 신항(KRPUS)을 자유롭게 전환하며 실제 선박 크기·방위, 주간·노을·야간 조명, 6시간 타임랩스 리플레이를 감상할 수 있습니다.",
-  aboutDataTitle: "오픈 데이터 및 출처",
+    "LiveDiorama는 전 세계 주요 항만·국제공항·철도역·버스터미널 24곳의 실시간 데이터를 실제 치수 3D 미니어처 디오라마로 그려내는 오픈소스 프로젝트입니다. 현지 태양광 조명, 실제 기상, 실시간 교통 피드를 한눈에 감상할 수 있습니다.",
+  aboutDataTitle: "실시간 데이터 출처 및 라이선스",
   aboutMapCredit: "지도 지형 © OpenStreetMap contributors (ODbL)",
   aboutAisCredit:
-    "선박 AIS: Open Waters AIS (openwaters.io/ais) · AISHub (aishub.net) — 비상업 오픈소스 용도, 항해용 사용 금지.",
-  aboutWeatherCredit: "기상 정보: NOAA / Aviation Weather Center METAR (RKPK 김해·부산).",
+    "해상·항만: Open Waters AIS, 부산신항 공식 선석표(PNIT·PNC·HPNT·BNCT), 시드니 TfNSW 페리 GTFS-RT.",
+  aboutAviationCredit:
+    "항공: 실시간 ADS-B(adsb.fi · adsb.lol · airplanes.live) 및 FlightAware AeroAPI 노선·게이트·운항 정보.",
+  aboutRailTrafficCredit:
+    "철도·도로: 스위스 SBB, 런던 TfL 철도·도로, 뉴욕 MTA GTFS-RT, 서울 열린데이터광장·TOPIS, 국가교통정보센터 ITS, 도쿄 ODPT, TomTom Traffic Flow.",
+  aboutWeatherCredit:
+    "기상·해양: NOAA 항공 기상 METAR 및 Open-Meteo 15분 초국지 기상·실시간 해양 파고 융합.",
   aboutVtsNote:
-    "안내: 대한민국 통신비밀보호법·전파법상 해상 VHF 관제 음성 중계는 제한되므로, 항만 동향 로그는 공개 AIS 및 공공 항만 데이터 기반으로 생성합니다.",
+    "안내: LiveDiorama는 관측과 감상을 위한 시각화 도구이며 항해·항공·철도 운항용이 아닙니다. 실시간 피드가 없는 항목은 시간표 기반 출처를 투명하게 구분 표기합니다.",
   aboutOpenSource: "GitHub 저장소",
   aboutStorybook: "디자인 시스템 스토리북",
-  aboutNextScene: "다음 예정 씬: 서울역 플랫폼(철도) 및 인천공항(항공)",
+  aboutNextScene:
+    "현재 24개 글로벌 라이브 허브 운영 중 (항만 9 · 공항 8 · 철도 5 · 버스 2). GitHub에서 새 허브를 제안해 주세요.",
 
   // World Atlas & Multi-domain
   worldAtlas: "세계지도",
   worldAtlasTitle: "글로벌 디오라마 아틀라스",
-  worldAtlasSubtitle: "전 세계 라이브 디오라마와 철도·항공·항만 확장 설계도를 탐색하세요",
-  backToScene: "항구로 돌아가기",
+  worldAtlasSubtitle: "전 세계 24개 라이브 항만·공항·철도·버스 디오라마를 탐색하세요",
+  backToScene: "디오라마로 돌아가기",
   enterDiorama: "디오라마 열기",
   proposeScene: "새 씬 기여하기",
   domainAll: "전체",

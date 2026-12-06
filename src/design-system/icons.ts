@@ -1,5 +1,5 @@
 /**
- * LiveDiorama Custom SVG Icon Set (Harbor Chart Instrument)
+ * LiveDiorama Custom SVG Icon Set (Cartographic Diorama Instrument)
  * Spec: viewBox="0 0 24 24", live area 20x20, stroke="currentColor", stroke-width="1.5",
  * stroke-linecap="round", stroke-linejoin="round". Zero emojis.
  */
@@ -13,9 +13,9 @@ const SIZE_PX: Record<IconSize, number> = {
 };
 
 const ICON_PATHS = {
-  // Brand
+  // Brand — Isometric live diorama plinth with miniature hub and live telemetry dot
   "ld-mark":
-    '<path d="M4 15.5l1.8-6.2A1.5 1.5 0 0 1 7.2 8.2h9.6a1.5 1.5 0 0 1 1.4 1.1L20 15.5"/><path d="M9 8.2V5.5a1 1 0 0 1 1-1h4a1 1 0 0 1 1 1v2.7"/><path d="M2.5 17.5c1.8 1.2 3.6 1.2 5.4 0 1.8 1.2 3.6 1.2 5.4 0 1.8 1.2 3.6 1.2 5.4 0 .9.6 1.9.9 2.8.9"/><path d="M4 15.5h16"/>',
+    '<path d="M3.5 12.2L12 16.5l8.5-4.3"/><path d="M3.5 12.2v3.8L12 20.2l8.5-4.2v-3.8"/><path d="M12 16.5v3.7"/><path d="M3.5 12.2L12 8l8.5 4.2"/><path d="M9 11.4V7.6l3-1.6 3 1.6v3.8"/><circle cx="18.2" cy="5.5" r="1.6" fill="currentColor" stroke="none"/>',
 
   // Map Controls
   "zoom-in": '<path d="M12 6v12"/><path d="M6 12h12"/>',

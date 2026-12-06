@@ -1,52 +1,32 @@
 # Roadmap
 
-LiveDiorama grows from two live Busan ports toward a shared atlas of Maritime, Rail, and Aviation dioramas. The current release is **v0.3.0**. Future milestones describe intended scope, not delivery dates or available live feeds.
+LiveDiorama has evolved from two live Busan ports into a **24-hub global real-time miniature platform** spanning Maritime, Aviation, Rail, and Bus Transit. Current release: **v1.2.0**.
 
-## v0.1: Busan North Port foundation (completed)
+## Completed Milestones
 
-- [x] Busan North Port Canvas 2D diorama with OSM-derived geometry.
-- [x] Live Open Waters AIS and RKPK METAR weather.
-- [x] Recorded six-hour replay with time controls.
-- [x] English / Korean UI and Explore / Monitor surfaces.
-- [x] Cloudflare Pages hosting and edge-cached data proxies.
+### v0.1 – v0.3: Maritime foundation & World Atlas
+- [x] Busan North Port & Busan New Port OSM Canvas 2D dioramas, Open Waters AIS, official PNIT / PNC / HPNT / BNCT berth schedules.
+- [x] Strict TypeScript architecture, semantic Day / Dusk / Night themes, custom SVG iconography, Storybook Theme x Locale Matrix, and World Atlas Explorer (`?view=world`).
 
-## v0.2: Typed multi-scene design system (completed)
+### v0.4 – v0.7: Multi-domain Rail, Transit & Aviation engines
+- [x] Urban rail & express bus corridor engines (`Seoul Station`, `Seoul Express Bus Terminal`, `Tokyo Station`, `Busta Shinjuku`).
+- [x] Multi-airport aviation engine (`Incheon Airport`, `San Francisco SFO`) with live ADS-B cascade, runway separation, and ICAO markings.
+- [x] Multi-level station cutaways (`L`, `[` / `]`), real-time solar shadows, two-finger touch rotation, compass, and live METAR precipitation/fog.
 
-- [x] Strict TypeScript application and Vitest checks.
-- [x] Busan New Port scene and scene switching.
-- [x] Harbor Chart Instrument specification in DESIGN.md.
-- [x] Semantic Day / Dusk / Night themes and custom SVG iconography.
-- [x] Storybook with a six-cell Theme × Locale Matrix and CI builds.
+### v0.8 – v1.0: 24 Global Live Hubs & 3D Miniature Models
+- [x] Unified data-driven OSM compilers (`scripts/fetch_*_scene.py`) scaling LiveDiorama to **24 live hubs** across Asia, Oceania, Middle East, Europe, and the Americas with 15 localized region packs.
+- [x] 39 Blender-authored real-scale 3D `.ldm` vehicle/vessel/train/aircraft models with WebGL sprite baking, dynamic headlights/navigation lamps, and true building occlusion.
+- [x] Authentic per-hub local timezones driving Auto Day/Dusk/Night solar lighting and clocks.
 
-## v0.3: Global atlas and hybrid maritime feeds (completed)
+### v1.1 – v1.2: Viewport API Fortress, Multi-Source Live Telemetry & Global Rebrand
+- [x] Viewport-only API anti-scraping barrier (`functions/_middleware.js` + `_guard.js`: HMAC-SHA256 `HttpOnly` cookie + `X-LD-Token`, `Sec-Fetch-Site: same-origin`, 24-scene allowlist, internal Cloudflare Edge cache coalescing).
+- [x] Live official rail feeds (Swiss SBB, London TfL, NYC MTA GTFS-RT protobuf, Seoul Open Data, Tokyo ODPT), FlightAware AeroAPI route/gate enrichment, TfNSW Sydney Ferries GTFS-RT, TomTom / TOPIS / Korea ITS / TfL live road flow, and Open-Meteo 15-min weather + marine wave height.
+- [x] Global multi-domain brand identity (`Cartographic Diorama Instrument`, isometric diorama tile logo & favicon, cross-domain Spotted collection modal, updated EN/KO copy & docs).
 
-- [x] Global World Atlas Explorer at `?view=world` with live ports and planned scene blueprints.
-- [x] Maritime / Rail / Aviation domain metadata and types in `src/domains/`.
-- [x] Zero-cost official PNIT / PNC / HPNT berth schedules combined with Open Waters AIS for Busan New Port.
-- [x] Precision OSM buildings, piers, and bridge geometry for the Busan scenes.
-- [x] New Port container basin, berth-aligned mega container ships, animated glowing cranes, and recorded berth samples.
-- [x] Expanded Harbor Chart Instrument set of 51 custom SVG icons with zero emojis in the UI.
+## Ongoing & Upcoming Direction
 
-## v0.4: Rail, Seoul Station (planned)
+- [ ] **Real-data parity across all 24 hubs:** Replace remaining timetable/replay fallbacks wherever permitted official live feeds become available, while keeping provenance transparent.
+- [ ] **Per-hub graphic & architectural fidelity:** Continue deep-dive improvements on airport aprons, jet bridges, terminal silhouettes, rail yards, and waterfront landmarks.
+- [ ] **Community hub contributions:** Welcome new global hub proposals via the [issue form](https://github.com/dokdo2013/livediorama/issues/new/choose) with verified OSM bounds and open-data provenance.
 
-- [ ] Implement Rail entity contracts, adapters, and rendering beyond atlas blueprints.
-- [ ] Model surface railway platforms and underground Metro / AREX / GTX-A layers, with explicit layer ordering and visibility.
-- [ ] Evaluate official Seoul train-position and KORAIL / TAGO data for coverage, access terms, and refresh limits.
-- [ ] Distinguish real-time observations from timetable-derived movement.
-- [ ] Provide a redistributable, key-free sample, EN / KO labels, focused tests, and Storybook coverage.
-
-## v0.5: Aviation, Incheon and SFO (planned)
-
-- [ ] Implement Aviation contracts and airport scenes for Incheon Airport and San Francisco International Airport (SFO).
-- [ ] Add ground / runway / airborne layers with clear altitude units and source timestamps.
-- [ ] Evaluate permitted aircraft-position and airport feeds alongside METAR weather; document coverage, cost, and reuse rights.
-- [ ] Provide key-free recorded or clearly labeled synthetic samples and graceful offline behavior.
-- [ ] Keep shared themes, accessibility, EN / KO parity, and atlas navigation consistent across domains.
-
-## Global community ports (ongoing direction)
-
-- [ ] Welcome proposals for ports such as Rotterdam and Singapore, supported by local knowledge and reusable public data.
-- [ ] Improve scene onboarding through stable manifests, atlas registration, bounded samples, and visible source attribution.
-- [ ] Review each source's access and redistribution terms before adding live feeds or recordings.
-
-Use the [New scene proposal form](https://github.com/dokdo2013/livediorama/issues/new/choose) to suggest a location. Include a domain, city and bounding box, source URLs and terms, vertical layers, and a sample-data plan. See [CONTRIBUTING.md](./CONTRIBUTING.md) for implementation expectations and [CHANGELOG.md](./CHANGELOG.md) for delivered changes.
+See [CONTRIBUTING.md](./CONTRIBUTING.md) and [CHANGELOG.md](./CHANGELOG.md) for contributor guidelines and detailed release notes.

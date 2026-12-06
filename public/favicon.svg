@@ -1,10 +1,23 @@
 <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64">
-  <rect width="64" height="64" rx="14" fill="#79aec2"/>
-  <path d="M8 46 Q20 40 32 46 T56 46 L56 56 Q56 60 52 60 L12 60 Q8 60 8 56 Z" fill="#5e97ad"/>
-  <path d="M14 38 L22 46 L46 46 L52 38 Z" fill="#233548"/>
-  <rect x="20" y="30" width="9" height="8" rx="1" fill="#d9534f"/>
-  <rect x="30" y="30" width="9" height="8" rx="1" fill="#2b6cb0"/>
-  <rect x="24" y="23" width="9" height="7" rx="1" fill="#e2a03f"/>
-  <rect x="40" y="26" width="8" height="12" rx="1.5" fill="#f8fafc"/>
-  <rect x="43" y="21" width="3" height="5" rx="1" fill="#dc2626"/>
+  <defs>
+    <linearGradient id="bg" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0%" stop-color="#14293D"/>
+      <stop offset="100%" stop-color="#0B1927"/>
+    </linearGradient>
+  </defs>
+  <rect width="64" height="64" rx="14" fill="url(#bg)"/>
+  <!-- Isometric miniature diorama plinth -->
+  <polygon points="32,20 54,31 32,42 10,31" fill="#F4EFE4"/>
+  <polygon points="10,31 32,42 32,51 10,40" fill="#B9AE9A"/>
+  <polygon points="54,31 32,42 32,51 54,40" fill="#7D8F9E"/>
+  <!-- Miniature corridor lines across the tile -->
+  <path d="M18 34.5 L42 22.5" stroke="#0B6E87" stroke-width="2.4" stroke-linecap="round"/>
+  <path d="M22 25.5 L45 37" stroke="#D89228" stroke-width="2" stroke-linecap="round" opacity="0.9"/>
+  <!-- Isometric hub landmark prism -->
+  <polygon points="32,16 40,20 32,24 24,20" fill="#FFFFFF"/>
+  <polygon points="24,20 32,24 32,33 24,29" fill="#DCEEF2"/>
+  <polygon points="40,20 32,24 32,33 40,29" fill="#0B6E87"/>
+  <!-- Live telemetry signal beacon -->
+  <circle cx="49" cy="15" r="4.5" fill="#34D399"/>
+  <circle cx="49" cy="15" r="8" fill="none" stroke="#34D399" stroke-width="1.6" opacity="0.45"/>
 </svg>
