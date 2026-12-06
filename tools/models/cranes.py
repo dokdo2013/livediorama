@@ -55,7 +55,10 @@ def sts(name, gauge, half_w, gz, apex_z, outreach, back):
     # Machinery house at the back end of the girder.
     m.box('house', x_back, x_back + 13.0, -5.2, 5.2, gz + 3.2, gz + 9.0, bevel=0.3)
     m.box('dark', x_back + 1.0, x_back + 12.0, -5.25, 5.25, gz + 3.6, gz + 4.2)
-    # A-frame: legs from both portal tops meet at the apex above the waterside rail.
+    # A-frame: legs from both portal tops meet at the apex above the waterside rail. The tubes are
+    # 1.9 m across so the operator paint (Gamman's red A-frame with a white band, HHLA's blue
+    # frame) still covers a couple of pixels in the review-scale diorama, where a 0.75 m radius
+    # tube came out 2 px wide and the colour could not be seen at all.
     apex_x = g - 5.0
     split1, split2 = 0.62, 0.82
     for y0, y1 in ((-half_w * 0.8, -2.4), (half_w * 0.8, 2.4)):
@@ -63,10 +66,13 @@ def sts(name, gauge, half_w, gz, apex_z, outreach, back):
             a = (x0, y0, gz + 3.2)
             b = (apex_x, y1, apex_z)
             lerp = lambda t: tuple(a[i] + (b[i] - a[i]) * t for i in range(3))
-            seg(m, 'frame', a, lerp(split1), 0.75)
-            seg(m, 'stripe', lerp(split1), lerp(split2), 0.78)
-            seg(m, 'frame', lerp(split2), b, 0.75)
-    m.box('frame', apex_x - 1.2, apex_x + 1.2, -3.0, 3.0, apex_z - 1.6, apex_z + 0.6)
+            seg(m, 'frame', a, lerp(split1), 0.95)
+            seg(m, 'stripe', lerp(split1), lerp(split2), 0.98)
+            seg(m, 'frame', lerp(split2), b, 0.95)
+    # Apex cap: painted as the warning band so the top colour reads even where the frame tubes are
+    # thinner than a pixel pair (the Busan Gamman and HHLA liveries both put white/orange up here).
+    m.box('frame', apex_x - 2.4, apex_x + 2.4, -3.4, 3.4, apex_z - 2.2, apex_z - 0.6)
+    m.box('stripe', apex_x - 2.6, apex_x + 2.6, -3.6, 3.6, apex_z - 0.6, apex_z + 1.0)
     # Forestays to the boom and the backstay to the house.
     for y in (-2.4, 2.4):
         for t in (0.42, 0.92):

@@ -4,9 +4,15 @@ import { describe, expect, it } from "vitest";
 import { LocalProjection } from "../src/core/projection";
 import {
   CRANE_SPECS,
+  MIN_STS_SPACING,
   classifyCrane,
+  isCraneRow,
   mergeCranes,
   minStsSpacing,
+  planCranes,
+  quayStandoff,
+  separateSts,
+  tooBigForOneCrane,
   type CraneKind,
 } from "../src/renderer/crane-plan";
 import { HarborMapLayer } from "../src/renderer/map-layer";
@@ -58,6 +64,7 @@ describe("crane classification", () => {
     expect(classifyCrane("c", true, true, { sts: false })).toBe("harbour");
     expect(classifyCrane("u", true, true, { sts: false })).toBeNull();
   });
+
   it("merges duplicates closer than the merge radius and keeps real neighbours", () => {
     const sts = (x: number) => ({ x, y: 0, kind: "sts" as CraneKind, merged: 1 });
     const out = mergeCranes([sts(0), sts(2), sts(40), sts(80), sts(100)]);
@@ -68,7 +75,71 @@ describe("crane classification", () => {
     expect(mixed[0].kind).toBe("sts");
     expect(mixed[0].x).toBe(0);
   });
+
+  it("spreads a row of close cranes to the minimum spacing instead of overlapping them", () => {
+    const c = (x: number) => ({ x, y: 0, kind: "sts" as CraneKind, merged: 1 });
+    // The Singapore pairs the review saw: 26 m apart, well under one crane width on screen.
+    const out = separateSts([c(0), c(26), c(52), c(78)]);
+    expect(out).toHaveLength(4);
+    for (let i = 1; i < out.length; i++) {
+      expect(Math.abs(out[i].x - out[i - 1].x)).toBeGreaterThanOrEqual(MIN_STS_SPACING);
+    }
+    // The row keeps its centre, so the cranes stay on the quay they were mapped on.
+    const mean = out.reduce((s, o) => s + o.x, 0) / out.length;
+    expect(Math.abs(mean - 39)).toBeLessThan(1);
+    // Every move stays small enough that the crane does not leave its mapped berth.
+    for (const o of out) expect(o.moved).toBeLessThanOrEqual(16);
+  });
+
+  it("fuses two cranes that cannot be spread without inventing a position", () => {
+    const out = separateSts([
+      { x: 0, y: 0, kind: "sts" as CraneKind, merged: 1 },
+      { x: 1, y: 0, kind: "sts" as CraneKind, merged: 2 },
+    ]);
+    expect(out).toHaveLength(1);
+    expect(out[0].merged).toBe(3);
+  });
+
+  it("pulls a crane mapped inland onto the quay and drops one far inland", () => {
+    const policy = { sts: true as const, defaultSize: "large" as const, terminals: [] };
+    // The quay edge sits at y = -40 with the water on the lower-y side; one point is 40 m inland of
+    // it (snappable) and the other 200 m inland (not a quay crane at all).
+    const geo = {
+      waterDir: () => [0, -1] as [number, number],
+      isWater: () => false,
+      inBuilding: () => false,
+      quayEdge: (x: number) =>
+        x < 100 ? { x, y: -40, nx: 0, ny: -1, d: 40 } : { x, y: -200, nx: 0, ny: -1, d: 200 },
+    };
+    const stats = { input: 0, dropped: {} as Record<string, number>, kinds: { sts: 0, harbour: 0, heritage: 0 } };
+    const out = planCranes(
+      [
+        { x: 0, y: 0, code: "c" },
+        { x: 500, y: 0, code: "c" },
+      ],
+      policy,
+      [],
+      geo,
+      stats
+    );
+    expect(out).toHaveLength(1);
+    const standoff = quayStandoff(30.5);
+    // The crane lands standoff metres inland of the edge, never in the water.
+    expect(out[0].y - -40).toBeCloseTo(standoff, 1);
+    expect(stats.dropped["inland-of-quay"]).toBe(1);
+  });
+
+  it("treats a thin long mapped outline as a crane row, not one crane", () => {
+    expect(isCraneRow(23, 1013)).toBe(true); // Hamburg Burchardkai quay row
+    expect(isCraneRow(31, 1444)).toBe(true); // Altenwerder quay row
+    expect(isCraneRow(86, 74)).toBe(false); // one real STS
+    // A whole yard or terminal area tagged as a crane is not one crane and is not drawn.
+    expect(tooBigForOneCrane(250, 331)).toBe(true);
+    expect(tooBigForOneCrane(675, 483)).toBe(true);
+    expect(tooBigForOneCrane(86, 74)).toBe(false);
+  });
 });
+
 
 describe("maritime scene cranes", () => {
   it("reports per-scene counts", () => {

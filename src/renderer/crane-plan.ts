@@ -36,12 +36,70 @@ export const HERITAGE_SCALE = 0.8;
 /** Merge radius: two cranes closer than this are one crane mapped twice (or a crane drawn into another). */
 export const MERGE_RADIUS: Record<CraneKind, number> = { sts: 25, harbour: 12, heritage: 6 };
 
+/**
+ * Merge radius for quay cranes: two mapped points closer than this are one crane the map recorded
+ * twice. Real quay cranes stand 26-34 m apart on their rail, so this is not a spacing rule for
+ * real neighbours, only a duplicate rule.
+ */
+export const MIN_STS_SPACING = 25;
+
+/**
+ * A quay crane stands on the quay edge (its waterside rail 3-8 m inland, so its centre is about
+ * gauge/2 + 5..+26 m from the edge). A mapped point further inland than that is not a quay crane,
+ * or not where the quay is: snap it onto the nearest quay line when the move is at most
+ * QUAY_SNAP_MAX, and do not draw it at all when it is further inland than that.
+ */
+export const QUAY_SNAP_MAX = 60;
+/** Centre standoff from the quay edge after snapping: waterside legs ~6 m inland of the edge. */
+export const quayStandoff = (gauge: number): number => gauge / 2 + 6;
+
+/**
+ * How much a crane keeps its own colour under port floodlighting at night. Quay cranes pass 0.8:
+ * container terminals are lit all night, and at the old night shading (0.40 of the day colour) the
+ * crane body disappeared into the water and the container yards behind it.
+ */
+export const CRANE_NIGHT_LIFT = 0.8;
+
+/**
+ * A mapped crane outline that is this wide across AND this long cannot be one crane: OSM in
+ * Hamburg also records whole yard gantry rails and terminal areas as `man_made=crane`
+ * (`crane:type=gantry_crane`, `crane:mobile=rail`): 250 x 331 m and 240 x 325 m for the yard rails
+ * behind Burchardkai, 675 x 483 m for the terminal areas, 1204 x 856 m for a rail yard. A real
+ * quay crane is 86 x 74 m to 102 x 79 m over the boom.
+ */
+export const MAX_CRANE_WIDTH = 60;
+export const MAX_CRANE_LENGTH = 200;
+
+/** True when a mapped crane outline is far too big to be a single crane. */
+export function tooBigForOneCrane(width: number, length: number): boolean {
+  return width >= MAX_CRANE_WIDTH && length >= MAX_CRANE_LENGTH;
+}
+
+/**
+ * A thin mapped outline along the quay is a crane row, not one crane: OSM maps 1013 x 23 m and
+ * 104 x 1444 m `crane:type=gantry_crane` ways on the Burchardkai and Altenwerder quay lines, and
+ * the map importer reduces each to one point. Such a row is drawn as evenly spaced cranes along
+ * its long axis.
+ */
+export const ROW_MIN_LENGTH = 120;
+export const ROW_MAX_WIDTH = 45;
+
+export function isCraneRow(width: number, length: number): boolean {
+  return width < ROW_MAX_WIDTH && length >= ROW_MIN_LENGTH;
+}
+
 export interface CraneInput {
   x: number;
   y: number;
   /** Survey code for OSM cranes (undefined when the survey has no match); "c" for registry extras. */
   code: SurveyedCraneCode | undefined;
+  /** Mapped outline sides in meters (the way's oriented box), 0 for a node. */
+  wide?: number;
+  long?: number;
+  /** Long axis of a mapped crane row (unit vector), when the outline is a thin strip. */
+  rowAxis?: Pt;
 }
+
 
 export interface CraneGeometry {
   /** Unit vector from the crane toward the nearest open water. */
@@ -50,6 +108,12 @@ export interface CraneGeometry {
   isWater(x: number, y: number): boolean;
   /** True when the point is inside a mapped building footprint. */
   inBuilding(x: number, y: number): boolean;
+  /**
+   * Nearest point on the quay edge (the water boundary: coastline, land polygon or pier outline),
+   * with the unit normal pointing toward the water and the distance in meters, or null when the
+   * scene maps no edge at all. Used to pull a crane whose mapped point stands inland onto the quay.
+   */
+  quayEdge?(x: number, y: number): { x: number; y: number; nx: number; ny: number; d: number } | null;
 }
 
 export interface ProjectedTerminal {
@@ -79,6 +143,8 @@ export interface CranePlanStats {
   /** Where each mapped crane that is not drawn stood, and why. */
   removed?: Array<{ x: number; y: number; why: string }>;
   kinds: Record<CraneKind, number>;
+  /** How many cranes were shifted along their row to keep the minimum spacing. */
+  spread?: number;
 }
 
 const RANK: Record<CraneKind, number> = { sts: 3, harbour: 2, heritage: 1 };
@@ -116,6 +182,8 @@ interface Work {
   kind: CraneKind;
   terminal: ProjectedTerminal | null;
   merged: number;
+  /** Unit vector toward the water when the planner snapped the crane onto the quay. */
+  quay?: Pt;
 }
 
 function terminalAt(terminals: readonly ProjectedTerminal[], x: number, y: number): ProjectedTerminal | null {
@@ -223,6 +291,61 @@ export function mergeCranes<T extends { x: number; y: number; kind: CraneKind; m
   }
 }
 
+/**
+ * Separates two ship-to-shore cranes that would be drawn through each other, without deleting a
+ * real neighbour: the weaker crane is shifted along its row by at most `nudge` metres, and only
+ * when it cannot be separated that way is it fused into the stronger one (its mapped point
+ * disappears, the stronger crane's `merged` count grows).
+ *
+ * Real quay cranes stand 26-34 m apart on their rail, so this fires only for points the map
+ * recorded twice or for two rows that run into each other. `spacing` is measured between rail
+ * centres: a crane's own body is 2 * (halfW + 2.6) = 22-23 m across, so 25 m is the least gap that
+ * keeps two silhouettes distinct.
+ *
+ * Strength: kind, then how many mapped points the crane already stands for, then input order.
+ */
+export function separateSts<T extends { x: number; y: number; kind: CraneKind; merged: number }>(
+  items: readonly T[],
+  spacing: number = MIN_STS_SPACING,
+  nudge = 6
+): Array<T & { moved: number }> {
+  const order = items
+    .map((item, i) => ({ item, i }))
+    .sort((a, b) => RANK[b.item.kind] - RANK[a.item.kind] || b.item.merged - a.item.merged || a.i - b.i);
+  const placed: Array<T & { moved: number }> = [];
+  for (const { item } of order) {
+    if (item.kind !== "sts") {
+      placed.push({ ...item, moved: 0 });
+      continue;
+    }
+    let x = item.x;
+    let y = item.y;
+    let fuseInto: (T & { moved: number }) | null = null;
+    for (let pass = 0; pass < 6; pass++) {
+      const clash = placed.find((k) => k.kind === "sts" && Math.hypot(k.x - x, k.y - y) < spacing);
+      if (!clash) break;
+      const d = Math.hypot(clash.x - x, clash.y - y);
+      const push = spacing - d + 0.5;
+      const nx = d > 0.5 ? (x - clash.x) / d : 1;
+      const ny = d > 0.5 ? (y - clash.y) / d : 0;
+      const tx = x + nx * push;
+      const ty = y + ny * push;
+      if (Math.hypot(tx - item.x, ty - item.y) > nudge) {
+        fuseInto = clash;
+        break;
+      }
+      x = tx;
+      y = ty;
+    }
+    if (fuseInto) {
+      fuseInto.merged += item.merged;
+      continue;
+    }
+    placed.push({ ...item, x, y, moved: Math.hypot(x - item.x, y - item.y) });
+  }
+  return placed;
+}
+
 export function planCranes(
   inputs: readonly CraneInput[],
   policy: SceneCranePolicy,
@@ -244,17 +367,83 @@ export function planCranes(
 
   const work: Work[] = [];
   for (const c of inputs) {
+    // A thin mapped outline is a crane row, not one crane: the map importer has reduced the whole
+    // row to a single point, so spread evenly spaced cranes along its long axis.
+    if (c.code === "c" && isCraneRow(c.wide ?? 0, c.long ?? 0) && c.rowAxis) {
+      const [ux, uy] = c.rowAxis;
+      const length = c.long ?? 0;
+      const count = Math.max(2, Math.round(length / MIN_STS_SPACING));
+      const step = length / count;
+      for (let i = 0; i < count; i++) {
+        const t = (i - (count - 1) / 2) * step;
+        const x = c.x + ux * t;
+        const y = c.y + uy * t;
+        const rowTerminal = terminalAt(terminals, x, y);
+        const rowKind = classifyCrane(c.code, rowTerminal !== null, true, policy);
+        if (!rowKind || geo.inBuilding(x, y)) continue;
+        if (rowKind !== "sts") {
+          work.push({ x, y, kind: rowKind, terminal: rowTerminal, merged: 1 });
+          continue;
+        }
+        const rowSize = rowTerminal?.size ?? policy.defaultSize;
+        const rowStandoff = quayStandoff(CRANE_SPECS[rowSize].gauge);
+        const rowEdge = geo.quayEdge ? geo.quayEdge(x, y) : null;
+        let px = x;
+        let py = y;
+        let quay: Pt | undefined;
+        if (rowEdge) {
+          if (rowEdge.d > QUAY_SNAP_MAX) continue;
+          if (rowEdge.d > rowStandoff + 15) {
+            px = rowEdge.x - rowEdge.nx * rowStandoff;
+            py = rowEdge.y - rowEdge.ny * rowStandoff;
+            quay = [rowEdge.nx, rowEdge.ny];
+          }
+        }
+        work.push({ x: px, y: py, kind: rowKind, terminal: rowTerminal, merged: 1, quay });
+      }
+      continue;
+    }
     const terminal = terminalAt(terminals, c.x, c.y);
     const kind = classifyCrane(c.code, terminal !== null, inRow.has(c), policy);
     if (!kind) {
       drop(c.code === "x" ? "not-quay-crane" : policy.sts ? "untagged-outside-terminal" : "no-container-quay", c);
       continue;
     }
+    if (tooBigForOneCrane(c.wide ?? 0, c.long ?? 0)) {
+      drop("not-one-crane", c);
+      continue;
+    }
     if (geo.inBuilding(c.x, c.y)) {
       drop("inside-building", c);
       continue;
     }
-    work.push({ x: c.x, y: c.y, kind, terminal, merged: 1 });
+    if (kind !== "sts") {
+      work.push({ x: c.x, y: c.y, kind, terminal, merged: 1 });
+      continue;
+    }
+    // A quay crane stands on the water line. When OSM puts it inland (a yard gantry tagged as a
+    // gantry crane, or a point that drifted), pull it onto the nearest quay edge; when the move
+    // would be longer than QUAY_SNAP_MAX the point is not a quay crane and is not drawn.
+    const size = terminal?.size ?? policy.defaultSize;
+    const standoff = quayStandoff(CRANE_SPECS[size].gauge);
+    const edge = geo.quayEdge ? geo.quayEdge(c.x, c.y) : null;
+    let x = c.x;
+    let y = c.y;
+    let quay: Pt | undefined;
+    if (edge) {
+      if (edge.d > QUAY_SNAP_MAX) {
+        drop("inland-of-quay", c);
+        continue;
+      }
+      // Only move points that are clearly off the quay edge: a crane already standing there keeps
+      // its surveyed position, so the map's own placement is never nudged.
+      if (edge.d > standoff + 15) {
+        x = edge.x - edge.nx * standoff;
+        y = edge.y - edge.ny * standoff;
+        quay = [edge.nx, edge.ny];
+      }
+    }
+    work.push({ x, y, kind, terminal, merged: 1, quay });
   }
 
   const merged = mergeCranes(work);
@@ -263,14 +452,14 @@ export function planCranes(
   // Ship-to-shore cranes stand on one rail: align each to the straight row of its neighbours.
   const sts = merged.filter((m) => m.kind === "sts");
   const stsPts: Pt[] = sts.map((m) => [m.x, m.y]);
-  const planned: PlannedCrane[] = [];
+  const placed: Array<PlannedCrane & { moved: number }> = [];
   for (const m of merged) {
     const terminal = m.terminal;
     const size = terminal?.size ?? policy.defaultSize;
-    let [dx, dy] = geo.waterDir(m.x, m.y);
+    let [dx, dy] = m.quay ?? geo.waterDir(m.x, m.y);
     let x = m.x;
     let y = m.y;
-    if (m.kind === "sts") {
+    if (m.kind === "sts" && !m.quay) {
       const i = sts.indexOf(m);
       const near = rowNeighbours(i, stsPts).filter((k) => Math.hypot(stsPts[k][0] - x, stsPts[k][1] - y) <= 160);
       if (near.length >= 2) {
@@ -310,8 +499,18 @@ export function planCranes(
       }
     }
     const livery = m.kind === "heritage" ? policy.heritageLivery ?? null : terminal?.livery ?? null;
-    planned.push({ x, y, dx, dy, kind: m.kind, size, livery, terminal: terminal?.key ?? null, merged: m.merged });
+    placed.push({ x, y, dx, dy, kind: m.kind, size, livery, terminal: terminal?.key ?? null, merged: m.merged, moved: 0 });
   }
+
+  // The rail snap and the step back from the water can bring two neighbours together again: hold
+  // the minimum spacing now that every crane is on its final line.
+  const spaced = separateSts(placed);
+  if (stats) {
+    const fused = placed.reduce((n, m) => n + m.merged, 0) - spaced.reduce((n, m) => n + m.merged, 0);
+    stats.dropped.tooClose = (stats.dropped.tooClose ?? 0) + fused;
+    stats.spread = spaced.filter((m) => m.moved > 0.5).length;
+  }
+  const planned: PlannedCrane[] = spaced.map(({ moved: _moved, ...rest }) => rest);
   if (stats) {
     stats.kinds = { sts: 0, harbour: 0, heritage: 0 };
     for (const p of planned) stats.kinds[p.kind]++;

@@ -29,6 +29,12 @@ export interface SpriteRequest {
   shadow?: boolean;
   /** At night, glass glows from lit interiors (buses, trains, ships, airliners). Cars keep dark glass. */
   lit?: boolean;
+  /**
+   * How much the model keeps its own colour under port floodlighting at night (0 = the old, fully
+   * darkened look, 1 = lit as if standing in floodlight). Quay cranes pass 1: a working terminal
+   * is lit all night, and a crane silhouette that reads as dark water hides the whole quay row.
+   */
+  nightLift?: number;
   /** Cache key for the livery (colors are not hashed per frame). */
   livery?: string;
 }
@@ -52,6 +58,7 @@ uniform float uInvRadius;
 uniform mediump float uShadow;
 uniform mediump float uNight;
 uniform float uLit;
+uniform float uLift;
 uniform vec3 uColors[24];
 uniform float uKinds[24];
 uniform vec4 uTailBounds;
@@ -96,6 +103,11 @@ void main() {
     if (uNight > 0.5) c *= 0.7;
   } else if (uNight > 0.5) {
     c *= vec3(0.40, 0.45, 0.58);
+  }
+  if (uNight > 0.5 && uLift > 0.0) {
+    // Port lighting: floodlights keep the steel readable, a little warm and cool-mixed.
+    vec3 lit = base * (0.58 + 0.30 * diff + 0.10 * nv.z) * vec3(0.94, 0.97, 1.06);
+    c = mix(c, lit, uLift);
   }
   vColor = vec4(min(c, vec3(1.0)), 1.0);
 }`;
@@ -234,7 +246,7 @@ export class ModelSprites {
       Math.round(req.pitch * 50),
       req.ppm.toFixed(3),
       req.shadow === false ? "no-shadow" : "shadow",
-      req.night ? (req.lit ? 2 : 1) : 0,
+      req.night ? `${req.lit ? 2 : 1}.${Math.round((req.nightLift ?? 0) * 20)}` : 0,
       scale.map((s) => s.toFixed(2)).join("x"),
     ].join("|");
     const hit = this.cache.get(key);
@@ -296,7 +308,7 @@ export class ModelSprites {
       gl.bindAttribLocation(program, 2, "aSlot");
       gl.linkProgram(program);
       if (!gl.getProgramParameter(program, gl.LINK_STATUS)) throw new Error(gl.getProgramInfoLog(program) ?? "link");
-      for (const u of ["uMin", "uSize", "uScale", "uRot", "uView", "uInvRadius", "uShadow", "uNight", "uLit", "uColors", "uKinds", "uTailBounds", "uTailSlots", "uPattern", "uTailBase", "uTailAccent"]) {
+      for (const u of ["uMin", "uSize", "uScale", "uRot", "uView", "uInvRadius", "uShadow", "uNight", "uLit", "uLift", "uColors", "uKinds", "uTailBounds", "uTailSlots", "uPattern", "uTailBase", "uTailAccent"]) {
         this.uniforms[u] = gl.getUniformLocation(program, u);
       }
       canvas.addEventListener("webglcontextlost", () => {
@@ -369,6 +381,7 @@ export class ModelSprites {
     gl.uniform1f(u.uInvRadius, 1 / radius);
     gl.uniform1f(u.uNight, req.night ? 1 : 0);
     gl.uniform1f(u.uLit, req.lit ? 1 : 0);
+    gl.uniform1f(u.uLift, Math.max(0, Math.min(1, req.nightLift ?? 0)));
     const colors = new Float32Array(MAX_SLOTS * 3);
     const kinds = new Float32Array(MAX_SLOTS);
     model.slots.slice(0, MAX_SLOTS).forEach((slot, i) => {

@@ -40,6 +40,7 @@ import {
 import { quantisePpm, sharedModelSprites } from "./models/sprites";
 import type { ShadowCast } from "./diorama/sun";
 import {
+  CRANE_NIGHT_LIFT,
   CRANE_SPECS,
   HARBOUR_CRANE,
   HERITAGE_SCALE,
@@ -416,7 +417,34 @@ export class HarborMapLayer {
         const q = projection.lonLatToWorld(flat[i], flat[i + 1]);
         outline.push([q.x, q.y]);
       }
-      return { x: p.x, y: p.y, code: row[2], outline };
+      // Oriented box of the outline: the longest side and the width across it.
+      let long = 0;
+      let rowAxis: Pt | undefined;
+      for (let i = 0; i < outline.length; i++) {
+        for (let j = i + 1; j < outline.length; j++) {
+          const dx = outline[j][0] - outline[i][0];
+          const dy = outline[j][1] - outline[i][1];
+          const d = Math.hypot(dx, dy);
+          if (d > long) {
+            long = d;
+            rowAxis = [dx / d, dy / d];
+          }
+        }
+      }
+      let wide = 0;
+      if (rowAxis) {
+        const nx = -rowAxis[1];
+        const ny = rowAxis[0];
+        let lo = Infinity;
+        let hi = -Infinity;
+        for (const o of outline) {
+          const t = o[0] * nx + o[1] * ny;
+          lo = Math.min(lo, t);
+          hi = Math.max(hi, t);
+        }
+        wide = hi - lo;
+      }
+      return { x: p.x, y: p.y, code: row[2], outline, wide, long, rowAxis };
     });
     const MATCH_M = 12;
     const distTo = (s: (typeof survey)[number], x: number, y: number): number => {
@@ -435,22 +463,29 @@ export class HarborMapLayer {
       }
       return best + 1;
     };
-    const codeAt = (x: number, y: number): SurveyedCraneCode | undefined => {
+    const matchAt = (
+      x: number,
+      y: number
+    ): { code: SurveyedCraneCode | undefined; wide: number; long: number; rowAxis?: Pt } => {
       let best = MATCH_M;
-      let code: SurveyedCraneCode | undefined;
+      let hit: { code: SurveyedCraneCode | undefined; wide: number; long: number; rowAxis?: Pt } = {
+        code: undefined,
+        wide: 0,
+        long: 0,
+      };
       for (const s of survey) {
         const d = distTo(s, x, y);
         if (d <= best) {
           best = d;
-          code = s.code;
+          hit = { code: s.code, wide: s.wide, long: s.long, rowAxis: s.rowAxis };
         }
       }
-      return code;
+      return hit;
     };
     const inputs: CraneInput[] = [];
     for (const c of mapData.layers.cranes ?? []) {
       const p = projection.lonLatToWorld(c.pt[0], c.pt[1]);
-      inputs.push({ x: p.x, y: p.y, code: codeAt(p.x, p.y) });
+      inputs.push({ x: p.x, y: p.y, ...matchAt(p.x, p.y) });
     }
     // Registry extras come from the operators' berth lists: container quay cranes.
     for (const [lon, lat] of scene.extraCranes ?? []) {
@@ -472,6 +507,7 @@ export class HarborMapLayer {
       waterDir: (x, y) => this.waterDirectionAt(x, y),
       isWater: (x, y) => this.isWater(x, y),
       inBuilding: (x, y) => this.buildingPrisms.some((b) => pointInPolygon(x, y, b.ring)),
+      quayEdge: (x, y) => this.quayEdgeAt(x, y),
     }, stats);
     this.craneStats = stats;
     return planned;
@@ -496,6 +532,56 @@ export class HarborMapLayer {
       if (pier.closed && pointInPolygon(x, y, pier.pts)) return true;
     }
     return false;
+  }
+
+  /**
+   * Nearest point on the quay edge around a point, with the normal pointing toward the water.
+   * The quay edge is the water boundary: mapped coastlines, land polygon outlines and pier
+   * outlines. Used to pull a crane whose OSM point stands inland onto the quay it works.
+   */
+  private quayEdgeAt(x: number, y: number): { x: number; y: number; nx: number; ny: number; d: number } | null {
+    let best = Infinity;
+    let px = 0;
+    let py = 0;
+    let nx = 0;
+    let ny = 1;
+    let found = false;
+    const scan = (pts: [number, number][], closed: boolean): void => {
+      const n = pts.length;
+      const last = closed ? n : n - 1;
+      for (let i = 0; i < last; i++) {
+        const a = pts[i];
+        const b = pts[(i + 1) % n];
+        const ex = b[0] - a[0];
+        const ey = b[1] - a[1];
+        const len2 = ex * ex + ey * ey;
+        if (len2 < 1) continue;
+        const t = Math.max(0, Math.min(1, ((x - a[0]) * ex + (y - a[1]) * ey) / len2));
+        const qx = a[0] + ex * t;
+        const qy = a[1] + ey * t;
+        const d2 = (x - qx) * (x - qx) + (y - qy) * (y - qy);
+        if (d2 < best) {
+          best = d2;
+          px = qx;
+          py = qy;
+          const len = Math.sqrt(len2);
+          nx = ey / len;
+          ny = -ex / len;
+          found = true;
+        }
+      }
+    };
+    for (const c of this.coastlines) scan(c.pts, Boolean(c.closed));
+    for (const lp of this.landPolygons) scan(lp.pts, true);
+    for (const pier of this.piers) scan(pier.pts, Boolean(pier.closed));
+    for (const wp of this.waterPolygons) scan(wp.pts, Boolean(wp.closed));
+    if (!found) return null;
+    // Point the normal at the water side.
+    if (this.isLand(px + nx * 25, py + ny * 25) && !this.isLand(px - nx * 25, py - ny * 25)) {
+      nx = -nx;
+      ny = -ny;
+    }
+    return { x: px, y: py, nx, ny, d: Math.sqrt(best) };
   }
 
   /** Unit vector from a quay-side point toward open water (perpendicular to the nearest quay edge). */
@@ -1273,6 +1359,7 @@ export class HarborMapLayer {
       colors,
       livery: key,
       night,
+      nightLift: CRANE_NIGHT_LIFT,
     });
     const legW = Math.max(1.1, 2.4 * camera.zoom);
     if (baked) {
@@ -1280,7 +1367,7 @@ export class HarborMapLayer {
       ctx.drawImage(baked.sprite as CanvasImageSource, base.sx - r, base.sy - r, r * 2, r * 2);
     } else {
       // Loading or no WebGL: the same crane in strokes.
-      const dim = (c: string): string => (night ? shade(c, 0.55) : c);
+      const dim = (c: string): string => (night ? shade(c, 0.82) : c);
       ctx.strokeStyle = night ? "rgba(2,8,16,0.35)" : "rgba(32,44,60,0.18)";
       ctx.lineWidth = Math.max(1.6, 4.4 * camera.zoom) * 1.4;
       ctx.beginPath();
@@ -1385,6 +1472,7 @@ export class HarborMapLayer {
       colors: { legs: colors.legs, boom: colors.boom, house: colors.house },
       livery: key,
       night,
+      nightLift: CRANE_NIGHT_LIFT,
     });
     if (baked) {
       const r = baked.radius * camera.zoom;
@@ -1396,7 +1484,7 @@ export class HarborMapLayer {
     const P = (a: number, b: number, z: number): { sx: number; sy: number } =>
       camera.worldToScreen(cr.x + (cr.dx * a + tx * b) * k, cr.y + (cr.dy * a + ty * b) * k, z * k * hs);
     const w = Math.max(0.8, 1.4 * camera.zoom);
-    ctx.strokeStyle = palette.night > 0.35 ? shade(colors.legs, 0.55) : colors.legs;
+    ctx.strokeStyle = palette.night > 0.35 ? shade(colors.legs, 0.82) : colors.legs;
     ctx.lineWidth = w;
     ctx.beginPath();
     for (const [a, b] of [[-3, -3], [3, -3], [-3, 3], [3, 3]]) {
