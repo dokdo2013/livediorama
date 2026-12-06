@@ -98,6 +98,76 @@ MARITIME_CONFIGS = {
             ("CARNIVAL PANAMA", 60, 293, 32, -79.5892, 8.9935, 3.1, 148, "MXCBO", "PA"),
         ],
     },
+    "hamburg-port": {
+        "bbox": (53.505, 9.910, 53.552, 10.008),
+        "aisBbox": (53.495, 9.895, 53.560, 10.020),
+        "weatherStation": "EDDH",
+        "waterMode": "canal_waterways",
+        "landmarks": [
+            {"id": "ham-burchard", "lat": 53.5320, "lon": 9.9320, "en": "HHLA Burchardkai Terminal", "ko": "부르하르트카이 컨테이너 터미널", "kind": "terminal"},
+            {"id": "ham-kohlbrand", "lat": 53.5218, "lon": 9.9385, "en": "Köhlbrand Bridge", "ko": "쾰브란트 대교", "kind": "bridge"},
+            {"id": "ham-elbphil", "lat": 53.5413, "lon": 9.9841, "en": "Elbphilharmonie & HafenCity", "ko": "엘프필하모니 · 하펜시티", "kind": "pier"},
+            {"id": "ham-landung", "lat": 53.5458, "lon": 9.9690, "en": "Landungsbrücken Ferry Pier", "ko": "란둥스브뤼켄 여객선 부두", "kind": "pier"},
+            {"id": "ham-elbe", "lat": 53.5425, "lon": 9.9480, "en": "Norderelbe Fairway", "ko": "엘베강 주항로", "kind": "channel"},
+        ],
+        "fallbackVessels": [
+            ("HAPAG-LLOYD BERLIN EXPRESS", 70, 400, 61, 9.9310, 53.5335, 0.1, 118, "DEHAM", "DE"),
+            ("HMM HAMBURG", 70, 399, 61, 9.9440, 53.5430, 8.4, 272, "NLRTM", "KR"),
+            ("MSC TESSA", 70, 400, 61, 9.9360, 53.5160, 0.0, 175, "DEHAM", "LR"),
+            ("HADAG FERRY 62", 60, 30, 8, 9.9690, 53.5445, 11.2, 265, "FINKENWERDER", "DE"),
+            ("AIDANOVA", 60, 337, 42, 9.9560, 53.5360, 0.0, 95, "DEHAM", "IT"),
+            ("BUGSIER 6 TUG", 52, 31, 11, 9.9480, 53.5390, 6.2, 310, "DEHAM", "DE"),
+            ("ELBE BARGE 14", 70, 110, 11, 9.9780, 53.5405, 7.1, 96, "MAGDEBURG", "DE"),
+            ("CMA CGM ELBE", 70, 366, 48, 9.9210, 53.5435, 9.2, 88, "DEHAM", "FR"),
+        ],
+    },
+    "sydney-harbour": {
+        "bbox": (-33.872, 151.186, -33.834, 151.246),
+        "aisBbox": (-33.880, 151.175, -33.825, 151.260),
+        "weatherStation": "YSSY",
+        "waterMode": "canal_waterways",
+        "landmarks": [
+            {"id": "syd-cq", "lat": -33.8612, "lon": 151.2108, "en": "Circular Quay Ferry Wharves", "ko": "서큘러 키 페리 터미널", "kind": "pier"},
+            {"id": "syd-opera", "lat": -33.8568, "lon": 151.2153, "en": "Sydney Opera House", "ko": "시드니 오페라하우스", "kind": "terminal"},
+            {"id": "syd-bridge", "lat": -33.8523, "lon": 151.2108, "en": "Sydney Harbour Bridge", "ko": "시드니 하버브리지", "kind": "bridge"},
+            {"id": "syd-barangaroo", "lat": -33.8620, "lon": 151.2015, "en": "Barangaroo & Darling Harbour", "ko": "바랑가루 · 달링 하버", "kind": "pier"},
+            {"id": "syd-channel", "lat": -33.8515, "lon": 151.2260, "en": "Port Jackson Main Channel", "ko": "포트 잭슨 주항로", "kind": "channel"},
+        ],
+        "fallbackVessels": [
+            ("MANLY FERRY FRESHWATER", 60, 70, 13, 151.2165, -33.8542, 14.5, 42, "MANLY", "AU"),
+            ("EMERALD CLASS CATHERINE", 60, 37, 10, 151.2115, -33.8588, 16.2, 12, "TARONGA", "AU"),
+            ("RIVERCAT PARRAMATTA", 60, 38, 10, 151.2045, -33.8555, 17.8, 285, "PARRAMATTA", "AU"),
+            ("OVATION OF THE SEAS", 60, 348, 41, 151.2092, -33.8585, 0.0, 180, "AUSYD", "BS"),
+            ("SYDNEY HARBOUR TUG", 52, 30, 11, 151.2215, -33.8520, 7.2, 250, "AUSYD", "AU"),
+            ("WATSONS BAY FERRY", 60, 35, 9, 151.2280, -33.8510, 15.6, 85, "WATSONS BAY", "AU"),
+            ("DARLING HARBOUR CAT", 60, 34, 9, 151.2008, -33.8615, 11.4, 355, "BARANGAROO", "AU"),
+            ("CAPTAIN COOK CRUISER", 60, 48, 12, 151.2190, -33.8575, 8.8, 295, "CIRCULAR QUAY", "AU"),
+        ],
+    },
+    "hong-kong-port": {
+        "bbox": (22.278, 114.112, 22.342, 114.188),
+        "aisBbox": (22.270, 114.100, 22.350, 114.200),
+        "weatherStation": "VHHH",
+        "waterMode": "canal_waterways",
+        "landmarks": [
+            {"id": "hk-kwai", "lat": 22.3320, "lon": 114.1240, "en": "Kwai Tsing Container Terminals", "ko": "콰이칭 컨테이너 터미널", "kind": "terminal"},
+            {"id": "hk-stone", "lat": 22.3152, "lon": 114.1320, "en": "Stonecutters Bridge", "ko": "스톤커터스 대교", "kind": "bridge"},
+            {"id": "hk-victoria", "lat": 22.2895, "lon": 114.1650, "en": "Victoria Harbour (Star Ferry)", "ko": "빅토리아 하버 · 스타페리", "kind": "channel"},
+            {"id": "hk-central", "lat": 22.2868, "lon": 114.1585, "en": "Central Ferry Piers", "ko": "센트럴 페리 부두", "kind": "pier"},
+            {"id": "hk-tst", "lat": 22.2938, "lon": 114.1690, "en": "Tsim Sha Tsui & Ocean Terminal", "ko": "침사추이 · 오션 터미널", "kind": "pier"},
+        ],
+        "fallbackVessels": [
+            ("OOCL HONG KONG", 70, 400, 59, 114.1235, 22.3310, 0.1, 145, "HKHKG", "HK"),
+            ("COSCO SHIPPING ARIES", 70, 400, 58, 114.1285, 22.3260, 0.0, 145, "HKHKG", "HK"),
+            ("EVER GOLDEN", 70, 400, 59, 114.1365, 22.3080, 9.8, 325, "HKHKG", "PA"),
+            ("STAR FERRY MORNING STAR", 60, 34, 9, 114.1635, 22.2902, 8.6, 22, "TST", "HK"),
+            ("STAR FERRY NIGHT STAR", 60, 34, 9, 114.1655, 22.2912, 8.4, 202, "CENTRAL", "HK"),
+            ("TURBOJET MACAU", 60, 42, 11, 114.1480, 22.2930, 28.5, 275, "MACAU", "HK"),
+            ("HMM ST PETERSBURG", 70, 399, 61, 114.1460, 22.2960, 10.4, 112, "KRPUS", "KR"),
+            ("HONG KONG SALVAGE TUG", 52, 32, 11, 114.1310, 22.3185, 6.5, 165, "HKHKG", "HK"),
+            ("AQUA LUNA JUNK", 60, 28, 8, 114.1720, 22.2900, 6.2, 280, "VICTORIA", "HK"),
+        ],
+    },
 }
 
 
@@ -146,6 +216,12 @@ def fetch_osm_tiles_as_overpass(bbox, scene_id: str, tx=2, ty=2):
             with urllib.request.urlopen(req, timeout=55) as resp:
                 root = ET.fromstring(resp.read())
         except urllib.error.HTTPError as exc:
+            if exc.code == 429 and depth < 3:
+                wait_s = 6 * (depth + 1)
+                print(f"  [{scene_id}] HTTP 429 rate-limit on {label}, backing off {wait_s}s...")
+                time.sleep(wait_s)
+                grab(w0, s0, w1, s1, label, depth + 1)
+                return
             if exc.code == 400 and depth < 2:
                 mx, my = (w0 + w1) / 2, (s0 + s1) / 2
                 grab(w0, s0, mx, my, f"{label}.sw", depth + 1)
@@ -401,7 +477,7 @@ def compile_maritime(scene_id: str):
                 cy = round(sum(p[1] for p in pts) / len(pts), 5)
                 layers["cranes"].append({"pt": [cx, cy]})
             continue
-        if tags.get("highway"):
+        if tags.get("highway") in ("motorway", "motorway_link", "trunk", "primary", "secondary"):
             pts = resolve(nds, 0.000045)
             if pts:
                 item = {"pts": pts, "kind": tags["highway"]}

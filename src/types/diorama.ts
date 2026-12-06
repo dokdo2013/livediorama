@@ -5,8 +5,6 @@ export type SurfaceMode = "explore" | "monitor";
 export type AppViewMode = "scene" | "world";
 export type DioramaDomain = "maritime" | "rail" | "aviation" | "transit";
 export type SceneStatus = "live" | "blueprint";
-export type SeasonId = "none" | "christmas";
-export type SeasonPreference = "auto" | "christmas" | "none";
 export type LiveSceneId =
   | "busan-north-port"
   | "busan-new-port"
@@ -23,12 +21,20 @@ export type LiveSceneId =
   | "panama-canal"
   | "zurich-hb"
   | "new-york-gct"
-  | "shinjuku-busta";
-export type BlueprintSceneId =
+  | "shinjuku-busta"
   | "tokyo-haneda"
   | "paris-cdg"
+  | "frankfurt-airport"
+  | "new-york-jfk"
   | "hamburg-port"
-  | "sydney-harbour";
+  | "sydney-harbour"
+  | "hong-kong-port"
+  | "london-st-pancras";
+export type BlueprintSceneId =
+  | "singapore-changi"
+  | "shanghai-yangshan"
+  | "istanbul-airport"
+  | "sao-paulo-gru";
 export type SceneId = LiveSceneId;
 export type CatalogSceneId = LiveSceneId | BlueprintSceneId;
 export type ReplaySpeed = 60 | 180 | 360;
@@ -308,16 +314,6 @@ export interface WorldAtlasData {
   borders?: [number, number][][];
 }
 
-export interface SeasonalAnchor {
-  lon: number;
-  lat: number;
-  kind: "tree" | "garland";
-  scale?: number;
-  /** Optional second coordinate when kind === "garland" (string of lights). */
-  toLon?: number;
-  toLat?: number;
-}
-
 export interface ContainerYardSeed {
   lon: number;
   lat: number;
@@ -369,7 +365,6 @@ export interface SceneManifest {
   containerYards: ContainerYardSeed[];
   extraCranes?: [number, number][];
   bridgeSpan?: BridgeSpanConfig;
-  seasonalAnchors?: SeasonalAnchor[];
   /** Region pack id (vehicle mixes, liveries, road paint, rooftops). See src/regions. */
   region?: string;
   /** Vertical structure of a multi-level station or terminal. */

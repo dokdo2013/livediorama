@@ -133,7 +133,6 @@ export const ControlDock: StoryObj = {
     return createControlDock({
       locale: loc,
       themeMode: "auto",
-      seasonActive: true,
       labels: {
         localeAria: t("localeAria", null, loc),
         themeAria: t("themeAria", null, loc),
@@ -144,9 +143,7 @@ export const ControlDock: StoryObj = {
         zoomIn: t("zoomIn", null, loc),
         zoomOut: t("zoomOut", null, loc),
         recenter: t("resetView", null, loc),
-        seasonToggle: t("seasonChristmasOn", null, loc),
       },
-      onToggleSeason: () => {},
     });
   },
 };

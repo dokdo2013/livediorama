@@ -104,6 +104,31 @@ URBAN_CONFIGS = {
             ("bus-fuji-1", "Fujikyu Express (Fuji-Q)", "Fujikyu", "general", "Bay C7", "Shinjuku → Fuji-Q", 11, 0.44, 0.50, [[139.6932, 35.6890], [139.6988, 35.6891], [139.7011, 35.6884], [139.6990, 35.6893], [139.6932, 35.6892]]),
         ],
     },
+    "london-st-pancras": {
+        "domain": "rail",
+        "bbox": (51.5255, -0.1355, 51.5405, -0.1145),
+        "tiles": (2, 2),
+        "sampleFile": "sample-trains.json",
+        "sampleKey": "trains",
+        "landmarks": [
+            {"id": "stp-intl", "lat": 51.5319, "lon": -0.1263, "en": "St Pancras International (Eurostar)", "ko": "세인트 판크라스 국제역 (유로스타)", "kind": "station"},
+            {"id": "kgx-main", "lat": 51.5320, "lon": -0.1233, "en": "King's Cross Station (LNER)", "ko": "킹스크로스역 (LNER)", "kind": "station"},
+            {"id": "stp-throat", "lat": 51.5378, "lon": -0.1268, "en": "HS1 & East Coast Rail Throat", "ko": "HS1 · 이스트코스트 분기선로", "kind": "terminal"},
+            {"id": "stp-tube", "lat": 51.5305, "lon": -0.1242, "en": "King's Cross St Pancras Tube (6 Lines)", "ko": "지하철 6개 노선 환승역", "kind": "concourse"},
+        ],
+        "corridors": [
+            ("eurostar-9014", "Eurostar e320 #9014 (Paris)", "Eurostar", 12, 0, 24, 0.84, 0.05, [[-0.1260, 51.5402], [-0.1268, 51.5356], [-0.1264, 51.5318]]),
+            ("eurostar-9116", "Eurostar e320 #9116 (Brussels)", "Eurostar", 12, 0, 24, 0.84, 0.55, [[-0.1263, 51.5402], [-0.1270, 51.5356], [-0.1261, 51.5316]]),
+            ("lner-azuma-1", "LNER Azuma #1S10 (Edinburgh)", "LNER", 9, 0, 22, 0.84, 0.22, [[-0.1228, 51.5402], [-0.1232, 51.5355], [-0.1234, 51.5319]]),
+            ("lner-azuma-2", "LNER Azuma #1D14 (Leeds)", "LNER", 9, 0, 22, 0.84, 0.72, [[-0.1224, 51.5402], [-0.1228, 51.5355], [-0.1230, 51.5318]]),
+            ("hs1-javelin", "Southeastern Javelin (Ashford)", "HS1", 6, 0, 20, 0.82, 0.38, [[-0.1255, 51.5402], [-0.1262, 51.5356], [-0.1258, 51.5319]]),
+            ("emr-ic", "EMR Intercity (Sheffield)", "EMR", 7, 0, 19, 0.82, 0.86, [[-0.1274, 51.5402], [-0.1276, 51.5356], [-0.1270, 51.5318]]),
+            ("thameslink-1", "Thameslink (Brighton B1)", "Thameslink", 8, -1, 18, 0.50, 0.14, [[-0.1272, 51.5400], [-0.1256, 51.5318], [-0.1195, 51.5258]]),
+            ("thameslink-2", "Thameslink (Bedford B1)", "Thameslink", 8, -1, 18, 0.50, 0.64, [[-0.1195, 51.5258], [-0.1256, 51.5318], [-0.1272, 51.5400]]),
+            ("tube-vic", "Victoria Line (B2)", "Victoria", 8, -2, 16, 0.50, 0.30, [[-0.1350, 51.5270], [-0.1242, 51.5305], [-0.1148, 51.5368]]),
+            ("tube-pic", "Piccadilly Line (B3)", "Piccadilly", 6, -3, 15, 0.50, 0.78, [[-0.1348, 51.5262], [-0.1242, 51.5305], [-0.1155, 51.5395]]),
+        ],
+    },
 }
 
 
@@ -174,6 +199,12 @@ def compile_urban(scene_id: str):
             with urllib.request.urlopen(req, timeout=55) as resp:
                 root = ET.fromstring(resp.read())
         except urllib.error.HTTPError as exc:
+            if exc.code == 429 and depth < 3:
+                wait_s = 6 * (depth + 1)
+                print(f"  [{scene_id}] HTTP 429 rate-limit on {label}, backing off {wait_s}s...")
+                time.sleep(wait_s)
+                fetch_bbox(w0, s0, w1, s1, label, depth + 1)
+                return
             if exc.code == 400 and depth < 2:
                 print(f"  [{scene_id}] Tile {label} >50k nodes, subdividing 2x2...")
                 mx, my = (w0 + w1) / 2, (s0 + s1) / 2

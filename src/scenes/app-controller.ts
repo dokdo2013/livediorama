@@ -1,12 +1,6 @@
 import { LocalProjection } from "../core/projection";
 import { DioramaCamera, HOUSE_VIEW } from "../core/camera";
 import { TimeEngine, resolveHudTheme } from "../core/time-engine";
-import {
-  cycleSeasonPreference,
-  loadInitialSeasonPreference,
-  resolveSeasonState,
-  saveSeasonPreference,
-} from "../core/seasonality";
 import { VesselStore } from "../core/entities";
 import {
   CorridorEntityStore,
@@ -37,7 +31,6 @@ import { VesselRenderer, getEffectiveDimensions } from "../renderer/vessel-sprit
 import { CorridorSpriteRenderer } from "../renderer/corridor-sprites";
 import { AircraftSpriteRenderer } from "../renderer/aircraft-sprites";
 import { AtmosphereLayer, parseWeatherPhenomena } from "../renderer/atmosphere";
-import { SeasonalOverlayRenderer } from "../renderer/seasonal-overlay";
 import {
   ATLAS_REGION_PRESETS,
   WorldAtlasRenderer,
@@ -86,7 +79,6 @@ import type {
   ReplaySpeed,
   SceneId,
   SceneManifest,
-  SeasonPreference,
   SurfaceMode,
   ThemeMode,
   ThemeName,
@@ -141,7 +133,6 @@ export class LiveDioramaApp {
   private worldDomainFilter: DioramaDomain | "all" = "all";
   private worldSelectedId: CatalogSceneId | null = "busan-new-port";
   private worldHovered: WorldAtlasPickResult | null = null;
-  private seasonPref: SeasonPreference = loadInitialSeasonPreference();
   private readonly wxOverride: string | null = detectWxOverride();
 
   private scene: SceneManifest;
@@ -155,7 +146,6 @@ export class LiveDioramaApp {
   private readonly aviationStore: AviationEntityStore;
   private readonly aircraftRenderer = new AircraftSpriteRenderer();
   private readonly atmosphere = new AtmosphereLayer();
-  private readonly seasonalOverlay = new SeasonalOverlayRenderer();
   private readonly feed = new HarborEventFeed();
   private readonly tvDirector = new TvDirector();
 
@@ -601,11 +591,6 @@ export class LiveDioramaApp {
       } else {
         url.searchParams.set("scene", this.scene.id);
       }
-      if (this.seasonPref === "auto") {
-        url.searchParams.delete("season");
-      } else {
-        url.searchParams.set("season", this.seasonPref);
-      }
       window.history.replaceState({}, "", url.toString());
     } catch {
       // ignore
@@ -735,13 +720,11 @@ export class LiveDioramaApp {
   }
 
   private renderStaticHud(): void {
-    const seasonState = resolveSeasonState(this.seasonPref);
     this.hudTopRight.innerHTML = "";
     this.hudTopRight.appendChild(
       createControlDock({
         locale: getLang(),
         themeMode: this.timeEngine.themeMode,
-        seasonActive: seasonState.isFestive,
         labels: {
           localeAria: t("localeAria"),
           themeAria: t("themeAria"),
@@ -752,9 +735,6 @@ export class LiveDioramaApp {
           zoomIn: t("zoomIn"),
           zoomOut: t("zoomOut"),
           recenter: t("resetView"),
-          seasonToggle: seasonState.isFestive
-            ? t("seasonChristmasOn")
-            : t("seasonChristmasOff"),
         },
         onLocaleChange: (loc: Locale) => setLang(loc),
         onThemeChange: (mode: ThemeMode) => {
@@ -785,13 +765,6 @@ export class LiveDioramaApp {
             this.resetCameraToScene();
             this.renderVesselCard(true);
           }
-        },
-        onToggleSeason: () => {
-          const cur = resolveSeasonState(this.seasonPref);
-          this.seasonPref = cycleSeasonPreference(this.seasonPref, cur.active);
-          saveSeasonPreference(this.seasonPref);
-          this.syncUrlParams();
-          this.renderStaticHud();
         },
       })
     );
@@ -2072,7 +2045,6 @@ export class LiveDioramaApp {
     this.applyThemeAttribute(hudTheme);
 
     const palette = resolvePalette(lighting);
-    const seasonState = resolveSeasonState(this.seasonPref);
     const prefersReducedMotion =
       typeof window !== "undefined" &&
       window.matchMedia("(prefers-reduced-motion: reduce)").matches;
@@ -2134,15 +2106,6 @@ export class LiveDioramaApp {
           nowSec,
         });
         airport.drawOverhead(this.ctx, this.camera, palette);
-        this.seasonalOverlay.drawScene(
-          this.ctx,
-          this.camera,
-          this.projection,
-          this.scene.seasonalAnchors,
-          palette,
-          seasonState,
-          nowSec
-        );
         this.atmosphere.draw(this.ctx, this.camera, palette, this.weather, nowSec, {
           reducedMotion: prefersReducedMotion,
           wxOverride: this.wxOverride,
@@ -2235,15 +2198,6 @@ export class LiveDioramaApp {
             offsetOf: (v, x, y) => levels.trainPlacement(this.camera, v.lineCode, x, y),
           });
         }
-        this.seasonalOverlay.drawScene(
-          this.ctx,
-          this.camera,
-          this.projection,
-          this.scene.seasonalAnchors,
-          palette,
-          seasonState,
-          nowSec
-        );
         this.atmosphere.draw(this.ctx, this.camera, palette, this.weather, nowSec, {
           reducedMotion: prefersReducedMotion,
           wxOverride: this.wxOverride,
@@ -2331,15 +2285,6 @@ export class LiveDioramaApp {
       mapLayer.drawBeacons(this.ctx, cam, palette, nowSec);
       ambient?.drawGulls(this.ctx, cam, palette, nowSec);
       ambient?.drawBeams(this.ctx, cam, palette, nowSec, mapLayer.beamLights);
-      this.seasonalOverlay.drawScene(
-        this.ctx,
-        this.camera,
-        this.projection,
-        this.scene.seasonalAnchors,
-        palette,
-        seasonState,
-        nowSec
-      );
       this.atmosphere.draw(this.ctx, cam, palette, this.weather, nowSec, {
         reducedMotion: prefersReducedMotion,
         wxOverride: this.wxOverride,

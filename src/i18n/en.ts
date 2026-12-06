@@ -156,10 +156,7 @@ export const en = {
   vesselBerth: "Terminal / Berth",
   logBerthSynced: "Synced {n} berthed ships from official terminal schedules (PNIT/PNC/HPNT/BNCT)",
 
-  // Seasonality & Atlas UX
-  seasonToggleLabel: "Holiday Season",
-  seasonChristmasOn: "Christmas Decor: On",
-  seasonChristmasOff: "Christmas Decor: Off",
+  // Atlas UX
   atlasRegionAria: "Jump to region",
   atlasClickToEnter: "Click pin to open diorama",
   atlasClickToZoom: "Click cluster to zoom in",
@@ -252,6 +249,22 @@ export const en = {
   zoneGctParkTunnel: "Park Ave Rail Tunnel",
   zoneShinjukuDeck: "Busta Shinjuku 4F Deck",
   zoneShinjukuKoshu: "Koshu-Kaido Bus Ramp",
+  zoneHndTerminals: "Haneda Terminals 1–3",
+  zoneHndRunways: "Tokyo Bay Runways A–D",
+  zoneCdgTerminals: "CDG Terminals 1 & 2",
+  zoneCdgRunways: "CDG Parallel Runways 08/09",
+  zoneFraTerminals: "Frankfurt Terminals 1 & 2",
+  zoneFraRunways: "Runways 07/25 & 18 West",
+  zoneJfkTerminals: "JFK Central Terminal Area",
+  zoneJfkRunways: "Jamaica Bay Runways 13/31 & 04/22",
+  zoneHamBurchard: "Burchardkai & Köhlbrand",
+  zoneHamElbe: "Elbe Fairway & HafenCity",
+  zoneSydCircularQuay: "Circular Quay & Opera House",
+  zoneSydPortJackson: "Port Jackson Main Channel",
+  zoneHkVictoria: "Victoria Harbour & Central",
+  zoneHkKwaiTsing: "Kwai Tsing Container Terminals",
+  zoneStpConcourse: "St Pancras & King's Cross",
+  zoneStpThroat: "HS1 & East Coast Throat",
 } as const;
 
 export type MessageKey = keyof typeof en;

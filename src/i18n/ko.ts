@@ -158,10 +158,7 @@ export const ko: Record<MessageKey, string> = {
   vesselBerth: "터미널 / 선석",
   logBerthSynced: "공식 터미널 선석배정(PNIT·PNC·HPNT·BNCT) {n}척 동기화됨",
 
-  // Seasonality & Atlas UX
-  seasonToggleLabel: "시즌 연출",
-  seasonChristmasOn: "크리스마스 연출 켜짐",
-  seasonChristmasOff: "크리스마스 연출 꺼짐",
+  // Atlas UX
   atlasRegionAria: "권역 바로가기",
   atlasClickToEnter: "핀을 눌러 바로 입장",
   atlasClickToZoom: "클러스터를 눌러 확대",
@@ -254,4 +251,20 @@ export const ko: Record<MessageKey, string> = {
   zoneGctParkTunnel: "파크 애비뉴 복층 터널",
   zoneShinjukuDeck: "바스타 신주쿠 4층 덱",
   zoneShinjukuKoshu: "고슈카이도 고속버스 램프",
+  zoneHndTerminals: "하네다 1~3터미널",
+  zoneHndRunways: "도쿄만 A~D 활주로",
+  zoneCdgTerminals: "파리 CDG 1·2터미널",
+  zoneCdgRunways: "CDG 08/09 평행 활주로",
+  zoneFraTerminals: "프랑크푸르트 1·2터미널",
+  zoneFraRunways: "07/25 · 18 서측 활주로",
+  zoneJfkTerminals: "JFK 중앙 터미널 구역",
+  zoneJfkRunways: "자메이카만 13/31 · 04/22 활주로",
+  zoneHamBurchard: "부르하르트카이 · 쾰브란트",
+  zoneHamElbe: "엘베강 항로 · 하펜시티",
+  zoneSydCircularQuay: "서큘러 키 · 오페라하우스",
+  zoneSydPortJackson: "포트 잭슨 주항로",
+  zoneHkVictoria: "빅토리아 하버 · 센트럴",
+  zoneHkKwaiTsing: "콰이칭 컨테이너 터미널",
+  zoneStpConcourse: "세인트 판크라스 · 킹스크로스",
+  zoneStpThroat: "HS1 · 이스트코스트 분기선",
 };

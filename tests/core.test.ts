@@ -20,7 +20,6 @@ import {
   signedArea,
 } from "../src/renderer/diorama/geometry";
 import { TimeEngine, resolveHudTheme } from "../src/core/time-engine";
-import { detectActiveSeason, resolveSeasonState } from "../src/core/seasonality";
 import { WorldAtlasRenderer } from "../src/renderer/world-atlas";
 import { sampleTrackAt, VesselStore } from "../src/core/entities";
 import { normalizeGeoJsonVessels } from "../src/adapters/openwaters-ais";
@@ -464,14 +463,7 @@ describe("Diorama geometry helpers", () => {
   });
 });
 
-describe("Seasonality & Atlantic-centered World Atlas", () => {
-  it("activates Christmas season automatically in December and respects overrides", () => {
-    expect(detectActiveSeason(new Date("2026-12-06T12:00:00+09:00"))).toBe("christmas");
-    expect(detectActiveSeason(new Date("2026-07-15T12:00:00+09:00"))).toBe("none");
-    expect(resolveSeasonState("none", new Date("2026-12-24T12:00:00+09:00")).isFestive).toBe(false);
-    expect(resolveSeasonState("christmas", new Date("2026-07-15T12:00:00+09:00")).isFestive).toBe(true);
-  });
-
+describe("Atlantic-centered World Atlas", () => {
   it("centers the World Atlas on the Atlantic and supports deep zoom up to 140 px/deg", () => {
     const atlas = new WorldAtlasRenderer();
     atlas.setViewport(1280, 800);
@@ -486,7 +478,7 @@ describe("Seasonality & Atlantic-centered World Atlas", () => {
 });
 
 describe("Multi-domain live scenes & CorridorEntityStore", () => {
-  it("registers 16 global live scenes across Asia, Middle East, Europe, and Americas", () => {
+  it("registers 24 global live scenes across Asia, Oceania, Middle East, Europe, and Americas", () => {
     expect(SCENE_LIST.map((s) => s.id)).toEqual([
       "busan-north-port",
       "busan-new-port",
@@ -504,6 +496,14 @@ describe("Multi-domain live scenes & CorridorEntityStore", () => {
       "zurich-hb",
       "new-york-gct",
       "shinjuku-busta",
+      "tokyo-haneda",
+      "paris-cdg",
+      "frankfurt-airport",
+      "new-york-jfk",
+      "hamburg-port",
+      "sydney-harbour",
+      "hong-kong-port",
+      "london-st-pancras",
     ]);
     expect(SEOUL_STATION_SCENE.domain).toBe("rail");
     expect(SEOUL_EXPRESS_BUS_SCENE.domain).toBe("transit");
@@ -515,7 +515,6 @@ describe("Multi-domain live scenes & CorridorEntityStore", () => {
     expect(SAN_FRANCISCO_AIRPORT_SCENE.region).toBe("us-ca");
     expect(TOKYO_STATION_SCENE.stationLevels?.levels.length).toBeGreaterThanOrEqual(4);
     expect(SCENE_LIST.every((s) => Boolean(s.region))).toBe(true);
-    expect(SCENE_LIST.every((s) => (s.seasonalAnchors?.length ?? 0) > 0)).toBe(true);
   });
 
   it("drives snow/rain/fog strictly from live METAR weather codes", () => {

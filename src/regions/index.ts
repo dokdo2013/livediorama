@@ -454,6 +454,126 @@ export const PA_PANAMA: RegionStyle = {
   },
 };
 
+export const FR_PARIS: RegionStyle = {
+  id: "fr-paris",
+  demand: URBAN_DEMAND,
+  label: ["Paris, France", "프랑스 파리"],
+  driveSide: "right",
+  streetMix: [
+    ...privateCars(66),
+    { kind: "taxi", color: "#2C333D", accent: "#E5484D", label: ["Parisian G7 taxi", "파리 택시"], share: 7 },
+    { kind: "bus", color: "#F5F7FA", accent: "#00B2A9", label: ["RATP bus (jade/white)", "RATP 시내버스"], share: 12 },
+    { kind: "van", color: "#F2F0EA", label: ["Delivery van", "배송 밴"], share: 8 },
+    { kind: "truck", color: "#E6E9EE", label: ["Cargo truck", "화물 트럭"], share: 7 },
+  ],
+  heavyMix: [
+    ...privateCars(62),
+    { kind: "bus", color: "#F5F7FA", accent: "#00B2A9", label: ["RoissyBus / RATP", "공항 리무진 버스"], share: 10 },
+    ...BOX_TRUCKS.map((v) => ({ ...v, share: 3.5 })),
+    { kind: "tanker", color: "#B3402F", label: ["Fuel tanker", "항공유 탱크로리"], share: 3 },
+  ],
+  road: { centerLine: "#FFFFFF", laneLine: "#FFFFFF", crosswalks: true },
+  roofs: {
+    tints: [
+      { color: "#6A7685", share: 0.45 },
+      { color: "#8C6352", share: 0.15 },
+    ],
+    tankShare: 0,
+    tankColors: [],
+    apartmentNumbers: false,
+  },
+};
+
+export const DE_GERMANY: RegionStyle = {
+  id: "de-germany",
+  demand: URBAN_DEMAND,
+  label: ["Germany (Hamburg / Frankfurt)", "독일 (함부르크 · 프랑크푸르트)"],
+  driveSide: "right",
+  streetMix: [
+    ...privateCars(66),
+    { kind: "taxi", color: "#E8D7A8", accent: "#22262B", label: ["German ivory taxi", "독일 아이보리 택시"], share: 7 },
+    { kind: "bus", color: "#F6F8FA", accent: "#D71921", label: ["HVV / VGF city bus", "독일 시내버스"], share: 11 },
+    { kind: "van", color: "#F5C400", label: ["DHL parcel van", "DHL 배송 밴"], share: 8 },
+    { kind: "truck", color: "#E6E9EE", label: ["Autobahn lorry", "물류 트럭"], share: 8 },
+  ],
+  heavyMix: [
+    ...privateCars(48),
+    ...BOX_TRUCKS.map((v) => ({ ...v, share: 6.5 })),
+    { kind: "truck", color: "#F5C400", label: ["DHL logistics truck", "물류 트럭"], share: 6 },
+    { kind: "tanker", color: "#B3402F", label: ["Tanker truck", "탱크로리"], share: 4 },
+  ],
+  road: { centerLine: "#FFFFFF", laneLine: "#FFFFFF", crosswalks: true },
+  roofs: {
+    tints: [
+      { color: "#A14F3D", share: 0.36 },
+      { color: "#5C636B", share: 0.22 },
+    ],
+    tankShare: 0,
+    tankColors: [],
+    apartmentNumbers: false,
+  },
+};
+
+export const AU_SYDNEY: RegionStyle = {
+  id: "au-sydney",
+  demand: URBAN_DEMAND,
+  label: ["Sydney, Australia", "호주 시드니"],
+  driveSide: "left",
+  streetMix: [
+    ...privateCars(66),
+    { kind: "taxi", color: "#F5F7FA", accent: "#F2C94C", label: ["Sydney taxi", "시드니 택시"], share: 7 },
+    { kind: "bus", color: "#009EDB", accent: "#F5F7FA", label: ["Sydney Buses (cyan)", "시드니 시내버스"], share: 13 },
+    { kind: "van", color: "#F2F0EA", label: ["Tradesman ute / van", "배송 밴"], share: 8 },
+    { kind: "truck", color: "#E6E9EE", label: ["Delivery truck", "배송 트럭"], share: 6 },
+  ],
+  heavyMix: [
+    ...privateCars(64),
+    { kind: "bus", color: "#009EDB", accent: "#F5F7FA", label: ["Sydney Express bus", "시드니 급행버스"], share: 12 },
+    ...BOX_TRUCKS.map((v) => ({ ...v, share: 3 })),
+    { kind: "tanker", color: "#B3402F", label: ["Fuel tanker", "탱크로리"], share: 3 },
+  ],
+  road: { centerLine: "#FFFFFF", laneLine: "#FFFFFF", crosswalks: true },
+  roofs: {
+    tints: [
+      { color: "#A45B46", share: 0.34 },
+      { color: "#687480", share: 0.20 },
+    ],
+    tankShare: 0.02,
+    tankColors: ["#B8C0C8"],
+    apartmentNumbers: false,
+  },
+};
+
+export const HK_HONGKONG: RegionStyle = {
+  id: "hk-hongkong",
+  demand: { ...URBAN_DEMAND, nightBusShare: 0.14 },
+  label: ["Hong Kong", "홍콩"],
+  driveSide: "left",
+  streetMix: [
+    ...privateCars(48),
+    { kind: "taxi", color: "#D62828", accent: "#E5E7EB", label: ["Hong Kong red taxi", "홍콩 빨간 택시"], share: 18 },
+    { kind: "bus", color: "#C89D54", accent: "#C8102E", label: ["KMB / Citybus double-decker", "홍콩 2층 버스"], share: 16 },
+    { kind: "van", color: "#F5E9C8", accent: "#2F8A5B", label: ["Public light minibus", "홍콩 미니버스"], share: 10 },
+    { kind: "truck", color: "#ECEAE4", label: ["Logistics truck", "물류 트럭"], share: 8 },
+  ],
+  heavyMix: [
+    ...privateCars(36),
+    ...BOX_TRUCKS.map((v) => ({ ...v, share: 8 })),
+    { kind: "bus", color: "#C89D54", accent: "#C8102E", label: ["Hong Kong double-decker", "홍콩 2층 버스"], share: 10 },
+    { kind: "tanker", color: "#B3402F", label: ["Fuel tanker", "탱크로리"], share: 4 },
+  ],
+  road: { centerLine: "#FFFFFF", laneLine: "#FFFFFF", crosswalks: true },
+  roofs: {
+    tints: [
+      { color: "#7B848E", share: 0.30 },
+      { color: "#5F8A72", share: 0.12 },
+    ],
+    tankShare: 0.16,
+    tankColors: ["#D0D7DE"],
+    apartmentNumbers: false,
+  },
+};
+
 export const GENERIC_REGION: RegionStyle = {
   id: "generic",
   demand: URBAN_DEMAND,
@@ -487,6 +607,10 @@ export const REGION_STYLES: Record<string, RegionStyle> = {
   [CH_ZURICH.id]: CH_ZURICH,
   [US_NYC.id]: US_NYC,
   [PA_PANAMA.id]: PA_PANAMA,
+  [FR_PARIS.id]: FR_PARIS,
+  [DE_GERMANY.id]: DE_GERMANY,
+  [AU_SYDNEY.id]: AU_SYDNEY,
+  [HK_HONGKONG.id]: HK_HONGKONG,
   [GENERIC_REGION.id]: GENERIC_REGION,
 };
 

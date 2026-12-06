@@ -303,7 +303,6 @@ export function createScenePanel(props: ScenePanelProps): HTMLDivElement {
 export interface ControlDockProps {
   locale: Locale;
   themeMode: ThemeMode;
-  seasonActive?: boolean;
   labels: {
     localeAria: string;
     themeAria: string;
@@ -314,14 +313,12 @@ export interface ControlDockProps {
     zoomIn: string;
     zoomOut: string;
     recenter: string;
-    seasonToggle?: string;
   };
   onLocaleChange?: (locale: Locale) => void;
   onThemeChange?: (mode: ThemeMode) => void;
   onZoomIn?: () => void;
   onZoomOut?: () => void;
   onRecenter?: () => void;
-  onToggleSeason?: () => void;
 }
 
 export function createControlDock(props: ControlDockProps): HTMLDivElement {
@@ -377,12 +374,9 @@ export function createControlDock(props: ControlDockProps): HTMLDivElement {
     })
   );
 
-  // 3. Map Controls (+ optional Seasonal Decor Toggle)
-  const hasSeason = Boolean(props.onToggleSeason && props.labels.seasonToggle);
+  // 3. Map Controls
   const mapGroup = document.createElement("div");
-  mapGroup.className = hasSeason
-    ? "ld-control-dock__map-group ld-control-dock__map-group--4"
-    : "ld-control-dock__map-group";
+  mapGroup.className = "ld-control-dock__map-group";
   mapGroup.appendChild(
     createIconButton({
       icon: "zoom-in",
@@ -404,16 +398,6 @@ export function createControlDock(props: ControlDockProps): HTMLDivElement {
       onClick: props.onRecenter,
     })
   );
-  if (hasSeason && props.labels.seasonToggle) {
-    mapGroup.appendChild(
-      createIconButton({
-        icon: "pine-tree",
-        ariaLabel: props.labels.seasonToggle,
-        active: Boolean(props.seasonActive),
-        onClick: props.onToggleSeason,
-      })
-    );
-  }
   dock.appendChild(mapGroup);
 
   return dock;

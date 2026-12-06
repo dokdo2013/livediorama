@@ -94,6 +94,147 @@ AIRPORT_CONFIGS = {
             ("FDB109", "B738", "flydubai", "T2 → RWY 30R", 0.68, [[55.3620, 25.2640, 0], [55.3710, 25.2602, 0], [55.3800, 25.2562, 0]]),
         ],
     },
+    "tokyo-haneda": {
+        "bbox": (35.518, 139.742, 35.576, 139.818),
+        "tiles": (3, 2),
+        "liveryProfile": "icn",
+        "tower": {"lon": 139.7848, "lat": 35.5512, "height": 116},
+        "airportLonRange": (139.748, 139.814),
+        "airportLatRange": (35.520, 35.574),
+        "landmarks": [
+            {"id": "hnd-t1", "lat": 35.5494, "lon": 139.7846, "en": "Terminal 1 (JAL)", "ko": "제1터미널 (JAL)", "kind": "terminal"},
+            {"id": "hnd-t2", "lat": 35.5516, "lon": 139.7888, "en": "Terminal 2 (ANA)", "ko": "제2터미널 (ANA)", "kind": "terminal"},
+            {"id": "hnd-t3", "lat": 35.5444, "lon": 139.7676, "en": "Terminal 3 (International)", "ko": "제3터미널 (국제선)", "kind": "terminal"},
+            {"id": "hnd-tower", "lat": 35.5512, "lon": 139.7848, "en": "Haneda Control Tower (116m)", "ko": "하네다 관제탑 (116m)", "kind": "station"},
+            {"id": "hnd-rwy-c", "lat": 35.5555, "lon": 139.7950, "en": "Runway C (16L / 34R)", "ko": "C활주로 (16L·34R)", "kind": "runway"},
+            {"id": "hnd-rwy-d", "lat": 35.5290, "lon": 139.7960, "en": "Offshore Runway D (05 / 23)", "ko": "해상 D활주로 (05·23)", "kind": "runway"},
+        ],
+        "ops": [
+            {"refMatch": "34R", "dir": "n", "mode": "arrival", "flights": [
+                ("ANA862", "B789", "ANA", "GMP → HND", "34R", 0.08, 146),
+                ("JAL092", "A359", "JAL", "GMP → HND", "34R", 0.42, 146),
+                ("KAL707", "B77W", "Korean Air", "GMP → HND", "34R", 0.76, 148),
+            ]},
+            {"refMatch": "34L", "dir": "n", "mode": "arrival", "flights": [
+                ("JAL512", "A359", "JAL", "CTS → HND", "34L", 0.22, 146),
+                ("ANA248", "B77W", "ANA", "FUK → HND", "34L", 0.56, 148),
+                ("SKY514", "B738", "Skymark", "OKA → HND", "34L", 0.88, 140),
+            ]},
+            {"refMatch": "05", "dir": "ne", "mode": "departure", "flights": [
+                ("ANA106", "B789", "ANA", "HND → LAX", "05", 0.14, 162),
+                ("JAL043", "A359", "JAL", "HND → LHR", "05", 0.48, 164),
+                ("AAR1035", "A21N", "Asiana Airlines", "HND → GMP", "05", 0.80, 152),
+            ]},
+        ],
+        "taxis": [
+            ("ANA021", "B789", "ANA", "T2 → RWY 05", 0.25, [[139.7890, 35.5515, 0], [139.7910, 35.5420, 0], [139.7880, 35.5335, 0]]),
+            ("JAL115", "A359", "JAL", "T1 → RWY 34R", 0.70, [[139.7840, 35.5495, 0], [139.7895, 35.5470, 0], [139.7945, 35.5450, 0]]),
+        ],
+    },
+    "paris-cdg": {
+        "bbox": (48.990, 2.515, 49.028, 2.596),
+        "tiles": (3, 2),
+        "liveryProfile": "eu",
+        "tower": {"lon": 2.5712, "lat": 49.0046, "height": 75},
+        "airportLonRange": (2.520, 2.592),
+        "airportLatRange": (48.992, 49.026),
+        "landmarks": [
+            {"id": "cdg-t1", "lat": 49.0142, "lon": 2.5418, "en": "Terminal 1 (Circular Satellites)", "ko": "제1터미널 (원형 위성동)", "kind": "terminal"},
+            {"id": "cdg-t2e", "lat": 49.0038, "lon": 2.5782, "en": "Terminal 2E/2F (Air France Hub)", "ko": "제2E·2F터미널 (에어프랑스)", "kind": "terminal"},
+            {"id": "cdg-tower", "lat": 49.0046, "lon": 2.5712, "en": "CDG South Control Tower (75m)", "ko": "파리 CDG 관제탑 (75m)", "kind": "station"},
+            {"id": "cdg-rwy-n", "lat": 49.0218, "lon": 2.5480, "en": "North Pair (09L/27R · 09R/27L)", "ko": "북측 평행 활주로 (09/27)", "kind": "runway"},
+            {"id": "cdg-rwy-s", "lat": 48.9962, "lon": 2.5740, "en": "South Pair (08L/26R · 08R/26L)", "ko": "남측 평행 활주로 (08/26)", "kind": "runway"},
+        ],
+        "ops": [
+            {"refMatch": "27R", "dir": "w", "mode": "arrival", "flights": [
+                ("AFR267", "B77W", "Air France", "ICN → CDG", "27R", 0.08, 148),
+                ("KAL901", "B789", "Korean Air", "ICN → CDG", "27R", 0.42, 146),
+                ("DAL264", "A359", "Delta Air Lines", "JFK → CDG", "27R", 0.76, 146),
+            ]},
+            {"refMatch": "26L", "dir": "w", "mode": "arrival", "flights": [
+                ("AFR011", "B77W", "Air France", "JFK → CDG", "26L", 0.22, 148),
+                ("UAE073", "A388", "Emirates", "DXB → CDG", "26L", 0.56, 152),
+                ("EZY4312", "A320", "easyJet", "BCN → CDG", "26L", 0.88, 140),
+            ]},
+            {"refMatch": "26R", "dir": "w", "mode": "departure", "flights": [
+                ("AFR264", "A359", "Air France", "CDG → ICN", "26R", 0.14, 162),
+                ("AFR274", "B77W", "Air France", "CDG → HND", "26R", 0.48, 164),
+                ("DLH1031", "A21N", "Lufthansa", "CDG → FRA", "26R", 0.80, 154),
+            ]},
+        ],
+        "taxis": [
+            ("AFR1234", "A320", "Air France", "T2F → RWY 26R", 0.30, [[2.5760, 49.0055, 0], [2.5790, 49.0020, 0], [2.5850, 48.9990, 0]]),
+        ],
+    },
+    "frankfurt-airport": {
+        "bbox": (50.012, 8.515, 50.056, 8.602),
+        "tiles": (3, 2),
+        "liveryProfile": "eu",
+        "tower": {"lon": 8.5628, "lat": 50.0442, "height": 70},
+        "airportLonRange": (8.520, 8.598),
+        "airportLatRange": (50.014, 50.054),
+        "landmarks": [
+            {"id": "fra-t1", "lat": 50.0494, "lon": 8.5706, "en": "Terminal 1 (Lufthansa Hub)", "ko": "제1터미널 (루프트한자)", "kind": "terminal"},
+            {"id": "fra-t2", "lat": 50.0522, "lon": 8.5872, "en": "Terminal 2", "ko": "제2터미널", "kind": "terminal"},
+            {"id": "fra-tower", "lat": 50.0442, "lon": 8.5628, "en": "DFS Control Tower (70m)", "ko": "프랑크푸르트 관제탑 (70m)", "kind": "station"},
+            {"id": "fra-rwy-c", "lat": 50.0365, "lon": 8.5610, "en": "Runways 07C/25C & 07R/25L", "ko": "중앙·남측 활주로 (07/25)", "kind": "runway"},
+            {"id": "fra-rwy-w", "lat": 50.0250, "lon": 8.5262, "en": "Runway 18 West (Departures)", "ko": "서측 이륙 전용 18 활주로", "kind": "runway"},
+        ],
+        "ops": [
+            {"refMatch": "25R", "dir": "w", "mode": "arrival", "flights": [
+                ("DLH713", "B748", "Lufthansa", "ICN → FRA", "25R", 0.08, 150),
+                ("KAL905", "B77W", "Korean Air", "ICN → FRA", "25R", 0.42, 148),
+                ("SIA026", "A388", "Singapore Airlines", "SIN → FRA", "25R", 0.76, 152),
+            ]},
+            {"refMatch": "25L", "dir": "w", "mode": "arrival", "flights": [
+                ("DLH401", "B748", "Lufthansa", "JFK → FRA", "25L", 0.24, 150),
+                ("AAR541", "A359", "Asiana Airlines", "ICN → FRA", "25L", 0.62, 148),
+            ]},
+            {"refMatch": "18", "dir": "s", "mode": "departure", "flights": [
+                ("DLH712", "B748", "Lufthansa", "FRA → ICN", "18", 0.14, 166),
+                ("DLH454", "B748", "Lufthansa", "FRA → SFO", "18", 0.48, 166),
+                ("DLH904", "A21N", "Lufthansa", "FRA → LHR", "18", 0.80, 154),
+            ]},
+        ],
+        "taxis": [
+            ("DLH716", "B748", "Lufthansa", "T1 Z → RWY 18", 0.35, [[8.5680, 50.0470, 0], [8.5450, 50.0420, 0], [8.5270, 50.0390, 0]]),
+        ],
+    },
+    "new-york-jfk": {
+        "bbox": (40.618, -73.816, 40.668, -73.742),
+        "tiles": (3, 2),
+        "liveryProfile": "sfo",
+        "tower": {"lon": -73.7881, "lat": 40.6442, "height": 98},
+        "airportLonRange": (-73.812, -73.746),
+        "airportLatRange": (40.620, 40.665),
+        "landmarks": [
+            {"id": "jfk-t4", "lat": 40.6438, "lon": -73.7822, "en": "Terminal 4 (Delta / Int'l)", "ko": "제4터미널 (델타·국제선)", "kind": "terminal"},
+            {"id": "jfk-t1", "lat": 40.6426, "lon": -73.7902, "en": "Terminal 1 (KAL / SkyTeam)", "ko": "제1터미널 (대한항공·국제선)", "kind": "terminal"},
+            {"id": "jfk-t5", "lat": 40.6458, "lon": -73.7764, "en": "Terminal 5 (JetBlue / TWA)", "ko": "제5터미널 (제트블루)", "kind": "terminal"},
+            {"id": "jfk-tower", "lat": 40.6442, "lon": -73.7881, "en": "JFK Control Tower (98m)", "ko": "JFK 관제탑 (98m)", "kind": "station"},
+            {"id": "jfk-rwy-31", "lat": 40.6380, "lon": -73.7760, "en": "Runways 13R/31L & 13L/31R", "ko": "활주로 13R/31L · 13L/31R", "kind": "runway"},
+            {"id": "jfk-rwy-22", "lat": 40.6350, "lon": -73.7640, "en": "Runways 04L/22R & 04R/22L", "ko": "활주로 04L/22R · 04R/22L", "kind": "runway"},
+        ],
+        "ops": [
+            {"refMatch": "31R", "dir": "nw", "mode": "arrival", "flights": [
+                ("KAL081", "A388", "Korean Air", "ICN → JFK", "31R", 0.08, 150),
+                ("BAW117", "B77W", "British Airways", "LHR → JFK", "31R", 0.42, 148),
+                ("AAR222", "A359", "Asiana Airlines", "ICN → JFK", "31R", 0.76, 146),
+            ]},
+            {"refMatch": "31L", "dir": "nw", "mode": "departure", "flights": [
+                ("DAL001", "A359", "Delta Air Lines", "JFK → LHR", "31L", 0.14, 162),
+                ("UAE202", "A388", "Emirates", "JFK → DXB", "31L", 0.48, 166),
+                ("JBU615", "A21N", "JetBlue", "JFK → SFO", "31L", 0.80, 152),
+            ]},
+            {"refMatch": "22L", "dir": "sw", "mode": "arrival", "flights": [
+                ("AFR006", "B77W", "Air France", "CDG → JFK", "22L", 0.25, 148),
+                ("JAL006", "A359", "JAL", "HND → JFK", "22L", 0.65, 148),
+            ]},
+        ],
+        "taxis": [
+            ("KAL082", "A388", "Korean Air", "T1 → RWY 31L", 0.30, [[-73.7900, 40.6420, 0], [-73.7820, 40.6360, 0], [-73.7700, 40.6290, 0]]),
+        ],
+    },
 }
 
 
@@ -178,6 +319,12 @@ def compile_airport(scene_id: str):
             with urllib.request.urlopen(req, timeout=55) as resp:
                 root = ET.fromstring(resp.read())
         except urllib.error.HTTPError as exc:
+            if exc.code == 429 and depth < 3:
+                wait_s = 6 * (depth + 1)
+                print(f"  [{scene_id}] HTTP 429 rate-limit on {label}, backing off {wait_s}s...")
+                time.sleep(wait_s)
+                fetch_bbox(w0, s0, w1, s1, label, depth + 1)
+                return
             if exc.code == 400 and depth < 2:
                 print(f"  [{scene_id}] Tile {label} >50k nodes, subdividing 2x2...")
                 mx, my = (w0 + w1) / 2, (s0 + s1) / 2
