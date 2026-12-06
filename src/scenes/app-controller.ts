@@ -14,6 +14,7 @@ import { fetchHarborWeather } from "../adapters/weather-metar";
 import { fetchBerthSchedule } from "../adapters/berth-schedule";
 import { fetchLiveFlights, type SampleFlightsPayload } from "../adapters/adsb-flights";
 import { fetchLiveRail, LIVE_RAIL_SCENES } from "../adapters/live-rail";
+import { fetchLiveTraffic, type LiveTrafficFlow } from "../adapters/live-traffic";
 import { resolvePalette } from "../renderer/palette";
 import { HarborMapLayer } from "../renderer/map-layer";
 import { UrbanMapLayer, type UrbanMapData } from "../renderer/urban-map-layer";
@@ -186,6 +187,8 @@ export class LiveDioramaApp {
   /** Stopped ships snapped parallel to their quay, keyed by vessel and rough position. */
   private readonly berthFix = new Map<string, { key: string; fix: { x: number; y: number; heading: number } | null }>();
   private weather: HarborWeather | null = null;
+  private liveTraffic: LiveTrafficFlow | null = null;
+  private trafficClockSec = performance.now() / 1000;
 
   private selectedId: string | null = null;
   private hoveredId: string | null = null;
@@ -419,6 +422,7 @@ export class LiveDioramaApp {
     this.hoveredId = null;
     this.followingId = null;
     this.liveAvailable = false;
+    this.liveTraffic = null;
 
     this.updateDocumentTitle();
     this.syncUrlParams();
@@ -596,10 +600,14 @@ export class LiveDioramaApp {
 
     if (this.isMaritimeScene()) {
       void this.pollLiveAis(token);
+      void this.pollLiveTraffic(token);
     } else if (this.isAviationScene()) {
       void this.pollLiveFlights(token);
-    } else if (LIVE_RAIL_SCENES.has(this.scene.id)) {
-      void this.pollLiveRail(token);
+    } else {
+      if (LIVE_RAIL_SCENES.has(this.scene.id)) {
+        void this.pollLiveRail(token);
+      }
+      void this.pollLiveTraffic(token);
     }
     void this.pollWeather(token);
   }
@@ -645,6 +653,7 @@ export class LiveDioramaApp {
     }, 20_000);
     this.weatherPollTimer = window.setInterval(() => {
       void this.pollWeather(this.sceneLoadToken);
+      if (!this.isAviationScene()) void this.pollLiveTraffic(this.sceneLoadToken);
     }, 300_000);
     this.berthPollTimer = window.setInterval(() => {
       void this.pollBerths(this.sceneLoadToken);
@@ -718,6 +727,21 @@ export class LiveDioramaApp {
     }
   }
 
+  private async pollLiveTraffic(token: number): Promise<void> {
+    if (this.isAviationScene()) return;
+    const data = await fetchLiveTraffic(this.scene.id);
+    if (token !== this.sceneLoadToken || !data) return;
+    const wasLive = Boolean(this.liveTraffic?.live);
+    this.liveTraffic = data;
+    if (data.live && !wasLive && data.currentSpeedKmh != null) {
+      this.feed.pushSystem("logLiveTrafficConnected", {
+        provider: data.provider,
+        spd: data.currentSpeedKmh,
+      });
+      this.renderDynamicHud(true);
+    }
+  }
+
   private async pollWeather(token: number): Promise<void> {
     const w = await fetchHarborWeather(this.scene.id, this.weather, true);
     if (token !== this.sceneLoadToken) return;
@@ -758,6 +782,9 @@ export class LiveDioramaApp {
     const parts: string[] = [];
     if (this.weather?.tempC != null) parts.push(`${Math.round(this.weather.tempC)}°C`);
     if (this.weather?.windKt != null) parts.push(`${Math.round(this.weather.windKt)} ${t("windUnit")}`);
+    if (this.isMaritimeScene() && this.weather?.waveHeightM != null) {
+      parts.push(`${this.weather.waveHeightM.toFixed(1)}m`);
+    }
     if (phen.tag === "snow") parts.push(t("weatherSnow"));
     else if (phen.tag === "sleet") parts.push(t("weatherSleet"));
     else if (phen.tag === "rain") parts.push(t("weatherRain"));
@@ -899,13 +926,20 @@ export class LiveDioramaApp {
     }
   }
 
-  /** Road traffic volume for the scene's local time of day. */
+  /** Road traffic volume for the scene's local time of day, modulated by live congestion when available. */
   private currentDemand(): ReturnType<typeof trafficDemand> {
-    return trafficDemand(
+    const base = trafficDemand(
       this.timeEngine.getDisplayEpochMs(),
       this.scene.defaultCenter.lon,
       getRegionStyle(this.scene.region).demand
     );
+    if (!this.liveTraffic?.live) return base;
+    const boost = this.liveTraffic.densityBoost;
+    return {
+      ...base,
+      cars: Math.min(1, base.cars * boost),
+      freight: Math.min(1, base.freight * (1 + (boost - 1) * 0.6)),
+    };
   }
 
   private syncCompass(): void {
@@ -2098,6 +2132,8 @@ export class LiveDioramaApp {
     const dtSec = Math.min(0.1, Math.max(0.001, (nowMs - this.lastFrameMs) / 1000));
     this.lastFrameMs = nowMs;
     const nowSec = nowMs / 1000;
+    const trafficSpeed = this.liveTraffic?.live ? this.liveTraffic.speedFactor : 1;
+    this.trafficClockSec += dtSec * trafficSpeed;
 
     this.timeEngine.tick(dtSec);
     const lighting = this.timeEngine.getLightingState();
@@ -2227,7 +2263,7 @@ export class LiveDioramaApp {
           this.weather?.windDir ?? null,
           this.weather?.windKt ?? null
         );
-        traffic?.draw(this.ctx, this.camera, palette, nowSec, "ground", this.currentDemand());
+        traffic?.draw(this.ctx, this.camera, palette, this.trafficClockSec, "ground", this.currentDemand());
 
         const levels = this.levels;
         levels?.update(dtSec, prefersReducedMotion);
@@ -2255,7 +2291,7 @@ export class LiveDioramaApp {
         });
         urban.drawProps(this.ctx, this.camera, palette, nowSec);
         urban.drawOverhead(this.ctx, this.camera, palette);
-        traffic?.draw(this.ctx, this.camera, palette, nowSec, "deck", this.currentDemand());
+        traffic?.draw(this.ctx, this.camera, palette, this.trafficClockSec, "deck", this.currentDemand());
         if (levels && pulled) {
           const counts = new Map<string, number>();
           for (const v of corridors) {
@@ -2347,7 +2383,7 @@ export class LiveDioramaApp {
       const traffic = reducedMotion ? null : this.traffic;
       const ambient = reducedMotion ? null : this.ambient;
       ambient?.drawCloudShadows(this.ctx, cam, palette, nowSec, windDir, windKt);
-      traffic?.draw(this.ctx, cam, palette, nowSec, "ground", this.currentDemand());
+      traffic?.draw(this.ctx, cam, palette, this.trafficClockSec, "ground", this.currentDemand());
       this.vesselRenderer.draw(this.ctx, cam, vessels, palette, {
         selectedId: this.selectedId,
         hoveredId: this.hoveredId,
@@ -2359,7 +2395,7 @@ export class LiveDioramaApp {
       ambient?.drawSmoke(this.ctx, cam, palette, nowSec, vessels, windDir, windKt);
       mapLayer.drawProps(this.ctx, cam, palette, nowSec, windKt ?? 0);
       mapLayer.drawOverhead(this.ctx, cam, palette, nowSec, cast, () =>
-        traffic?.draw(this.ctx, cam, palette, nowSec, "deck", this.currentDemand())
+        traffic?.draw(this.ctx, cam, palette, this.trafficClockSec, "deck", this.currentDemand())
       );
       mapLayer.drawBeacons(this.ctx, cam, palette, nowSec);
       ambient?.drawGulls(this.ctx, cam, palette, nowSec);

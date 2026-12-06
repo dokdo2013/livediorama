@@ -245,6 +245,13 @@ export interface HarborWeather {
   wx: string;
   raw: string;
   obsTime?: string | null;
+  cloudCover?: number | null;
+  precipMm?: number | null;
+  snowCm?: number | null;
+  waveHeightM?: number | null;
+  wavePeriodS?: number | null;
+  seaTempC?: number | null;
+  sources?: string[];
 }
 
 export interface SampleReplayData {

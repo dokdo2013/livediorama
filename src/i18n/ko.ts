@@ -205,6 +205,7 @@ export const ko: Record<MessageKey, string> = {
   modeAdsbBadge: "LIVE ADS-B",
   modeLiveRailBadge: "실시간 철도",
   logLiveRailConnected: "{provider} 실시간 피드 연결됨 ({n}편성)",
+  logLiveTrafficConnected: "{provider} 실시간 도로 소통 연동됨 ({spd} km/h)",
   flightsInView: "항공기",
   flightsAirborne: "비행·이착륙",
   flightsOnGround: "지상·주기",

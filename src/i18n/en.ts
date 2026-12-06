@@ -203,6 +203,7 @@ export const en = {
   modeAdsbBadge: "LIVE ADS-B",
   modeLiveRailBadge: "LIVE RAIL",
   logLiveRailConnected: "Connected to live {provider} feed ({n} trains)",
+  logLiveTrafficConnected: "Live road flow synced via {provider} ({spd} km/h)",
   flightsInView: "Aircraft",
   flightsAirborne: "Airborne",
   flightsOnGround: "Taxi / Gate",

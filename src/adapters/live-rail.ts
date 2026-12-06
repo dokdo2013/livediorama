@@ -22,6 +22,8 @@ export const LIVE_RAIL_SCENES = new Set([
   "zurich-hb",
   "london-st-pancras",
   "new-york-gct",
+  "seoul-station",
+  "tokyo-station",
 ]);
 
 export async function fetchLiveRail(sceneId: string): Promise<LiveRailPayload | null> {
