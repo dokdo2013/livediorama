@@ -64,20 +64,20 @@ export class HarborMapLayer {
       return { ...s, x: p.x, y: p.y, phase: (i * 0.73) % 3.2 };
     });
 
-    // Iconic Busan Harbor Bridge cable-stayed towers (real coordinates)
+    // Iconic Busan Harbor Bridge cable-stayed towers (exact points on OSM span 44/45: SW Yeongdo <-> NE Gamman)
     this.busanBridgeSpan = {
-      p1: projection.lonLatToWorld(129.0609, 35.1079),
-      p2: projection.lonLatToWorld(129.0663, 35.1038),
-      approachN: projection.lonLatToWorld(129.0558, 35.1112),
-      approachS: projection.lonLatToWorld(129.0706, 35.1003),
+      approachSW: projection.lonLatToWorld(129.06142, 35.10265),
+      p1: projection.lonLatToWorld(129.06348, 35.10446),
+      p2: projection.lonLatToWorld(129.06699, 35.10754),
+      approachNE: projection.lonLatToWorld(129.06905, 35.10935),
     };
 
-    // Container terminal yard decorative TEU blocks (Sinseondae, Gamman, Jaseongdae)
+    // Container terminal yard decorative TEU blocks strictly inside Bukhang terminal concrete yards
     const yardSeeds = [
-      { lon: 129.094, lat: 35.1055, cols: 8, rows: 4, ang: -0.25 },
-      { lon: 129.0825, lat: 35.1095, cols: 7, rows: 3, ang: -0.28 },
-      { lon: 129.0695, lat: 35.1188, cols: 6, rows: 3, ang: 0.22 },
-      { lon: 129.0772, lat: 35.1195, cols: 5, rows: 2, ang: 0.1 },
+      { lon: 129.0815, lat: 35.1068, cols: 7, rows: 3, ang: 0.0 },    // Gamman Pier East
+      { lon: 129.0745, lat: 35.1072, cols: 6, rows: 3, ang: 0.0 },    // Gamman Pier West
+      { lon: 129.0978, lat: 35.0985, cols: 6, rows: 3, ang: 1.52 },   // Sinseondae Terminal inland
+      { lon: 129.0772, lat: 35.1202, cols: 5, rows: 2, ang: 0.08 },   // Uam Pier inland
     ];
     const teuColors = ["#c84b3e", "#2d6a9f", "#d89228", "#357a5c", "#4b5a72", "#b75e3c"];
     this.containerStacks = [];
@@ -372,16 +372,16 @@ export class HarborMapLayer {
     }
 
     // 2. Iconic Busan Harbor Bridge cable-stayed pylons + night LED illumination!
-    const { p1, p2, approachN, approachS } = this.busanBridgeSpan;
+    const { p1, p2, approachSW, approachNE } = this.busanBridgeSpan;
     const drawPylon = (pt, anchorA, anchorB) => {
       // Fan stay cables
       const cableColor =
         palette.night > 0.35
           ? `hsla(${(195 + Math.sin(nowSec * 0.35) * 35) % 360}, 90%, 70%, ${0.45 + palette.night * 0.4})`
-          : "rgba(255, 255, 255, 0.65)";
+          : "rgba(255, 255, 255, 0.72)";
       ctx.strokeStyle = cableColor;
       ctx.lineWidth = Math.max(1.5, 1.1 / camera.zoom);
-      for (const frac of [0.18, 0.32, 0.46, 0.62, 0.78]) {
+      for (const frac of [0.18, 0.34, 0.5, 0.66, 0.82]) {
         const ax = pt.x + (anchorA.x - pt.x) * frac;
         const ay = pt.y + (anchorA.y - pt.y) * frac;
         ctx.beginPath();
@@ -424,8 +424,8 @@ export class HarborMapLayer {
       }
     };
     const midBridge = { x: (p1.x + p2.x) / 2, y: (p1.y + p2.y) / 2 };
-    drawPylon(p1, approachN, midBridge);
-    drawPylon(p2, midBridge, approachS);
+    drawPylon(p1, approachSW, midBridge);
+    drawPylon(p2, midBridge, approachNE);
 
     // 3. Blinking harbor seamarks & lighthouses (27 real OSM points)
     for (const sm of this.seamarks) {
