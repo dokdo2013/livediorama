@@ -1,6 +1,6 @@
 # Shanghai Yangshan Deep-Water Port: real-scene minimum
 
-Status: **in-progress**. PR #29 review: **4/10** (TinySFO = 10). Follow-up (`fix/yangshan-followup`): see the section below.
+Status: **in-progress**. PR #29 review: **4/10**; PR #33 follow-up review: **6/10** (5.5-6.5), TinySFO = 10, image-reading review, not a measurement.
 This is not a claim of TinySFO fidelity or validated current AIS coverage.
 
 ## Sources inspected 2026-12-07
@@ -86,3 +86,14 @@ no port lighting at night, two labels, and pale ellipses on the water. Changes:
 Remaining: per-phase terminal boundaries and operator paint for Phases I-III; inland
 empty-container depots; exact stack heights and counts; Donghai Bridge navigation span (outside this
 bbox); live AIS coverage of the area is unverified.
+
+### PR #33 preview review (2026-12-07)
+
+Captures `/private/tmp/ys-fu-{wide,phase4,east,night}-r2.png` (local, not published) of
+`pr-33.livediorama.pages.dev`, read-only `claude -p` review against TinySFO: **6/10 (5.5-6.5)**.
+Confirmed: fog ellipses gone, Donghai Bridge reads continuous through the tunnel, ~25 Phase IV quay
+cranes with perpendicular blocks, NE water/land boundary, deck lamps and yard glow at night.
+Remaining: Phases I-III quay cranes drawn much smaller than Phase IV; east yard rows look scattered
+and touch one L-shaped building; containers turn uniformly dark at night and the tunnel dash is too
+bright; a dangling ramp end and an isolated pier line (OSM data); terminal labels over containers;
+no vessels.
