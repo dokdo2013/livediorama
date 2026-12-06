@@ -1059,3 +1059,31 @@ describe("Live official rail feed fusion", () => {
     expect(list[0].nextStation).toBe("Basel SBB");
   });
 });
+
+describe("Airfield stand planning", () => {
+  it("parks aircraft nose-in at the bridge end, clear of the terminal", async () => {
+    const { planStands, planRoofCells, AIRFRAME } = await import("../src/renderer/diorama/airfield");
+    type P = [number, number];
+    const terminal: P[] = [[0, 0], [400, 0], [400, 60], [0, 60]];
+    const bridge: P[] = [[100, 60], [104, 90]];
+    const stands = planStands({ bridges: [bridge], gates: [[300, 60]], terminals: [terminal], obstacles: [terminal] });
+    expect(stands.length).toBe(2);
+    const s = stands[0];
+    // Nose points at the wall (toward -y) and stays outside the building
+    expect(Math.sin(s.headingRad)).toBeCloseTo(-1, 5);
+    const f = s.heavy ? AIRFRAME.heavy : AIRFRAME.narrow;
+    expect(s.y - f.halfLen).toBeGreaterThan(60);
+    // The mapped bridge ends at the left front door
+    expect(Math.hypot(s.doorX - 104, s.doorY - 90)).toBeLessThan(1e-6);
+    // The gate without a mapped bridge gets a derived one
+    expect(stands[1].bridges.length).toBe(1);
+    const cells = planRoofCells(terminal, 0.3);
+    expect(cells.length).toBeGreaterThan(5);
+    for (const c of cells) {
+      expect(c.x).toBeGreaterThan(8);
+      expect(c.x).toBeLessThan(392);
+      expect(c.y).toBeGreaterThan(8);
+      expect(c.y).toBeLessThan(52);
+    }
+  });
+});

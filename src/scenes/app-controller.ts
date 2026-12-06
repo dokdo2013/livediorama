@@ -2195,9 +2195,13 @@ export class LiveDioramaApp {
           airport.parkedModelsReady ? "m" : "f",
         ].join("|");
         this.staticLayer.draw(this.ctx, this.camera, this.dpr, staticKey, nowMs, (bakeCtx, bakeCamera) =>
-          airport.drawStatic(bakeCtx, bakeCamera, palette, cast)
+          airport.drawStatic(bakeCtx, bakeCamera, palette, cast, "ground")
         );
         airport.drawParkedModels(this.ctx, this.camera, palette);
+        // Terminals and boarding bridges go over parked aircraft, so stands behind a pier are hidden by it.
+        this.blockLayer.draw(this.ctx, this.camera, this.dpr, staticKey, nowMs, (bakeCtx, bakeCamera) =>
+          airport.drawStatic(bakeCtx, bakeCamera, palette, cast, "blocks")
+        );
         airport.drawProps(this.ctx, this.camera, palette, nowSec);
         this.aircraftRenderer.draw(this.ctx, this.camera, flights, palette, cast, {
           selectedId: this.selectedId,

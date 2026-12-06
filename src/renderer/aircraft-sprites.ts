@@ -608,7 +608,11 @@ export class AircraftSpriteRenderer {
       const altTag = ac.onGround ? "TAXI" : `${ac.altitudeM}m`;
       const csClean = ac.callsign?.trim() || "";
       const typeClean = ac.aircraftType?.trim() || "";
-      const label = [csClean, typeClean, altTag].filter(Boolean).join(" · ");
+      // Flight number only; the full line (type, altitude) appears on hover or selection.
+      const label =
+        isSelected || isHovered
+          ? [csClean, typeClean, altTag].filter(Boolean).join(" · ")
+          : csClean || typeClean || altTag;
       const tw = ctx.measureText(label).width + 12;
       candidates.push({
         id: ac.id,
@@ -627,7 +631,16 @@ export class AircraftSpriteRenderer {
     ctx.font = '600 10.5px "IBM Plex Sans", "IBM Plex Sans KR", sans-serif';
     ctx.textAlign = "center";
     ctx.textBaseline = "middle";
+    ctx.lineJoin = "round";
     for (const lbl of placed) {
+      if (!lbl.isSelected) {
+        ctx.lineWidth = 3;
+        ctx.strokeStyle = palette.labelHalo;
+        ctx.strokeText(lbl.text, lbl.px, lbl.py + 0.5);
+        ctx.fillStyle = palette.labelText;
+        ctx.fillText(lbl.text, lbl.px, lbl.py + 0.5);
+        continue;
+      }
       ctx.fillStyle = lbl.isSelected
         ? palette.night > 0.45
           ? "#5CC8F0"
