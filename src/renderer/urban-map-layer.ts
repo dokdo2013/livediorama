@@ -301,9 +301,10 @@ export class UrbanMapLayer {
     if (this.subwayTracks.length > 0) {
       ctx.save();
       // Thin dashed line in the line color: reads as "below ground" without covering the map.
-      ctx.setLineDash([7, 5]);
+      // Constant on-screen weight, so zooming in does not turn the dashes into bars.
+      ctx.setLineDash([6 * invZ, 7 * invZ]);
       ctx.lineCap = "butt";
-      ctx.lineWidth = 2.4;
+      ctx.lineWidth = 1.5 * invZ;
       const fallback =
         palette.night > 0.45 ? "rgba(92, 200, 240, 0.34)" : "rgba(11, 110, 135, 0.22)";
       ctx.globalAlpha = 1;
