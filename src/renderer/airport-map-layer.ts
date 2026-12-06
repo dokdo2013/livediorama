@@ -14,6 +14,7 @@ import {
   signedArea,
   type Pt,
 } from "./diorama/geometry";
+import { planApronPaint, planStandSlab, type ApronPaint, type PaintSegment } from "./diorama/apron-markings";
 import type { CalloutTarget } from "./diorama/callout";
 import {
   AIRFRAME,
@@ -202,8 +203,10 @@ export class AirportMapLayer {
   private readonly bridgeLines: Pt[][] = [];
   /** Per bridge: the building it leaves and the outward direction there (decides what it is painted over). */
   private bridgeAnchors: Array<{ b: number; ox: number; oy: number }> | null = null;
-  /** Per stand: how far behind the airframe centre its lead-in line meets a taxiway. */
-  private leadIns: number[] | null = null;
+  /** Pure, bounded apron geometry planned once, reused by the static render cache. */
+  private readonly standPaint: ApronPaint[];
+  /** Concrete actually laid under each stand: extended to the taxilane so lead-in paint stays on pavement. */
+  private readonly standSlabs: Pt[][];
   private readonly gseLoops: GseLoop[];
   private readonly towerPos: Pt;
   private readonly towerHeight: number;
@@ -358,6 +361,9 @@ export class AirportMapLayer {
 
     // Build realistic docked turnaround aircraft spaced cleanly across terminal gates
     this.parkedStands = this.buildParkedStands();
+    this.standSlabs = this.stands.map((st) => planStandSlab(st, this.taxiways));
+    this.standPaint = this.stands.map((stand) =>
+      planApronPaint(stand, this.taxiways, this.aprons, this.buildings.map((b) => b.pts)));
 
     // Animated Apron GSE (Ground Support Equipment) loops around terminal aprons
     this.gseLoops = this.buildGseLoops(projection);
@@ -603,12 +609,10 @@ export class AirportMapLayer {
         ctx.fill();
         ctx.stroke();
       }
-      // Every stand sits on concrete, even where the map has no apron outline
-      for (const st of this.parkedStands) {
-        const f = st.heavy ? AIRFRAME.heavy : AIRFRAME.narrow;
-        const fx = Math.cos(st.headingRad);
-        const fy = Math.sin(st.headingRad);
-        this.tracePoly(ctx, boxRing(st.x - fx * 2, st.y - fy * 2, fx, fy, f.halfLen * 2 + 14, f.span + 8), true);
+      // Every stand sits on concrete, even where the map has no apron outline. The slab reaches the
+      // taxilane behind it, so a lead-in line never runs over grass.
+      for (const slab of this.standSlabs) {
+        this.tracePoly(ctx, slab, true);
         ctx.fill();
       }
       if (camera.zoom >= 0.3 && this.aprons.length > 0) this.drawApronJoints(ctx, px, t.k);
@@ -776,80 +780,25 @@ export class AirportMapLayer {
     ctx.save();
     ctx.lineCap = "butt";
     ctx.lineJoin = "miter";
-    for (const s of this.stands) {
-      const f = s.heavy ? AIRFRAME.heavy : AIRFRAME.narrow;
-      const fx = Math.cos(s.headingRad);
-      const fy = Math.sin(s.headingRad);
-      const lx = fy;
-      const ly = -fx;
-      const noseX = s.x + fx * (f.halfLen - 5);
-      const noseY = s.y + fy * (f.halfLen - 5);
-
-      // Lead-in line from the taxilane to the nose wheel
-      ctx.strokeStyle = t.taxiLine;
-      ctx.lineWidth = Math.max(0.7, 1.3 * px);
+    // FAA-inspired vocabulary only: these are stylised, not surveyed stand markings.
+    const stroke = (segments: PaintSegment[], color: string, width: number): void => {
+      ctx.strokeStyle = color;
+      ctx.lineWidth = width;
       ctx.beginPath();
-      const back = this.leadInLength(this.stands.indexOf(s), f.halfLen + 6);
-      ctx.moveTo(s.x - fx * back, s.y - fy * back);
-      ctx.lineTo(noseX, noseY);
-      ctx.stroke();
-
-      // Stop bar
-      ctx.strokeStyle = t.paint;
-      ctx.lineWidth = Math.max(0.8, 1.4 * px);
-      ctx.beginPath();
-      ctx.moveTo(noseX + lx * 2.6, noseY + ly * 2.6);
-      ctx.lineTo(noseX - lx * 2.6, noseY - ly * 2.6);
-      ctx.stroke();
-
-      // Equipment restraint boxes (red outline) either side of the nose
-      ctx.fillStyle = t.boxFill;
-      ctx.strokeStyle = t.boxEdge;
-      ctx.lineWidth = Math.max(0.6, 1.4 * px);
-      for (const side of [-1, 1]) {
-        const ring = boxRing(
-          s.x + fx * (f.halfLen - 3) + lx * side * 10.5,
-          s.y + fy * (f.halfLen - 3) + ly * side * 10.5,
-          fx,
-          fy,
-          5.2,
-          5.2
-        );
-        this.tracePoly(ctx, ring, true);
-        ctx.fill();
-        ctx.stroke();
+      for (const [a, b] of segments) {
+        ctx.moveTo(a[0], a[1]);
+        ctx.lineTo(b[0], b[1]);
       }
+      ctx.stroke();
+    };
+    for (const paint of this.standPaint) {
+      stroke(paint.leadIn, t.taxiLine, Math.max(0.7, 1.3 * px));
+      stroke(paint.stop, t.paint, Math.max(0.8, 1.4 * px));
+      ctx.globalAlpha = 0.5;
+      stroke(paint.hatch, t.boxEdge, Math.max(0.35, 0.8 * px));
+      ctx.globalAlpha = 1;
     }
     ctx.restore();
-  }
-
-  /** Distance behind a stand's centre at which its lead-in line reaches the nearest taxiway centerline. */
-  private leadInLength(index: number, fallback: number): number {
-    if (!this.leadIns) {
-      this.leadIns = this.stands.map((s) => {
-        const dx = -Math.cos(s.headingRad);
-        const dy = -Math.sin(s.headingRad);
-        let best = Infinity;
-        for (const tw of this.taxiways) {
-          for (let i = 0; i + 1 < tw.length; i++) {
-            const a = tw[i];
-            const b = tw[i + 1];
-            const ex = b[0] - a[0];
-            const ey = b[1] - a[1];
-            const den = dx * ey - dy * ex;
-            if (Math.abs(den) < 1e-6) continue;
-            const t = ((a[0] - s.x) * ey - (a[1] - s.y) * ex) / den;
-            const u = ((a[0] - s.x) * dy - (a[1] - s.y) * dx) / den;
-            if (t > 20 && t < best && u >= 0 && u <= 1) best = t;
-          }
-        }
-        // Only a taxilane right behind the stand counts: a far one would draw a line across grass.
-        const reach = (s.heavy ? AIRFRAME.heavy.halfLen : AIRFRAME.narrow.halfLen) + 55;
-        return best < reach ? best : -1;
-      });
-    }
-    const hit = index >= 0 ? this.leadIns[index] : -1;
-    return hit > 0 ? hit : fallback;
   }
 
   /** Building, bridge shadows as one swept shape per footprint, so tall blocks leave no gap at the base. */
