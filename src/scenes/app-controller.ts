@@ -2257,6 +2257,7 @@ export class LiveDioramaApp {
           this.camera.headingDeg.toFixed(1),
           this.camera.tiltDeg.toFixed(1),
           airport.parkedModelsReady ? "m" : "f",
+          airport.landmarkModelsReady ? "lm" : "lf",
         ].join("|");
         this.staticLayer.draw(this.ctx, this.camera, this.dpr, staticKey, nowMs, (bakeCtx, bakeCamera) =>
           airport.drawStatic(bakeCtx, bakeCamera, palette, cast, "ground")

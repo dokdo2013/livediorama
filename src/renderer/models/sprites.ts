@@ -24,6 +24,8 @@ export interface SpriteRequest {
   /** Slot name -> '#rrggbb' overrides (livery). */
   colors?: Readonly<Record<string, string>>;
   night?: boolean;
+  /** Landmarks use the static layer's sun-correct shadow instead. */
+  shadow?: boolean;
   /** At night, glass glows from lit interiors (buses, trains, ships, airliners). Cars keep dark glass. */
   lit?: boolean;
   /** Cache key for the livery (colors are not hashed per frame). */
@@ -167,6 +169,7 @@ export class ModelSprites {
       buckets,
       Math.round(req.pitch * 50),
       req.ppm.toFixed(3),
+      req.shadow === false ? "no-shadow" : "shadow",
       req.night ? (req.lit ? 2 : 1) : 0,
       scale.map((s) => s.toFixed(2)).join("x"),
     ].join("|");
@@ -318,7 +321,7 @@ export class ModelSprites {
     gl.disable(gl.DEPTH_TEST);
     gl.depthMask(false);
     gl.uniform1f(u.uShadow, 1);
-    gl.drawArrays(gl.TRIANGLES, 0, model.vertexCount);
+    if (req.shadow !== false) gl.drawArrays(gl.TRIANGLES, 0, model.vertexCount);
     // Pass 2: the model.
     gl.enable(gl.DEPTH_TEST);
     gl.depthFunc(gl.LEQUAL);
