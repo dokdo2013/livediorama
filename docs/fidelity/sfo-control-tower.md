@@ -9,7 +9,8 @@
 
 ## Changes
 
-- Both tower and label now use the Google place coordinate 37.6160311, -122.3838566. This is a third-party POI pin, **not surveyed foundation coordinates**. Previous coordinate 37.6164, -122.3868 was about 262m west/northwest.
+- Coordinates now come from OSM itself: way `building:part`, `aeroway=tower`, name "San Francisco International Airport Control Tower", `height=67.36`, `min_height=60`, centroid 37.6158972, -122.383802 (read from `api.openstreetmap.org/api/0.6/map` on 2026-12-07). The Google place pin 37.6160311, -122.3838566 is about 15 m north and was only used as a cross-check. Neither is a surveyed foundation coordinate; the mapped cab footprint is the best evidence available.
+- The previous coordinate 37.6164, -122.3868 sat on the Domestic Garage about 262 m west/northwest, which is the error this fixes.
 - Blender source `tools/models/landmarks.py`, built with Blender 5.3 through `build_all.py -- landmarks`. LDM has 1,916 triangles, about 57KB. The flared silver shaft has a 24m upper extent, narrow 11m foot, panel seams, blue vertical ribbon, smaller setback glazed cab and antenna cluster, overall 67.36m (221ft).
 - Geometry and orientation are **photo-derived approximations**. In particular shaft widths/depths, cab offsets, antenna layout and west-facing waterfall are not construction measurements. The two unequal curving wings, roof slits, exact double curvature and base connector podium are not faithfully reconstructed. Existing OSM terminal buildings remain the base context. Do not call this survey-grade or a finished exact replica.
 - Removed the generic spinning green/white beacon from this SFO tower: the cited photos establish a blue waterfall, not that generic saucer/beacon assembly. Other airports retain their prior renderer.

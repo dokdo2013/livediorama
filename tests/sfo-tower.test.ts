@@ -6,7 +6,8 @@ import type { AirportMapData } from "../src/renderer/airport-map-layer";
 describe("SFO photo-derived control tower", () => {
   it("uses the T1/T2 connector POI, not the central garage", () => {
     const map = JSON.parse(fs.readFileSync("public/scenes/san-francisco-airport/data/map-osm.json", "utf8")) as AirportMapData;
-    expect(map.tower).toEqual({ lon: -122.3838566, lat: 37.6160311, height: 67.36 });
+    // OSM maps the 60-67.36 m control cab as a building:part; its centroid is the mapped tower.
+    expect(map.tower).toEqual({ lon: -122.383802, lat: 37.6158972, height: 67.36 });
     const lm = map.landmarks.find(l => l.id === "sfo-tower")!;
     expect(lm.lon).toBe(map.tower!.lon);
     expect(lm.lat).toBe(map.tower!.lat);
