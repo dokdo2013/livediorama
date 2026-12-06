@@ -1290,3 +1290,92 @@
     bottom: 140px;
   }
 }
+
+/* Pattern: View controls (compass + station levels switch) */
+.ld-view-controls {
+  display: flex;
+  align-items: center;
+  justify-content: flex-end;
+  gap: var(--space-2);
+  margin-top: var(--space-2);
+  pointer-events: auto;
+}
+
+.ld-view-controls__hint {
+  font-size: var(--text-label-sm);
+  color: var(--text-tertiary);
+  order: -1;
+}
+
+.ld-compass {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 40px;
+  height: 40px;
+  padding: 0;
+  border: 1px solid var(--border-subtle);
+  border-radius: 50%;
+  background: var(--surface-panel);
+  cursor: pointer;
+}
+
+.ld-compass:hover {
+  border-color: var(--accent);
+}
+
+.ld-compass:focus-visible,
+.ld-levels-btn:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: 2px;
+}
+
+.ld-compass__ring {
+  fill: none;
+  stroke: var(--border-subtle);
+  stroke-width: 1;
+}
+
+.ld-compass__north {
+  fill: var(--status-danger);
+}
+
+.ld-compass__south {
+  fill: var(--text-tertiary);
+}
+
+.ld-compass__n {
+  font-family: var(--font-ui);
+  font-size: 5.5px;
+  font-weight: 700;
+  fill: #ffffff;
+}
+
+.ld-levels-btn {
+  height: 40px;
+  padding: 0 var(--space-3);
+  border: 1px solid var(--border-subtle);
+  border-radius: var(--radius-md);
+  background: var(--surface-panel);
+  color: var(--text-primary);
+  font-family: var(--font-ui);
+  font-size: var(--text-body-sm);
+  font-weight: 600;
+  cursor: pointer;
+}
+
+.ld-levels-btn:hover {
+  border-color: var(--accent);
+}
+
+.ld-levels-btn.is-active {
+  background: var(--accent-soft);
+  border-color: var(--accent);
+  color: var(--accent);
+}
+
+@media (max-width: 720px) {
+  .ld-view-controls__hint {
+    display: none;
+  }
+}

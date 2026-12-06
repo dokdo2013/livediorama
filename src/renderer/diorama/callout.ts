@@ -10,6 +10,7 @@ export interface CalloutTarget {
   y: number;
   z: number;
   ring?: [number, number][];
+  noExaggeration?: boolean;
 }
 
 const TITLE_FONT = '600 12px "IBM Plex Sans", "IBM Plex Sans KR", sans-serif';
@@ -25,7 +26,7 @@ export function drawCallout(
 ): void {
   const dark = palette.night > 0.45;
   const accent = dark ? "#5CC8F0" : "#0B6E87";
-  const hs = heightScale(camera.zoom);
+  const hs = target.noExaggeration ? 1 : heightScale(camera.zoom);
   const z = target.z * hs;
 
   ctx.save();

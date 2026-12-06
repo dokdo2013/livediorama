@@ -86,6 +86,9 @@ function busLivery(operator: string, busClass?: string): VehicleLivery {
  */
 export class CorridorSpriteRenderer {
   private hitTargets: CorridorHitTarget[] = [];
+  private offsetOf:
+    | ((v: RenderedCorridorVehicle, x: number, y: number) => { dx: number; dy: number; alpha: number } | null)
+    | null = null;
 
   draw(
     ctx: CanvasRenderingContext2D,
@@ -96,10 +99,17 @@ export class CorridorSpriteRenderer {
       selectedId: string | null;
       hoveredId: string | null;
       nowSec: number;
+      /** Draw only these vehicles (used to draw surface and underground passes separately). */
+      only?: (v: RenderedCorridorVehicle) => boolean;
+      /** Keep hit targets from an earlier pass of the same frame. */
+      append?: boolean;
+      /** Screen offset and opacity per car, e.g. to ride a pulled-out station level. */
+      offsetOf?: (v: RenderedCorridorVehicle, x: number, y: number) => { dx: number; dy: number; alpha: number } | null;
     }
   ): void {
-    this.hitTargets = [];
-    const sorted = [...vehicles].sort((a, b) => {
+    if (!opts.append) this.hitTargets = [];
+    this.offsetOf = opts.offsetOf ?? null;
+    const sorted = (opts.only ? vehicles.filter(opts.only) : [...vehicles]).sort((a, b) => {
       // Underground trains always render slightly below surface trains
       const lvlDiff = (a.level ?? 0) - (b.level ?? 0);
       if (lvlDiff !== 0) return lvlDiff;
@@ -111,6 +121,11 @@ export class CorridorSpriteRenderer {
 
     for (const v of sorted) {
       const head = camera.worldToScreen(v.x, v.y, v.domain === "rail" ? 3.5 : 3.2);
+      const headOff = this.offsetOf?.(v, v.x, v.y) ?? null;
+      if (headOff) {
+        head.sx += headOff.dx;
+        head.sy += headOff.dy;
+      }
       if (
         head.sx < -90 ||
         head.sx > camera.viewportW + 90 ||
@@ -122,7 +137,7 @@ export class CorridorSpriteRenderer {
 
       const isSelected = v.id === opts.selectedId;
       const isHovered = v.id === opts.hoveredId;
-      const isUnderground = (v.level ?? 0) < 0;
+      const isUnderground = (v.level ?? 0) < 0 && !(headOff && headOff.alpha > 0.5);
 
       this.hitTargets.push({
         id: v.id,
@@ -239,8 +254,15 @@ export class CorridorSpriteRenderer {
       const seg = v.carSegments[i];
       const base = camera.worldToScreen(seg.x, seg.y, 0);
       const angRad = this.screenHeadingRad(camera, seg.headingDeg);
+      const off = this.offsetOf?.(v, seg.x, seg.y) ?? null;
+      if (off) {
+        if (off.alpha <= 0.02) continue;
+        base.sx += off.dx;
+        base.sy += off.dy;
+      }
 
       ctx.save();
+      if (off) ctx.globalAlpha = off.alpha;
       ctx.translate(base.sx, base.sy);
       ctx.rotate(angRad);
 
