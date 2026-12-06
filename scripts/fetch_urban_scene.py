@@ -11,15 +11,27 @@ Usage:
 """
 import datetime
 import json
-import math
 import sys
-import time
-import urllib.error
-import urllib.request
-import xml.etree.ElementTree as ET
 from pathlib import Path
 
-UA = "LiveDiorama/0.8 (https://diorama24.live; open-source)"
+from osm_urban_geometry import (
+    RingError,
+    centroid_ll,
+    covered_by_parts,
+    display_name,
+    ensure_relations,
+    extract_hl,
+    fetch_tiles,
+    is_underground,
+    point_in_ring,
+    relation_building_entries,
+    resolve_pts,
+    sort_by_proximity,
+    span_of,
+    tag_level,
+    building_part_entry,
+)
+
 ROOT_DIR = Path(__file__).resolve().parent.parent
 
 URBAN_CONFIGS = {
@@ -27,6 +39,8 @@ URBAN_CONFIGS = {
         "domain": "rail",
         "bbox": (47.3720, 8.5260, 47.3860, 8.5495),
         "tiles": (2, 2),
+        # Zurich HB hall, Landesmuseum wings: tags live on the relation only.
+        "relations": ("5708936", "4281153", "7565", "405794"),
         "sampleFile": "sample-trains.json",
         "sampleKey": "trains",
         "landmarks": [
@@ -55,6 +69,8 @@ URBAN_CONFIGS = {
         "domain": "rail",
         "bbox": (40.7475, -73.9845, 40.7615, -73.9695),
         "tiles": (2, 2),
+        # Grand Central Terminal complex (underground station relation, above-ground parts).
+        "relations": ("11171793",),
         "sampleFile": "sample-trains.json",
         "sampleKey": "trains",
         "landmarks": [
@@ -82,6 +98,7 @@ URBAN_CONFIGS = {
     },
     "shinjuku-busta": {
         "domain": "transit",
+        "relations": ("16502754",),
         "bbox": (35.6835, 139.6925, 35.6955, 139.7090),
         "tiles": (2, 2),
         "sampleFile": "sample-buses.json",
@@ -108,6 +125,8 @@ URBAN_CONFIGS = {
         "domain": "rail",
         "bbox": (51.5255, -0.1355, 51.5405, -0.1145),
         "tiles": (2, 2),
+        # St Pancras shed/courtyard and the King's Cross site relation.
+        "relations": ("1710448", "5873189", "7216547"),
         "sampleFile": "sample-trains.json",
         "sampleKey": "trains",
         "landmarks": [
@@ -132,120 +151,41 @@ URBAN_CONFIGS = {
 }
 
 
-def dp_simplify(pts, eps=0.000018):
-    if len(pts) <= 3:
-        return pts
-    closed = pts[0] == pts[-1]
-    work = pts[:-1] if closed else pts
-
-    def perp(p, a, b):
-        dx, dy = b[0] - a[0], b[1] - a[1]
-        if dx == 0 and dy == 0:
-            return math.hypot(p[0] - a[0], p[1] - a[1])
-        t = max(0.0, min(1.0, ((p[0] - a[0]) * dx + (p[1] - a[1]) * dy) / (dx * dx + dy * dy)))
-        return math.hypot(p[0] - (a[0] + t * dx), p[1] - (a[1] + t * dy))
-
-    def rec(arr):
-        if len(arr) <= 2:
-            return arr
-        md, idx = -1.0, 0
-        for i in range(1, len(arr) - 1):
-            d = perp(arr[i], arr[0], arr[-1])
-            if d > md:
-                md, idx = d, i
-        if md > eps:
-            return rec(arr[: idx + 1])[:-1] + rec(arr[idx:])
-        return [arr[0], arr[-1]]
-
-    if closed:
-        far_i = max(range(1, len(work)), key=lambda i: math.hypot(work[i][0] - work[0][0], work[i][1] - work[0][1]))
-        out = rec(work[: far_i + 1])[:-1] + rec(work[far_i:] + [work[0]])
-        return out if len(out) >= 4 else pts
-    return rec(work)
-
-
-def extract_hl(tags):
-    out = {}
-    raw_h = tags.get("height", "").replace("m", "").strip()
-    if raw_h:
-        try:
-            hv = round(float(raw_h.split()[0]), 1)
-            if 2 <= hv <= 450:
-                out["height"] = hv
-        except ValueError:
-            pass
-    raw_lvl = tags.get("building:levels", "").strip()
-    if raw_lvl:
-        try:
-            lv = round(float(raw_lvl.split(";")[0]), 1)
-            if 1 <= lv <= 120:
-                out["levels"] = lv
-        except ValueError:
-            pass
-    return out
+URBAN_MIN_SPAN = 0.00016
 
 
 def compile_urban(scene_id: str):
+    """Compile one rail / transit scene bundle from OpenStreetMap.
+
+    Ways and multipolygon relations are both read. A relation's own tags win over its
+    members' so a station hall whose outer ways carry no tags is still a building, and
+    `building:part` volumes become separate massing volumes instead of being flattened
+    into one height. Underground station polygons and underground platforms never enter
+    the surface layers.
+    """
     cfg = URBAN_CONFIGS[scene_id]
     S, W, N, E = cfg["bbox"]
-    tx, ty = cfg["tiles"]
-    nodes, ways = {}, {}
-
-    def fetch_bbox(w0, s0, w1, s1, label, depth=0):
-        url = f"https://api.openstreetmap.org/api/0.6/map?bbox={w0:.5f},{s0:.5f},{w1:.5f},{s1:.5f}"
-        print(f"[{scene_id}] Fetching tile {label}...")
-        req = urllib.request.Request(url, headers={"User-Agent": UA})
-        try:
-            with urllib.request.urlopen(req, timeout=55) as resp:
-                root = ET.fromstring(resp.read())
-        except urllib.error.HTTPError as exc:
-            if exc.code == 429 and depth < 3:
-                wait_s = 6 * (depth + 1)
-                print(f"  [{scene_id}] HTTP 429 rate-limit on {label}, backing off {wait_s}s...")
-                time.sleep(wait_s)
-                fetch_bbox(w0, s0, w1, s1, label, depth + 1)
-                return
-            if exc.code == 400 and depth < 2:
-                print(f"  [{scene_id}] Tile {label} >50k nodes, subdividing 2x2...")
-                mx, my = (w0 + w1) / 2, (s0 + s1) / 2
-                fetch_bbox(w0, s0, mx, my, f"{label}.sw", depth + 1)
-                fetch_bbox(mx, s0, w1, my, f"{label}.se", depth + 1)
-                fetch_bbox(w0, my, mx, s1, f"{label}.nw", depth + 1)
-                fetch_bbox(mx, my, w1, s1, f"{label}.ne", depth + 1)
-                return
-            raise
-        for el in root:
-            if el.tag == "node":
-                nid = el.attrib["id"]
-                ntags = {c.attrib["k"]: c.attrib["v"] for c in el if c.tag == "tag"}
-                nodes[nid] = (round(float(el.attrib["lon"]), 5), round(float(el.attrib["lat"]), 5), ntags)
-            elif el.tag == "way":
-                wid = el.attrib["id"]
-                if wid in ways:
-                    continue
-                ways[wid] = ([c.attrib["ref"] for c in el if c.tag == "nd"], {c.attrib["k"]: c.attrib["v"] for c in el if c.tag == "tag"})
-        time.sleep(0.35)
-
-    for iy in range(ty):
-        for ix in range(tx):
-            fetch_bbox(
-                W + (E - W) * ix / tx,
-                S + (N - S) * iy / ty,
-                W + (E - W) * (ix + 1) / tx,
-                S + (N - S) * (iy + 1) / ty,
-                f"({ix+1}/{tx},{iy+1}/{ty})",
-            )
+    nodes, ways, relations = {}, {}, {}
+    fetch_tiles(scene_id, cfg["bbox"], cfg["tiles"], nodes, ways, relations)
+    ensure_relations(cfg.get("relations", ()), nodes, ways, relations)
 
     def resolve(nds, eps=0.000018):
-        pts = [list(nodes[n][:2]) for n in nds if n in nodes]
-        if len(pts) < 2:
-            return []
-        return dp_simplify(pts, eps)
+        return resolve_pts(nodes, nds, eps)
 
+    stage = scene_id.split("-")[0]
     layers = {
         "water": [], "parks": [], "roads": [], "bridges": [],
-        "surfaceTracks": [], "subwayTracks": [], "platforms": [],
+        "surfaceTracks": [], "subwayTracks": [], "platforms": [], "undergroundPlatforms": [],
         "buildings": [], "signals": [],
+    }
+    stats = {
+        "undergroundBuildingsSkipped": 0,
+        "undergroundPlatforms": 0,
+        "buildingParts": 0,
+        "relationBuildings": 0,
+        "rejectedRelations": [],
+        "relationInventory": [],
+        "shellsReplacedByParts": 0,
     }
 
     for _, (lon, lat, tags) in nodes.items():
@@ -254,7 +194,6 @@ def compile_urban(scene_id: str):
             if len(layers["signals"]) >= 160:
                 break
 
-    bldg_candidates = []
     for _, (nds, tags) in ways.items():
         if not tags:
             continue
@@ -272,19 +211,44 @@ def compile_urban(scene_id: str):
         if rw == "platform":
             pts = resolve(nds, 0.000014)
             if pts:
-                layers["platforms"].append({"pts": pts, "closed": pts[0] == pts[-1], "name": tags.get("ref") or tags.get("name") or ""})
+                item = {
+                    "pts": pts,
+                    "closed": pts[0] == pts[-1],
+                    "kind": "platform",
+                    "ref": tags.get("ref") or "",
+                    "name": tags.get("name") or tags.get("name:en") or "",
+                }
+                if is_underground(tags):
+                    # Underground platforms stay out of the surface map; the levels view
+                    # (StationLevels) draws them on their own slab.
+                    item["underground"] = True
+                    item["layer"] = int(tag_level(tags, -1.0) or -1)
+                    layers["undergroundPlatforms"].append(item)
+                    stats["undergroundPlatforms"] += 1
+                else:
+                    layers["platforms"].append(item)
             continue
         if rw in ("rail", "subway", "light_rail", "tram"):
             pts = resolve(nds, 0.000016)
             if pts:
-                is_sub = rw == "subway" or tags.get("tunnel") in ("yes", "building_passage") or str(tags.get("layer", "")).startswith("-")
-                item = {"pts": pts, "kind": rw, "name": tags.get("name:en") or tags.get("name") or ""}
+                layer_v = tag_level(tags, -1.0 if rw == "subway" else 0.0)
+                is_sub = is_underground(tags) or rw == "subway"
+                item = {
+                    "pts": pts,
+                    "kind": rw,
+                    "layer": int(layer_v if layer_v is not None else 0),
+                    "name": tags.get("name:en") or tags.get("name") or "",
+                }
                 if is_sub:
                     layers["subwayTracks"].append(item)
                 else:
                     layers["surfaceTracks"].append(item)
             continue
         if tags.get("highway") in ("motorway", "trunk", "primary", "secondary", "tertiary", "residential", "service"):
+            # A tunnel or a below-grade road never paints over the surface map. A building
+            # passage is at ground level, so it stays a surface road.
+            if is_underground(tags, passage_counts=False):
+                continue
             pts = resolve(nds, 0.00002)
             if pts:
                 item = {"pts": pts, "kind": tags["highway"]}
@@ -293,21 +257,74 @@ def compile_urban(scene_id: str):
                 else:
                     layers["roads"].append(item)
             continue
+
+    # Buildings: ways, multipolygon relations and building:part volumes in one pool.
+    bldg_candidates = []
+    for _, (nds, tags) in ways.items():
+        if not tags or is_underground(tags):
+            continue
         if tags.get("building") and tags.get("building") != "no":
+            # A building-tagged bus station is a building, not a flat apron.
             pts = resolve(nds, 0.000018)
-            if len(pts) >= 4 and pts[0] == pts[-1]:
-                lons = [p[0] for p in pts]; lats = [p[1] for p in pts]
-                span = max(max(lons) - min(lons), max(lats) - min(lats))
-                if span >= 0.00018:
-                    b = {"pts": pts, "closed": True, "kind": tags.get("building", "yes")}
-                    b.update(extract_hl(tags))
-                    if tags.get("name:en") or tags.get("name"):
-                        b["name"] = tags.get("name:en") or tags.get("name")
-                    prio = 0 if tags.get("building") in ("train_station", "transportation", "commercial", "office") else 1
-                    bldg_candidates.append((prio, -span, b))
+            if len(pts) >= 4 and pts[0] == pts[-1] and span_of(pts) >= URBAN_MIN_SPAN:
+                b = {"pts": pts, "closed": True, "kind": tags.get("building", "yes")}
+                b.update(extract_hl(tags))
+                name = display_name(tags)
+                if name:
+                    b["name"] = name
+                if tags.get("name:ko"):
+                    b["nameKo"] = tags["name:ko"]
+                if tags.get("amenity") == "bus_station":
+                    b["busStation"] = True
+                if tags.get("building") == "roof" or tags.get("amenity") == "parking":
+                    b["canopy"] = True
+                kind = tags.get("building")
+                prio = 0 if kind in ("train_station", "transportation", "commercial", "office", "retail") else 1
+                bldg_candidates.append((prio, -span_of(pts), b))
+        elif tags.get("building:part") and tags["building:part"] != "no":
+            pts = resolve(nds, 0.000018)
+            if len(pts) >= 4 and pts[0] == pts[-1] and span_of(pts) >= URBAN_MIN_SPAN:
+                part = building_part_entry(nodes, nds, tags, eps=0.000018, min_span=URBAN_MIN_SPAN)
+                if part:
+                    bldg_candidates.append((0, -span_of(part["pts"]), part))
+                    stats["buildingParts"] += 1
+
+    rel_buildings = relation_building_entries(
+        relations,
+        ways,
+        nodes,
+        min_span=URBAN_MIN_SPAN,
+        rejected=stats["rejectedRelations"],
+        included=stats["relationInventory"],
+    )
+    for b in rel_buildings:
+        # A relation tagged layer<0 / location=underground is an underground station box
+        # (Grand Central 11171793 is exactly that): a flat lid over the surface, so it stays
+        # out of the surface buildings.
+        if b.pop("underground", False):
+            stats["undergroundBuildingsSkipped"] += 1
+            continue
+        b.pop("layer", None)
+        kind = b.get("kind")
+        prio = 0 if kind in ("train_station", "transportation", "commercial", "office", "retail") else 1
+        bldg_candidates.append((prio, -span_of(b["pts"]), b))
+        stats["relationBuildings"] += 1
 
     bldg_candidates.sort(key=lambda x: (x[0], x[1]))
-    layers["buildings"] = [b for _, _, b in bldg_candidates[:340]]
+    center = ((W + E) / 2, (S + N) / 2)
+    ordered = [b for _, _, b in bldg_candidates]
+    # No cap: trimming by size threw away station halls and domes. Keep every building,
+    # nearest to the scene centre first so any future budget trims the outskirts.
+    ordered = sort_by_proximity(ordered, center)
+    parts = [b for b in ordered if b.get("part")]
+    covered = covered_by_parts(ordered, parts)
+    # A shell whose massing is fully described by its own building:part volumes is kept in the
+    # bundle (its OSM relation is the building's identity) but not extruded again: the parts
+    # already give the walls, setback and crown, and a second shell would hide them.
+    for i in covered:
+        ordered[i]["shellOfParts"] = True
+    layers["buildings"] = ordered
+    stats["shellsReplacedByParts"] = len(covered)
 
     out_dir = ROOT_DIR / f"public/scenes/{scene_id}/data"
     out_dir.mkdir(parents=True, exist_ok=True)
@@ -319,8 +336,29 @@ def compile_urban(scene_id: str):
         "attribution": "Map data © OpenStreetMap contributors",
         "landmarks": cfg["landmarks"],
         "layers": layers,
+        "compile": {
+            "source": "OpenStreetMap API/Overpass, ways and multipolygon relations",
+            "buildings": len(layers["buildings"]),
+            "buildingParts": stats["buildingParts"],
+            "relationBuildings": stats["relationBuildings"],
+            "shellsReplacedByParts": stats["shellsReplacedByParts"],
+            "undergroundBuildingsSkipped": stats["undergroundBuildingsSkipped"],
+            "undergroundPlatforms": stats["undergroundPlatforms"],
+            "rejectedRelations": stats["rejectedRelations"],
+            "relationInventory": sorted(stats["relationInventory"], key=lambda r: int(r["id"].split("/")[1])),
+        },
     }, separators=(",", ":"), ensure_ascii=False), encoding="utf-8")
-    print(f"[{scene_id}] Wrote {map_path} ({map_path.stat().st_size / 1024:.1f} KB) | surface={len(layers['surfaceTracks'])}, subway={len(layers['subwayTracks'])}, platforms={len(layers['platforms'])}, roads={len(layers['roads'])}, bldgs={len(layers['buildings'])}")
+    print(f"[{scene_id}] Wrote {map_path} ({map_path.stat().st_size / 1024:.1f} KB) | "
+          f"surface={len(layers['surfaceTracks'])}, subway={len(layers['subwayTracks'])}, "
+          f"platforms={len(layers['platforms'])}+ug{len(layers['undergroundPlatforms'])}, "
+          f"roads={len(layers['roads'])}, bldgs={len(layers['buildings'])} "
+          f"(parts={stats['buildingParts']}, fromRelations={stats['relationBuildings']}, "
+          f"shellsReplaced={stats['shellsReplacedByParts']})")
+    for rel in sorted(stats["relationInventory"], key=lambda r: int(r["id"].split("/")[1])):
+        print(f"    relation {rel['id']}: {rel['kind']}"
+              f"{' part' if rel['part'] else ''} rings={rel['rings']} holes={rel['holes']} {rel['name']}")
+    for rel in stats["rejectedRelations"]:
+        print(f"    rejected {rel['id']}: {rel['reason']}")
 
     items = []
     if cfg["domain"] == "rail":

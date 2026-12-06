@@ -85,7 +85,9 @@ describe("Seoul Station level-2 passage beside the concourse", () => {
     expect(internals.bridges.filter((b) => internals.isStationPassage(b))).toHaveLength(6);
 
     const proto = UrbanMapLayer.prototype as unknown as Record<string, (...args: unknown[]) => unknown>;
-    const grid = vi.spyOn(proto, "drawCityGrid").mockImplementation(() => undefined);
+    // The invented city grid is gone: the ground is the land tone plus the mapped roads, so no
+    // pass can repaint a grid over the trains.
+    expect(proto.drawCityGrid).toBeUndefined();
     const passages = vi.spyOn(proto, "drawStationPassages").mockImplementation(() => undefined);
     const blocks = vi.spyOn(proto, "drawExtrudedBuildings").mockImplementation(() => undefined);
     const camera = new DioramaCamera({ minX: -2000, maxX: 2000, minY: -2000, maxY: 2000, width: 4000, height: 4000 });
@@ -93,14 +95,11 @@ describe("Seoul Station level-2 passage beside the concourse", () => {
     const palette = { land: "#000", park: "#000" } as unknown as Parameters<UrbanMapLayer["drawStatic"]>[2];
     try {
       layer.drawStatic(stubCtx(), camera, palette, undefined, "roofs");
-      // PR13 repainted grid, roads and tracks into the roof layer, which sits over the trains.
-      expect(grid).not.toHaveBeenCalled();
+      // The roof pass holds only the passages and the over-track roofs, never the ground.
       expect(passages).toHaveBeenCalledTimes(1);
       layer.drawStatic(stubCtx(), camera, palette, undefined, "blocks");
       expect(passages).toHaveBeenCalledTimes(1);
-      expect(grid).not.toHaveBeenCalled();
     } finally {
-      grid.mockRestore();
       passages.mockRestore();
       blocks.mockRestore();
     }

@@ -4,89 +4,41 @@
 import datetime
 import json
 import math
-import time
-import urllib.request
-import xml.etree.ElementTree as ET
 from pathlib import Path
+
+from osm_urban_geometry import (
+    building_part_entry,
+    covered_by_parts,
+    ensure_relations,
+    extract_hl,
+    fetch_tiles,
+    is_underground,
+    relation_building_entries,
+    resolve_pts,
+    sort_by_proximity,
+    span_of,
+    tag_level,
+)
 
 # Tokyo Station rail throat: Yurakucho (south) -> Tokyo Station Marunouchi/Yaesu -> Kanda (north)
 S, W, N, E = 35.6725, 139.7565, 35.6915, 139.7785
 TILES_X, TILES_Y = 2, 2
-UA = "LiveDiorama/0.6 (https://diorama24.live; open-source)"
 CENTER_LON, CENTER_LAT = 139.7671, 35.6812
+# Marunouchi station hall, its wings and domes carry their tags only on the relations.
+STATION_RELATIONS = ("4856156", "4856155", "4856161", "4856154", "3816171", "3818454")
 
-nodes = {}
-ways = {}
+nodes, ways, relations = {}, {}, {}
+fetch_tiles("tokyo-station", (S, W, N, E), (TILES_X, TILES_Y), nodes, ways, relations)
+ensure_relations(STATION_RELATIONS, nodes, ways, relations)
 
-for iy in range(TILES_Y):
-    for ix in range(TILES_X):
-        w0 = W + (E - W) * ix / TILES_X
-        w1 = W + (E - W) * (ix + 1) / TILES_X
-        s0 = S + (N - S) * iy / TILES_Y
-        s1 = S + (N - S) * (iy + 1) / TILES_Y
-        url = f"https://api.openstreetmap.org/api/0.6/map?bbox={w0:.5f},{s0:.5f},{w1:.5f},{s1:.5f}"
-        print(f"Fetching Tokyo Station tile ({ix+1}/{TILES_X}, {iy+1}/{TILES_Y})...")
-        req = urllib.request.Request(url, headers={"User-Agent": UA})
-        with urllib.request.urlopen(req, timeout=55) as resp:
-            root = ET.fromstring(resp.read())
-        for el in root:
-            if el.tag == "node":
-                nid = el.attrib["id"]
-                ntags = {c.attrib["k"]: c.attrib["v"] for c in el if c.tag == "tag"}
-                nodes[nid] = (round(float(el.attrib["lon"]), 5), round(float(el.attrib["lat"]), 5), ntags)
-            elif el.tag == "way":
-                wid = el.attrib["id"]
-                if wid in ways:
-                    continue
-                nds = [c.attrib["ref"] for c in el if c.tag == "nd"]
-                wtags = {c.attrib["k"]: c.attrib["v"] for c in el if c.tag == "tag"}
-                ways[wid] = (nds, wtags)
-        time.sleep(0.4)
-
-
-def dp_simplify(pts, eps=0.00002):
-    if len(pts) <= 3:
-        return pts
-    closed = pts[0] == pts[-1]
-    work = pts[:-1] if closed else pts
-
-    def perp(p, a, b):
-        dx, dy = b[0] - a[0], b[1] - a[1]
-        if dx == 0 and dy == 0:
-            return math.hypot(p[0] - a[0], p[1] - a[1])
-        t = max(0.0, min(1.0, ((p[0] - a[0]) * dx + (p[1] - a[1]) * dy) / (dx * dx + dy * dy)))
-        return math.hypot(p[0] - (a[0] + t * dx), p[1] - (a[1] + t * dy))
-
-    def rec(arr):
-        if len(arr) <= 2:
-            return arr
-        md, idx = -1.0, 0
-        for i in range(1, len(arr) - 1):
-            d = perp(arr[i], arr[0], arr[-1])
-            if d > md:
-                md, idx = d, i
-        if md > eps:
-            return rec(arr[: idx + 1])[:-1] + rec(arr[idx:])
-        return [arr[0], arr[-1]]
-
-    if closed:
-        far_i = max(range(1, len(work)), key=lambda i: math.hypot(work[i][0] - work[0][0], work[i][1] - work[0][1]))
-        out = rec(work[: far_i + 1])[:-1] + rec(work[far_i:] + [work[0]])
-        return out if len(out) >= 4 else pts
-    return rec(work)
-
-
-def resolve_pts(nds, eps=0.00002):
-    pts = [list(nodes[n][:2]) for n in nds if n in nodes]
-    if len(pts) < 2:
-        return []
-    return dp_simplify(pts, eps) if eps > 0 else pts
+MIN_SPAN = 0.00016
 
 
 layers = {
     "surfaceTracks": [],
     "subwayTracks": [],
     "platforms": [],
+    "undergroundPlatforms": [],
     "parks": [],
     "roads": [],
     "bridges": [],
@@ -100,19 +52,21 @@ for nid, (lon, lat, tags) in nodes.items():
     if tags.get("railway") in ("signal", "switch", "buffer_stop"):
         layers["signals"].append({"pt": [lon, lat], "kind": tags["railway"]})
 
+bldg_candidates = []
+parts = 0
 for wid, (nds, tags) in ways.items():
     if not tags:
         continue
     rw = tags.get("railway")
     if rw in ("rail", "subway", "light_rail"):
-        pts = resolve_pts(nds, eps=0.000018)
+        pts = resolve_pts(nodes, nds, eps=0.000018)
         if not pts:
             continue
-        is_tunnel = tags.get("tunnel") == "yes" or rw == "subway" or int(tags.get("layer", "0") or 0) < 0
+        is_tunnel = is_underground(tags) or rw == "subway"
         item = {
             "pts": pts,
             "kind": rw,
-            "layer": int(tags.get("layer", "-1" if is_tunnel else "0") or 0),
+            "layer": int(tag_level(tags, -1.0 if is_tunnel else 0.0) or 0),
             "name": tags.get("name:en") or tags.get("name") or "",
         }
         if is_tunnel:
@@ -121,55 +75,71 @@ for wid, (nds, tags) in ways.items():
             layers["surfaceTracks"].append(item)
         continue
     if rw == "platform" or tags.get("public_transport") == "platform":
-        pts = resolve_pts(nds, eps=0.000018)
+        pts = resolve_pts(nodes, nds, eps=0.000018)
         if pts:
-            layers["platforms"].append({
+            item = {
                 "pts": pts,
                 "closed": pts[0] == pts[-1],
+                "kind": "platform",
                 "ref": tags.get("ref") or "",
                 "name": tags.get("name:en") or tags.get("name") or "",
-            })
+            }
+            # Underground platforms never enter the surface map (levels view only).
+            if is_underground(tags):
+                item["underground"] = True
+                item["layer"] = int(tag_level(tags, -1.0) or -1)
+                layers["undergroundPlatforms"].append(item)
+            else:
+                layers["platforms"].append(item)
         continue
     if tags.get("bridge") == "yes" and tags.get("highway") in ("motorway", "trunk", "primary", "secondary", "tertiary"):
-        pts = resolve_pts(nds, eps=0.000025)
+        pts = resolve_pts(nodes, nds, eps=0.000025)
         if pts:
             layers["bridges"].append({"pts": pts, "kind": tags["highway"], "name": tags.get("name:en") or tags.get("name") or ""})
         continue
-    if tags.get("highway") in ("motorway", "trunk", "primary", "secondary", "tertiary") and tags.get("tunnel") != "yes":
-        pts = resolve_pts(nds, eps=0.00003)
+    if tags.get("highway") in ("motorway", "trunk", "primary", "secondary", "tertiary") and not is_underground(tags, passage_counts=False):
+        pts = resolve_pts(nodes, nds, eps=0.00003)
         if pts:
             layers["roads"].append({"pts": pts, "kind": tags["highway"]})
         continue
     if tags.get("leisure") == "park" or tags.get("landuse") in ("grass", "park", "forest"):
-        pts = resolve_pts(nds, eps=0.00003)
+        pts = resolve_pts(nodes, nds, eps=0.00003)
         if len(pts) >= 4 and pts[0] == pts[-1]:
             layers["parks"].append({"pts": pts, "closed": True, "kind": tags.get("leisure") or tags.get("landuse")})
         continue
+    if is_underground(tags):
+        continue
     if tags.get("building") and tags.get("building") != "no":
-        pts = resolve_pts(nds, eps=0.000025)
-        if len(pts) >= 4 and pts[0] == pts[-1]:
-            lons = [p[0] for p in pts]; lats = [p[1] for p in pts]
-            if max(max(lons) - min(lons), max(lats) - min(lats)) >= 0.00045 and len(layers["buildings"]) < 520:
-                b = {"pts": pts, "closed": True, "kind": tags["building"]}
-                raw_h = tags.get("height", "").replace("m", "").strip()
-                if raw_h:
-                    try:
-                        hv = round(float(raw_h.split()[0]), 1)
-                        if 2 <= hv <= 400:
-                            b["height"] = hv
-                    except ValueError:
-                        pass
-                raw_lvl = tags.get("building:levels", "").strip()
-                if raw_lvl:
-                    try:
-                        lv = round(float(raw_lvl.split(";")[0]), 1)
-                        if 1 <= lv <= 120:
-                            b["levels"] = lv
-                    except ValueError:
-                        pass
-                if tags.get("name:en") or tags.get("name"):
-                    b["name"] = tags.get("name:en") or tags.get("name")
-                layers["buildings"].append(b)
+        pts = resolve_pts(nodes, nds, eps=0.000018)
+        if len(pts) >= 4 and pts[0] == pts[-1] and span_of(pts) >= MIN_SPAN:
+            b = {"pts": pts, "closed": True, "kind": tags["building"]}
+            b.update(extract_hl(tags))
+            name = tags.get("name:en") or tags.get("name")
+            if name:
+                b["name"] = name
+            bldg_candidates.append(b)
+    elif tags.get("building:part") and tags["building:part"] != "no":
+        part = building_part_entry(nodes, nds, tags, eps=0.000018, min_span=MIN_SPAN)
+        if part:
+            bldg_candidates.append(part)
+            parts += 1
+
+REJECTED = []
+INVENTORY = []
+rel_buildings = relation_building_entries(
+    relations, ways, nodes, min_span=MIN_SPAN, rejected=REJECTED, included=INVENTORY
+)
+bldg_candidates.extend(rel_buildings)
+center = ((W + E) / 2, (S + N) / 2)
+ordered = sort_by_proximity(bldg_candidates, center)
+covered = covered_by_parts(ordered, [b for b in ordered if b.get("part")])
+# The shell stays in the bundle (the OSM relation is the building's identity) but is not
+# extruded again: its building:part volumes already give the walls, setback and crown.
+for i in covered:
+    ordered[i]["shellOfParts"] = True
+layers["buildings"] = ordered
+drop = covered
+print(f"[tokyo-station] buildings={len(layers['buildings'])} parts={parts} fromRelations={len(rel_buildings)} shellsReplaced={len(drop)}")
 
 landmarks = [
     {"id": "tyo-marunouchi", "lat": 35.6812, "lon": 139.7660, "en": "Tokyo Station (Marunouchi)", "ko": "도쿄역 마루노우치 역사", "kind": "station"},
@@ -188,6 +158,16 @@ out_map = {
     "attribution": "Map data © OpenStreetMap contributors",
     "landmarks": landmarks,
     "layers": layers,
+    "compile": {
+        "source": "OpenStreetMap API/Overpass, ways and multipolygon relations",
+        "buildings": len(layers["buildings"]),
+        "buildingParts": parts,
+        "relationBuildings": len(rel_buildings),
+        "shellsReplacedByParts": len(drop),
+        "undergroundPlatforms": len(layers["undergroundPlatforms"]),
+        "rejectedRelations": REJECTED,
+        "relationInventory": sorted(INVENTORY, key=lambda r: int(r["id"].split("/")[1])),
+    },
 }
 map_path = root_dir / "public/scenes/tokyo-station/data/map-osm.json"
 map_path.parent.mkdir(parents=True, exist_ok=True)

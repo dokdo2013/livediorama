@@ -68,6 +68,8 @@ export interface UrbanMapData {
     bridges?: OsmPolygon[];
     busAprons?: OsmPolygon[];
     buildings?: OsmPolygon[];
+    /** Platforms tagged layer<0 / tunnel=yes: drawn by the levels view, never on the surface. */
+    undergroundPlatforms?: OsmPolygon[];
     signals?: UrbanSignalFeature[];
     busStops?: UrbanSignalFeature[];
   };
@@ -123,6 +125,18 @@ interface ExtrudedUrbanBuilding {
   overTrack?: boolean;
   /** True for the OSM outline that the baked Culture Station Seoul 284 mesh replaces. */
   replaced: boolean;
+  /** A `building:part` volume: its own massing, never merged into the parent height. */
+  part?: boolean;
+  /** `building=roof` (platform canopy, parking deck): drawn as a thin roof, not a block. */
+  canopy?: boolean;
+  /** Courtyard rings of the multipolygon, kept so the renderer can cut them out. */
+  holes?: Pt[][];
+  /** `building:part` volumes of this building, drawn right after it so the setback shows. */
+  children?: ExtrudedUrbanBuilding[];
+  /** Owning shell of a `building:part` volume. */
+  parent?: ExtrudedUrbanBuilding;
+  /** Shell kept for identity but not extruded: its parts give the massing (no double walls). */
+  shellOfParts?: boolean;
 }
 
 interface ProjectedPoint {
@@ -282,9 +296,17 @@ export class UrbanMapLayer {
           levels: b.levels,
           surveyed: Boolean((b.height && b.height > 1) || (b.levels && b.levels > 0)),
           replaced,
+          part: Boolean(b.part),
+          canopy: Boolean(b.canopy),
+          shellOfParts: Boolean(b.shellOfParts),
+          holes: b.holes ? b.holes.map((ring) => openRing(toWorld(ring))) : undefined,
         };
       });
     this.replacesSeoul284 = this.buildings.some((b) => b.replaced);
+    // `building:part` volumes draw with their parent building, not as free-standing blocks:
+    // a part caps its shell so a setback or crown is not covered by a neighbouring wall.
+    // Parts keep their own height; nothing is added to the parent height.
+    this.attachBuildingParts();
 
     if (this.domain === "rail") {
       const flags = overTrackBuildings(
@@ -324,6 +346,31 @@ export class UrbanMapLayer {
     });
   }
 
+  /**
+   * Attach every `building:part` volume to the smallest shell that contains its centre.
+   * A part outside any shell (an OSM error, or a shell dropped because its parts cover it)
+   * stays a free-standing building: nothing is dropped for being unparented.
+   */
+  private attachBuildingParts(): void {
+    const parts = this.buildings.filter((b) => b.part);
+    if (parts.length === 0) return;
+    // Only shells that are actually extruded can own parts; a shell replaced by its own parts
+    // has no body to draw on, so its parts stay free-standing and sort by depth.
+    const shells = this.buildings.filter((b) => !b.part && !b.holes && !b.shellOfParts);
+    for (const part of parts) {
+      let best: ExtrudedUrbanBuilding | null = null;
+      for (const shell of shells) {
+        if (shell === part) continue;
+        if (!pointInPolygon(part.cx, part.cy, shell.pts)) continue;
+        if (!best || shell.area < best.area) best = shell;
+      }
+      if (best) {
+        part.parent = best;
+        (best.children ??= []).push(part);
+      }
+    }
+  }
+
   /** True when some building spans the tracks and needs the separate roof pass. */
   get hasOverTrackRoofs(): boolean {
     return this.overTrackCount > 0;
@@ -357,10 +404,7 @@ export class UrbanMapLayer {
     // the surface trains, so repainting tracks and roads there would hide every train under it.
     if (part === "all" || part === "ground") {
 
-    // 1. Subtle architectural city grid on the ground plane
-    this.drawCityGrid(ctx, camera, palette);
-
-    // 2. Parks & green spaces
+    // 1. Parks & green spaces
     ctx.fillStyle = palette.park;
     ctx.strokeStyle = shade(palette.park, 0.85);
     ctx.lineWidth = Math.max(1, invZ);
@@ -370,7 +414,7 @@ export class UrbanMapLayer {
       ctx.stroke();
     }
 
-    // 3. Bus terminal aprons / staging yards (concrete deck with lane guidelines)
+    // 2. Bus terminal aprons / staging yards (concrete deck with lane guidelines)
     for (const a of this.busAprons) {
       this.tracePoly(ctx, a.pts, true);
       ctx.fillStyle = palette.portYard;
@@ -380,7 +424,7 @@ export class UrbanMapLayer {
       ctx.stroke();
     }
 
-    // 4. Underground subway X-ray layer (translucent neon-tinted tracks beneath ground)
+    // 3. Underground subway X-ray layer (translucent neon-tinted tracks beneath ground)
     if (this.subwayTracks.length > 0) {
       ctx.save();
       // Thin dashed line in the line color: reads as "below ground" without covering the map.
@@ -402,7 +446,7 @@ export class UrbanMapLayer {
       ctx.restore();
     }
 
-    // 5. Service roads / bus terminal ramps & arterial roads
+    // 4. Service roads / bus terminal ramps & arterial roads
     ctx.lineCap = "round";
     ctx.lineJoin = "round";
 
@@ -468,7 +512,7 @@ export class UrbanMapLayer {
       });
     }
 
-    // 6. Surface railway ballast + dual steel rails (Seoul Station)
+    // 5. Surface railway ballast + dual steel rails (Seoul Station)
     if (this.surfaceTracks.length > 0) {
       // Ballast bed
       ctx.strokeStyle = palette.night > 0.45 ? "#263142" : "#BFB5A3";
@@ -496,7 +540,7 @@ export class UrbanMapLayer {
       }
     }
 
-    // 7. Platforms (elevated concrete island with canopy accent)
+    // 6. Platforms (elevated concrete island with canopy accent)
     for (const pf of this.platforms) {
       if (pf.closed && pf.pts.length >= 3) {
         this.tracePoly(ctx, pf.pts, true);
@@ -513,7 +557,7 @@ export class UrbanMapLayer {
       }
     }
 
-    // 8. 2.5D Extruded Buildings (sorted back-to-front by camera depth)
+    // 7. 2.5D Extruded Buildings (sorted back-to-front by camera depth)
     }
     // Station-floor passages run under the over-track concourse roof (OSM layer 1, level 2, against
     // the concourse's layer 5), so they are baked into the roof layer just before the roofs.
@@ -532,6 +576,7 @@ export class UrbanMapLayer {
     // Apartment block numbers stay upright, so they are drawn in screen space
     if (part !== "ground" && camera.zoom >= 0.85) {
       for (const b of this.buildings) {
+        if (b.canopy) continue;
         if (part === "blocks" && b.overTrack) continue;
         if (part === "roofs" && !b.overTrack) continue;
         drawApartmentNumber(ctx, camera, this.region, { ring: b.pts, cx: b.cx, cy: b.cy, area: b.area, h: b.height, kind: b.kind }, b.height, palette.night);
@@ -546,14 +591,16 @@ export class UrbanMapLayer {
     palette: ResolvedMapPalette,
     nowSec: number
   ): void {
-    // Platform canopies float above the trains (translucent so stopped trains stay visible)
+    // Platform canopies float above the trains (translucent so stopped trains stay visible).
+    // Only numbered surface platforms get one; underground platforms live in the levels view.
+    const numbered = (pf: ProjectedPoly): boolean => /^\d/.test(pf.ref ?? "") || /^\d/.test(pf.name ?? "");
     if (this.domain === "rail" && camera.zoom >= 0.3) {
       const up = camera.upVector();
       const canopyH = 6;
       ctx.save();
       camera.applyGroundTransform(ctx);
       for (const pf of this.platforms) {
-        if (!pf.closed || pf.pts.length < 4 || !/^\d/.test(pf.ref ?? "")) continue;
+        if (!pf.closed || pf.pts.length < 4 || !numbered(pf)) continue;
         const [cx, cy] = centroid(pf.pts);
         const c = camera.worldToScreen(cx, cy);
         if (c.sx < -300 || c.sx > camera.viewportW + 300 || c.sy < -300 || c.sy > camera.viewportH + 300) continue;
@@ -579,11 +626,12 @@ export class UrbanMapLayer {
         ctx.textAlign = "center";
         ctx.textBaseline = "middle";
         for (const pf of this.platforms) {
-          if (!pf.closed || !/^\d/.test(pf.ref ?? "")) continue;
+          if (!pf.closed || !numbered(pf)) continue;
           const [cx, cy] = centroid(pf.pts);
           const p = camera.worldToScreen(cx, cy, canopyH);
           if (p.sx < 0 || p.sx > camera.viewportW || p.sy < 0 || p.sy > camera.viewportH) continue;
-          const text = (pf.ref ?? "").split(";").map(Number).sort((a, b) => a - b).join("·");
+          const label = pf.ref || pf.name;
+          const text = label.split(";").map(Number).sort((a, b) => a - b).join("·");
           const w = ctx.measureText(text).width + 10;
           ctx.fillStyle = "#0E4DA4";
           ctx.beginPath();
@@ -845,32 +893,6 @@ export class UrbanMapLayer {
     return null;
   }
 
-  private drawCityGrid(
-    ctx: CanvasRenderingContext2D,
-    camera: DioramaCamera,
-    palette: ResolvedMapPalette
-  ): void {
-    const b = camera.worldBounds;
-    const step = 160;
-    ctx.save();
-    ctx.strokeStyle =
-      palette.night > 0.45 ? "rgba(65, 92, 126, 0.14)" : "rgba(170, 158, 138, 0.22)";
-    ctx.lineWidth = 1;
-    const x0 = Math.floor(b.minX / step) * step;
-    const y0 = Math.floor(b.minY / step) * step;
-    ctx.beginPath();
-    for (let x = x0; x <= b.maxX; x += step) {
-      ctx.moveTo(x, b.minY);
-      ctx.lineTo(x, b.maxY);
-    }
-    for (let y = y0; y <= b.maxY; y += step) {
-      ctx.moveTo(b.minX, y);
-      ctx.lineTo(b.maxX, y);
-    }
-    ctx.stroke();
-    ctx.restore();
-  }
-
   private drawExtrudedBuildings(
     ctx: CanvasRenderingContext2D,
     camera: DioramaCamera,
@@ -901,43 +923,44 @@ export class UrbanMapLayer {
     const hallLight = night > 0.45 ? "#2F4F5A" : "#6E9EA3";
     const hallDark = night > 0.45 ? "#22394A" : "#4E7C84";
 
-    for (const b of sorted) {
-      if (include && !include(b)) continue;
+    // One building body: shadow, visible walls with night window bands, then the roof cap.
+    const drawBody = (b: ExtrudedUrbanBuilding): void => {
       const h = b.height;
       const ux = up.ux * h;
       const uy = up.uy * h;
       const pts = b.pts;
-      if (pts.length < 3) continue;
+      if (pts.length < 3) return;
 
       // Ground cast shadow
       if (mode !== "bodies") {
-      const reach = Math.min(h * shadowK, 140);
-      const shX = sunX * reach;
-      const shY = sunY * reach;
-      ctx.beginPath();
-      for (let i = 0; i < pts.length; i++) {
-        const px = pts[i][0] + shX;
-        const py = pts[i][1] + shY;
-        if (i === 0) ctx.moveTo(px, py);
-        else ctx.lineTo(px, py);
+        const reach = Math.min(h * shadowK, 140);
+        const shX = sunX * reach;
+        const shY = sunY * reach;
+        ctx.beginPath();
+        for (let i = 0; i < pts.length; i++) {
+          const px = pts[i][0] + shX;
+          const py = pts[i][1] + shY;
+          if (i === 0) ctx.moveTo(px, py);
+          else ctx.lineTo(px, py);
+        }
+        ctx.closePath();
+        ctx.fillStyle = palette.buildingShadow;
+        ctx.globalAlpha = shadowAlpha;
+        ctx.fill();
+        ctx.globalAlpha = 1;
       }
-      ctx.closePath();
-      ctx.fillStyle = palette.buildingShadow;
-      ctx.globalAlpha = shadowAlpha;
-      ctx.fill();
-      ctx.globalAlpha = 1;
-
-      }
-      if (mode === "shadows") continue;
+      if (mode === "shadows") return;
 
       if (b.replaced && this.landmarkModelsReady) {
         // The baked landmark keeps this back-to-front slot, so blocks in front still cover it.
         this.drawSeoul284Mesh(ctx, camera, palette);
-        continue;
+        return;
       }
 
-      // Visible front-facing walls
+      // Visible front-facing walls. An open platform canopy is a thin translucent slab: its
+      // edge is drawn as a glass skirt so the platforms and trains underneath stay readable.
       const ccw = signedArea(pts) > 0;
+      ctx.globalAlpha = b.canopy ? 0.55 : 1;
       for (let i = 0; i < pts.length; i++) {
         const a = pts[i];
         const c = pts[(i + 1) % pts.length];
@@ -961,8 +984,8 @@ export class UrbanMapLayer {
         ctx.closePath();
         ctx.fill();
 
-        // Subtle lit window bands at dusk & night
-        if (night > 0.25 && h >= 10 && len >= 10) {
+        // Subtle lit window bands at dusk & night. Open platform canopies have no windows.
+        if (night > 0.25 && h >= 10 && len >= 10 && !b.canopy) {
           const floors = Math.min(12, Math.max(2, Math.floor(h / 4.5)));
           const cols = Math.min(8, Math.max(2, Math.floor(len / 5.5)));
           ctx.fillStyle =
@@ -996,27 +1019,42 @@ export class UrbanMapLayer {
         }
       }
 
-      // Roof cap
-      ctx.beginPath();
-      for (let i = 0; i < pts.length; i++) {
-        const px = pts[i][0] + ux;
-        const py = pts[i][1] + uy;
-        if (i === 0) ctx.moveTo(px, py);
-        else ctx.lineTo(px, py);
-      }
-      ctx.closePath();
+      // Roof cap (courtyards cut out). A `building=roof` canopy is a thin slab: its walls are
+      // drawn translucent so the platforms and trains underneath stay readable.
+      ctx.globalAlpha = 1;
+      const capHoles = b.holes?.map((hole) => hole.map((q) => [q[0] + ux, q[1] + uy] as Pt));
       const subject = { ring: pts, cx: b.cx, cy: b.cy, area: b.area, h, kind: b.kind };
       const baseRoof = b.overTrack
         ? shade(roofBase, night > 0.45 ? 0.96 : 1.02)
         : b.isLandmark
         ? shade(roofBase, night > 0.45 ? 1.24 : 1.08)
         : shade(roofBase, 0.92 + b.seed * 0.16);
+      const capPts = pts.map((q) => [q[0] + ux, q[1] + uy] as Pt);
       ctx.fillStyle = b.isLandmark ? baseRoof : regionalRoofColor(this.region, subject, baseRoof, night);
-      ctx.fill();
+      if (b.canopy) {
+        ctx.globalAlpha = 0.78;
+        this.fillPoly(ctx, capPts, capHoles);
+        ctx.globalAlpha = 1;
+      } else {
+        this.fillPoly(ctx, capPts, capHoles);
+      }
       ctx.strokeStyle = shade(roofBase, 0.78);
       ctx.lineWidth = 0.8;
       ctx.stroke();
-      if (!b.isLandmark) drawRoofDetails(ctx, camera, this.region, subject, h, night);
+      if (!b.isLandmark && !b.canopy) drawRoofDetails(ctx, camera, this.region, subject, h, night);
+    };
+
+    for (const b of sorted) {
+      if (include && !include(b)) continue;
+      // Parts are drawn with their parent building (see attachBuildingParts).
+      if (b.parent) continue;
+      // A shell fully covered by its own building:part volumes keeps its identity but is not
+      // extruded again: the parts already give the walls, setback and crown.
+      if (!b.shellOfParts) drawBody(b);
+      // Setback and crown volumes of the same building (OSM building:part) cap the shell.
+      if (b.children) {
+        for (const child of b.children) drawBody(child);
+      }
     }
   }
 
@@ -1216,6 +1254,25 @@ export class UrbanMapLayer {
     // Only a deck that actually passes the building matters (the mesh is about 140 m long).
     this.seoul284DeckPointCache = bestD < 120 ? best : null;
     return this.seoul284DeckPointCache;
+  }
+
+  /**
+   * Fill a footprint with its courtyard rings cut out (OSM multipolygon inner rings), even
+   * under the default nonzero fill rule: the inner rings are traced the other way round.
+   */
+  private fillPoly(ctx: CanvasRenderingContext2D, pts: readonly Pt[], holes?: readonly Pt[][]): void {
+    this.tracePoly(ctx, pts, true);
+    if (holes && holes.length > 0) {
+      for (const hole of holes) {
+        if (hole.length < 3) continue;
+        const forward = signedArea(hole) * signedArea(pts) > 0;
+        const ring = forward ? [...hole].reverse() : hole;
+        ctx.moveTo(ring[0][0], ring[0][1]);
+        for (let i = 1; i < ring.length; i++) ctx.lineTo(ring[i][0], ring[i][1]);
+        ctx.closePath();
+      }
+    }
+    ctx.fill();
   }
 
   private tracePoly(ctx: CanvasRenderingContext2D, pts: readonly Pt[], closed: boolean): void {

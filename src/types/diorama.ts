@@ -331,8 +331,18 @@ export interface OsmPolygon {
   level?: string;
   /** OSM `covered=yes` (roofed walkway) on bridges, when the map data carries it. */
   covered?: boolean;
-  /** Inner rings cut out of the polygon (islands inside a water multipolygon). */
+  /** `building:part` volume: separate massing, never merged into the parent building height. */
+  part?: boolean;
+  /** `building=roof` / `building:part=roof`: platforms canopy or parking deck, drawn thin. */
+  canopy?: boolean;
+  /** Courtyard rings of an OSM multipolygon building, kept so they can be cut out. */
   holes?: [number, number][][];
+  /** OSM relation the footprint was assembled from (multipolygon building). */
+  relation?: string;
+  /** Building-tagged `amenity=bus_station`: a building, not a flat apron. */
+  busStation?: boolean;
+  /** Shell kept for identity but not extruded: its `building:part` volumes give the massing. */
+  shellOfParts?: boolean;
 }
 
 export interface OsmCrane {
