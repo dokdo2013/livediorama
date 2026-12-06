@@ -4,17 +4,20 @@ LiveDiorama Scene 6: Port of Rotterdam (NLRTM, Waalhaven / Eemhaven / Nieuwe Maa
 import datetime
 import json
 import math
+import sys
 import time
 import urllib.request
 import xml.etree.ElementTree as ET
 from pathlib import Path
+
+from maritime_land import assign_holes, is_underground, multipolygon_rings
 
 # Port of Rotterdam core maritime hub: Waalhaven, Maashaven, Nieuwe Maas, Erasmus Bridge, Kop van Zuid
 S, W, N, E = 51.883, 4.412, 51.918, 4.504
 UA = "LiveDiorama/0.6 (https://diorama24.live; open-source)"
 
 OVERPASS_QUERY = f"""
-[out:json][timeout:30];
+[out:json][timeout:120];
 (
   way["natural"="water"]({S},{W},{N},{E});
   relation["natural"="water"]({S},{W},{N},{E});
@@ -36,11 +39,18 @@ ways = {}
 relations = {}
 
 ENDPOINTS = [
-    "https://overpass.kumi.systems/api/interpreter",
     "https://overpass-api.de/api/interpreter",
+    "https://overpass.kumi.systems/api/interpreter",
+    "https://maps.mail.ru/osm/tools/overpass/api/interpreter",
 ]
+# --map-only rebuilds map-osm.json without re-recording the AIS replay.
+# --cache=DIR keeps/reuses the raw Overpass answer.
+CACHE = next((a.split("=", 1)[1] for a in sys.argv[1:] if a.startswith("--cache=")), None)
+cache_file = Path(CACHE) / "rotterdam-port.overpass.json" if CACHE else None
 ov = None
-for ep in ENDPOINTS:
+if cache_file and cache_file.exists():
+    ov = json.loads(cache_file.read_text())
+for ep in ([] if ov else ENDPOINTS):
     try:
         print(f"Fetching Rotterdam Port from {ep}...")
         req = urllib.request.Request(
@@ -48,8 +58,14 @@ for ep in ENDPOINTS:
             data=OVERPASS_QUERY.encode("utf-8"),
             headers={"User-Agent": UA, "Content-Type": "text/plain; charset=utf-8"},
         )
-        with urllib.request.urlopen(req, timeout=30) as resp:
-            ov = json.loads(resp.read().decode("utf-8"))
+        with urllib.request.urlopen(req, timeout=120) as resp:
+            body = resp.read()
+        ov = json.loads(body.decode("utf-8"))
+        if len(ov.get("elements") or []) < 10:
+            raise RuntimeError("empty answer")
+        if cache_file:
+            cache_file.parent.mkdir(parents=True, exist_ok=True)
+            cache_file.write_bytes(body)
         break
     except Exception as e:
         print(f"  mirror failed ({ep}): {e}")
@@ -184,10 +200,17 @@ for rid, (members, tags) in relations.items():
     if tags.get("type") != "multipolygon":
         continue
     if tags.get("natural") == "water" or tags.get("waterway") == "riverbank":
-        outer_wids = [ref for mtype, ref, role in members if mtype == "way" and role in ("outer", "")]
-        for ring in stitch_outer_rings(outer_wids):
-            layers["waterPolygons"].append({"pts": ring, "closed": True})
+        # Inner rings are islands inside the water: keep them as holes so they stay land.
+        mem = [(role, ref) for mtype, ref, role in members if mtype == "way"]
+        outers, inners = multipolygon_rings(mem, {k: v[0] for k, v in ways.items()})
+        as_pts = lambda ids: [list(nodes[n][:2]) for n in ids if n in nodes]
+        for outer, holes in assign_holes([as_pts(o) for o in outers], [as_pts(i) for i in inners]):
+            item = {"pts": dp_simplify(outer, 0.00005), "closed": True}
+            if holes:
+                item["holes"] = [dp_simplify(h, 0.00004) for h in holes]
+            layers["waterPolygons"].append(item)
 
+dropped_underground = 0
 for wid, (nds, tags) in ways.items():
     if not tags:
         continue
@@ -208,6 +231,9 @@ for wid, (nds, tags) in ways.items():
             if max(max(lons) - min(lons), max(lats) - min(lats)) >= 0.0014:
                 layers["landuse"].append({"pts": pts, "closed": True, "kind": tags.get("landuse") or tags.get("leisure")})
         continue
+    if (tags.get("railway") or tags.get("highway")) and is_underground(tags):
+        dropped_underground += 1
+        continue  # tunnel / layer<0: under the Nieuwe Maas, never on the water surface
     if tags.get("railway") in ("rail", "light_rail", "subway"):
         pts = resolve_pts(nds, eps=0.00004)
         if pts:
@@ -273,6 +299,9 @@ map_path.write_text(json.dumps(out_map, separators=(",", ":"), ensure_ascii=Fals
 print(f"Wrote {map_path} ({map_path.stat().st_size / 1024:.1f} KB)")
 for k, v in layers.items():
     print(f"  {k}: {len(v)}")
+print(f"  dropped underground roads/rails: {dropped_underground}")
+if "--map-only" in sys.argv:
+    raise SystemExit(0)
 
 # Record a fresh live Open Waters AIS snapshot for Rotterdam sample replay!
 ais_url = f"https://ais.openwaters.io/v1/vessels?bbox={S},{W},{N},{E}&max_age=2h"

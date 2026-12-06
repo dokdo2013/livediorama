@@ -8,6 +8,10 @@ consuming the single shared HarborMapLayer renderer.
 Usage:
   python3 scripts/fetch_maritime_scene.py singapore-strait port-of-los-angeles panama-canal
   python3 scripts/fetch_maritime_scene.py --all
+  python3 scripts/fetch_maritime_scene.py hamburg-port --map-only --cache=/tmp/overpass
+
+--map-only rebuilds map-osm.json without touching sample-replay.json.
+--cache=DIR stores/reuses the raw Overpass answer per scene.
 """
 import datetime
 import json
@@ -19,6 +23,20 @@ import urllib.parse
 import urllib.request
 import xml.etree.ElementTree as ET
 from pathlib import Path
+
+from maritime_land import (
+    assign_holes,
+    clip_polyline,
+    clip_ring,
+    coastline_land,
+    is_sunken,
+    is_underground,
+    touches_water,
+    multipolygon_rings,
+    open_ring,
+    signed_area,
+    stitch,
+)
 
 UA = "LiveDiorama/0.8 (https://diorama24.live; open-source)"
 ROOT_DIR = Path(__file__).resolve().parent.parent
@@ -277,21 +295,50 @@ def fetch_osm_tiles_as_overpass(bbox, scene_id: str, tx=2, ty=2):
     return {"elements": elements}
 
 
+OVERPASS_ENDPOINTS = [
+    "https://overpass-api.de/api/interpreter",
+    "https://overpass.kumi.systems/api/interpreter",
+    "https://maps.mail.ru/osm/tools/overpass/api/interpreter",
+]
+
+
+def _arg_value(name: str):
+    for a in sys.argv[1:]:
+        if a.startswith(f"--{name}="):
+            return a.split("=", 1)[1]
+    return None
+
+
 def fetch_overpass(query: str, scene_id: str, bbox=None):
+    """Overpass with mirror fallback. --cache=DIR keeps the raw answer so a
+    rebuild of the derived layers never needs the network again."""
+    cache_dir = _arg_value("cache")
+    cache_file = Path(cache_dir) / f"{scene_id}.overpass.json" if cache_dir else None
+    if cache_file and cache_file.exists():
+        print(f"[{scene_id}] Using cached Overpass answer {cache_file}")
+        return json.loads(cache_file.read_text())
     if "--osm-tiles" in sys.argv and bbox is not None:
         return fetch_osm_tiles_as_overpass(bbox, scene_id)
-    endpoints = ["https://overpass-api.de/api/interpreter"]
     data = urllib.parse.urlencode({"data": query}).encode("utf-8")
-    for ep in endpoints:
-        try:
-            print(f"[{scene_id}] Querying {ep}...")
-            req = urllib.request.Request(ep, data=data, headers={"User-Agent": UA})
-            with urllib.request.urlopen(req, timeout=70) as resp:
-                raw = resp.read()
-                if len(raw) >= 64:
-                    return json.loads(raw)
-        except Exception as exc:
-            print(f"  [{scene_id}] Overpass fallback to OSM tiles ({exc})")
+    for attempt in range(2):
+        for ep in OVERPASS_ENDPOINTS:
+            try:
+                print(f"[{scene_id}] Querying {ep}...")
+                req = urllib.request.Request(ep, data=data, headers={"User-Agent": UA})
+                with urllib.request.urlopen(req, timeout=200) as resp:
+                    raw = resp.read()
+                parsed = json.loads(raw)
+                if "remark" in parsed and "runtime error" in str(parsed.get("remark")):
+                    raise RuntimeError(parsed["remark"])
+                if len(parsed.get("elements") or []) < 10:
+                    raise RuntimeError("empty answer")
+                if cache_file:
+                    cache_file.parent.mkdir(parents=True, exist_ok=True)
+                    cache_file.write_bytes(raw)
+                return parsed
+            except Exception as exc:
+                print(f"  [{scene_id}] {ep} failed ({exc})")
+                time.sleep(5 * (attempt + 1))
     if bbox is not None:
         return fetch_osm_tiles_as_overpass(bbox, scene_id)
     raise RuntimeError(f"Overpass failed for {scene_id}")
@@ -337,21 +384,34 @@ def fetch_live_ais(ais_bbox, scene_id):
         return []
 
 
-def compile_maritime(scene_id: str):
-    cfg = MARITIME_CONFIGS[scene_id]
+# Land/water are built on a box this much larger than the scene bbox on every
+# side, so panning to the edge never reveals a bare sea backdrop.
+CLIP_MARGIN_FRAC = 0.25
+
+
+def clip_box(cfg):
+    S, W, N, E = cfg["bbox"]
+    mx, my = (E - W) * CLIP_MARGIN_FRAC, (N - S) * CLIP_MARGIN_FRAC
+    return (round(W - mx, 5), round(S - my, 5), round(E + mx, 5), round(N + my, 5))
+
+
+def build_query(cfg):
     S, W, N, E = cfg["bbox"]
     bb = f"{S},{W},{N},{E}"
-    query = f"""
-    [out:json][timeout:85];
+    cw, cs, ce, cn = clip_box(cfg)
+    cb = f"{cs},{cw},{cn},{ce}"
+    return f"""
+    [out:json][timeout:180];
     (
-      way["natural"="coastline"]({bb});
-      way["natural"="water"]({bb});
-      relation["natural"="water"]({bb});
-      way["waterway"~"riverbank|dock|canal|lock_gate"]({bb});
+      way["natural"="coastline"]({cb});
+      way["natural"="water"]({cb});
+      relation["natural"="water"]({cb});
+      way["waterway"~"^(riverbank|dock|canal|lock_gate)$"]({cb});
+      relation["waterway"~"^(riverbank|dock)$"]({cb});
       way["man_made"~"pier|quay|breakwater|groyne|crane"]({bb});
       node["man_made"="crane"]({bb});
       node["seamark:type"]({bb});
-      way["landuse"~"industrial|commercial|port|harbour|residential|grass|forest"]({bb});
+      way["landuse"]({bb});
       way["leisure"="park"]({bb});
       way["highway"~"motorway|trunk|primary|secondary"]({bb});
       way["railway"~"rail|light_rail|subway"]({bb});
@@ -360,7 +420,15 @@ def compile_maritime(scene_id: str):
     (._;>;);
     out body;
     """
-    raw = fetch_overpass(query, scene_id, bbox=cfg["bbox"])
+
+
+def is_water_area(tags: dict) -> bool:
+    return tags.get("natural") == "water" or tags.get("waterway") in ("riverbank", "dock", "canal")
+
+
+def build_map_layers(raw: dict, cfg: dict, scene_id: str = "scene"):
+    """Turn an Overpass answer into HarborMapLayer layers. Network free."""
+    rect = clip_box(cfg)
     nodes, ways, rels = {}, {}, []
     for el in raw.get("elements", []):
         et = el["type"]
@@ -371,11 +439,18 @@ def compile_maritime(scene_id: str):
         elif et == "relation":
             rels.append(el)
 
+    def coords(nds):
+        return [list(nodes[n][:2]) for n in nds if n in nodes]
+
     def resolve(nds, eps=0.00004):
-        pts = [list(nodes[n][:2]) for n in nds if n in nodes]
+        pts = coords(nds)
         if len(pts) < 2:
             return []
         return dp_simplify(pts, eps)
+
+    def simplify_ring(ring, eps):
+        out = dp_simplify(ring, eps)
+        return out if len(out) >= 4 else ring
 
     layers = {
         "landPolygons": [],
@@ -391,6 +466,8 @@ def compile_maritime(scene_id: str):
         "cranes": [],
         "seamarks": [],
     }
+    stats = {"tunnelRoads": 0, "tunnelRails": 0, "sunkenOverWater": 0, "undergroundWater": 0, "waterHoles": 0}
+    sunken = []  # (layer name, item): layer<0 ways, decided once land/water is known
 
     for _, (lon, lat, tags) in nodes.items():
         if not tags:
@@ -405,59 +482,55 @@ def compile_maritime(scene_id: str):
                 "name": tags.get("seamark:name") or tags.get("name") or "",
             })
 
-    # Stitch water multipolygon relations
+    # --- Water areas: multipolygon relations keep their islands as holes ----
+    water_polys = []
+    relation_member_ways = set()
+
+    def add_water(outer, holes, kind):
+        ring = clip_ring(outer, rect)
+        if len(ring) < 4 or abs(signed_area(open_ring(ring))) < 1e-10:
+            return
+        item = {"pts": simplify_ring(ring, 0.000045), "closed": True, "kind": kind}
+        kept = []
+        for h in holes:
+            hr = clip_ring(h, rect)
+            if len(hr) >= 4 and abs(signed_area(open_ring(hr))) > 1e-10:
+                kept.append(simplify_ring(hr, 0.00004))
+        if kept:
+            item["holes"] = kept
+            stats["waterHoles"] += len(kept)
+        water_polys.append(item)
+
     for rel in rels:
         tags = rel.get("tags") or {}
-        if tags.get("type") != "multipolygon":
+        if tags.get("type") != "multipolygon" or not is_water_area(tags):
             continue
-        outer_segs = []
-        for m in rel.get("members", []):
-            if m.get("type") == "way" and m.get("role") in ("outer", "") and m.get("ref") in ways:
-                pts = [list(nodes[n][:2]) for n in ways[m["ref"]][0] if n in nodes]
-                if len(pts) >= 2:
-                    outer_segs.append(pts)
-        used = [False] * len(outer_segs)
-        for i in range(len(outer_segs)):
-            if used[i]:
-                continue
-            used[i] = True
-            chain = list(outer_segs[i])
-            for _ in range(50):
-                if chain[0] == chain[-1] and len(chain) >= 4:
-                    break
-                prog = False
-                for j in range(len(outer_segs)):
-                    if used[j]:
-                        continue
-                    s = outer_segs[j]
-                    if chain[-1] == s[0]:
-                        chain.extend(s[1:]); used[j] = True; prog = True; break
-                    if chain[-1] == s[-1]:
-                        chain.extend(list(reversed(s))[1:]); used[j] = True; prog = True; break
-                    if chain[0] == s[-1]:
-                        chain = s[:-1] + chain; used[j] = True; prog = True; break
-                    if chain[0] == s[0]:
-                        chain = list(reversed(s))[:-1] + chain; used[j] = True; prog = True; break
-                if not prog:
-                    break
-            if len(chain) >= 4:
-                if chain[0] != chain[-1]:
-                    chain.append(chain[0])
-                layers["waterPolygons"].append({"pts": dp_simplify(chain, 0.000045), "closed": True})
+        if is_underground(tags) or tags.get("covered") == "yes":
+            stats["undergroundWater"] += 1
+            continue
+        members = [(m.get("role", ""), m["ref"]) for m in rel.get("members", []) if m.get("type") == "way"]
+        relation_member_ways.update(r for _, r in members)
+        outers, inners = multipolygon_rings(members, {k: v[0] for k, v in ways.items()})
+        for outer, holes in assign_holes([coords(o) for o in outers], [coords(i) for i in inners]):
+            add_water(outer, holes, tags.get("water") or tags.get("waterway") or "water")
 
+    coast_seqs = []
     bldg_candidates = []
-    for _, (nds, tags) in ways.items():
+    for wid, (nds, tags) in ways.items():
         if not tags:
             continue
         if tags.get("natural") == "coastline":
-            pts = resolve(nds, 0.00004)
-            if pts:
-                layers["coastlines"].append({"pts": pts, "closed": pts[0] == pts[-1]})
+            coast_seqs.append(nds)
             continue
-        if tags.get("natural") == "water" or tags.get("waterway") in ("riverbank", "dock", "canal"):
-            pts = resolve(nds, 0.000045)
+        if is_water_area(tags):
+            if wid in relation_member_ways:
+                continue  # already drawn through its multipolygon (with holes)
+            if is_underground(tags) or tags.get("covered") == "yes":
+                stats["undergroundWater"] += 1
+                continue
+            pts = coords(nds)
             if len(pts) >= 4 and pts[0] == pts[-1]:
-                layers["waterPolygons"].append({"pts": pts, "closed": True, "kind": tags.get("waterway") or "water"})
+                add_water(pts, [], tags.get("waterway") or "water")
             continue
         mm = tags.get("man_made")
         if mm in ("pier", "quay"):
@@ -478,18 +551,30 @@ def compile_maritime(scene_id: str):
                 layers["cranes"].append({"pt": [cx, cy]})
             continue
         if tags.get("highway") in ("motorway", "motorway_link", "trunk", "primary", "secondary"):
+            if is_underground(tags):
+                stats["tunnelRoads"] += 1
+                continue
             pts = resolve(nds, 0.000045)
             if pts:
                 item = {"pts": pts, "kind": tags["highway"]}
                 if tags.get("bridge") and tags.get("bridge") != "no":
                     layers["bridges"].append(item)
+                elif is_sunken(tags):
+                    sunken.append(("roads", item))
                 else:
                     layers["roads"].append(item)
             continue
         if tags.get("railway"):
+            if is_underground(tags):
+                stats["tunnelRails"] += 1
+                continue
             pts = resolve(nds, 0.000045)
             if pts:
-                layers["railways"].append({"pts": pts, "kind": tags["railway"]})
+                item = {"pts": pts, "kind": tags["railway"]}
+                if is_sunken(tags) and not (tags.get("bridge") and tags.get("bridge") != "no"):
+                    sunken.append(("railways", item))
+                else:
+                    layers["railways"].append(item)
             continue
         if tags.get("landuse") or tags.get("leisure") == "park":
             pts = resolve(nds, 0.000055)
@@ -512,50 +597,37 @@ def compile_maritime(scene_id: str):
     bldg_candidates.sort(key=lambda x: -x[0])
     layers["buildings"] = [b for _, b in bldg_candidates[:280]]
 
-    # Build land polygons from closed coastline islands + mainland framing when coastal sea mode is used
-    if cfg["waterMode"] == "coastline_south":
-        # Any closed coastline rings (islands like Sentosa, Pulau Brani, Terminal Island) become landPolygons!
-        open_coasts = []
-        for c in layers["coastlines"]:
-            pts = c["pts"]
-            if len(pts) >= 4 and pts[0] == pts[-1]:
-                layers["landPolygons"].append({"pts": pts, "closed": True})
-            elif len(pts) >= 2:
-                open_coasts.append(list(pts))
-        # Stitch open coastline chains and close north side as mainland land polygon
-        used = [False] * len(open_coasts)
-        for i in range(len(open_coasts)):
-            if used[i]:
-                continue
-            used[i] = True
-            chain = list(open_coasts[i])
-            for _ in range(40):
-                prog = False
-                for j in range(len(open_coasts)):
-                    if used[j]:
-                        continue
-                    s = open_coasts[j]
-                    if chain[-1] == s[0]:
-                        chain.extend(s[1:]); used[j] = True; prog = True; break
-                    if chain[0] == s[-1]:
-                        chain = s[:-1] + chain; used[j] = True; prog = True; break
-                if not prog:
-                    break
-            if len(chain) >= 4 and chain[0] == chain[-1]:
-                layers["landPolygons"].append({"pts": chain, "closed": True})
-            elif len(chain) >= 4:
-                # Close along northern boundary to form mainland landmass (with sea to the south)
-                if chain[0][0] > chain[-1][0]:
-                    chain.reverse()
-                poly = chain + [
-                    [round(max(E + 0.01, chain[-1][0]), 5), round(N + 0.015, 5)],
-                    [round(min(W - 0.01, chain[0][0]), 5), round(N + 0.015, 5)],
-                    chain[0],
-                ]
-                layers["landPolygons"].append({"pts": poly, "closed": True})
-    else:
-        # Inland/canal mode (like Rotterdam / Panama Canal): HarborMapLayer renders land backdrop + waterPolygons!
-        pass
+    # --- Land: OSM coastline (land on the left) closed along the clip box ----
+    coast_chains = [coords(c) for c in stitch(coast_seqs, False)]
+    land_rings, sea_rings = coastline_land(
+        coast_chains,
+        rect,
+        default_land=cfg.get("defaultSurface", "land" if cfg["waterMode"] != "coastline_south" else "sea") == "land",
+        log=lambda m: print(f"  [{scene_id}] {m}"),
+    )
+    for ring in land_rings:
+        layers["landPolygons"].append({"pts": simplify_ring(ring, 0.00004), "closed": True})
+    for ring in sea_rings:
+        water_polys.append({"pts": simplify_ring(ring, 0.00004), "closed": True, "kind": "sea"})
+    for chain in coast_chains:
+        for run in clip_polyline(chain, rect):
+            pts = dp_simplify(run, 0.00004)
+            if len(pts) >= 2:
+                layers["coastlines"].append({"pts": pts, "closed": pts[0] == pts[-1]})
+    layers["waterPolygons"] = water_polys
+    for name, item in sunken:
+        if touches_water(item["pts"], layers["landPolygons"], water_polys):
+            stats["sunkenOverWater"] += 1
+        else:
+            layers[name].append(item)
+    return layers, stats
+
+
+def compile_maritime(scene_id: str):
+    cfg = MARITIME_CONFIGS[scene_id]
+    S, W, N, E = cfg["bbox"]
+    raw = fetch_overpass(build_query(cfg), scene_id, bbox=cfg["bbox"])
+    layers, stats = build_map_layers(raw, cfg, scene_id)
 
     out_dir = ROOT_DIR / f"public/scenes/{scene_id}/data"
     out_dir.mkdir(parents=True, exist_ok=True)
@@ -567,7 +639,9 @@ def compile_maritime(scene_id: str):
         "landmarks": cfg["landmarks"],
         "layers": layers,
     }, separators=(",", ":"), ensure_ascii=False), encoding="utf-8")
-    print(f"[{scene_id}] Wrote {map_path} ({map_path.stat().st_size / 1024:.1f} KB) | land={len(layers['landPolygons'])}, water={len(layers['waterPolygons'])}, piers={len(layers['piers'])}, cranes={len(layers['cranes'])}, bldgs={len(layers['buildings'])}, seamarks={len(layers['seamarks'])}")
+    print(f"[{scene_id}] Wrote {map_path} ({map_path.stat().st_size / 1024:.1f} KB) | land={len(layers['landPolygons'])}, water={len(layers['waterPolygons'])}, piers={len(layers['piers'])}, cranes={len(layers['cranes'])}, bldgs={len(layers['buildings'])}, seamarks={len(layers['seamarks'])} | dropped {stats}")
+    if "--map-only" in sys.argv:
+        return
 
     vessels = fetch_live_ais(cfg["aisBbox"], scene_id)
     if len(vessels) < 5:
