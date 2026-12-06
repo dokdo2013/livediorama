@@ -210,6 +210,7 @@ export class AirportMapLayer {
   private readonly gseLoops: GseLoop[];
   private readonly towerPos: Pt;
   private readonly towerHeight: number;
+  private readonly isSfoTower: boolean;
   private readonly landmarks: ProjectedLandmark[];
 
   constructor(data: AirportMapData, projection: LocalProjection) {
@@ -343,6 +344,8 @@ export class AirportMapLayer {
       const p = projection.lonLatToWorld(lm.lon, lm.lat);
       return { ...lm, x: p.x, y: p.y };
     });
+
+    this.isSfoTower = data.scene === "san-francisco-airport";
 
     // Resolve signature ATC Control Tower coordinates & height from scene data or station landmark
     const towerLm = this.landmarks.find((l) => l.kind === "station");
@@ -1176,6 +1179,11 @@ export class AirportMapLayer {
     return Boolean(wide && narrow);
   }
 
+  /** Part of the static cache key, so the fallback is replaced after async loading. */
+  get landmarkModelsReady(): boolean {
+    return !this.isSfoTower || Boolean(sharedModelSprites().library.get("landmark-sfo-tower"));
+  }
+
   /** Aircraft parked at the gates as real 3D models (screen space, call after the static layer). */
   drawParkedModels(ctx: CanvasRenderingContext2D, camera: DioramaCamera, palette: ResolvedMapPalette): void {
     if (!this.parkedModelsReady) return;
@@ -1244,6 +1252,30 @@ export class AirportMapLayer {
     ctx.lineTo(tx + cast.dx * h, ty + cast.dy * h);
     if (mode === "shadow") {
       ctx.stroke();
+      ctx.restore();
+      return;
+    }
+
+    if (this.isSfoTower) {
+      const d = camera.toScreenGround(1, 0);
+      const baked = sharedModelSprites().get("landmark-sfo-tower", {
+        angle: Math.atan2(d.y, d.x), pitch: camera.pitch, lift: camera.lift,
+        ppm: quantisePpm(Math.min(8, Math.max(.6, camera.zoom * 2))),
+        night: palette.night > .35, shadow: false,
+        colors: palette.night > .35 ? { waterfall: "#4f9cdc" } : undefined,
+      });
+      if (baked) {
+        // Undo only the ground-plane linear transform, preserving the cache's DPR.
+        ctx.translate(tx, ty);
+        ctx.rotate(-camera.rotation);
+        ctx.scale(1, 1 / camera.pitch);
+        ctx.drawImage(baked.sprite as CanvasImageSource, -baked.radius, -baked.radius, baked.radius * 2, baked.radius * 2);
+        ctx.restore();
+        return;
+      }
+      // Honest low-detail loading/WebGL fallback, at the corrected footprint.
+      drawPrism(ctx, boxRing(tx, ty, 1, 0, 11, 10), 0, 60, up, camera.towardViewer(), cast, { top: "#e1e4e7", sideLit: "#ccd0d6", sideDark: "#b5bbc3" });
+      drawPrism(ctx, boxRing(tx, ty, 1, 0, 14, 12), 60, 65, up, camera.towardViewer(), cast, { top: "#dfe2e5", sideLit: "#2e5753", sideDark: "#254842" });
       ctx.restore();
       return;
     }
@@ -1432,25 +1464,27 @@ export class AirportMapLayer {
       }
     }
 
-    // 4. Rotating civilian airport beacon on top of Control Tower (alternating green & white flash)
-    const beaconPos = camera.worldToScreen(this.towerPos[0], this.towerPos[1], this.towerHeight + 12);
-    const spin = nowSec * 2.2;
-    const isGreen = Math.sin(spin) >= 0;
-    const flash = Math.pow(Math.abs(Math.sin(spin)), 2.2);
-    const beaconColor = isGreen ? "#4ADE9B" : "#FFFFFF";
-    const glowR = 14 + flash * 16;
-    const bg = ctx.createRadialGradient(beaconPos.sx, beaconPos.sy, 1, beaconPos.sx, beaconPos.sy, glowR);
-    bg.addColorStop(0, isGreen ? `rgba(74, 222, 155, ${(0.75 * nightGlow * flash).toFixed(3)})` : `rgba(255, 255, 255, ${(0.85 * nightGlow * flash).toFixed(3)})`);
-    bg.addColorStop(1, "rgba(255, 255, 255, 0)");
-    ctx.fillStyle = bg;
-    ctx.beginPath();
-    ctx.arc(beaconPos.sx, beaconPos.sy, glowR, 0, Math.PI * 2);
-    ctx.fill();
-    ctx.globalAlpha = 0.95 * nightGlow;
-    ctx.fillStyle = beaconColor;
-    ctx.beginPath();
-    ctx.arc(beaconPos.sx, beaconPos.sy, 2.4 + flash * 1.4, 0, Math.PI * 2);
-    ctx.fill();
+    if (!this.isSfoTower) {
+      // 4. Rotating civilian airport beacon on top of Control Tower (alternating green & white flash)
+      const beaconPos = camera.worldToScreen(this.towerPos[0], this.towerPos[1], this.towerHeight + 12);
+      const spin = nowSec * 2.2;
+      const isGreen = Math.sin(spin) >= 0;
+      const flash = Math.pow(Math.abs(Math.sin(spin)), 2.2);
+      const beaconColor = isGreen ? "#4ADE9B" : "#FFFFFF";
+      const glowR = 14 + flash * 16;
+      const bg = ctx.createRadialGradient(beaconPos.sx, beaconPos.sy, 1, beaconPos.sx, beaconPos.sy, glowR);
+      bg.addColorStop(0, isGreen ? `rgba(74, 222, 155, ${(0.75 * nightGlow * flash).toFixed(3)})` : `rgba(255, 255, 255, ${(0.85 * nightGlow * flash).toFixed(3)})`);
+      bg.addColorStop(1, "rgba(255, 255, 255, 0)");
+      ctx.fillStyle = bg;
+      ctx.beginPath();
+      ctx.arc(beaconPos.sx, beaconPos.sy, glowR, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.globalAlpha = 0.95 * nightGlow;
+      ctx.fillStyle = beaconColor;
+      ctx.beginPath();
+      ctx.arc(beaconPos.sx, beaconPos.sy, 2.4 + flash * 1.4, 0, Math.PI * 2);
+      ctx.fill();
+    }
 
     ctx.restore();
   }
@@ -1781,8 +1815,8 @@ export class AirportMapLayer {
       return {
         title: lm ? [lm.en, lm.ko] : ["ATC Control Tower", "공항 관제탑"],
         detail: [
-          `${Math.round(this.towerHeight)}m · Rotating Green/White Beacon`,
-          `높이 ${Math.round(this.towerHeight)}m · 회전 항공등대`,
+          this.isSfoTower ? "67m · Aluminium shell / blue glass waterfall (photo-derived)" : `${Math.round(this.towerHeight)}m · Rotating Green/White Beacon`,
+          this.isSfoTower ? "67m · 알루미늄 외피 / 파란 유리 띠 (사진 기반 근사)" : `높이 ${Math.round(this.towerHeight)}m · 회전 항공등대`,
         ],
         x: this.towerPos[0],
         y: this.towerPos[1],
