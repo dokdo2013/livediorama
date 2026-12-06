@@ -573,6 +573,7 @@
   font-family: var(--font-mono);
   font-size: var(--text-label-sm);
   color: var(--text-tertiary);
+  white-space: nowrap;
 }
 
 .ld-scene-switcher {
