@@ -63,10 +63,10 @@ export function createSceneSwitcher(props: SceneSwitcherProps): HTMLDivElement {
     const filterBar = createSegmentedControl<DioramaDomain | "all">({
       items: [
         { value: "all", label: `${props.domainLabels.all} ${props.scenes.length}` },
-        { value: "maritime", icon: "harbor", ariaLabel: props.domainLabels.maritime, title: props.domainLabels.maritime },
-        { value: "rail", icon: "train", ariaLabel: props.domainLabels.rail, title: props.domainLabels.rail },
-        { value: "transit", icon: "bus", ariaLabel: props.domainLabels.transit, title: props.domainLabels.transit },
-        { value: "aviation", icon: "plane", ariaLabel: props.domainLabels.aviation, title: props.domainLabels.aviation },
+        { value: "maritime", icon: domainIcon("maritime"), ariaLabel: props.domainLabels.maritime, title: props.domainLabels.maritime },
+        { value: "rail", icon: domainIcon("rail"), ariaLabel: props.domainLabels.rail, title: props.domainLabels.rail },
+        { value: "transit", icon: domainIcon("transit"), ariaLabel: props.domainLabels.transit, title: props.domainLabels.transit },
+        { value: "aviation", icon: domainIcon("aviation"), ariaLabel: props.domainLabels.aviation, title: props.domainLabels.aviation },
       ],
       value: activeDom,
       ariaLabel: props.ariaLabel,
