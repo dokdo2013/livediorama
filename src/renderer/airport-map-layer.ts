@@ -1,4 +1,6 @@
 import { LocalProjection } from "../core/projection";
+import type { RenderedAircraft } from "../core/aviation-entities";
+import { aircraftModel } from "./aircraft-sprites";
 import type { DioramaCamera } from "../core/camera";
 import type { ResolvedMapPalette } from "./palette";
 import type { ShadowCast } from "./diorama/sun";
@@ -18,6 +20,8 @@ import { planApronPaint, planStandSlab, type ApronPaint, type PaintSegment } fro
 import type { CalloutTarget } from "./diorama/callout";
 import {
   AIRFRAME,
+  groundFootprintClear,
+  standFootprints,
   boxRing,
   drawPrism,
   mixHex,
@@ -427,6 +431,30 @@ export class AirportMapLayer {
       if (p.occupied) occupied.push(stand);
     }
     return occupied;
+  }
+
+  /** The telemetry store remains untouched. Only unsafe ground sprites are
+   * omitted: reported ADS-B positions are not surveyed gate assignments. */
+  safeGroundTraffic(flights: readonly RenderedAircraft[]): RenderedAircraft[] {
+    const occupied = this.parkedStands.flatMap((s) => standFootprints(s));
+    const obstacles = this.buildings.map((b) => b.pts);
+    const accepted: Pt[][] = [];
+    const result: RenderedAircraft[] = [];
+    // Deterministic priority prevents same-frame live/live overlap as well.
+    for (const ac of [...flights].sort((a, b) => a.id.localeCompare(b.id))) {
+      if (!ac.onGround) { result.push(ac); continue; }
+      const model = sharedModelSprites().library.get(aircraftModel(ac.aircraftType));
+      // Before models load, use a conservative type envelope, never a tiny dot.
+      const wide = /^(B7[478]|B76|A3[3458])/.test(ac.aircraftType);
+      const length = model?.length ?? (wide ? 80 : 45);
+      const width = model?.width ?? (wide ? 80 : 36);
+      const hr = ac.heading * Math.PI / 180;
+      const ring = boxRing(ac.x, ac.y, Math.sin(hr), -Math.cos(hr), length, width);
+      if (!groundFootprintClear(ring, obstacles, this.bridgeLines, [...occupied, ...accepted])) continue;
+      accepted.push(ring);
+      result.push(ac);
+    }
+    return result;
   }
 
   private buildGseLoops(projection: LocalProjection): GseLoop[] {
@@ -1122,7 +1150,7 @@ export class AirportMapLayer {
     const up = camera.upVector();
     const liftM = 4.6;
     for (const s of this.parkedStands) {
-      const sz = s.heavy ? 40 : 30;
+      const sz = (s.heavy ? AIRFRAME.heavy.halfLen : AIRFRAME.narrow.halfLen) / 0.88;
       // Ground shadow
       ctx.save();
       ctx.translate(s.x + cast.dx * liftM, s.y + cast.dy * liftM);

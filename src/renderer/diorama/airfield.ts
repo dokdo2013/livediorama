@@ -359,3 +359,18 @@ export function mixHex(a: string, b: string, k: number): string {
   };
   return `rgb(${ch(16)},${ch(8)},${ch(0)})`;
 }
+
+/** Ground traffic keeps its reported position; do not snap ADS-B to a guessed
+ * gate. Reject an unsafe visual footprint instead of painting it on a roof,
+ * across a bridge or on an already occupied decorative stand. */
+export function groundFootprintClear(
+  footprint: readonly Pt[],
+  obstacles: readonly (readonly Pt[])[],
+  bridges: readonly (readonly Pt[])[],
+  occupied: readonly (readonly Pt[])[]
+): boolean {
+  const closed = [...footprint, footprint[0]];
+  return ![...obstacles, ...occupied].some((ring) =>
+    pathHitsRing(closed, ring, 2) || pointInPolygon(ring[0][0], ring[0][1], footprint)
+  ) && !bridges.some((path) => pathHitsRing(path, footprint, 1.8));
+}

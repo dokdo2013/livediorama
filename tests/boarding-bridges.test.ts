@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { readFileSync } from "node:fs";
-import { AIRFRAME, planStands } from "../src/renderer/diorama/airfield";
+import { AIRFRAME, groundFootprintClear, boxRing, planStands } from "../src/renderer/diorama/airfield";
 import { signedArea, type Pt } from "../src/renderer/diorama/geometry";
 
 const terminal: Pt[] = [[0, 0], [400, 0], [400, 60], [0, 60]];
@@ -65,5 +65,23 @@ describe("Mapped boarding bridge safety", () => {
     expect(stands.length).toBeGreaterThan(15);
     expect(planStands(input)).toEqual(stands);
     expect(stands.every((s) => s.bridges.length === 1)).toBe(true);
+  });
+});
+
+
+describe("Ground traffic geometry (live and replay)", () => {
+  const aircraft = boxRing(100, 100, 1, 0, 74, 65);
+  it("rejects a roof wholly contained inside the ground aircraft envelope", () => {
+    expect(groundFootprintClear(aircraft, [boxRing(100, 100, 1, 0, 10, 10)], [], [])).toBe(false);
+  });
+  it("rejects terminal intersection without centre-point containment", () => {
+    expect(groundFootprintClear(aircraft, [boxRing(140, 100, 1, 0, 15, 90)], [], [])).toBe(false);
+  });
+  it("rejects bridge penetration and adjacent decorative or live aircraft", () => {
+    expect(groundFootprintClear(aircraft, [], [[[90, 30], [90, 150]]], [])).toBe(false);
+    expect(groundFootprintClear(aircraft, [], [], [boxRing(145, 100, 1, 0, 45, 36)])).toBe(false);
+  });
+  it("keeps clear taxiway positions without making up a gate assignment", () => {
+    expect(groundFootprintClear(aircraft, [terminal], [[[200, 60], [204, 90]]], [])).toBe(true);
   });
 });

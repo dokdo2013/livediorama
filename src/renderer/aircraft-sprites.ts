@@ -416,7 +416,7 @@ export class AircraftSpriteRenderer {
       const dir = camera.toScreenGround(Math.sin(hr), -Math.cos(hr));
       const typeModel = aircraftModel(ac.aircraftType);
       const mdl = sharedModelSprites().library.get(typeModel);
-      const lengthPx = mdl ? Math.max(mdl.length * camera.zoom, size * 1.6) : 0;
+      const lengthPx = mdl ? (ac.onGround ? mdl.length * camera.zoom : Math.max(mdl.length * camera.zoom, size * 1.6)) : 0;
       const plane = mdl
         ? sharedModelSprites().get(typeModel, {
             angle: Math.atan2(dir.y, dir.x),
