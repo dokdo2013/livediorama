@@ -338,10 +338,17 @@ export interface ContainerYardSeed {
 }
 
 export interface BridgeSpanConfig {
+  /** South-west end of the cable-stayed section (lon, lat). */
   approachSW: [number, number];
+  /** Pylon centres (lon, lat). */
   p1: [number, number];
   p2: [number, number];
+  /** North-east end of the cable-stayed section (lon, lat). */
   approachNE: [number, number];
+  /** Real spans, heights and stay layout; without it the generic low pylons are drawn. */
+  cableStayed?: import("../renderer/diorama/cable-stayed").CableStayedSpec;
+  /** Baked pylon model in public/models (drawn on the static overhead layer). */
+  pylonModel?: string;
 }
 
 export interface HarborZoneDef {

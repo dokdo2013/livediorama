@@ -25,6 +25,17 @@ import {
 import { drawApartmentNumber, drawRoofDetails, regionalRoofColor } from "./diorama/roofs";
 import { getRegionStyle, type RegionStyle } from "../regions";
 import { flashOn } from "./diorama/ambient";
+import {
+  BUSAN_PYLON_SHAPE,
+  cableStayedPiers,
+  layoutCableStayed,
+  liftCableStayedDeck,
+  semiFanCables,
+  type CableStayedLayout,
+  type CableStayedSpec,
+  type StayCable,
+} from "./diorama/cable-stayed";
+import { quantisePpm, sharedModelSprites } from "./models/sprites";
 import type { ShadowCast } from "./diorama/sun";
 import type {
   LandmarkDef,
@@ -147,6 +158,15 @@ export class HarborMapLayer {
   readonly beamLights: Array<{ x: number; y: number; color: string; phase: number }>;
   readonly seamarks: ProjectedSeamark[];
   readonly bridgeSpan: ProjectedBridgeSpan | null;
+  /** Real cable-stayed geometry (spans, stays, pylon model) when the scene records it. */
+  readonly cableStayed: {
+    spec: CableStayedSpec;
+    layout: CableStayedLayout;
+    /** Stay cables of the south-west and the north-east pylon. */
+    cables: [StayCable[], StayCable[]];
+    piers: WorldPoint[];
+    model: string | null;
+  } | null;
   readonly containerStacks: ContainerStack[];
   readonly channelPts: [number, number][];
 
@@ -243,6 +263,23 @@ export class HarborMapLayer {
         }
       : null;
 
+    const span = scene.bridgeSpan;
+    if (this.bridgeSpan && span?.cableStayed) {
+      const spec = span.cableStayed;
+      const layout = layoutCableStayed(this.bridgeSpan.approachSW, this.bridgeSpan.approachNE, spec);
+      // The recorded pylon centres win over the fitted ones (they are checked against each other in tests).
+      layout.pylons = [this.bridgeSpan.p1, this.bridgeSpan.p2];
+      this.cableStayed = {
+        spec,
+        layout,
+        cables: [semiFanCables(layout, 0, spec), semiFanCables(layout, 1, spec)],
+        piers: cableStayedPiers(layout, spec),
+        model: span.pylonModel ?? null,
+      };
+    } else {
+      this.cableStayed = null;
+    }
+
     this.containerStacks = [];
     this.stackPrisms = [];
     this.yardLights = scene.containerYards.map((ys) => {
@@ -295,6 +332,9 @@ export class HarborMapLayer {
         elevated: true,
       })),
     ]).map((line) => buildChain(line, deckHeight(line.kind)));
+    if (this.cableStayed) {
+      liftCableStayedDeck(this.roadChains, this.cableStayed.layout, this.cableStayed.spec.deckHeightM);
+    }
     this.railChains = stitchPolylines(
       this.railways.map((r) => ({ pts: r.pts, kind: "rail", elevated: false })),
       2.5,
@@ -790,6 +830,9 @@ export class HarborMapLayer {
       }
     }
 
+    // Cast shadow of the inverted-Y pylons on the water (the deck casts its own, per frame).
+    if (this.cableStayed && tilted) this.fillPylonShadows(ctx, hs, cast);
+
     }
 
     // 10. Extruded blocks: buildings and container stacks, shadows first
@@ -1244,7 +1287,7 @@ export class HarborMapLayer {
         ctx.beginPath();
         for (let q = v + 2; q < e - 1; q += 3) {
           const z = chain.z[q] * hsDeck;
-          if (z < 5) continue;
+          if (z < 5 || chain.freeSpan?.[q]) continue;
           ctx.moveTo(chain.pts[q][0], chain.pts[q][1]);
           ctx.lineTo(chain.pts[q][0] + up.ux * z, chain.pts[q][1] + up.uy * z);
         }
@@ -1270,13 +1313,24 @@ export class HarborMapLayer {
         v = e;
       }
     }
+    if (this.cableStayed) {
+      // Real piers of the stayed section: both ends and the two auxiliary piers.
+      const deckZ = this.cableStayed.spec.deckHeightM * hsDeck;
+      ctx.lineCap = "butt";
+      ctx.strokeStyle = shade(palette.bridgeDeck, 0.62);
+      ctx.lineWidth = 6;
+      ctx.beginPath();
+      for (const p of this.cableStayed.piers) {
+        ctx.moveTo(p.x, p.y);
+        ctx.lineTo(p.x + up.ux * deckZ, p.y + up.uy * deckZ);
+      }
+      ctx.stroke();
+    }
     ctx.restore();
     afterDecks?.();
-    ctx.save();
-    ctx.restore();
 
-    // Cable-stayed pylons stand upright in screen space
-    if (this.bridgeSpan) {
+    // Generic cable-stayed pylons stand upright in screen space
+    if (this.bridgeSpan && !this.cableStayed) {
       const { p1, p2, approachSW, approachNE } = this.bridgeSpan;
       const hs = Math.min(1.5, heightScale(camera.zoom));
       const towerH = (camera.lift > 0.01 ? 150 : 44) * hs;
@@ -1444,6 +1498,191 @@ export class HarborMapLayer {
       ctx.strokeText(label, sx, sy);
       ctx.fillStyle = palette.labelText;
       ctx.fillText(label, sx, sy);
+    }
+    ctx.restore();
+  }
+
+  /**
+   * Part of the static cache key: the flat pylon fallback is baked until the pylon mesh has
+   * loaded, then the overhead layer is rebuilt once with the real model.
+   */
+  get landmarkModelsReady(): boolean {
+    const model = this.cableStayed?.model;
+    return !model || Boolean(sharedModelSprites().library.get(model));
+  }
+
+  /** True when the scene has a measured cable-stayed bridge on its own baked overhead layer. */
+  get hasCableStayedBridge(): boolean {
+    return this.cableStayed !== null;
+  }
+
+  /** Sun shadow of the pylons on the water, in world coordinates under the ground transform. */
+  private fillPylonShadows(ctx: CanvasRenderingContext2D, hs: number, cast: ShadowCast): void {
+    const cs = this.cableStayed;
+    if (!cs) return;
+    const S = BUSAN_PYLON_SHAPE;
+    const { across } = cs.layout;
+    const at = (p: WorldPoint, y: number, z: number): [number, number] => [
+      p.x + across.x * y + cast.dx * z * hs,
+      p.y + across.y * y + cast.dy * z * hs,
+    ];
+    ctx.save();
+    ctx.lineCap = "butt";
+    ctx.lineJoin = "round";
+    ctx.lineWidth = 8;
+    ctx.strokeStyle = `rgba(8, 18, 28, ${(0.26 * cast.strength).toFixed(3)})`;
+    ctx.beginPath();
+    for (const p of cs.layout.pylons) {
+      for (const side of [1, -1]) {
+        ctx.moveTo(...at(p, side * S.legBaseHalfSpreadM, S.footingTopM));
+        ctx.lineTo(...at(p, side * S.joinHalfSpreadM, S.joinM));
+      }
+      ctx.moveTo(...at(p, 0, S.joinM - 8));
+      ctx.lineTo(...at(p, 0, cs.spec.pylonHeightM));
+    }
+    ctx.stroke();
+    ctx.restore();
+  }
+
+  /**
+   * Pylons and the two planes of semi-fan stays, painted once per bake into the overhead layer
+   * (static cache). Far pylon first; for each pylon the cable plane behind the shaft, then the
+   * baked mesh, then the plane in front.
+   */
+  drawCableStayedStatic(ctx: CanvasRenderingContext2D, camera: DioramaCamera, palette: ResolvedMapPalette): void {
+    const cs = this.cableStayed;
+    if (!cs) return;
+    const hs = heightScale(camera.zoom);
+    const night = palette.night > 0.35;
+    const { across } = cs.layout;
+    const sprites = sharedModelSprites();
+    const ready = Boolean(cs.model) && this.landmarkModelsReady;
+    const axis = camera.toScreenGround(cs.layout.axis.x, cs.layout.axis.y);
+    const order: Array<0 | 1> = [0, 1];
+    order.sort(
+      (a, b) =>
+        camera.depthOf(cs.layout.pylons[a].x, cs.layout.pylons[a].y) -
+        camera.depthOf(cs.layout.pylons[b].x, cs.layout.pylons[b].y)
+    );
+    ctx.save();
+    ctx.lineCap = "round";
+    for (const i of order) {
+      const p = cs.layout.pylons[i];
+      const farPlane =
+        camera.depthOf(p.x + across.x, p.y + across.y) < camera.depthOf(p.x - across.x, p.y - across.y) ? 1 : -1;
+      const cables = (plane: number): void => {
+        ctx.strokeStyle = night ? "rgba(206, 226, 255, 0.72)" : "rgba(244, 243, 238, 0.88)";
+        ctx.lineWidth = Math.max(0.6, 0.55 * camera.zoom);
+        ctx.beginPath();
+        for (const c of cs.cables[i]) {
+          if (c.plane !== plane) continue;
+          const a = camera.worldToScreen(c.top.x, c.top.y, c.top.z * hs);
+          const b = camera.worldToScreen(c.deck.x, c.deck.y, c.deck.z * hs);
+          ctx.moveTo(a.sx, a.sy);
+          ctx.lineTo(b.sx, b.sy);
+        }
+        ctx.stroke();
+      };
+      cables(farPlane);
+      const baked =
+        ready && cs.model
+          ? sprites.get(cs.model, {
+              angle: Math.atan2(axis.y, axis.x),
+              pitch: camera.pitch,
+              lift: camera.lift,
+              ppm: quantisePpm(Math.min(6, Math.max(0.6, camera.zoom * 2))),
+              scale: [1, 1, hs],
+              night,
+              shadow: false,
+              // Floodlit concrete reads pale at night instead of the default dark-blue tint.
+              colors: night ? { concrete: "#f4efe4", footing: "#c9c3b6" } : undefined,
+              livery: night ? "floodlit" : "",
+            })
+          : null;
+      if (baked) {
+        ctx.save();
+        camera.applyGroundTransform(ctx);
+        ctx.translate(p.x, p.y);
+        ctx.rotate(-camera.rotation);
+        ctx.scale(1, 1 / Math.max(0.08, camera.pitch));
+        ctx.drawImage(baked.sprite as CanvasImageSource, -baked.radius, -baked.radius, baked.radius * 2, baked.radius * 2);
+        ctx.restore();
+      } else {
+        this.drawFlatPylon(ctx, camera, p, hs, night);
+      }
+      cables(-farPlane);
+    }
+    ctx.restore();
+  }
+
+  /** Loading / no-WebGL fallback: the same inverted-Y outline as the mesh, as flat strokes. */
+  private drawFlatPylon(
+    ctx: CanvasRenderingContext2D,
+    camera: DioramaCamera,
+    p: WorldPoint,
+    hs: number,
+    night: boolean
+  ): void {
+    const cs = this.cableStayed;
+    if (!cs) return;
+    const S = BUSAN_PYLON_SHAPE;
+    const { across } = cs.layout;
+    const at = (y: number, z: number) => camera.worldToScreen(p.x + across.x * y, p.y + across.y * y, z * hs);
+    const line = (a: { sx: number; sy: number }, b: { sx: number; sy: number }, w: number): void => {
+      ctx.lineWidth = Math.max(1.5, w * camera.zoom);
+      ctx.beginPath();
+      ctx.moveTo(a.sx, a.sy);
+      ctx.lineTo(b.sx, b.sy);
+      ctx.stroke();
+    };
+    ctx.save();
+    ctx.lineCap = "butt";
+    ctx.strokeStyle = night ? "#a9a496" : "#d9d3c5";
+    for (const side of [1, -1]) {
+      line(at(side * S.legBaseHalfSpreadM, S.footingTopM), at(side * S.joinHalfSpreadM, S.joinM), 8);
+    }
+    const legY = (z: number): number =>
+      S.legBaseHalfSpreadM +
+      ((S.joinHalfSpreadM - S.legBaseHalfSpreadM) * (z - S.footingTopM)) / (S.joinM - S.footingTopM);
+    line(at(legY(S.crossbeamM[0]), S.crossbeamM[0]), at(-legY(S.crossbeamM[0]), S.crossbeamM[0]), 6);
+    line(at(0, S.joinM - 8), at(0, cs.spec.pylonHeightM), 9);
+    ctx.restore();
+  }
+
+  /** Per-frame lights of the stayed bridge (night glow and obstruction beacons), over the baked layer. */
+  drawCableStayedLights(
+    ctx: CanvasRenderingContext2D,
+    camera: DioramaCamera,
+    palette: ResolvedMapPalette,
+    nowSec: number
+  ): void {
+    const cs = this.cableStayed;
+    if (!cs || palette.night <= 0.25) return;
+    const hs = heightScale(camera.zoom);
+    const h = cs.spec.pylonHeightM * hs;
+    ctx.save();
+    for (const p of cs.layout.pylons) {
+      const top = camera.worldToScreen(p.x, p.y, h);
+      if (top.sx < -200 || top.sx > camera.viewportW + 200) continue;
+      if (palette.night > 0.3) {
+        const mid = camera.worldToScreen(p.x, p.y, h * 0.55);
+        const r = Math.max(40, h * camera.zoom * camera.lift * 0.6);
+        const hue = (205 + Math.sin(nowSec * 0.35) * 30) % 360;
+        const glow = ctx.createRadialGradient(mid.sx, mid.sy, 3, mid.sx, mid.sy, r);
+        glow.addColorStop(0, `hsla(${hue}, 85%, 72%, ${(0.42 * palette.night).toFixed(3)})`);
+        glow.addColorStop(0.55, `hsla(${hue + 20}, 80%, 70%, ${(0.16 * palette.night).toFixed(3)})`);
+        glow.addColorStop(1, `hsla(${hue}, 85%, 72%, 0)`);
+        ctx.fillStyle = glow;
+        ctx.beginPath();
+        ctx.arc(mid.sx, mid.sy, r, 0, Math.PI * 2);
+        ctx.fill();
+      }
+      if (flashOn(nowSec, 1.4, 0.45, (p.x * 0.013) % 1)) {
+        ctx.fillStyle = "rgba(255, 60, 50, 0.95)";
+        ctx.beginPath();
+        ctx.arc(top.sx, top.sy - 1, Math.max(2, 4 * camera.zoom), 0, Math.PI * 2);
+        ctx.fill();
+      }
     }
     ctx.restore();
   }
