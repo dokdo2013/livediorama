@@ -128,7 +128,10 @@ def build():
         # Slate mansard. The official seoul284.org front photo shows a warm mid slate grey (sunlit slope
         # about #716d6c, steep upper band about #55595e), not blue-black. 'solid' keeps the sun/shade
         # contrast of the other walls instead of the compressed, darkened 'dark' kind.
-        ('roof', '#76716e', 'solid'),
+        # The base sits one step above the photographed sunlit tone (#76716e in PR15 read as charcoal
+        # in the scene next to the brick): the sprite shading averages the slopes down to about the
+        # photo's sunlit luma, so the mansard reads as slate grey rather than merging with the brick.
+        ('roof', '#8e8985', 'solid'),
         ('dome', '#5a8473', 'solid'),    # verdigris copper dome shell and lantern (photo impression)
         ('glass', '#2c3b46', 'glass'),   # windows and dormer glazing
     ])

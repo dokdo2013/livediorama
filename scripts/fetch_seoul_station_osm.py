@@ -150,7 +150,14 @@ for wid, (nds, tags) in ways.items():
     if tags.get("bridge") == "yes" and tags.get("highway") in ("motorway", "trunk", "primary", "secondary", "tertiary", "footway", "pedestrian"):
         pts = resolve_pts(nds, eps=0.00002)
         if pts:
-            layers["bridges"].append({"pts": pts, "kind": tags["highway"], "name": tags.get("name:en") or tags.get("name") or ""})
+            bridge = {"pts": pts, "kind": tags["highway"], "name": tags.get("name:en") or tags.get("name") or ""}
+            # Station-floor passages (level=*) and roofed walkways (covered=yes) are drawn under the
+            # over-track concourse roof instead of over it; see docs/fidelity/seoul-station.md.
+            if tags.get("level"):
+                bridge["level"] = tags["level"]
+            if tags.get("covered") == "yes":
+                bridge["covered"] = True
+            layers["bridges"].append(bridge)
         continue
     if tags.get("highway") in ("motorway", "trunk", "primary", "secondary", "tertiary") and tags.get("tunnel") != "yes":
         pts = resolve_pts(nds, eps=0.00003)

@@ -242,3 +242,50 @@ export function planSeoulloPiers(lines: readonly (readonly Pt[])[]): Pt[] {
   }
   return out;
 }
+
+export interface FootbridgeLike {
+  pts: readonly Pt[];
+  kind: string;
+  name: string;
+  /** OSM `level`: a floor inside a station complex, not a Seoullo access. */
+  level?: string;
+}
+
+/** Endpoint snap for a branch that meets the Seoullo deck or another branch (mapping slack). */
+const BRANCH_SNAP_M = 1.5;
+
+/**
+ * Unnamed footbridges that are part of the Seoullo deck network: they start on the Seoullo deck
+ * (an endpoint within the 10.3 m deck plus mapping slack) or on another such branch. In OSM these
+ * are the short `bridge=yes, layer=1` pedestrian and footway stubs that lead from the deck to the
+ * stairs, lifts and neighbouring buildings. Station-floor passages (`level=*`) are excluded: they
+ * belong to the station building, not to the walkway. Decided once, from geometry.
+ */
+export function seoulloBranchFlags(bridges: readonly FootbridgeLike[]): boolean[] {
+  const isFoot = (b: FootbridgeLike): boolean => b.kind === "pedestrian" || b.kind === "footway";
+  const main = bridges.filter((b) => isSeoulloName(b.name)).map((b) => b.pts);
+  const flags = bridges.map(() => false);
+  if (main.length === 0) return flags;
+  const ends = (b: FootbridgeLike): Pt[] => [b.pts[0], b.pts[b.pts.length - 1]];
+  const touchesMain = (p: Pt): boolean =>
+    main.some((line) => distanceToPolyline(p[0], p[1], line) <= SEOULLO.widthM / 2 + BRANCH_SNAP_M);
+  let changed = true;
+  while (changed) {
+    changed = false;
+    bridges.forEach((b, i) => {
+      if (flags[i] || !isFoot(b) || isSeoulloName(b.name) || b.level) return;
+      const hit = ends(b).some(
+        (p) =>
+          touchesMain(p) ||
+          bridges.some(
+            (o, j) => flags[j] && ends(o).some((q) => Math.hypot(q[0] - p[0], q[1] - p[1]) <= BRANCH_SNAP_M)
+          )
+      );
+      if (hit) {
+        flags[i] = true;
+        changed = true;
+      }
+    });
+  }
+  return flags;
+}

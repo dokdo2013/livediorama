@@ -29,6 +29,7 @@ import {
   offsetPolyline,
   planSeoulloPiers,
   planSeoulloPlanters,
+  seoulloBranchFlags,
   type SeoulloPlanter,
 } from "./diorama/seoullo";
 import { quantisePpm, sharedModelSprites } from "./models/sprites";
@@ -78,6 +79,12 @@ interface ProjectedPoly {
   kind: string;
   name: string;
   ref?: string;
+  /** OSM `level` on bridges: a floor inside a station complex. */
+  level?: string;
+  /** OSM `covered=yes` on bridges: a roofed walkway. */
+  covered?: boolean;
+  /** Unnamed footbridge of the Seoullo deck network (stair, lift and building links). */
+  seoulloBranch?: boolean;
 }
 
 /** Line colors of the Seoul metropolitan network, matched on the map's track names. */
@@ -179,8 +186,9 @@ export class UrbanMapLayer {
    * Seoullo 7017 deck furniture, planned once here (deterministic, see diorama/seoullo.ts).
    * Pots, deck edges and piers are fixed; only the camera lift changes per frame.
    */
-  readonly seoullo: { planters: SeoulloPlanter[]; edges: Pt[][]; piers: Pt[] };
+  readonly seoullo: { planters: SeoulloPlanter[]; edges: Pt[][]; piers: Pt[]; branchEdges: Pt[][] };
   private seoulloPaths: SeoulloPaths | null = null;
+  private seoul284DeckPointCache: Pt | null | undefined = undefined;
 
   constructor(data: UrbanMapData, projection: LocalProjection, region: RegionStyle = GENERIC_REGION) {
     this.domain = data.domain;
@@ -202,6 +210,8 @@ export class UrbanMapLayer {
           kind: item.kind ?? "",
           name: item.name ?? "",
           ref: "ref" in item ? String((item as { ref?: string }).ref ?? "") : "",
+          level: "level" in item && typeof item.level === "string" ? item.level : undefined,
+          covered: "covered" in item ? Boolean(item.covered) : undefined,
         }));
 
     this.parks = projectPolys(data.layers.parks);
@@ -211,6 +221,10 @@ export class UrbanMapLayer {
     this.serviceRoads = projectPolys(data.layers.serviceRoads);
     this.bridges = projectPolys(data.layers.bridges);
     const seoulloLines = this.bridges.filter((b) => isSeoulloName(b.name)).map((b) => b.pts);
+    seoulloBranchFlags(this.bridges).forEach((flag, i) => {
+      if (flag) this.bridges[i].seoulloBranch = true;
+    });
+    const branchLines = this.bridges.filter((b) => b.seoulloBranch).map((b) => b.pts);
     this.seoullo = {
       planters: planSeoulloPlanters(seoulloLines),
       edges: seoulloLines.flatMap((pts) => [
@@ -218,6 +232,10 @@ export class UrbanMapLayer {
         offsetPolyline(pts, -SEOULLO.widthM / 2),
       ]),
       piers: planSeoulloPiers(seoulloLines),
+      branchEdges: branchLines.flatMap((pts) => [
+        offsetPolyline(pts, FOOTBRIDGE_WIDTH_M / 2),
+        offsetPolyline(pts, -FOOTBRIDGE_WIDTH_M / 2),
+      ]),
     };
     this.surfaceTracks = projectPolys(data.layers.surfaceTracks);
     this.subwayTracks = projectPolys(data.layers.subwayTracks);
@@ -329,7 +347,9 @@ export class UrbanMapLayer {
 
     camera.applyGroundTransform(ctx);
     const invZ = 1 / Math.max(0.08, camera.zoom);
-    if (part !== "blocks") {
+    // The ground belongs to the "all" and "ground" passes only. The "roofs" layer is composited over
+    // the surface trains, so repainting tracks and roads there would hide every train under it.
+    if (part === "all" || part === "ground") {
 
     // 1. Subtle architectural city grid on the ground plane
     this.drawCityGrid(ctx, camera, palette);
@@ -489,6 +509,9 @@ export class UrbanMapLayer {
 
     // 8. 2.5D Extruded Buildings (sorted back-to-front by camera depth)
     }
+    // Station-floor passages run under the over-track concourse roof (OSM layer 1, level 2, against
+    // the concourse's layer 5), so they are baked into the roof layer just before the roofs.
+    if (part === "roofs") this.drawStationPassages(ctx, camera, palette);
     this.drawExtrudedBuildings(
       ctx,
       camera,
@@ -609,14 +632,22 @@ export class UrbanMapLayer {
       ctx.lineCap = "round";
       ctx.lineJoin = "round";
       // Seoullo 7017 is a former road viaduct, 16 m up (MVRDV; Seoul lists 17 m at its highest).
+      // Its branches leave the deck at deck level toward stairs, lifts and buildings.
       const deckHeight = (b: ProjectedPoly): number =>
-        isSeoulloName(b.name) ? SEOULLO.deckHeightM : b.kind === "pedestrian" || b.kind === "footway" ? 7 : 9;
+        isSeoulloName(b.name) || b.seoulloBranch
+          ? SEOULLO.deckHeightM
+          : b.kind === "pedestrian" || b.kind === "footway"
+            ? FOOTBRIDGE_HEIGHT_M
+            : 9;
       const deckWidth = (b: ProjectedPoly): number =>
-        isSeoulloName(b.name) ? SEOULLO.widthM : b.kind === "pedestrian" || b.kind === "footway" ? 6 : 10;
+        isSeoulloName(b.name) ? SEOULLO.widthM : b.kind === "pedestrian" || b.kind === "footway" ? FOOTBRIDGE_WIDTH_M : 10;
+      const underRoof = (b: ProjectedPoly): boolean => this.isStationPassage(b);
+      const hasSeoullo = this.seoullo.edges.length > 0;
 
       // Bridge shadow on ground
       ctx.strokeStyle = "rgba(10, 18, 28, 0.22)";
       for (const b of this.bridges) {
+        if (underRoof(b)) continue;
         const w = isSeoulloName(b.name) ? SEOULLO.widthM : b.kind === "pedestrian" || b.kind === "footway" ? 7 : 11;
         this.tracePoly(ctx, b.pts, false);
         ctx.lineWidth = w + 2;
@@ -638,8 +669,9 @@ export class UrbanMapLayer {
 
       // Lifted bridge deck
       for (const b of this.bridges) {
+        if (underRoof(b)) continue;
         const isSkygarden = b.kind === "pedestrian" || b.kind === "footway";
-        const isSeoullo = isSeoulloName(b.name);
+        const isSeoulloDeck = isSeoulloName(b.name) || Boolean(b.seoulloBranch);
         const w = deckWidth(b);
         const hgt = deckHeight(b);
         ctx.beginPath();
@@ -647,17 +679,26 @@ export class UrbanMapLayer {
           if (i === 0) ctx.moveTo(p[0] + up.ux * hgt, p[1] + up.uy * hgt);
           else ctx.lineTo(p[0] + up.ux * hgt, p[1] + up.uy * hgt);
         });
-        ctx.strokeStyle = palette.bridgeDeck;
+        // The Seoullo deck darkens a little at night so the pot rings read one by one on it.
+        ctx.strokeStyle = isSeoulloDeck ? shade(palette.bridgeDeck, 1 - 0.3 * palette.night) : palette.bridgeDeck;
         ctx.lineWidth = w;
         ctx.stroke();
-        // Short footbridges keep the planted strip; Seoullo gets its real round pots below instead.
-        if (isSkygarden && !isSeoullo) {
+        // The planted strip is a generic stand-in. In a scene that carries Seoullo every footbridge
+        // is a grey deck: the main deck gets its real round pots below, the branches are plain
+        // concrete stair and lift links, and no other mapped footbridge here is planted.
+        if (isSkygarden && !hasSeoullo) {
           ctx.strokeStyle = palette.park;
           ctx.lineWidth = 2.6;
           ctx.stroke();
         }
       }
       if (this.seoullo.planters.length > 0) this.drawSeoulloFurniture(ctx, up, palette);
+      // The old station's north wing stands 3 m from the deck edge and rises above the deck. When it
+      // is nearer the viewer than the deck, paint the cached mesh sprite again so it hides the deck
+      // behind it instead of the deck appearing to rest on its roof.
+      if (hasSeoullo && this.seoul284InFrontOfDeck(camera) && this.landmarkModelsReady) {
+        this.drawSeoul284Mesh(ctx, camera, palette);
+      }
       ctx.restore();
     }
 
@@ -1019,7 +1060,11 @@ export class UrbanMapLayer {
     palette: ResolvedMapPalette
   ): void {
     if (typeof Path2D === "undefined") return;
-    const paths = (this.seoulloPaths ??= buildSeoulloPaths(this.seoullo.planters, this.seoullo.edges));
+    const paths = (this.seoulloPaths ??= buildSeoulloPaths(
+      this.seoullo.planters,
+      this.seoullo.edges,
+      this.seoullo.branchEdges
+    ));
     const h = SEOULLO.deckHeightM;
     const night = palette.night;
     const at = (z: number, draw: () => void): void => {
@@ -1049,22 +1094,113 @@ export class UrbanMapLayer {
       ctx.strokeStyle = night > 0.45 ? "rgba(150, 175, 205, 0.45)" : "rgba(232, 238, 240, 0.8)";
       ctx.lineWidth = 0.3;
       ctx.stroke(paths.edges);
+      ctx.stroke(paths.branchEdges);
     });
-    // Night: blue LED rings at the base of the lit pots and a blue glow along the deck edges
-    // (MVRDV night photograph; 551 of the 645 pots carry a ring light per the city).
+    // Night: a thin blue LED ring at the base of each lit pot (551 of the 645 pots per the city).
+    // The MVRDV dusk photograph shows separate rings on a dark deck, so the halo stays tight around
+    // each ring (narrower than the gap between pots) and the deck edge only carries a faint line.
     if (night > 0.2) {
       const k = Math.min(1, (night - 0.2) / 0.5);
       at(h + 0.05, () => {
-        ctx.strokeStyle = `rgba(${SEOULLO_LED_RGB}, ${0.22 * k})`;
-        ctx.lineWidth = 2.2;
-        ctx.stroke(paths.edges);
+        ctx.strokeStyle = `rgba(${SEOULLO_LED_RGB}, ${SEOULLO_LED.haloAlpha * k})`;
+        ctx.lineWidth = SEOULLO_LED.haloWidthM;
         ctx.stroke(paths.litRings);
-        ctx.strokeStyle = `rgba(${SEOULLO_LED_RGB}, ${0.9 * k})`;
-        ctx.lineWidth = 0.45;
-        ctx.stroke(paths.edges);
+        ctx.strokeStyle = `rgba(${SEOULLO_LED_RGB}, ${SEOULLO_LED.ringAlpha * k})`;
+        ctx.lineWidth = SEOULLO_LED.ringWidthM;
         ctx.stroke(paths.litRings);
+        ctx.strokeStyle = `rgba(${SEOULLO_LED_RGB}, ${SEOULLO_LED.edgeAlpha * k})`;
+        ctx.lineWidth = SEOULLO_LED.edgeWidthM;
+        ctx.stroke(paths.edges);
       });
     }
+  }
+
+  /** Station-floor footbridge (OSM `level`) in a scene whose concourse roof gets its own late pass. */
+  private isStationPassage(b: ProjectedPoly): boolean {
+    return (
+      Boolean(b.level) && this.overTrackCount > 0 && (b.kind === "footway" || b.kind === "pedestrian")
+    );
+  }
+
+  /**
+   * Station-floor passages: grey walkway at footbridge height, with a roof box on the segments OSM
+   * marks `covered=yes`. Baked into the static roof layer before the concourse roofs, so the taller
+   * concourse hides them where it stands in front, as it does in reality.
+   */
+  private drawStationPassages(ctx: CanvasRenderingContext2D, camera: DioramaCamera, palette: ResolvedMapPalette): void {
+    const passages = this.bridges.filter((b) => this.isStationPassage(b));
+    if (passages.length === 0) return;
+    const up = camera.upVector();
+    const lift = (b: ProjectedPoly, z: number): void => {
+      ctx.beginPath();
+      b.pts.forEach((p, i) =>
+        i === 0 ? ctx.moveTo(p[0] + up.ux * z, p[1] + up.uy * z) : ctx.lineTo(p[0] + up.ux * z, p[1] + up.uy * z)
+      );
+    };
+    ctx.save();
+    ctx.lineCap = "round";
+    ctx.lineJoin = "round";
+    ctx.strokeStyle = "rgba(10, 18, 28, 0.22)";
+    ctx.lineWidth = FOOTBRIDGE_WIDTH_M + 3;
+    for (const b of passages) {
+      lift(b, 0);
+      ctx.stroke();
+    }
+    for (const b of passages) {
+      lift(b, FOOTBRIDGE_HEIGHT_M);
+      ctx.strokeStyle = palette.bridgeDeck;
+      ctx.lineWidth = FOOTBRIDGE_WIDTH_M;
+      ctx.stroke();
+      if (!b.covered) continue;
+      // Walls, then the roof slab of the enclosed corridor.
+      ctx.strokeStyle = shade(palette.bridgeDeck, 0.72);
+      for (let z = FOOTBRIDGE_HEIGHT_M + 0.6; z < FOOTBRIDGE_HEIGHT_M + COVERED_PASSAGE_HEIGHT_M; z += 0.6) {
+        lift(b, z);
+        ctx.stroke();
+      }
+      lift(b, FOOTBRIDGE_HEIGHT_M + COVERED_PASSAGE_HEIGHT_M);
+      ctx.strokeStyle = shade(palette.bridgeDeck, 0.9);
+      ctx.stroke();
+    }
+    ctx.restore();
+  }
+
+  /**
+   * True when the old station stands between the viewer and the nearest point of the Seoullo deck
+   * (ground direction toward the viewer from the camera). Cheap: one point and one dot product.
+   */
+  private seoul284InFrontOfDeck(camera: DioramaCamera): boolean {
+    if (!this.replacesSeoul284) return false;
+    const near = this.seoul284DeckPoint;
+    if (!near) return false;
+    const t = camera.towardViewer();
+    return (near[0] - this.seoul284.x) * t.vx + (near[1] - this.seoul284.y) * t.vy < 0;
+  }
+
+  /** Point of the Seoullo centre line nearest the old station, decided once. */
+  private get seoul284DeckPoint(): Pt | null {
+    if (this.seoul284DeckPointCache !== undefined) return this.seoul284DeckPointCache;
+    let best: Pt | null = null;
+    let bestD = Infinity;
+    for (const b of this.bridges) {
+      if (!isSeoulloName(b.name)) continue;
+      for (let i = 1; i < b.pts.length; i++) {
+        const [ax, ay] = b.pts[i - 1];
+        const dx = b.pts[i][0] - ax;
+        const dy = b.pts[i][1] - ay;
+        const l2 = dx * dx + dy * dy;
+        const t = l2 > 0 ? Math.min(1, Math.max(0, ((this.seoul284.x - ax) * dx + (this.seoul284.y - ay) * dy) / l2)) : 0;
+        const p: Pt = [ax + dx * t, ay + dy * t];
+        const d = Math.hypot(p[0] - this.seoul284.x, p[1] - this.seoul284.y);
+        if (d < bestD) {
+          bestD = d;
+          best = p;
+        }
+      }
+    }
+    // Only a deck that actually passes the building matters (the mesh is about 140 m long).
+    this.seoul284DeckPointCache = bestD < 120 ? best : null;
+    return this.seoul284DeckPointCache;
   }
 
   private tracePoly(ctx: CanvasRenderingContext2D, pts: readonly Pt[], closed: boolean): void {
@@ -1081,8 +1217,32 @@ export class UrbanMapLayer {
 const SEOULLO_POT_RIM = "#dcdad3";
 const SEOULLO_PLANTING = "#6e9850";
 const SEOULLO_CANOPY = "#4f8a46";
-/** Saturated LED blue of the night photograph (impression, not a measured colour). */
-const SEOULLO_LED_RGB = "64, 120, 255";
+/**
+ * Saturated LED blue of the night photograph (impression, not a measured colour). Kept a deep
+ * ultramarine so it does not merge with the pale blue-white of the lit tracks.
+ */
+export const SEOULLO_LED_RGB = "52, 86, 255";
+/**
+ * Night LED strokes, in metres. The ring hugs the pot base (SEOULLO_LED.ringOffsetM out from the
+ * wall) and the halo reaches only a quarter metre past it, so rings of pots more than about half a
+ * metre apart stay separate. Pots packed at the 0.3 m minimum gap touch, as the tight clusters do in
+ * the photograph. PR15 used a 2.2 m glow on every ring and both deck edges, which fused the deck
+ * into one neon band.
+ */
+export const SEOULLO_LED = {
+  ringOffsetM: 0.08,
+  ringWidthM: 0.2,
+  ringAlpha: 0.85,
+  haloWidthM: 0.5,
+  haloAlpha: 0.12,
+  edgeWidthM: 0.15,
+  edgeAlpha: 0.3,
+} as const;
+/** Generic footbridge deck: no per-bridge width or height in the map data. */
+const FOOTBRIDGE_WIDTH_M = 6;
+const FOOTBRIDGE_HEIGHT_M = 7;
+/** Wall height of a roofed station passage (impression; OSM gives no height). */
+const COVERED_PASSAGE_HEIGHT_M = 3;
 /** Pot wall height: photographs show knee-to-waist pots; no official figure was found. */
 const POT_HEIGHT_M = 0.9;
 
@@ -1092,9 +1252,14 @@ interface SeoulloPaths {
   canopies: Path2D;
   litRings: Path2D;
   edges: Path2D;
+  branchEdges: Path2D;
 }
 
-function buildSeoulloPaths(planters: readonly SeoulloPlanter[], edges: readonly Pt[][]): SeoulloPaths {
+function buildSeoulloPaths(
+  planters: readonly SeoulloPlanter[],
+  edges: readonly Pt[][],
+  branchEdges: readonly Pt[][]
+): SeoulloPaths {
   const circle = (path: Path2D, x: number, y: number, r: number): void => {
     path.moveTo(x + r, y);
     path.arc(x, y, r, 0, Math.PI * 2);
@@ -1107,11 +1272,14 @@ function buildSeoulloPaths(planters: readonly SeoulloPlanter[], edges: readonly 
     circle(pots, p.x, p.y, p.r);
     circle(soil, p.x, p.y, Math.max(0.2, p.r - 0.18));
     if (p.tree) circle(canopies, p.x, p.y, p.r * 0.95);
-    if (p.lit) circle(litRings, p.x, p.y, p.r + 0.15);
+    if (p.lit) circle(litRings, p.x, p.y, p.r + SEOULLO_LED.ringOffsetM);
   }
-  const edgePath = new Path2D();
-  for (const line of edges) {
-    line.forEach((p, i) => (i === 0 ? edgePath.moveTo(p[0], p[1]) : edgePath.lineTo(p[0], p[1])));
-  }
-  return { pots, soil, canopies, litRings, edges: edgePath };
+  const linePath = (lines: readonly Pt[][]): Path2D => {
+    const path = new Path2D();
+    for (const line of lines) {
+      line.forEach((p, i) => (i === 0 ? path.moveTo(p[0], p[1]) : path.lineTo(p[0], p[1])));
+    }
+    return path;
+  };
+  return { pots, soil, canopies, litRings, edges: linePath(edges), branchEdges: linePath(branchEdges) };
 }
