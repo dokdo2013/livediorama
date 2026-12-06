@@ -2729,12 +2729,12 @@ export class LiveDioramaApp {
         // in the x-ray pass and again on the surface tracks.
         const isBelow = (v: RenderedCorridorVehicle): boolean =>
           (v.level ?? 0) < 0 || levels?.levelFor(v.lineCode)?.kind === "underground";
-        // A surface vehicle standing inside a building (the terminal bays, a shed, a station hall)
-        // belongs under that building's walls and roof, so it is painted before the block pass.
+        // A surface vehicle standing behind or inside a building (the terminal bays, a shed, a
+        // station hall) must be painted before that building, or its image lands on the roof.
         const isSheltered = (v: RenderedCorridorVehicle): boolean => {
           if (isBelow(v)) return false;
           for (const seg of v.carSegments.length > 0 ? v.carSegments : [{ x: v.x, y: v.y }]) {
-            if (urban.underBuilding(seg.x, seg.y)) return true;
+            if (urban.hiddenByBuildings(this.camera, seg.x, seg.y)) return true;
           }
           return false;
         };

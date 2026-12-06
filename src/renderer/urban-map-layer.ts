@@ -4,6 +4,7 @@ import type { ResolvedMapPalette } from "./palette";
 import { pickLocale } from "../i18n";
 import {
   centroid,
+  convexHull,
   estimateBuildingHeight,
   hash01,
   openRing,
@@ -864,6 +865,59 @@ export class UrbanMapLayer {
       if (pointInPolygon(wx, wy, b.pts)) return true;
     }
     return false;
+  }
+
+  /**
+   * True when a nearer building's silhouette covers this ground point on screen.
+   *
+   * A bus standing in a bay behind the terminal is not inside the footprint, but the terminal's
+   * walls stand between it and the camera, so painted afterwards the bus appears on the roof.
+   * The silhouette is the union of the footprint and its roof, tested as a convex hull in screen
+   * space; a building is only considered when it is nearer to the viewer than the point and tall
+   * enough to reach its screen line.
+   */
+  occludedByBuilding(camera: DioramaCamera, wx: number, wy: number, wz = 2): boolean {
+    const target = camera.worldToScreen(wx, wy, wz);
+    const depth = camera.depthOf(wx, wy);
+    const up = camera.upVector();
+    for (const b of this.buildings) {
+      if (b.overTrack || b.canopy) continue;
+      if (b.height < 6) continue;
+      // Only a building nearer to the viewer than the point can stand in front of it.
+      if (camera.depthOf(b.cx, b.cy) <= depth) continue;
+      const reach = Math.sqrt(b.area) * 0.8 + 6;
+      if (Math.abs(wx - b.cx) > reach || Math.abs(wy - b.cy) > reach) continue;
+      const ux = up.ux * b.height;
+      const uy = up.uy * b.height;
+      const hull: Pt[] = [];
+      for (const p of b.pts) {
+        const g = camera.worldToScreen(p[0], p[1], 0);
+        hull.push([g.sx, g.sy]);
+        const r = camera.worldToScreen(p[0] + ux, p[1] + uy, 0);
+        hull.push([r.sx, r.sy]);
+      }
+      let minX = Infinity;
+      let maxX = -Infinity;
+      let minY = Infinity;
+      let maxY = -Infinity;
+      for (const [x, y] of hull) {
+        if (x < minX) minX = x;
+        if (x > maxX) maxX = x;
+        if (y < minY) minY = y;
+        if (y > maxY) maxY = y;
+      }
+      if (target.sx < minX || target.sx > maxX || target.sy < minY || target.sy > maxY) continue;
+      if (pointInPolygon(target.sx, target.sy, convexHull(hull))) return true;
+    }
+    return false;
+  }
+
+  /**
+   * True when a vehicle at this point must be painted before the building layer: it stands inside
+   * a building, or a nearer building's silhouette covers it.
+   */
+  hiddenByBuildings(camera: DioramaCamera, wx: number, wy: number): boolean {
+    return this.underBuilding(wx, wy) || this.occludedByBuilding(camera, wx, wy);
   }
 
   /** What map feature (platform, bus stop, building) is under a screen point. */

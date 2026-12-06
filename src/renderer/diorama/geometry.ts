@@ -40,6 +40,32 @@ export function pointInPolygon(x: number, y: number, pts: readonly Pt[]): boolea
   return inside;
 }
 
+/**
+ * Convex hull (monotone chain) of screen-space points. A building seen at a tilt projects to the
+ * union of its footprint and its roof, whose hull is a good enough silhouette for "is this vehicle
+ * hidden behind that wall" and cannot fold on the ring itself.
+ */
+export function convexHull(points: readonly Pt[]): Pt[] {
+  const pts = [...points].sort((a, b) => a[0] - b[0] || a[1] - b[1]);
+  if (pts.length < 3) return pts;
+  const cross = (o: Pt, a: Pt, b: Pt): number =>
+    (a[0] - o[0]) * (b[1] - o[1]) - (a[1] - o[1]) * (b[0] - o[0]);
+  const lower: Pt[] = [];
+  for (const p of pts) {
+    while (lower.length >= 2 && cross(lower[lower.length - 2], lower[lower.length - 1], p) <= 0) lower.pop();
+    lower.push(p);
+  }
+  const upper: Pt[] = [];
+  for (let i = pts.length - 1; i >= 0; i--) {
+    const p = pts[i];
+    while (upper.length >= 2 && cross(upper[upper.length - 2], upper[upper.length - 1], p) <= 0) upper.pop();
+    upper.push(p);
+  }
+  lower.pop();
+  upper.pop();
+  return lower.concat(upper);
+}
+
 /** Deterministic 0..1 value from integer-ish inputs (stable across reloads). */
 export function hash01(a: number, b = 0): number {
   let h = (Math.imul(Math.round(a * 13) | 0, 374761393) + Math.imul(Math.round(b * 13) | 0, 668265263)) | 0;
