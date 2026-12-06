@@ -4,10 +4,12 @@ Evidence (docs/fidelity/istanbul-airport.md):
 - 90 m overall: iGA press release (2016-10-28) and OSM way 572703385 height=90; 17 floors (Airport Technology).
 - Tulip-inspired, aerodynamic form by Pininfarina + AECOM; white milled glass-fibre reinforced concrete
   cladding (Interior Design, 2018-11-12).
-- Silhouette measured on Commons "Istanbul airport tower.jpg" (sky/tower pixel runs per row, ~12 px/m):
-  slender white stem (~6 m) to ~27 m, petals swelling to ~18 m across at ~50 m (the bud), a waist of
-  ~12 m at 60-68 m, a short trumpet flare at ~71 m, then a grey equipment ring, two dark-blue glazed
-  tiers separated by a white eave, a white roof disc and a small antenna deck up to 90 m.
+- Silhouette from Commons "Istanbul airport tower.jpg" / "Tower of Istanbul Airport.jpg": a sturdy white stem
+  (~55-60 % of the top width) rising almost straight to ~45 m, then flaring like a tulip / trumpet to its widest
+  lip directly under the cab (~72 m), with twisted petal ribs running up the flare. On it: grey equipment ring,
+  two dark-blue glazed tiers separated by a white eave, a white roof disc and an antenna deck up to 90 m.
+  (PR #34 reviews 1-2 rejected a first cut with a mid-height bulb and a thin stick stem: the bluish shadow side
+  of the stem had been counted as sky in the per-row pixel profile.)
 Widths, ring heights, petal count and twist are photo estimates, not drawings. Axes: +X east, +Y north, +Z up.
 """
 import math
@@ -15,8 +17,8 @@ from ldm import Model
 
 N = 20
 # (z, radius of the concrete core/body) from the photo profile; metres. Ends in the trumpet flare.
-BODY = [(0, 3.0), (12, 2.9), (24, 3.0), (31, 4.2), (40, 7.0), (48, 8.6), (54, 8.7),
-        (60, 7.2), (66, 6.1), (69.5, 6.4), (72, 7.4)]
+BODY = [(0, 4.6), (8, 4.3), (20, 4.2), (34, 4.3), (44, 4.6), (52, 5.2), (58, 5.9),
+        (63, 6.7), (67, 7.5), (70, 8.2), (72, 8.5)]
 
 
 def body_r(z):
@@ -28,14 +30,20 @@ def body_r(z):
     return BODY[-1][1]
 
 
+def lean(z):
+    """The flare and cab sit slightly off the stem axis (cantilevered lip on one side in the photos)."""
+    return 0.0 if z <= 44 else min(1.0, (z - 44) / 28) ** 2 * 1.0
+
+
 def ring(z, r, n=N, phase=0.0):
-    return [(r * math.cos(phase + i * math.tau / n), r * math.sin(phase + i * math.tau / n), z) for i in range(n)]
+    dx = lean(z)
+    return [(dx + r * math.cos(phase + i * math.tau / n), r * math.sin(phase + i * math.tau / n), z) for i in range(n)]
 
 
 def build():
     m = Model('landmark-ist-tower', [
-        ('shaft', '#eeede9', 'solid'),    # white GFRC core (photo #d2cfce-#dad8d7 under overcast sky)
-        ('petal', '#f7f6f3', 'solid'),    # brighter white fins
+        ('shaft', '#fbfaf7', 'solid'),    # white GFRC core (photo #d2cfce-#dad8d7 under overcast sky)
+        ('petal', '#ffffff', 'solid'),    # brighter white fins
         ('cab', '#8a878d', 'solid'),      # grey equipment rings under / between the glazing (#8a878d sample)
         ('glass', '#2d4866', 'glass'),    # cab glazing (#284667-#2d4866 samples)
         ('roof', '#f4f3f0', 'solid'),     # white eave, roof disc
@@ -44,28 +52,29 @@ def build():
     # Core body: stem, swelling bud, waist and the trumpet flare that carries the cab.
     m.loft('shaft', [ring(z, r) for z, r in BODY])
 
-    # Six aerodynamic petals wrap the bud with a gentle twist and end flush with the flare lip.
+    # Six twisted petal ribs climb the stem and spread over the flare, ending flush with the lip.
     petals, steps = 6, 10
     for k in range(petals):
         a0 = k * math.tau / petals
         secs = []
         for s in range(steps + 1):
             t = s / steps
-            z = 27 + t * (72 - 27)
-            a = a0 + 0.55 * t                   # ~32 degrees of twist over the bud
-            r = body_r(z) + 0.4
-            half = 0.22 + 0.18 * math.sin(math.pi * t)
-            th = 0.35 + 0.35 * math.sin(math.pi * t)
+            z = 18 + t * (72 - 18)
+            a = a0 + 0.7 * t                    # ~40 degrees of twist over the height
+            r = body_r(z) + 0.25
+            half = 0.10 + 0.22 * t              # ribs widen as the flare opens
+            th = 0.30 + 0.25 * t
+            dx = lean(z)
             sec = []
             for da, dr in ((-half, 0.0), (half, 0.0), (half * 0.8, th), (-half * 0.8, th)):
                 rr = r + dr
-                sec.append((rr * math.cos(a + da), rr * math.sin(a + da), z))
+                sec.append((dx + rr * math.cos(a + da), rr * math.sin(a + da), z))
             secs.append(sec)
         m.loft('petal', secs)
 
     # Cab stack on the flare: equipment ring, lower glazed tier, white eave, grey band,
     # upper glazed tier (outward-sloped), roof disc, antenna deck and mast.
-    m.loft('cab', [ring(72, 7.3), ring(72.6, 6.7), ring(74, 6.6)])
+    m.loft('cab', [ring(72, 8.4), ring(72.8, 7.0), ring(74, 6.8)])
     m.loft('glass', [ring(74, 6.2, 16), ring(78.6, 6.8, 16)], smooth=False)
     m.loft('roof', [ring(78.6, 7.7), ring(79.4, 7.7), ring(79.6, 6.4)])
     m.loft('cab', [ring(79.6, 6.4), ring(82, 6.3)])
@@ -75,12 +84,12 @@ def build():
     for z0, z1, r0, r1 in ((74, 78.6, 6.22, 6.82), (82, 86, 5.72, 6.42)):
         for i in range(12):
             a = i * math.tau / 12
-            m.cyl('seams', (r0 * math.cos(a), r0 * math.sin(a), z0), (r1 * math.cos(a), r1 * math.sin(a), z1), .08, seg=3)
+            m.cyl('seams', (lean(z0) + r0 * math.cos(a), r0 * math.sin(a), z0), (lean(z1) + r1 * math.cos(a), r1 * math.sin(a), z1), .08, seg=3)
     # Floor joints on the stem and bud (17 floors, approximate rhythm).
     for z in (14, 28, 42, 56, 66):
         r = body_r(z) * 1.004
         m.loft('seams', [ring(z, r), ring(z + .25, r)], cap_start=False, cap_end=False)
-    m.cyl('seams', (0, 0, 88.2), (0, 0, 90), .16, .06, seg=6)
+    m.cyl('seams', (lean(88.2), 0, 88.2), (lean(90), 0, 90), .16, .06, seg=6)
 
     m.export({'class': 'landmark', 'height': 90, 'heightApproximate': False,
               'sources': ['https://www.igairport.aero/en/media-center/press-releases/istanbul-new-airport-atc-tower-breaks-ground/',
