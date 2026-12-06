@@ -260,6 +260,8 @@ export const ko: Record<MessageKey, string> = {
   zoneDxbRunways: "12/30 평행 활주로",
   zoneGruTerminals: "과룰류스 1~3터미널",
   zoneGruRunways: "10L/28R · 10R/28L 평행 활주로",
+  zoneIstTerminal: "이스탄불 터미널 · A~G 탑승동",
+  zoneIstRunways: "16/34 · 17/35 · 18/36 활주로",
   zoneSgPasirPanjang: "파시르판장 터미널",
   zoneSgKeppel: "케펠 · 브라니 부두",
   zoneSgStrait: "싱가포르 해협 주항로",

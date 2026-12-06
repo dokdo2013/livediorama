@@ -335,6 +335,41 @@ export const AE_DUBAI: RegionStyle = {
   },
 };
 
+/**
+ * Istanbul airport approaches (O-7 / airport motorway). Yellow city taxis are the well-known Istanbul
+ * colour; coaches and vans stay unbranded because operator liveries were not verified for this pack.
+ */
+export const TR_ISTANBUL: RegionStyle = {
+  id: "tr-istanbul",
+  demand: URBAN_DEMAND,
+  label: ["Istanbul, Türkiye", "튀르키예 이스탄불"],
+  driveSide: "right",
+  streetMix: [
+    ...privateCars(66),
+    { kind: "taxi", color: "#F4C21B", label: ["Istanbul yellow taxi", "이스탄불 노란 택시"], share: 12 },
+    { kind: "bus", color: "#F3F4F6", label: ["Airport coach", "공항 버스"], share: 8 },
+    { kind: "van", color: "#F2F1EC", label: ["Airport shuttle van", "공항 셔틀 밴"], share: 7 },
+    { kind: "truck", color: "#E6E2DA", label: ["Cargo truck", "화물 트럭"], share: 7 },
+  ],
+  heavyMix: [
+    ...privateCars(60),
+    { kind: "taxi", color: "#F4C21B", label: ["Istanbul yellow taxi", "이스탄불 노란 택시"], share: 8 },
+    { kind: "bus", color: "#F3F4F6", label: ["Airport coach", "공항 버스"], share: 8 },
+    ...BOX_TRUCKS.map((v) => ({ ...v, share: 4 })),
+    { kind: "tanker", color: "#C9CCD1", label: ["Fuel tanker", "연료 탱크로리"], share: 6 },
+  ],
+  road: { centerLine: "#FFFFFF", laneLine: "#FFFFFF", crosswalks: true },
+  roofs: {
+    tints: [
+      { color: "#B8664D", share: 0.30 },
+      { color: "#9AA0A6", share: 0.30 },
+    ],
+    tankShare: 0.10,
+    tankColors: ["#D9DDE1"],
+    apartmentNumbers: false,
+  },
+};
+
 export const SG_SINGAPORE: RegionStyle = {
   id: "sg-singapore",
   demand: URBAN_DEMAND,
@@ -640,6 +675,7 @@ export const REGION_STYLES: Record<string, RegionStyle> = {
   [GB_LONDON.id]: GB_LONDON,
   [AE_DUBAI.id]: AE_DUBAI,
   [SG_SINGAPORE.id]: SG_SINGAPORE,
+  [TR_ISTANBUL.id]: TR_ISTANBUL,
   [CH_ZURICH.id]: CH_ZURICH,
   [US_NYC.id]: US_NYC,
   [PA_PANAMA.id]: PA_PANAMA,

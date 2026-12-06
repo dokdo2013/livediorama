@@ -935,6 +935,30 @@ export const SHANGHAI_YANGSHAN_SCENE: SceneManifest = {
   defaultZoneKey: "zoneYangshanPhase4",
 };
 
+/**
+ * Istanbul Airport (LTFM / IST): OSM airfield with all mapped runways, the single Grimshaw terminal and
+ * the Pininfarina/AECOM tulip tower. Shared live ADS-B only, never a generated flight schedule.
+ * Evidence: docs/fidelity/istanbul-airport.md.
+ */
+export const ISTANBUL_AIRPORT_SCENE: SceneManifest = {
+  id: "istanbul-airport", region: "tr-istanbul", domain: "aviation", countryCode: "TR",
+  code: "LTFM · IST", nameEn: "Istanbul Airport", nameKo: "이스탄불 공항",
+  shortEn: "Istanbul IST", shortKo: "이스탄불공항",
+  bbox: { minLat: 41.240, minLon: 28.690, maxLat: 41.310, maxLon: 28.815 },
+  aisBbox: { minLat: 41.240, minLon: 28.690, maxLat: 41.310, maxLon: 28.815 },
+  defaultCenter: { lon: 28.731, lat: 41.2715 }, defaultZoomScale: 0.62,
+  view: { headingDeg: 300, tiltDeg: 45 }, weatherStation: "LTFM",
+  mapUrl: "/scenes/istanbul-airport/data/map-osm.json",
+  sampleReplayUrl: "/scenes/istanbul-airport/data/sample-flights.json",
+  sampleFlightsUrl: "/scenes/istanbul-airport/data/sample-flights.json",
+  channelCoords: [], containerYards: [],
+  zones: [
+    { key: "zoneIstTerminal", lon: 28.7426, lat: 41.2632, radiusM: 1500 },
+    { key: "zoneIstRunways", lon: 28.7175, lat: 41.2815, radiusM: 3200 },
+  ],
+  defaultZoneKey: "zoneIstTerminal",
+};
+
 export const LONDON_ST_PANCRAS_SCENE: SceneManifest = {
   id: "london-st-pancras",
   region: "gb-london",
@@ -1000,6 +1024,7 @@ export const SCENE_MAP = {
   "hong-kong-port": HONG_KONG_PORT_SCENE,
   "london-st-pancras": LONDON_ST_PANCRAS_SCENE,
   "shanghai-yangshan": SHANGHAI_YANGSHAN_SCENE,
+  "istanbul-airport": ISTANBUL_AIRPORT_SCENE,
 } as const satisfies Record<LiveSceneId, SceneManifest>;
 
 export const SCENE_LIST: readonly SceneManifest[] = Object.values(SCENE_MAP);
@@ -1478,7 +1503,7 @@ export const GLOBAL_SCENE_CATALOG: readonly GlobalSceneCatalogEntry[] = [
   {
     id: "istanbul-airport",
     domain: "aviation",
-    status: "blueprint",
+    status: "live",
     countryCode: "TR",
     code: "LTFM · IST",
     nameEn: "Istanbul Airport",
@@ -1486,8 +1511,8 @@ export const GLOBAL_SCENE_CATALOG: readonly GlobalSceneCatalogEntry[] = [
     shortEn: "Istanbul IST",
     shortKo: "이스탄불공항",
     coords: { lon: 28.7519, lat: 41.2753 },
-    summaryEn: "Mega Eurasian hub linking Europe, Asia, and Africa across five parallel Black Sea runways.",
-    summaryKo: "유럽·아시아·아프리카를 잇는 흑해 연안 5중 평행 활주로 초대형 허브 설계도.",
+    summaryEn: "Mega Eurasian hub by the Black Sea: parallel runways, one vast terminal and the tulip control tower.",
+    summaryKo: "유럽·아시아·아프리카를 잇는 흑해 연안 평행 활주로와 튤립 관제탑의 초대형 허브 디오라마.",
     feeds: ["adsb.fi / OpenSky ADS-B", "NOAA METAR (LTFM)"],
     verticalLayers: ["Mega Terminal Aprons", "Runways 16/34 & 17/35 & 18/36"],
   },

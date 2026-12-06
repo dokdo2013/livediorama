@@ -24,6 +24,10 @@ export const AIRLINE_LIVERIES = {
   LA: livery("#F4F4F6", "#1B0088", "#E8114B", 15), // LATAM: white body, indigo fin, coral bands
   G3: livery("#F4F4F4", "#F26A21", "#D9DBDE", 16), // GOL: orange fin, grey/white leading-edge wedge
   AD: { ...livery("#F5F5F5", "#0B1B5E", "#1FB5D8", 17), belly: "#0B1B5E", engine: "#14246E" }, // Azul navy belly, mosaic
+  // Istanbul (docs/fidelity/istanbul-airport.md). Colours: Commons logo SVG fills + IST/STN/HAJ photos.
+  TK: livery("#FFFFFF", "#C70A0C", "#FFFFFF", 18), // red fin, white disc with red wild-goose cue (not exact logo)
+  PC: livery("#ECECE8", "#F2A900", "#E31F26", 19), // Pegasus yellow-orange fin fading to red, horse not drawn
+  VF: livery("#FFFFFF", "#002554", "#008FDA", 20), // AJet navy fin with bright blue "A" mark cue
 } satisfies Record<string, AirlineLivery>;
 export type AirlineId = keyof typeof AIRLINE_LIVERIES;
 const IDENTITIES: Array<[AirlineId, RegExp, RegExp]> = [
@@ -35,6 +39,7 @@ const IDENTITIES: Array<[AirlineId, RegExp, RegExp]> = [
   // LATAM group AOCs (Brasil TAM, Chile LAN, Peru LPE, Ecuador LNE, Express LXP, Paraguay LAP, cargo LTG/LCO).
   ["LA", /^(TAM|LAN|LPE|LNE|LXP|LAP|LTG|LCO)\d/, /latam|^tam linhas/], ["G3", /^GLO\d/, /^gol\b|gol linhas|gol transportes/],
   ["AD", /^AZU\d/, /^azul\b|azul linhas|azul brazilian/],
+  ["VF", /^TKJ/, /^ajet|anadolujet/], ["TK", /^THY/, /turkish airlines|turkish cargo|^thy$/], ["PC", /^PGT/, /pegasus/],
 ];
 export function identifyAirline(callsign: string, airline = ""): AirlineId | undefined {
   return IDENTITIES.find(([, prefix, name]) => prefix.test(callsign.trim().toUpperCase()) || name.test(airline.toLowerCase()))?.[0];
@@ -44,6 +49,10 @@ export const AIRPORT_LIVERY_PROFILES = {
   // T2 domestic GOL / LATAM and LATAM long-haul at T3 hold the jet-bridge stands; Azul is mostly T1 (no bridges).
   gru: ["LA", "G3", "LA", "G3", "AD"],
   fra: ["LH", "LH_CLASSIC"], dxb: ["EK"], lhr: ["BA"], sfo: ["UA", "DL", "AA", "KE", "NH"],
+  // IST is the Turkish Airlines hub; AJet (TK subsidiary, bases SAW/ESB/AYT) flies some IST routes.
+  // Pegasus is SAW-centred, so it is identified for live traffic but not parked on IST stands.
+  // Weighting is hub identity, not measured traffic share.
+  ist: ["TK", "TK", "TK", "TK", "TK", "VF"],
   eu: ["AF", "LH", "BA"], me: ["EK"], global: ["UA", "BA", "AF", "NH", "KE"],
 } as const satisfies Record<string, readonly AirlineId[]>;
 export type AirportLiveryProfile = keyof typeof AIRPORT_LIVERY_PROFILES;
@@ -51,6 +60,7 @@ export const SCENE_LIVERY_PROFILES: Record<string, AirportLiveryProfile> = {
   "sao-paulo-gru": "gru",
   "singapore-changi": "sin", "incheon-airport": "icn", "tokyo-haneda": "hnd", "new-york-jfk": "jfk", "paris-cdg": "cdg",
   "frankfurt-airport": "fra", "dubai-airport": "dxb", "london-heathrow": "lhr", "san-francisco-airport": "sfo",
+  "istanbul-airport": "ist",
 };
 export function standLivery(profile: AirportLiveryProfile, seed: number): AirlineLivery {
   const ids = AIRPORT_LIVERY_PROFILES[profile];
@@ -78,6 +88,16 @@ export function drawTailPattern(ctx: CanvasRenderingContext2D, pattern: number, 
       const cx = .45 + ((i * 7) % 6) * .07, cy = .3 + ((i * 5) % 4) * .065;
       ctx.fillStyle = tiles[i % tiles.length]; ctx.fillRect(w * cx, h * cy, w * .058, h * .055);
     }
+  } else if (pattern === 18) { // TK white disc, red goose cue
+    ctx.fillStyle = "#FFFFFF"; ctx.beginPath(); ctx.ellipse(w * .5, h * .5, w * .26, h * .36, 0, 0, Math.PI * 2); ctx.fill();
+    ctx.fillStyle = base; ctx.beginPath(); ctx.moveTo(w * .34, h * .64); ctx.lineTo(w * .66, h * .3);
+    ctx.lineTo(w * .58, h * .5); ctx.lineTo(w * .44, h * .7); ctx.closePath(); ctx.fill();
+  } else if (pattern === 19) { // Pegasus yellow to red sweep
+    ctx.fillStyle = "#F07D00"; ctx.fillRect(0, h * .45, w, h * .55);
+    ctx.fillStyle = accent; ctx.fillRect(0, h * .75, w, h * .25);
+  } else if (pattern === 20) { // AJet blue A cue
+    ctx.beginPath(); ctx.moveTo(w * .3, h * .8); ctx.lineTo(w * .52, h * .2); ctx.lineTo(w * .74, h * .8);
+    ctx.lineTo(w * .62, h * .8); ctx.lineTo(w * .52, h * .48); ctx.lineTo(w * .42, h * .8); ctx.closePath(); ctx.fill();
   } else if ([1, 5, 8, 12].includes(pattern)) {
     ctx.beginPath(); ctx.ellipse(w * .52, h * .5, w * .24, h * .35, 0, 0, Math.PI * 2); ctx.fill();
     ctx.fillStyle = base; ctx.fillRect(w * .32, h * .46, w * .4, h * .09);
