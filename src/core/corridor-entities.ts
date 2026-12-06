@@ -148,7 +148,7 @@ export class CorridorEntityStore {
     const g1 = ct.seed.track[seg + 1] ?? g0;
     const lon = g0[0] + (g1[0] - g0[0]) * f;
     const lat = g0[1] + (g1[1] - g0[1]) * f;
-    const heading = bearingDegrees(g0[0], g0[1], g1[0], g1[1]);
+    const heading = bearingDegrees(g0[0], g0[1], g1[0], g1[1]) ?? 0;
 
     return { x, y, lon, lat, heading };
   }
