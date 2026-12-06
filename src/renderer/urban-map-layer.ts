@@ -199,6 +199,12 @@ export class UrbanMapLayer {
   private readonly crosswalks: Crosswalk[];
   private readonly busStops: ProjectedPoint[];
   private overTrackCount = 0;
+  /**
+   * True when the apartment blocks in this scene carry their own OSM block name (Seoul's
+   * "101동" and up). The invented hash numbers are then switched off so a real block name is not
+   * covered by a made-up number.
+   */
+  private readonly buildingsCarryBlockNames: boolean;
   /** Roads and road bridges joined into drivable chains for the ambient traffic layer. */
   readonly roadChains: Chain[];
   /** Placement of the baked old-station landmark, in scene metres. */
@@ -307,6 +313,10 @@ export class UrbanMapLayer {
         };
       });
     this.replacesSeoul284 = this.buildings.some((b) => b.replaced);
+    // A block number painted by hand on a slab whose real OSM name is already "101동" is noise.
+    // When the scene carries several named apartment blocks, the invented numbers stay off.
+    this.buildingsCarryBlockNames =
+      this.buildings.filter((b) => /^\d+동$/.test((b.name ?? "").trim())).length >= 3;
     // `building:part` volumes draw with their parent building, not as free-standing blocks:
     // a part caps its shell so a setback or crown is not covered by a neighbouring wall.
     // Parts keep their own height; nothing is added to the parent height.
@@ -591,10 +601,13 @@ export class UrbanMapLayer {
 
     ctx.restore();
 
-    // Apartment block numbers stay upright, so they are drawn in screen space
-    if (part !== "ground" && camera.zoom >= 0.85) {
+    // Apartment block numbers stay upright, so they are drawn in screen space. A scene whose
+    // buildings carry real names must not also get invented numbers: Seoul's apartment blocks are
+    // named "101동" and up, so a hash number on every slab would collide with the real ones and
+    // flood the frame (the pill labels below already carry the block name).
+    if (part !== "ground" && camera.zoom >= 0.85 && !this.buildingsCarryBlockNames) {
       for (const b of this.buildings) {
-        if (b.canopy) continue;
+        if (b.canopy || b.name) continue;
         if (part === "blocks" && b.overTrack) continue;
         if (part === "roofs" && !b.overTrack) continue;
         drawApartmentNumber(ctx, camera, this.region, { ring: b.pts, cx: b.cx, cy: b.cy, area: b.area, h: b.height, kind: b.kind }, b.height, palette.night);
@@ -832,6 +845,25 @@ export class UrbanMapLayer {
   /** Underground and surface tracks with their names, for the station levels view. */
   get levelTracks(): Array<{ pts: Pt[]; name: string }> {
     return this.subwayTracks.map((t) => ({ pts: t.pts, name: t.name }));
+  }
+
+  /**
+   * True when a ground point lies inside a building tall enough to hide a vehicle standing there.
+   *
+   * Surface vehicles are painted after the baked building layer, so a bus in the bays under a
+   * terminal, or a train inside a shed, was drawn on top of that building's roof. The caller draws
+   * these vehicles in the pass *before* the buildings instead, so the building covers them.
+   * Over-track concourses are excluded: they are painted after the trains on purpose.
+   */
+  underBuilding(wx: number, wy: number, minHeightM = 6): boolean {
+    for (const b of this.buildings) {
+      if (b.overTrack || b.canopy) continue;
+      if (b.height < minHeightM) continue;
+      const reach = Math.sqrt(b.area) * 0.75 + 4;
+      if (Math.abs(wx - b.cx) > reach || Math.abs(wy - b.cy) > reach) continue;
+      if (pointInPolygon(wx, wy, b.pts)) return true;
+    }
+    return false;
   }
 
   /** What map feature (platform, bus stop, building) is under a screen point. */

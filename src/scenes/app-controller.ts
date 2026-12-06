@@ -2723,22 +2723,47 @@ export class LiveDioramaApp {
         const levels = this.levels;
         levels?.update(dtSec, prefersReducedMotion);
         const pulled = Boolean(levels?.active);
+        // Below ground is decided by the vehicle's own level first, and only then by the scene's
+        // level registry. Using the registry alone left any train whose line code did not match a
+        // level regex in the surface pass as well, so an underground train was painted twice: once
+        // in the x-ray pass and again on the surface tracks.
         const isBelow = (v: RenderedCorridorVehicle): boolean =>
-          levels?.levelFor(v.lineCode)?.kind === "underground";
+          (v.level ?? 0) < 0 || levels?.levelFor(v.lineCode)?.kind === "underground";
+        // A surface vehicle standing inside a building (the terminal bays, a shed, a station hall)
+        // belongs under that building's walls and roof, so it is painted before the block pass.
+        const isSheltered = (v: RenderedCorridorVehicle): boolean => {
+          if (isBelow(v)) return false;
+          for (const seg of v.carSegments.length > 0 ? v.carSegments : [{ x: v.x, y: v.y }]) {
+            if (urban.underBuilding(seg.x, seg.y)) return true;
+          }
+          return false;
+        };
         // Underground trains show through open ground only; buildings cover them.
         if (!pulled) {
           this.corridorRenderer.draw(this.ctx, this.camera, corridors, palette, {
             selectedId: this.selectedId,
             hoveredId: this.hoveredId,
             nowSec,
-            only: (v) => (v.level ?? 0) < 0,
+            only: isBelow,
+            skipLabels: true,
+          });
+        }
+        // Sheltered surface vehicles go before the buildings so the walls and roof cover them.
+        const shelteredCount = corridors.filter((v) => isSheltered(v)).length;
+        if (shelteredCount > 0) {
+          this.corridorRenderer.draw(this.ctx, this.camera, corridors, palette, {
+            selectedId: this.selectedId,
+            hoveredId: this.hoveredId,
+            nowSec,
+            only: isSheltered,
+            append: !pulled,
             skipLabels: true,
           });
         }
         this.blockLayer.draw(this.ctx, this.camera, this.dpr, staticKey, nowMs, (bakeCtx, bakeCamera) =>
           urban.drawStatic(bakeCtx, bakeCamera, palette, cast, "blocks")
         );
-        const surfaceOnly = pulled ? (v: RenderedCorridorVehicle) => !isBelow(v) : (v: RenderedCorridorVehicle) => (v.level ?? 0) >= 0;
+        const surfaceOnly = (v: RenderedCorridorVehicle) => !isBelow(v) && !isSheltered(v);
         const roofs = urban.hasOverTrackRoofs;
         this.corridorRenderer.draw(this.ctx, this.camera, corridors, palette, {
           selectedId: this.selectedId,
@@ -2787,6 +2812,10 @@ export class LiveDioramaApp {
           nowSec,
           append: true,
           labelsOnly: true,
+          // A below-ground train is an x-ray under the city, so its chip belongs to the levels
+          // view. Drawing it here (with no `only` filter) floated "Boarding" chips over buildings
+          // for trains that are not visible on the surface at all.
+          only: (v) => pulled || !isBelow(v) || v.id === this.selectedId || v.id === this.hoveredId,
           avoid: urban.lastLandmarkLabelRects,
           // Labels are canvas pixels in CSS units, so the HUD rects are used as-is and a
           // chip is nudged out from behind the side panels and the bottom bar.
