@@ -320,6 +320,8 @@ export interface OsmMapData {
     buildings: OsmPolygon[];
     cranes: OsmCrane[];
     seamarks: OsmSeamark[];
+    /** Main-road tunnels (portal to portal), drawn as a faint covered alignment. Optional. */
+    tunnels?: OsmPolygon[];
   };
 }
 
@@ -335,6 +337,10 @@ export interface ContainerYardSeed {
   cols: number;
   rows: number;
   ang: number;
+  /** Stack spacing along the seed's x and y axes in metres (default 34 x 18). */
+  pitch?: [number, number];
+  /** Footprint of one stack (or one block bay) in metres (default 26 x 11). */
+  stack?: [number, number];
 }
 
 export interface BridgeSpanConfig {

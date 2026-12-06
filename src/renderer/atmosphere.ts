@@ -35,7 +35,9 @@ export function parseWeatherPhenomena(
   weather: HarborWeather | null,
   overrideWx?: string | null
 ): WeatherPhenomena {
-  const combined = `${overrideWx ?? ""} ${weather?.wx ?? ""}`.toUpperCase().trim();
+  // A clear-sky override (?wx=CLR) replaces the live report instead of being added to it.
+  const clear = /^(CLR|SKC|NSC|NSW|CAVOK)$/i.test((overrideWx ?? "").trim());
+  const combined = (clear ? "" : `${overrideWx ?? ""} ${weather?.wx ?? ""}`).toUpperCase().trim();
   const tokens = combined.split(/\s+/).filter(Boolean);
 
   let snow: WeatherPhenomena["snow"] = "none";
@@ -118,16 +120,11 @@ export class AtmosphereLayer {
     const reduced = Boolean(opts?.reducedMotion);
     const windKt = weather?.windKt ?? 6;
 
-    // 1. Soft atmospheric clouds / fog veil
+    // 1. Soft rain/snow clouds. Not in clear air or mist: there the screen-fixed ellipses read as
+    //    pale stains on open water; mist is the veil and the soft bands below.
     ctx.save();
-    const cloudAlpha = phen.fog
-      ? 0.22
-      : phen.snow !== "none" || phen.rain !== "none"
-        ? 0.15
-        : palette.night > 0.5
-          ? 0.04
-          : 0.035;
-    for (const c of this.clouds) {
+    const cloudAlpha = phen.snow !== "none" || phen.rain !== "none" ? 0.15 : 0;
+    for (const c of cloudAlpha > 0 ? this.clouds : []) {
       const cx = (((c.x + nowSec * c.speed) % 1.3) - 0.15) * w;
       const cy = c.y * h;
       const g = ctx.createRadialGradient(cx, cy, 10, cx, cy, c.rx);

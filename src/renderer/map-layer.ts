@@ -164,6 +164,9 @@ export class HarborMapLayer {
   readonly railChains: Chain[];
   readonly trees: Tree[];
   readonly streetLamps: Pt[];
+  /** Deck lights of the elevated roads and bridges (x, y on the ground, z deck height in metres). */
+  readonly deckLamps: Array<{ x: number; y: number; z: number }>;
+  readonly tunnels: ProjectedPoly[];
   readonly tallBeacons: Array<{ x: number; y: number; h: number; phase: number }>;
   readonly beamLights: Array<{ x: number; y: number; color: string; phase: number }>;
   readonly seamarks: ProjectedSeamark[];
@@ -222,6 +225,7 @@ export class HarborMapLayer {
     this.bridges = mapLayer(L.bridges);
     this.railways = mapLayer(L.railways);
     this.buildings = mapLayer(L.buildings);
+    this.tunnels = mapLayer(L.tunnels);
 
     this.buildingPrisms = [];
     (L.buildings ?? []).forEach((b, i) => {
@@ -285,19 +289,27 @@ export class HarborMapLayer {
 
     this.containerStacks = [];
     this.stackPrisms = [];
-    this.yardLights = scene.containerYards.map((ys) => {
+    // One floodlight pool per yard area: seeds that sit inside an existing pool add none, so a
+    // terminal mapped as many small block seeds is not lit many times over.
+    this.yardLights = [];
+    for (const ys of scene.containerYards) {
       const o = projection.lonLatToWorld(ys.lon, ys.lat);
-      return { x: o.x, y: o.y, r: Math.max(ys.cols * 34, ys.rows * 18) * 0.75 + 60 };
-    });
+      const [px, py] = ys.pitch ?? [34, 18];
+      const r = Math.max(ys.cols * px, ys.rows * py) * 0.75 + 60;
+      if (this.yardLights.some((l) => Math.hypot(l.x - o.x, l.y - o.y) < Math.min(l.r, r) * 0.6)) continue;
+      this.yardLights.push({ x: o.x, y: o.y, r });
+    }
     scene.containerYards.forEach((ys, si) => {
       const origin = projection.lonLatToWorld(ys.lon, ys.lat);
       const cos = Math.cos(ys.ang);
       const sin = Math.sin(ys.ang);
+      const [px, py] = ys.pitch ?? [34, 18];
+      const [hl, hw] = (ys.stack ?? [26, 11]).map((v) => v / 2);
       for (let r = 0; r < ys.rows; r++) {
         for (let c = 0; c < ys.cols; c++) {
           if ((r + c + si) % 5 === 0) continue;
-          const lx = (c - ys.cols / 2) * 34;
-          const ly = (r - ys.rows / 2) * 18;
+          const lx = (c - ys.cols / 2) * px;
+          const ly = (r - ys.rows / 2) * py;
           const sx = origin.x + lx * cos - ly * sin;
           const sy = origin.y + lx * sin + ly * cos;
           const color = TEU_COLORS[(r * 7 + c * 3 + si) % TEU_COLORS.length];
@@ -306,10 +318,10 @@ export class HarborMapLayer {
             sx + ux * cos - uy * sin,
             sy + ux * sin + uy * cos,
           ];
-          const ring: Pt[] = [corner(-13, -5.5), corner(13, -5.5), corner(13, 5.5), corner(-13, 5.5)];
+          const ring: Pt[] = [corner(-hl, -hw), corner(hl, -hw), corner(hl, hw), corner(-hl, hw)];
           if (signedArea(ring) < 0) ring.reverse();
           const tiers = 1 + Math.floor(hash01(sx, sy) * 4);
-          this.stackPrisms.push({ ring, cx: sx, cy: sy, area: 286, h: tiers * 4.6, color });
+          this.stackPrisms.push({ ring, cx: sx, cy: sy, area: 4 * hl * hw, h: tiers * 4.6, color });
         }
       }
     });
@@ -385,6 +397,24 @@ export class HarborMapLayer {
         if (chain.cum[v] < next || chain.z[v] > 0.5) continue;
         next = chain.cum[v] + 55;
         this.streetLamps.push(flip ? side[v] : other[v]);
+        flip = !flip;
+      }
+    }
+
+    // Deck lights on the raised parts of the road chains, every 60 m, alternating sides.
+    this.deckLamps = [];
+    for (const chain of this.roadChains) {
+      if (this.deckLamps.length > 900) break;
+      const half = ROAD_WIDTH_M(chain.kind) / 2;
+      const left = offsetPolyline(chain.pts, half);
+      const right = offsetPolyline(chain.pts, -half);
+      let next = 0;
+      let flip = false;
+      for (let v = 0; v < chain.pts.length; v++) {
+        if (chain.z[v] < 4 || chain.cum[v] < next) continue;
+        next = chain.cum[v] + 60;
+        const p = flip ? left[v] : right[v];
+        this.deckLamps.push({ x: p[0], y: p[1], z: chain.z[v] });
         flip = !flip;
       }
     }
@@ -773,6 +803,15 @@ export class HarborMapLayer {
         ctx.fillStyle = palette.park;
       } else if (lu.kind === "port" || lu.kind === "harbour") {
         ctx.fillStyle = palette.portYard;
+      } else if (lu.kind === "bare_rock") {
+        ctx.fillStyle = shade(palette.land, 0.86);
+      } else if (lu.kind === "scrub" || lu.kind === "wood") {
+        // A light tint over the ground: OSM scrub outlines are coarse and straight-edged.
+        ctx.fillStyle = shade(palette.park, 0.9);
+        ctx.globalAlpha = 0.4;
+        ctx.fill();
+        ctx.globalAlpha = 1;
+        continue;
       } else {
         ctx.fillStyle = palette.industrial;
       }
@@ -932,6 +971,43 @@ export class HarborMapLayer {
         }
       }
       ctx.lineCap = "round";
+    }
+
+    // 9a. Road tunnels: the covered alignment between the portals, with dark portal mouths, so a
+    //     road that dives under a hill reads as one road and not as two loose ends.
+    if (this.tunnels.length > 0) {
+      ctx.save();
+      ctx.lineCap = "butt";
+      ctx.setLineDash([9, 7]);
+      ctx.strokeStyle = palette.night > 0.5 ? "rgba(150, 165, 185, 0.32)" : "rgba(70, 78, 88, 0.34)";
+      for (const t of this.tunnels) {
+        this.tracePath(ctx, t.pts, false);
+        ctx.lineWidth = ROAD_WIDTH_M(t.kind) * 0.55;
+        ctx.stroke();
+      }
+      ctx.setLineDash([]);
+      ctx.fillStyle = palette.night > 0.5 ? "rgba(2, 6, 12, 0.85)" : "rgba(28, 32, 38, 0.8)";
+      for (const t of this.tunnels) {
+        const w = ROAD_WIDTH_M(t.kind) / 2 + 1;
+        for (const [a, b] of [
+          [t.pts[0], t.pts[1]],
+          [t.pts[t.pts.length - 1], t.pts[t.pts.length - 2]],
+        ] as const) {
+          const dx = b[0] - a[0];
+          const dy = b[1] - a[1];
+          const len = Math.hypot(dx, dy) || 1;
+          const ux = dx / len;
+          const uy = dy / len;
+          ctx.beginPath();
+          ctx.moveTo(a[0] - uy * w, a[1] + ux * w);
+          ctx.lineTo(a[0] + uy * w, a[1] - ux * w);
+          ctx.lineTo(a[0] + uy * w + ux * 7, a[1] - ux * w + uy * 7);
+          ctx.lineTo(a[0] - uy * w + ux * 7, a[1] + ux * w + uy * 7);
+          ctx.closePath();
+          ctx.fill();
+        }
+      }
+      ctx.restore();
     }
 
     // 9b. Night: warm floodlight pools over the container yards
@@ -1631,6 +1707,36 @@ export class HarborMapLayer {
         ctx.lineTo(p.x + up.ux * deckZ, p.y + up.uy * deckZ);
       }
       ctx.stroke();
+    }
+    // Night: deck lights of the raised roads (positions are precomputed, nothing is rebuilt here).
+    if (palette.night > 0.3 && this.deckLamps.length > 0 && camera.zoom > 0.12) {
+      // Sizes in screen pixels (6 px halo, 1.6 px bulb), capped in metres when zoomed in.
+      const halo = Math.min(14, 6 / camera.zoom);
+      const bulb = Math.min(3, 1.6 / camera.zoom);
+      const lift = 2.5 * hsDeck;
+      const seen: Pt[] = [];
+      for (const l of this.deckLamps) {
+        const z = l.z * hsDeck + lift;
+        const x = l.x + up.ux * z;
+        const y = l.y + up.uy * z;
+        const c = camera.worldToScreen(x, y);
+        if (c.sx < -20 || c.sx > camera.viewportW + 20 || c.sy < -20 || c.sy > camera.viewportH + 20) continue;
+        seen.push([x, y]);
+      }
+      ctx.fillStyle = `rgba(255, 196, 120, ${0.3 * palette.night})`;
+      ctx.beginPath();
+      for (const [x, y] of seen) {
+        ctx.moveTo(x + halo, y);
+        ctx.arc(x, y, halo, 0, Math.PI * 2);
+      }
+      ctx.fill();
+      ctx.fillStyle = `rgba(255, 232, 186, ${0.92 * palette.night})`;
+      ctx.beginPath();
+      for (const [x, y] of seen) {
+        ctx.moveTo(x + bulb, y);
+        ctx.arc(x, y, bulb, 0, Math.PI * 2);
+      }
+      ctx.fill();
     }
     ctx.restore();
     afterDecks?.();
