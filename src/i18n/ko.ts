@@ -201,8 +201,10 @@ export const ko: Record<MessageKey, string> = {
   weatherSleet: "진눈깨비",
   weatherFog: "안개",
 
-  // Aviation (Incheon Airport)
+  // Aviation & Live Rail
   modeAdsbBadge: "LIVE ADS-B",
+  modeLiveRailBadge: "실시간 철도",
+  logLiveRailConnected: "{provider} 실시간 피드 연결됨 ({n}편성)",
   flightsInView: "항공기",
   flightsAirborne: "비행·이착륙",
   flightsOnGround: "지상·주기",

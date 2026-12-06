@@ -13,6 +13,7 @@ import { loadSampleReplay } from "../adapters/replay-adapter";
 import { fetchHarborWeather } from "../adapters/weather-metar";
 import { fetchBerthSchedule } from "../adapters/berth-schedule";
 import { fetchLiveFlights, type SampleFlightsPayload } from "../adapters/adsb-flights";
+import { fetchLiveRail, LIVE_RAIL_SCENES } from "../adapters/live-rail";
 import { resolvePalette } from "../renderer/palette";
 import { HarborMapLayer } from "../renderer/map-layer";
 import { UrbanMapLayer, type UrbanMapData } from "../renderer/urban-map-layer";
@@ -228,7 +229,7 @@ export class LiveDioramaApp {
     this.vesselRenderer = new VesselRenderer(this.projection);
     this.corridorStore = new CorridorEntityStore(this.projection);
     this.aviationStore = new AviationEntityStore(this.projection);
-    this.aisAdapter = new OpenWatersAisAdapter({ bbox: this.scene.aisBbox });
+    this.aisAdapter = new OpenWatersAisAdapter({ bbox: this.scene.aisBbox, sceneId: this.scene.id });
 
     this.root.innerHTML = "";
     const stage = document.createElement("div");
@@ -432,7 +433,7 @@ export class LiveDioramaApp {
     this.vesselRenderer.setProjection(this.projection);
     this.corridorStore.resetForScene(this.projection);
     this.aviationStore.resetForScene(this.projection);
-    this.aisAdapter = new OpenWatersAisAdapter({ bbox: this.scene.aisBbox });
+    this.aisAdapter = new OpenWatersAisAdapter({ bbox: this.scene.aisBbox, sceneId: this.scene.id });
     this.feed.clear();
 
     try {
@@ -597,6 +598,8 @@ export class LiveDioramaApp {
       void this.pollLiveAis(token);
     } else if (this.isAviationScene()) {
       void this.pollLiveFlights(token);
+    } else if (LIVE_RAIL_SCENES.has(this.scene.id)) {
+      void this.pollLiveRail(token);
     }
     void this.pollWeather(token);
   }
@@ -638,6 +641,7 @@ export class LiveDioramaApp {
     this.livePollTimer = window.setInterval(() => {
       if (this.isMaritimeScene()) void this.pollLiveAis(this.sceneLoadToken);
       else if (this.isAviationScene()) void this.pollLiveFlights(this.sceneLoadToken);
+      else if (LIVE_RAIL_SCENES.has(this.scene.id)) void this.pollLiveRail(this.sceneLoadToken);
     }, 20_000);
     this.weatherPollTimer = window.setInterval(() => {
       void this.pollWeather(this.sceneLoadToken);
@@ -668,11 +672,7 @@ export class LiveDioramaApp {
 
   private async pollLiveFlights(token: number): Promise<void> {
     if (!this.isAviationScene()) return;
-    const data = await fetchLiveFlights(
-      this.scene.defaultCenter.lat,
-      this.scene.defaultCenter.lon,
-      24
-    );
+    const data = await fetchLiveFlights(this.scene.id);
     if (token !== this.sceneLoadToken || !data) return;
     if (data.aircraft.length > 0) {
       const wasLive = this.liveAvailable;
@@ -681,6 +681,26 @@ export class LiveDioramaApp {
       if (!wasLive) {
         this.feed.pushSystem("logAdsbLive", { n: data.aircraft.length });
         this.renderDynamicHud(true);
+      }
+    }
+  }
+
+  private async pollLiveRail(token: number): Promise<void> {
+    if (!LIVE_RAIL_SCENES.has(this.scene.id)) return;
+    const data = await fetchLiveRail(this.scene.id);
+    if (token !== this.sceneLoadToken || !data) return;
+    if (data.trains.length > 0) {
+      const wasLive = this.corridorStore.liveCount > 0;
+      const matched = this.corridorStore.ingestLiveTrains(data.trains, data.provider);
+      if (matched > 0) {
+        this.liveAvailable = true;
+        if (!wasLive) {
+          this.feed.pushSystem("logLiveRailConnected", {
+            provider: data.provider,
+            n: matched,
+          });
+          this.renderDynamicHud(true);
+        }
       }
     }
   }
@@ -699,7 +719,7 @@ export class LiveDioramaApp {
   }
 
   private async pollWeather(token: number): Promise<void> {
-    const w = await fetchHarborWeather(this.scene.weatherStation, this.weather);
+    const w = await fetchHarborWeather(this.scene.id, this.weather, true);
     if (token !== this.sceneLoadToken) return;
     if (w) {
       this.weather = w;
@@ -717,9 +737,12 @@ export class LiveDioramaApp {
         : { variant: "live", label: t("modeScheduleBadge") };
     }
     if (!this.isMaritimeScene()) {
-      return this.timeEngine.mode === "live"
-        ? { variant: "live", label: t("modeScheduleBadge") }
-        : { variant: "replay", label: t("modeReplayBadge") };
+      if (this.timeEngine.mode === "replay") {
+        return { variant: "replay", label: t("modeReplayBadge") };
+      }
+      return this.corridorStore.liveCount > 0
+        ? { variant: "live", label: t("modeLiveRailBadge") }
+        : { variant: "live", label: t("modeScheduleBadge") };
     }
     if (this.timeEngine.mode === "live") {
       if (this.liveAvailable || this.vesselStore.berthVessels.length > 0) {

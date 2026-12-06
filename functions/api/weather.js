@@ -1,64 +1,48 @@
 /**
- * Cloudflare Pages Function: /api/weather?station=RKPK
- * Edge-cached proxy for Aviation Weather Center METAR (5m TTL).
+ * Cloudflare Pages Function: /api/weather?scene=<scene_id>
+ * Viewport-only, allowlisted METAR proxy (5m internal edge cache).
  */
-const STATION_RE = /^[A-Z]{4}$/;
+import { edgeCachedJson, getAllowedScene, getAllowedWeatherStation, jsonError } from "./_guard.js";
 
 export async function onRequestGet(context) {
   const url = new URL(context.request.url);
-  const raw = (url.searchParams.get("station") || "RKPK").toUpperCase();
-  const station = STATION_RE.test(raw) ? raw : "RKPK";
-  const upstreamUrl = `https://aviationweather.gov/api/data/metar?ids=${station}&format=json`;
-
-  const cache = caches.default;
-  const cacheKey = new Request(upstreamUrl, { method: "GET" });
-  const cached = await cache.match(cacheKey);
-  if (cached) {
-    return cached;
+  const sceneId = url.searchParams.get("scene");
+  const cfg = sceneId ? getAllowedScene(sceneId) : null;
+  const station = cfg ? cfg.weather : getAllowedWeatherStation(url.searchParams.get("station"));
+  if (!station) {
+    return jsonError(400, "invalid_station");
   }
 
+  const cacheKeyUrl = `https://livediorama.internal/metar-v2/${station}`;
   try {
-    const upstream = await fetch(upstreamUrl, {
-      headers: {
-        "User-Agent": "LiveDiorama/0.1 (https://diorama24.live; open-source)",
-        Accept: "application/json",
-      },
-    });
-    if (!upstream.ok) {
-      return new Response(JSON.stringify({ error: "upstream_error" }), {
-        status: 502,
-        headers: { "Content-Type": "application/json; charset=utf-8", "Access-Control-Allow-Origin": "*" },
-      });
-    }
-    const data = await upstream.json();
-    const m = Array.isArray(data) && data[0] ? data[0] : null;
-    const normalized = m
-      ? {
-          station: m.icaoId || station,
-          tempC: m.temp ?? null,
-          windDir: m.wdir ?? null,
-          windKt: m.wspd ?? null,
-          visib: m.visib ?? null,
-          wx: m.wxString || "",
-          raw: m.rawOb || "",
-          obsTime: m.reportTime || null,
+    return await edgeCachedJson(context, cacheKeyUrl, 300, async () => {
+      const upstream = await fetch(
+        `https://aviationweather.gov/api/data/metar?ids=${station}&format=json`,
+        {
+          headers: {
+            "User-Agent": "LiveDiorama/1.0 (https://diorama24.live)",
+            Accept: "application/json",
+          },
+          signal: AbortSignal.timeout(5000),
         }
-      : { station, error: "no_data" };
-
-    const response = new Response(JSON.stringify(normalized), {
-      status: 200,
-      headers: {
-        "Content-Type": "application/json; charset=utf-8",
-        "Cache-Control": "public, max-age=180, s-maxage=300",
-        "Access-Control-Allow-Origin": "*",
-      },
+      );
+      if (!upstream.ok) throw new Error(`metar_${upstream.status}`);
+      const data = await upstream.json();
+      const m = Array.isArray(data) && data[0] ? data[0] : null;
+      return m
+        ? {
+            station: m.icaoId || station,
+            tempC: m.temp ?? null,
+            windDir: m.wdir ?? null,
+            windKt: m.wspd ?? null,
+            visib: m.visib ?? null,
+            wx: m.wxString || "",
+            raw: m.rawOb || "",
+            obsTime: m.reportTime || null,
+          }
+        : { station, error: "no_data" };
     });
-    context.waitUntil(cache.put(cacheKey, response.clone()));
-    return response;
-  } catch (err) {
-    return new Response(JSON.stringify({ error: "fetch_failed" }), {
-      status: 502,
-      headers: { "Content-Type": "application/json; charset=utf-8", "Access-Control-Allow-Origin": "*" },
-    });
+  } catch {
+    return jsonError(502, "upstream_unavailable");
   }
 }

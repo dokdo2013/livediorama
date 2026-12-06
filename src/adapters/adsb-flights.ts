@@ -1,3 +1,5 @@
+import { viewportApiFetch } from "./api-client";
+
 export interface AircraftRecord {
   id: string;
   icao24: string;
@@ -46,15 +48,9 @@ export interface SampleFlightsPayload {
   flights: SampleFlightSeed[];
 }
 
-export async function fetchLiveFlights(
-  lat: number,
-  lon: number,
-  distNm = 24
-): Promise<LiveFlightsPayload | null> {
+export async function fetchLiveFlights(sceneId: string): Promise<LiveFlightsPayload | null> {
   try {
-    const res = await fetch(
-      `/api/flights?lat=${lat.toFixed(4)}&lon=${lon.toFixed(4)}&dist=${Math.round(distNm)}`
-    );
+    const res = await viewportApiFetch(`/api/flights?scene=${encodeURIComponent(sceneId)}`);
     if (!res.ok) return null;
     const data = (await res.json()) as LiveFlightsPayload;
     if (!Array.isArray(data.aircraft)) return null;

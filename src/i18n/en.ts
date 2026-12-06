@@ -199,8 +199,10 @@ export const en = {
   weatherSleet: "Sleet",
   weatherFog: "Fog",
 
-  // Aviation (Incheon Airport)
+  // Aviation & Live Rail
   modeAdsbBadge: "LIVE ADS-B",
+  modeLiveRailBadge: "LIVE RAIL",
+  logLiveRailConnected: "Connected to live {provider} feed ({n} trains)",
   flightsInView: "Aircraft",
   flightsAirborne: "Airborne",
   flightsOnGround: "Taxi / Gate",

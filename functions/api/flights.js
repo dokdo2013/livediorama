@@ -1,16 +1,12 @@
 /**
- * Cloudflare Pages Function: /api/flights?lat=37.4602&lon=126.4407&dist=28
- * Zero-cost live ADS-B proxy using opendata.adsb.fi (primary) with adsb.lol and OpenSky fallbacks.
- * Edge-cached for 15 seconds. Non-commercial open-source visualization only.
+ * Cloudflare Pages Function: /api/flights?scene=<aviation_scene_id>
+ * Viewport-only, scene-allowlisted, edge-coalesced live ADS-B aggregator (15s TTL).
+ * Rejects arbitrary global lat/lon queries so paid/free ADS-B quotas cannot be scraped externally.
  */
+import { edgeCachedJson, getAllowedScene, jsonError } from "./_guard.js";
+
 const FEET_TO_M = 0.3048;
 const KT_TO_MPS = 0.514444;
-
-function clampNum(val, min, max, fallback) {
-  const n = Number(val);
-  if (!Number.isFinite(n)) return fallback;
-  return Math.max(min, Math.min(max, n));
-}
 
 function normalizeAdsbExchangeLike(data, feedTag) {
   const list = Array.isArray(data?.aircraft)
@@ -21,7 +17,6 @@ function normalizeAdsbExchangeLike(data, feedTag) {
   const out = [];
   for (const a of list) {
     if (typeof a.lat !== "number" || typeof a.lon !== "number") continue;
-    // Skip stationary ground control towers / radar beacons
     if (a.t === "TWR" || a.t === "GND" || a.category === "C1" || a.category === "C2") continue;
     const hex = String(a.hex || "").trim().toLowerCase();
     if (!hex) continue;
@@ -52,9 +47,8 @@ function normalizeAdsbExchangeLike(data, feedTag) {
       icao24: hex,
       callsign,
       aircraftType: String(a.t || "JET").trim().toUpperCase(),
-      registration: String(a.r || "").trim(),
-      lon: a.lon,
-      lat: a.lat,
+      lon: Number(a.lon.toFixed(5)),
+      lat: Number(a.lat.toFixed(5)),
       altitudeM: altM,
       speedKt: Math.round(gsKt),
       speedMps: Number((gsKt * KT_TO_MPS).toFixed(1)),
@@ -89,9 +83,8 @@ function normalizeOpenSky(data) {
       icao24: hex,
       callsign,
       aircraftType: "JET",
-      registration: "",
-      lon,
-      lat,
+      lon: Number(lon.toFixed(5)),
+      lat: Number(lat.toFixed(5)),
       altitudeM: altM,
       speedKt: Math.round(velMps / KT_TO_MPS),
       speedMps: Number(velMps.toFixed(1)),
@@ -107,104 +100,82 @@ function normalizeOpenSky(data) {
 
 export async function onRequestGet(context) {
   const url = new URL(context.request.url);
-  const lat = clampNum(url.searchParams.get("lat"), -85, 85, 37.4602);
-  const lon = clampNum(url.searchParams.get("lon"), -180, 180, 126.4407);
-  const distNm = clampNum(url.searchParams.get("dist"), 5, 60, 32);
-
-  const cache = caches.default;
-  const cacheKey = new Request(
-    `https://livediorama.internal/flights-v2?lat=${lat.toFixed(3)}&lon=${lon.toFixed(3)}&dist=${Math.round(distNm)}`,
-    { method: "GET" }
-  );
-  const cached = await cache.match(cacheKey);
-  if (cached) return cached;
-
-  const byHex = new Map();
-  const sourcesOk = [];
-
-  // 1. Primary: opendata.adsb.fi (public open-data endpoint, fast global & KR/US coverage)
-  try {
-    const res = await fetch(
-      `https://opendata.adsb.fi/api/v2/lat/${lat.toFixed(4)}/lon/${lon.toFixed(4)}/dist/${Math.round(distNm)}`,
-      {
-        headers: {
-          "User-Agent": "LiveDiorama/0.6 (https://diorama24.live; open-source)",
-          Accept: "application/json",
-        },
-        signal: AbortSignal.timeout(4000),
-      }
-    );
-    if (res.ok) {
-      const json = await res.json();
-      const parsed = normalizeAdsbExchangeLike(json, "adsb.fi");
-      for (const a of parsed) byHex.set(a.icao24, a);
-      sourcesOk.push("adsb.fi");
-    }
-  } catch {
-    // try fallback
+  const sceneId = url.searchParams.get("scene") || "";
+  const cfg = getAllowedScene(sceneId);
+  if (!cfg || cfg.domain !== "aviation") {
+    return jsonError(400, "invalid_scene");
   }
 
-  // 2. Secondary: adsb.lol
-  if (byHex.size < 3) {
+  const { lat, lon, dist } = cfg;
+  const cacheKeyUrl = `https://livediorama.internal/flights-v3/${encodeURIComponent(sceneId)}`;
+
+  return edgeCachedJson(context, cacheKeyUrl, 15, async () => {
+    const byHex = new Map();
+    const sourcesOk = [];
+
+    // 1. Primary: opendata.adsb.fi
     try {
       const res = await fetch(
-        `https://api.adsb.lol/v2/point/${lat.toFixed(4)}/${lon.toFixed(4)}/${Math.round(distNm)}`,
+        `https://opendata.adsb.fi/api/v2/lat/${lat.toFixed(4)}/lon/${lon.toFixed(4)}/dist/${Math.round(dist)}`,
         {
-          headers: { "User-Agent": "LiveDiorama/0.6 (https://diorama24.live)" },
-          signal: AbortSignal.timeout(3500),
+          headers: { "User-Agent": "LiveDiorama/1.0 (https://diorama24.live)", Accept: "application/json" },
+          signal: AbortSignal.timeout(4000),
         }
       );
       if (res.ok) {
-        const json = await res.json();
-        const parsed = normalizeAdsbExchangeLike(json, "adsb.lol");
-        for (const a of parsed) {
-          if (!byHex.has(a.icao24)) byHex.set(a.icao24, a);
-        }
-        sourcesOk.push("adsb.lol");
+        const parsed = normalizeAdsbExchangeLike(await res.json(), "adsb.fi");
+        for (const a of parsed) byHex.set(a.icao24, a);
+        sourcesOk.push("adsb.fi");
       }
     } catch {
-      // try fallback
+      // fallback
     }
-  }
 
-  // 3. Tertiary: OpenSky Network
-  if (byHex.size < 2) {
-    try {
-      const dLat = distNm * 0.017;
-      const dLon = distNm * 0.022;
-      const osUrl = `https://opensky-network.org/api/states/all?lamin=${(lat - dLat).toFixed(3)}&lomin=${(lon - dLon).toFixed(3)}&lamax=${(lat + dLat).toFixed(3)}&lomax=${(lon + dLon).toFixed(3)}`;
-      const res = await fetch(osUrl, {
-        headers: { "User-Agent": "LiveDiorama/0.6 (https://diorama24.live)" },
-        signal: AbortSignal.timeout(3000),
-      });
-      if (res.ok) {
-        const json = await res.json();
-        const parsed = normalizeOpenSky(json);
-        for (const a of parsed) {
-          if (!byHex.has(a.icao24)) byHex.set(a.icao24, a);
+    // 2. Secondary: adsb.lol
+    if (byHex.size < 3) {
+      try {
+        const res = await fetch(
+          `https://api.adsb.lol/v2/point/${lat.toFixed(4)}/${lon.toFixed(4)}/${Math.round(dist)}`,
+          {
+            headers: { "User-Agent": "LiveDiorama/1.0 (https://diorama24.live)" },
+            signal: AbortSignal.timeout(3500),
+          }
+        );
+        if (res.ok) {
+          const parsed = normalizeAdsbExchangeLike(await res.json(), "adsb.lol");
+          for (const a of parsed) if (!byHex.has(a.icao24)) byHex.set(a.icao24, a);
+          sourcesOk.push("adsb.lol");
         }
-        sourcesOk.push("opensky");
+      } catch {
+        // fallback
       }
-    } catch {
-      // graceful empty fallback
     }
-  }
 
-  const payload = {
-    recordedAt: new Date().toISOString(),
-    sourcesOk,
-    attribution: "Live ADS-B via adsb.fi, adsb.lol & OpenSky Network (non-commercial visualization)",
-    aircraft: [...byHex.values()],
-  };
+    // 3. Tertiary: OpenSky Network
+    if (byHex.size < 2) {
+      try {
+        const dLat = dist * 0.017;
+        const dLon = dist * 0.022;
+        const osUrl = `https://opensky-network.org/api/states/all?lamin=${(lat - dLat).toFixed(3)}&lomin=${(lon - dLon).toFixed(3)}&lamax=${(lat + dLat).toFixed(3)}&lomax=${(lon + dLon).toFixed(3)}`;
+        const res = await fetch(osUrl, {
+          headers: { "User-Agent": "LiveDiorama/1.0 (https://diorama24.live)" },
+          signal: AbortSignal.timeout(3000),
+        });
+        if (res.ok) {
+          const parsed = normalizeOpenSky(await res.json());
+          for (const a of parsed) if (!byHex.has(a.icao24)) byHex.set(a.icao24, a);
+          sourcesOk.push("opensky");
+        }
+      } catch {
+        // graceful empty
+      }
+    }
 
-  const response = new Response(JSON.stringify(payload), {
-    status: 200,
-    headers: {
-      "Content-Type": "application/json; charset=utf-8",
-      "Cache-Control": "public, max-age=12, s-maxage=15",
-      "Access-Control-Allow-Origin": "*",
-    },
+    return {
+      recordedAt: new Date().toISOString(),
+      sourcesOk,
+      attribution: "Live ADS-B via adsb.fi, adsb.lol & OpenSky Network",
+      aircraft: [...byHex.values()].slice(0, 120),
+    };
   });
-  context.waitUntil(cache.put(cacheKey, response.clone()));
-  return response;
 }

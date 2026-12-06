@@ -1,0 +1,287 @@
+/**
+ * Cloudflare Pages Function: /api/rail?scene=<rail_scene_id>
+ * Live keyless official public rail telemetry (edge-coalesced 25s TTL, viewport-only guarded):
+ * - zurich-hb: Swiss Transport Open Data (SBB live stationboard, platforms, delays)
+ * - london-st-pancras: Transport for London (TfL Unified API live King's Cross St Pancras arrivals)
+ * - new-york-gct: Official MTA GTFS-RT binary protobuf (Subway 4/5/6/7 + Metro-North Grand Central)
+ */
+import { edgeCachedJson, getAllowedScene, jsonError } from "./_guard.js";
+
+/* --- Minimal zero-dependency GTFS-RT Protobuf wire reader (for official MTA feeds) --- */
+function readVarint(buf, pos) {
+  let val = 0;
+  let shift = 0;
+  while (pos < buf.length) {
+    const b = buf[pos++];
+    val += (b & 0x7f) * Math.pow(2, shift);
+    if ((b & 0x80) === 0) return [val, pos];
+    shift += 7;
+    if (shift > 53) break;
+  }
+  return [val, pos];
+}
+
+function iterateFields(buf, start, end, onField) {
+  let pos = start;
+  while (pos < end) {
+    const [tag, p1] = readVarint(buf, pos);
+    pos = p1;
+    const field = tag >>> 3;
+    const wire = tag & 7;
+    if (wire === 0) {
+      const [v, p2] = readVarint(buf, pos);
+      pos = p2;
+      onField(field, wire, v, 0, 0);
+    } else if (wire === 1) {
+      onField(field, wire, 0, pos, pos + 8);
+      pos += 8;
+    } else if (wire === 2) {
+      const [len, p2] = readVarint(buf, pos);
+      pos = p2;
+      const sliceEnd = Math.min(end, pos + len);
+      onField(field, wire, len, pos, sliceEnd);
+      pos = sliceEnd;
+    } else if (wire === 5) {
+      onField(field, wire, 0, pos, pos + 4);
+      pos += 4;
+    } else {
+      break;
+    }
+  }
+}
+
+const textDec = new TextDecoder();
+function readStr(buf, s, e) {
+  return textDec.decode(buf.subarray(s, e));
+}
+
+function parseMtaGtfsRt(bytes, stopPrefixes, routeMap, providerTag) {
+  const nowSec = Math.floor(Date.now() / 1000);
+  const trains = [];
+  iterateFields(bytes, 0, bytes.length, (field, wire, _v, s, e) => {
+    if (field !== 2 || wire !== 2) return; // FeedMessage.entity
+    let entityId = "";
+    iterateFields(bytes, s, e, (ef, ew, _ev, es, ee) => {
+      if (ef === 1 && ew === 2) entityId = readStr(bytes, es, ee);
+      if (ef !== 3 || ew !== 2) return; // FeedEntity.trip_update
+      let routeId = "";
+      let tripId = "";
+      let bestEtaSec = null;
+      let matchedStop = "";
+      iterateFields(bytes, es, ee, (tf, tw, _tv, ts, te) => {
+        if (tf === 1 && tw === 2) {
+          // TripDescriptor
+          iterateFields(bytes, ts, te, (df, dw, _dv, ds, de) => {
+            if (df === 1 && dw === 2) tripId = readStr(bytes, ds, de);
+            if (df === 5 && dw === 2) routeId = readStr(bytes, ds, de);
+          });
+        } else if (tf === 2 && tw === 2) {
+          // StopTimeUpdate
+          let stopId = "";
+          let arrTime = 0;
+          let depTime = 0;
+          iterateFields(bytes, ts, te, (sf, sw, _sv, ss, se) => {
+            if (sf === 4 && sw === 2) stopId = readStr(bytes, ss, se);
+            if (sf === 2 && sw === 2) {
+              iterateFields(bytes, ss, se, (ef2, ew2, ev2) => {
+                if (ef2 === 2 && ew2 === 0) arrTime = ev2;
+              });
+            }
+            if (sf === 3 && sw === 2) {
+              iterateFields(bytes, ss, se, (ef2, ew2, ev2) => {
+                if (ef2 === 2 && ew2 === 0) depTime = ev2;
+              });
+            }
+          });
+          if (stopId && stopPrefixes.some((px) => stopId === px || stopId.startsWith(px))) {
+            const tsSec = arrTime || depTime;
+            const eta = tsSec ? tsSec - nowSec : null;
+            if (eta != null && eta >= -60 && eta <= 1800) {
+              if (bestEtaSec == null || eta < bestEtaSec) {
+                bestEtaSec = eta;
+                matchedStop = stopId;
+              }
+            }
+          }
+        }
+      });
+      if (bestEtaSec != null && (routeId || tripId)) {
+        const lineLabel = routeMap[routeId] || routeId || providerTag;
+        const dir = matchedStop.endsWith("N")
+          ? "Northbound"
+          : matchedStop.endsWith("S")
+            ? "Southbound"
+            : "Grand Central";
+        trains.push({
+          id: `${providerTag}-${entityId || tripId}`.slice(0, 40),
+          lineCode: routeId === "7" || routeId === "7X" ? "Line 7" : routeMap[routeId] ? "MNR Upper" : "Lexington 456",
+          name: `${lineLabel} #${(tripId.split("_").pop() || entityId).slice(0, 8)}`,
+          destination: dir,
+          platform: matchedStop === "1" ? "Grand Central" : `Track ${matchedStop}`,
+          etaSec: Math.max(0, Math.round(bestEtaSec)),
+          delayMin: 0,
+          source: "gtfs_rt",
+        });
+      }
+    });
+  });
+  trains.sort((a, b) => a.etaSec - b.etaSec);
+  return trains.slice(0, 10);
+}
+
+async function fetchZurichSbb() {
+  const res = await fetch(
+    "https://transport.opendata.ch/v1/stationboard?station=Zurich+HB&limit=14",
+    {
+      headers: { "User-Agent": "LiveDiorama/1.0 (https://diorama24.live)", Accept: "application/json" },
+      signal: AbortSignal.timeout(5500),
+    }
+  );
+  if (!res.ok) throw new Error(`sbb_${res.status}`);
+  const data = await res.json();
+  const nowSec = Math.floor(Date.now() / 1000);
+  const board = Array.isArray(data?.stationboard) ? data.stationboard : [];
+  const trains = [];
+  for (const row of board) {
+    const cat = String(row.category || "").trim();
+    const num = String(row.number || "").trim();
+    const to = String(row.to || "").trim();
+    const stop = row.stop || {};
+    const plat = String(stop.platform || "").trim();
+    const depTs = Number(stop.departureTimestamp || nowSec);
+    const delayMin = Number(stop.delay || 0);
+    const platNum = parseInt(plat, 10);
+    let lineCode = cat || "IC";
+    if (platNum >= 31 && platNum <= 34) lineCode = "Lowenstrasse";
+    else if (platNum >= 41 && platNum <= 44) lineCode = "Museumstrasse";
+    else if (platNum >= 21 && platNum <= 22) lineCode = "SZU";
+    trains.push({
+      id: `sbb-${cat}-${num}-${depTs}`.toLowerCase(),
+      lineCode,
+      name: `${row.operator || "SBB"} ${cat}${num ? ` ${num}` : ""} (${to})`.trim(),
+      destination: to,
+      platform: plat ? `Gleis ${plat}` : "Zurich HB",
+      etaSec: Math.max(0, Math.round(depTs - nowSec)),
+      delayMin,
+      source: "gtfs_rt",
+    });
+  }
+  return {
+    provider: "Swiss Open Transport Data (SBB)",
+    trains: trains.slice(0, 12),
+  };
+}
+
+async function fetchLondonTfl() {
+  const res = await fetch("https://api.tfl.gov.uk/StopPoint/940GZZLUKSX/Arrivals", {
+    headers: { "User-Agent": "LiveDiorama/1.0 (https://diorama24.live)", Accept: "application/json" },
+    signal: AbortSignal.timeout(5500),
+  });
+  if (!res.ok) throw new Error(`tfl_${res.status}`);
+  const list = await res.json();
+  if (!Array.isArray(list)) return { provider: "Transport for London (TfL)", trains: [] };
+  list.sort((a, b) => (a.timeToStation ?? 9999) - (b.timeToStation ?? 9999));
+  const seen = new Set();
+  const trains = [];
+  for (const item of list) {
+    const vid = String(item.vehicleId || item.id || "");
+    const lineName = String(item.lineName || item.lineId || "Tube").trim();
+    const key = `${lineName}-${vid}`;
+    if (seen.has(key)) continue;
+    seen.add(key);
+    const dest = String(item.destinationName || item.towards || "London")
+      .replace(/\s*Underground Station$/i, "")
+      .trim();
+    const lc = /victoria/i.test(lineName)
+      ? "Victoria"
+      : /piccadilly/i.test(lineName)
+        ? "Piccadilly"
+        : "Thameslink";
+    trains.push({
+      id: `tfl-${item.id || key}`,
+      lineCode: lc,
+      name: `TfL ${lineName} #${vid.slice(0, 4)} (${dest})`,
+      destination: dest,
+      platform: String(item.platformName || "King's Cross St Pancras").trim(),
+      etaSec: Math.max(0, Math.round(Number(item.timeToStation || 0))),
+      delayMin: 0,
+      source: "gtfs_rt",
+    });
+    if (trains.length >= 10) break;
+  }
+  return {
+    provider: "Transport for London (TfL Live)",
+    trains,
+  };
+}
+
+async function fetchNycMta() {
+  const [subRes, mnrRes] = await Promise.allSettled([
+    fetch("https://api-endpoint.mta.info/Dataservice/mtagtfsfeeds/nyct%2Fgtfs", {
+      headers: { "User-Agent": "LiveDiorama/1.0 (https://diorama24.live)" },
+      signal: AbortSignal.timeout(5000),
+    }),
+    fetch("https://api-endpoint.mta.info/Dataservice/mtagtfsfeeds/mnr%2Fgtfs-mnr", {
+      headers: { "User-Agent": "LiveDiorama/1.0 (https://diorama24.live)" },
+      signal: AbortSignal.timeout(5000),
+    }),
+  ]);
+
+  const trains = [];
+  if (subRes.status === "fulfilled" && subRes.value.ok) {
+    const buf = new Uint8Array(await subRes.value.arrayBuffer());
+    trains.push(
+      ...parseMtaGtfsRt(
+        buf,
+        ["631", "723"], // Grand Central 4/5/6 (631) and 7 (723)
+        {},
+        "MTA"
+      )
+    );
+  }
+  if (mnrRes.status === "fulfilled" && mnrRes.value.ok) {
+    const buf = new Uint8Array(await mnrRes.value.arrayBuffer());
+    trains.push(
+      ...parseMtaGtfsRt(
+        buf,
+        ["1"], // Grand Central Terminal Metro-North stop_id = "1"
+        { "1": "MNR Hudson", "2": "MNR Harlem", "3": "MNR New Haven" },
+        "MNR"
+      )
+    );
+  }
+  trains.sort((a, b) => a.etaSec - b.etaSec);
+  return {
+    provider: "MTA Official GTFS-RT (Subway & Metro-North)",
+    trains: trains.slice(0, 10),
+  };
+}
+
+export async function onRequestGet(context) {
+  const url = new URL(context.request.url);
+  const sceneId = url.searchParams.get("scene") || "";
+  const cfg = getAllowedScene(sceneId);
+  if (!cfg || !cfg.railFeed) {
+    return jsonError(400, "rail_feed_unavailable");
+  }
+
+  const cacheKeyUrl = `https://livediorama.internal/rail-v1/${encodeURIComponent(sceneId)}`;
+  try {
+    return await edgeCachedJson(context, cacheKeyUrl, 25, async () => {
+      let result;
+      if (cfg.railFeed === "sbb-zurich") result = await fetchZurichSbb();
+      else if (cfg.railFeed === "tfl-stpancras") result = await fetchLondonTfl();
+      else if (cfg.railFeed === "mta-gct") result = await fetchNycMta();
+      else result = { provider: "none", trains: [] };
+
+      return {
+        scene: sceneId,
+        recordedAt: new Date().toISOString(),
+        provider: result.provider,
+        trains: result.trains,
+      };
+    });
+  } catch {
+    return jsonError(502, "upstream_unavailable");
+  }
+}

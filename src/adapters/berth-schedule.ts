@@ -1,4 +1,5 @@
 import type { BerthCallRecord, BerthSchedulePayload, VesselRecord } from "../types/diorama";
+import { viewportApiFetch } from "./api-client";
 
 /**
  * Zero-cost official terminal berth schedule adapter (PNIT, PNC, HPNT).
@@ -11,7 +12,7 @@ export async function fetchBerthSchedule(
 ): Promise<BerthSchedulePayload | null> {
   if (apiUrl) {
     try {
-      const res = await fetch(apiUrl, { headers: { Accept: "application/json" } });
+      const res = await viewportApiFetch(apiUrl);
       if (res.ok) {
         const json = (await res.json()) as Partial<BerthSchedulePayload>;
         if (Array.isArray(json.berths) && json.berths.length > 0) {

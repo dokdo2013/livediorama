@@ -1,5 +1,6 @@
 import { LocalProjection, bearingDegrees, distanceMeters } from "./projection";
 import type { TimeEngine } from "./time-engine";
+import type { LiveRailRecord } from "../adapters/live-rail";
 
 export interface CorridorVehicleSeed {
   domain: "rail" | "transit";
@@ -76,6 +77,8 @@ export class CorridorEntityStore {
   private projection: LocalProjection;
   private compiled: CompiledTrack[] = [];
   renderList: RenderedCorridorVehicle[] = [];
+  liveCount = 0;
+  liveProvider = "";
   private byId = new Map<string, RenderedCorridorVehicle>();
 
   constructor(projection: LocalProjection) {
@@ -86,11 +89,15 @@ export class CorridorEntityStore {
     this.projection = projection;
     this.compiled = [];
     this.renderList = [];
+    this.liveCount = 0;
+    this.liveProvider = "";
     this.byId.clear();
   }
 
   setSeeds(seeds: readonly CorridorVehicleSeed[]): void {
     this.compiled = [];
+    this.liveCount = 0;
+    this.liveProvider = "";
     for (const seed of seeds) {
       if (!seed.track || seed.track.length < 2) continue;
       const worldPts: [number, number][] = seed.track.map(([lon, lat]) => {
@@ -114,6 +121,84 @@ export class CorridorEntityStore {
       const cycleSec = Math.max(45, travelSec * 1.32);
       this.compiled.push({ seed, worldPts, cumDist, totalLenM, cycleSec });
     }
+  }
+
+  /**
+   * Fuse real-time official rail feeds (SBB / TfL / MTA GTFS-RT) onto real OSM corridor tracks.
+   * Preserves continuous motion when the same train ID stays on its track across polls.
+   */
+  ingestLiveTrains(trains: readonly LiveRailRecord[], provider: string): number {
+    if (this.compiled.length === 0 || trains.length === 0) return 0;
+    const nowSec = Date.now() / 1000;
+    const usedTracks = new Set<number>();
+    const assignedTrains = new Set<number>();
+
+    const applyLive = (trackIdx: number, live: LiveRailRecord, snapPhase: boolean): void => {
+      const ct = this.compiled[trackIdx];
+      let nextPhase = ct.seed.phaseOffset;
+      if (snapPhase) {
+        const stopR = Math.max(0.15, Math.min(0.85, ct.seed.stopRatio || 0.45));
+        const dwellFrac = 0.22;
+        const stopStart = stopR * (1 - dwellFrac);
+        const targetPhase =
+          live.etaSec <= 45
+            ? stopStart + dwellFrac * 0.35
+            : Math.max(0.03, stopStart * (1 - Math.min(0.92, live.etaSec / 360)));
+        nextPhase = (((targetPhase - nowSec / ct.cycleSec) % 1) + 1) % 1;
+      }
+      ct.seed = {
+        ...ct.seed,
+        id: live.id,
+        name: live.name,
+        nameKo: live.name,
+        platform: live.platform || ct.seed.platform,
+        nextStation: live.destination || ct.seed.nextStation,
+        nextStationKo: live.destination || ct.seed.nextStationKo,
+        source: "gtfs_rt",
+        phaseOffset: nextPhase,
+      };
+      usedTracks.add(trackIdx);
+    };
+
+    // Pass 1: keep already-tracked live trains on their assigned tracks without phase jumps
+    for (let ti = 0; ti < trains.length; ti++) {
+      const live = trains[ti];
+      const idx = this.compiled.findIndex((ct, i) => !usedTracks.has(i) && ct.seed.id === live.id);
+      if (idx >= 0) {
+        applyLive(idx, live, false);
+        assignedTrains.add(ti);
+      }
+    }
+
+    // Pass 2: match by lineCode similarity
+    for (let ti = 0; ti < trains.length; ti++) {
+      if (assignedTrains.has(ti)) continue;
+      const live = trains[ti];
+      const lc = (live.lineCode || "").toLowerCase();
+      if (!lc) continue;
+      const idx = this.compiled.findIndex((ct, i) => {
+        if (usedTracks.has(i)) return false;
+        const seedLc = (ct.seed.lineCode || "").toLowerCase();
+        return seedLc === lc || seedLc.includes(lc) || lc.includes(seedLc);
+      });
+      if (idx >= 0) {
+        applyLive(idx, live, true);
+        assignedTrains.add(ti);
+      }
+    }
+
+    // Pass 3: fill remaining unused tracks so all visible corridors carry real departures
+    for (let ti = 0; ti < trains.length; ti++) {
+      if (assignedTrains.has(ti)) continue;
+      const idx = this.compiled.findIndex((_ct, i) => !usedTracks.has(i));
+      if (idx < 0) break;
+      applyLive(idx, trains[ti], true);
+      assignedTrains.add(ti);
+    }
+
+    this.liveCount = usedTracks.size;
+    this.liveProvider = provider;
+    return this.liveCount;
   }
 
   getById(id: string | null): RenderedCorridorVehicle | null {

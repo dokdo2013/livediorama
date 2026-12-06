@@ -1008,3 +1008,54 @@ describe("Train consist spacing", () => {
     expect(trainOffset("freight", 3, 8) - trainOffset("freight", 2, 8)).toBeCloseTo(15.2, 5);
   });
 });
+
+describe("Live official rail feed fusion", () => {
+  it("fuses SBB/TfL/MTA live records onto OSM corridor tracks without dropping motion", async () => {
+    const { CorridorEntityStore } = await import("../src/core/corridor-entities");
+    const { TimeEngine } = await import("../src/core/time-engine");
+    const proj = new LocalProjection(BUSAN_NORTH_PORT_SCENE.bbox);
+    const store = new CorridorEntityStore(proj);
+    store.setSeeds([
+      {
+        domain: "rail",
+        id: "seed-1",
+        name: "IC 812",
+        lineCode: "IC",
+        cars: 8,
+        speedMps: 24,
+        source: "schedule",
+        stopRatio: 0.45,
+        phaseOffset: 0.1,
+        track: [
+          [129.04, 35.10],
+          [129.05, 35.105],
+          [129.06, 35.11],
+        ],
+      },
+    ]);
+    const matched = store.ingestLiveTrains(
+      [
+        {
+          id: "sbb-ic-720",
+          lineCode: "IC",
+          name: "SBB IC 720 (Basel SBB)",
+          destination: "Basel SBB",
+          platform: "Gleis 11",
+          etaSec: 30,
+          delayMin: 0,
+          source: "gtfs_rt",
+        },
+      ],
+      "Swiss Open Transport Data (SBB)"
+    );
+    expect(matched).toBe(1);
+    expect(store.liveCount).toBe(1);
+    const te = new TimeEngine();
+    te.setMode("live");
+    const list = store.update(te);
+    expect(list[0].id).toBe("sbb-ic-720");
+    expect(list[0].source).toBe("gtfs_rt");
+    expect(list[0].platform).toBe("Gleis 11");
+    expect(list[0].nextStation).toBe("Basel SBB");
+  });
+});

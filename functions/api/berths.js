@@ -1,8 +1,10 @@
 /**
  * Cloudflare Pages Function: Zero-cost live berth schedule aggregator for Busan New Port.
- * Fetches official public berth schedules from PNIT (T1), PNC (T2), and HPNT (T4)
- * with 10-minute edge caching so clients never hit terminal servers directly.
+ * Fetches official public berth schedules from PNIT (T1), PNC (T2), HPNT (T4), and BNCT
+ * with 10-minute internal edge caching behind the viewport-only API guard.
  */
+
+import { edgeCachedJson, jsonApiResponse } from "./_guard.js";
 
 const BERTH_COORDS = {
   PNIT: {
@@ -285,40 +287,33 @@ export async function onRequestGet(context) {
   const url = new URL(context.request.url);
   const scene = url.searchParams.get("scene") || "busan-new-port";
   if (scene !== "busan-new-port") {
-    return new Response(JSON.stringify({ scene, berths: [] }), {
-      headers: {
-        "Content-Type": "application/json; charset=utf-8",
-        "Cache-Control": "public, max-age=600",
-      },
-    });
+    return jsonApiResponse({ scene, berths: [] }, 200);
   }
 
-  const results = await Promise.allSettled([parsePnit(), parsePnc(), parseHpnt(), parseBnct()]);
-  const allCalls = [];
-  const sourcesOk = [];
-  const names = ["PNIT", "PNC", "HPNT", "BNCT"];
-  results.forEach((r, idx) => {
-    if (r.status === "fulfilled" && r.value.length > 0) {
-      sourcesOk.push(names[idx]);
-      allCalls.push(...r.value);
-    }
-  });
+  return edgeCachedJson(
+    context,
+    "https://livediorama.internal/berths-v2/busan-new-port",
+    600,
+    async () => {
+      const results = await Promise.allSettled([parsePnit(), parsePnc(), parseHpnt(), parseBnct()]);
+      const allCalls = [];
+      const sourcesOk = [];
+      const names = ["PNIT", "PNC", "HPNT", "BNCT"];
+      results.forEach((r, idx) => {
+        if (r.status === "fulfilled" && r.value.length > 0) {
+          sourcesOk.push(names[idx]);
+          allCalls.push(...r.value);
+        }
+      });
 
-  const berths = selectActiveSlots(allCalls, Date.now());
-  return new Response(
-    JSON.stringify({
-      scene,
-      recordedAt: new Date().toISOString(),
-      sourcesOk,
-      attribution: "Official Busan New Port Terminal Berth Schedules (PNIT, PNC, HPNT, BNCT)",
-      berths,
-    }),
-    {
-      headers: {
-        "Content-Type": "application/json; charset=utf-8",
-        "Cache-Control": "public, max-age=600, stale-while-revalidate=300",
-        "Access-Control-Allow-Origin": "*",
-      },
+      const berths = selectActiveSlots(allCalls, Date.now());
+      return {
+        scene,
+        recordedAt: new Date().toISOString(),
+        sourcesOk,
+        attribution: "Official Busan New Port Terminal Berth Schedules (PNIT, PNC, HPNT, BNCT)",
+        berths,
+      };
     }
   );
 }

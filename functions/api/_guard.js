@@ -1,0 +1,277 @@
+/**
+ * Shared Anti-Scraping & Viewport-Only API Guard for LiveDiorama Cloudflare Pages Functions.
+ *
+ * Defenses:
+ * 1. Strict same-origin Fetch Metadata (Sec-Fetch-Site / Origin / Referer) — blocks curl, bots, third-party embeds.
+ * 2. Rotating HMAC-SHA256 session token bound to HttpOnly SameSite=Strict cookie + X-LD-Token header.
+ * 3. Server-side 24-scene allowlist — clients request by scene ID only, never arbitrary global lat/lon/bbox.
+ * 4. Per-IP sliding-window burst rate limiter inside Worker isolate.
+ * 5. Zero wildcard CORS; private/no-store + noindex client headers while upstream stays edge-cached internally.
+ */
+
+const TOKEN_BUCKET_SEC = 600; // 10-minute rolling HMAC bucket
+const RATE_LIMIT_PER_MIN = 80;
+const RATE_WINDOW_MS = 60_000;
+const ipHits = new Map();
+
+export const SCENE_ALLOWLIST = {
+  "busan-north-port": { domain: "maritime", aisBbox: "35.055,129.015,35.135,129.135", weather: "RKPK" },
+  "busan-new-port": { domain: "maritime", aisBbox: "34.965,128.75,35.105,128.89", weather: "RKPK", berths: true },
+  "seoul-station": { domain: "rail", weather: "RKSS" },
+  "seoul-express-bus": { domain: "transit", weather: "RKSS" },
+  "incheon-airport": { domain: "aviation", lat: 37.460, lon: 126.442, dist: 24, weather: "RKSI" },
+  "rotterdam-port": { domain: "maritime", aisBbox: "51.880,4.405,51.922,4.510", weather: "EHRD" },
+  "tokyo-station": { domain: "rail", weather: "RJTT" },
+  "san-francisco-airport": { domain: "aviation", lat: 37.618, lon: -122.376, dist: 24, weather: "KSFO" },
+  "london-heathrow": { domain: "aviation", lat: 51.471, lon: -0.461, dist: 24, weather: "EGLL" },
+  "dubai-airport": { domain: "aviation", lat: 25.253, lon: 55.366, dist: 24, weather: "OMDB" },
+  "singapore-strait": { domain: "maritime", aisBbox: "1.225,103.745,1.300,103.875", weather: "WSSS" },
+  "port-of-los-angeles": { domain: "maritime", aisBbox: "33.700,-118.305,33.775,-118.175", weather: "KLGB" },
+  "panama-canal": { domain: "maritime", aisBbox: "8.940,-79.640,9.045,-79.545", weather: "MPTO" },
+  "zurich-hb": { domain: "rail", weather: "LSZH", railFeed: "sbb-zurich" },
+  "new-york-gct": { domain: "rail", weather: "KLGA", railFeed: "mta-gct" },
+  "shinjuku-busta": { domain: "transit", weather: "RJTT" },
+  "tokyo-haneda": { domain: "aviation", lat: 35.548, lon: 139.784, dist: 24, weather: "RJTT" },
+  "paris-cdg": { domain: "aviation", lat: 49.009, lon: 2.560, dist: 24, weather: "LFPG" },
+  "frankfurt-airport": { domain: "aviation", lat: 50.038, lon: 8.560, dist: 24, weather: "EDDF" },
+  "new-york-jfk": { domain: "aviation", lat: 40.642, lon: -73.781, dist: 24, weather: "KJFK" },
+  "hamburg-port": { domain: "maritime", aisBbox: "53.495,9.895,53.560,10.020", weather: "EDDH" },
+  "sydney-harbour": { domain: "maritime", aisBbox: "-33.880,151.175,-33.825,151.260", weather: "YSSY" },
+  "hong-kong-port": { domain: "maritime", aisBbox: "22.270,114.100,22.350,114.200", weather: "VHHH" },
+  "london-st-pancras": { domain: "rail", weather: "EGLL", railFeed: "tfl-stpancras" },
+};
+
+export function getAllowedScene(sceneId) {
+  if (!sceneId || typeof sceneId !== "string") return null;
+  return Object.prototype.hasOwnProperty.call(SCENE_ALLOWLIST, sceneId)
+    ? SCENE_ALLOWLIST[sceneId]
+    : null;
+}
+
+export function getAllowedWeatherStation(station) {
+  if (!station) return null;
+  const upper = String(station).toUpperCase();
+  for (const cfg of Object.values(SCENE_ALLOWLIST)) {
+    if (cfg.weather === upper) return upper;
+  }
+  return null;
+}
+
+function getSecret(env) {
+  return (env && env.API_GUARD_SECRET) || "ld-diorama24-viewport-guard-2026-v1";
+}
+
+function getClientIp(request) {
+  return (
+    request.headers.get("CF-Connecting-IP") ||
+    request.headers.get("X-Forwarded-For")?.split(",")[0]?.trim() ||
+    "0.0.0.0"
+  );
+}
+
+function ipSubnet(ip) {
+  if (ip.includes(":")) return ip.split(":").slice(0, 4).join(":");
+  return ip.split(".").slice(0, 3).join(".");
+}
+
+function parseCookies(header) {
+  const map = {};
+  if (!header) return map;
+  for (const part of header.split(";")) {
+    const idx = part.indexOf("=");
+    if (idx <= 0) continue;
+    map[part.slice(0, idx).trim()] = part.slice(idx + 1).trim();
+  }
+  return map;
+}
+
+async function hmacHex(secret, message) {
+  const enc = new TextEncoder();
+  const key = await crypto.subtle.importKey(
+    "raw",
+    enc.encode(secret),
+    { name: "HMAC", hash: "SHA-256" },
+    false,
+    ["sign"]
+  );
+  const sig = await crypto.subtle.sign("HMAC", key, enc.encode(message));
+  return [...new Uint8Array(sig)]
+    .slice(0, 16)
+    .map((b) => b.toString(16).padStart(2, "0"))
+    .join("");
+}
+
+function timingSafeEqual(a, b) {
+  if (typeof a !== "string" || typeof b !== "string" || a.length !== b.length) return false;
+  let diff = 0;
+  for (let i = 0; i < a.length; i++) diff |= a.charCodeAt(i) ^ b.charCodeAt(i);
+  return diff === 0;
+}
+
+export function cookieNameForUrl(url) {
+  return url.protocol === "https:" ? "__Host-ld_sess" : "ld_sess";
+}
+
+export async function issueViewportSession(request, env) {
+  const url = new URL(request.url);
+  const bucket = Math.floor(Date.now() / 1000 / TOKEN_BUCKET_SEC);
+  const sub = ipSubnet(getClientIp(request));
+  const ua = (request.headers.get("User-Agent") || "").slice(0, 80);
+  const secret = getSecret(env);
+  const sig = await hmacHex(secret, `${url.origin}|${sub}|${ua}|${bucket}`);
+  const token = `${bucket}.${sig}`;
+  const isHttps = url.protocol === "https:";
+  const cName = cookieNameForUrl(url);
+  const cookieAttrs = [
+    `${cName}=${token}`,
+    "Path=/",
+    "HttpOnly",
+    "SameSite=Strict",
+    "Max-Age=3600",
+  ];
+  if (isHttps) cookieAttrs.push("Secure");
+  return { token, setCookie: cookieAttrs.join("; ") };
+}
+
+function checkRateLimit(ip) {
+  const now = Date.now();
+  const rec = ipHits.get(ip);
+  if (!rec || now - rec.start > RATE_WINDOW_MS) {
+    if (ipHits.size > 2000) ipHits.clear();
+    ipHits.set(ip, { start: now, count: 1 });
+    return true;
+  }
+  rec.count += 1;
+  return rec.count <= RATE_LIMIT_PER_MIN;
+}
+
+export function isTrustedOrigin(originStr) {
+  if (!originStr) return false;
+  try {
+    const u = new URL(originStr);
+    const h = u.hostname.toLowerCase();
+    return (
+      h === "diorama24.live" ||
+      h === "www.diorama24.live" ||
+      h === "livediorama.pages.dev" ||
+      h.endsWith(".livediorama.pages.dev") ||
+      h === "localhost" ||
+      h === "127.0.0.1"
+    );
+  } catch {
+    return false;
+  }
+}
+
+export async function verifyViewportApiRequest(request, env, opts = {}) {
+  const url = new URL(request.url);
+  if (request.method !== "GET") {
+    return jsonError(405, "method_not_allowed");
+  }
+
+  // 1. Strict trusted host & same-origin Fetch Metadata enforcement
+  if (!isTrustedOrigin(url.origin)) {
+    return jsonError(403, "untrusted_host");
+  }
+  const fetchSite = (request.headers.get("Sec-Fetch-Site") || "").toLowerCase();
+  const fetchMode = (request.headers.get("Sec-Fetch-Mode") || "").toLowerCase();
+  const origin = request.headers.get("Origin");
+  const referer = request.headers.get("Referer") || "";
+
+  if (fetchSite !== "same-origin") {
+    return jsonError(403, "same_origin_required");
+  }
+  if (fetchMode && fetchMode !== "cors" && fetchMode !== "same-origin") {
+    return jsonError(403, "invalid_fetch_mode");
+  }
+  if (origin && origin !== url.origin) {
+    return jsonError(403, "origin_mismatch");
+  }
+  if (!referer.startsWith(`${url.origin}/`) && referer !== url.origin) {
+    return jsonError(403, "referer_mismatch");
+  }
+
+  // 2. Per-IP sliding-window burst rate limit
+  const ip = getClientIp(request);
+  if (!checkRateLimit(ip)) {
+    return jsonError(429, "rate_limited", { "Retry-After": "30" });
+  }
+
+  // 3. Verify rotating HMAC-SHA256 HttpOnly cookie (+ X-LD-Token header unless session refresh)
+  const cookies = parseCookies(request.headers.get("Cookie") || "");
+  const cToken = cookies[cookieNameForUrl(url)] || cookies.ld_sess || "";
+  const hToken = request.headers.get("X-LD-Token") || "";
+
+  const activeToken = opts.allowCookieOnly ? cToken : hToken;
+  if (!cToken || !activeToken) {
+    return jsonError(403, "missing_viewport_session");
+  }
+  if (!opts.allowCookieOnly && !timingSafeEqual(cToken, hToken)) {
+    return jsonError(403, "session_token_mismatch");
+  }
+
+  const dot = activeToken.indexOf(".");
+  if (dot <= 0) return jsonError(403, "malformed_token");
+  const bucket = Number(activeToken.slice(0, dot));
+  const sig = activeToken.slice(dot + 1);
+  const nowBucket = Math.floor(Date.now() / 1000 / TOKEN_BUCKET_SEC);
+  const maxDrift = opts.allowCookieOnly ? 6 : 3; // 30m API window, 60m silent refresh grace
+  if (!Number.isFinite(bucket) || bucket > nowBucket + 1 || nowBucket - bucket > maxDrift) {
+    return jsonError(401, "session_expired");
+  }
+
+  const sub = ipSubnet(ip);
+  const ua = (request.headers.get("User-Agent") || "").slice(0, 80);
+  const expected = await hmacHex(getSecret(env), `${url.origin}|${sub}|${ua}|${bucket}`);
+  if (!timingSafeEqual(sig, expected)) {
+    return jsonError(403, "invalid_signature");
+  }
+
+  return null; // Verified viewport request
+}
+
+export function jsonApiResponse(payload, status = 200, extraHeaders = {}) {
+  const body = typeof payload === "string" ? payload : JSON.stringify(payload);
+  return new Response(body, {
+    status,
+    headers: {
+      "Content-Type": "application/json; charset=utf-8",
+      "Cache-Control": "private, no-store, max-age=0",
+      "X-Robots-Tag": "noindex, nofollow, noarchive",
+      "X-Content-Type-Options": "nosniff",
+      Vary: "Origin, Cookie, Sec-Fetch-Site",
+      ...extraHeaders,
+    },
+  });
+}
+
+export function jsonError(status, code, extraHeaders = {}) {
+  return jsonApiResponse({ error: code }, status, extraHeaders);
+}
+
+/**
+ * Coalesces upstream API traffic inside Cloudflare's internal edge cache (ttlSec)
+ * while always returning hardened private/no-store viewport-only responses to browsers.
+ */
+export async function edgeCachedJson(context, cacheKeyUrl, ttlSec, loader) {
+  const cache = caches.default;
+  const cacheKey = new Request(cacheKeyUrl, { method: "GET" });
+  const hit = await cache.match(cacheKey);
+  if (hit) {
+    const body = await hit.text();
+    return jsonApiResponse(body, 200, { "X-LD-Cache": "HIT" });
+  }
+  const data = await loader();
+  const body = typeof data === "string" ? data : JSON.stringify(data);
+  if (ttlSec > 0) {
+    const internalEntry = new Response(body, {
+      status: 200,
+      headers: {
+        "Content-Type": "application/json; charset=utf-8",
+        "Cache-Control": `public, max-age=${ttlSec}`,
+      },
+    });
+    context.waitUntil(cache.put(cacheKey, internalEntry));
+  }
+  return jsonApiResponse(body, 200, { "X-LD-Cache": "MISS" });
+}

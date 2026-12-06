@@ -1,4 +1,5 @@
 import type { GeoBBox, VesselRecord } from "../types/diorama";
+import { viewportApiFetch } from "./api-client";
 
 interface RawGeoJsonFeature {
   id?: string | number;
@@ -56,63 +57,52 @@ export interface AisSnapshotResult {
 
 export class OpenWatersAisAdapter {
   readonly bboxParam: string;
+  readonly sceneId?: string;
   readonly maxAge: string;
   lastFetchedAt: number | null = null;
   source: "proxy" | "direct" = "proxy";
 
-  constructor({ bbox, maxAge = "2h" }: { bbox: GeoBBox; maxAge?: string }) {
+  constructor({
+    bbox,
+    sceneId,
+    maxAge = "2h",
+  }: {
+    bbox: GeoBBox;
+    sceneId?: string;
+    maxAge?: string;
+  }) {
     this.bboxParam = `${bbox.minLat},${bbox.minLon},${bbox.maxLat},${bbox.maxLon}`;
+    this.sceneId = sceneId;
     this.maxAge = maxAge;
   }
 
   async fetchSnapshot(): Promise<AisSnapshotResult> {
-    const proxyUrl = `/api/ais?bbox=${encodeURIComponent(this.bboxParam)}&max_age=${this.maxAge}`;
-    const directUrl = `https://ais.openwaters.io/v1/vessels?bbox=${encodeURIComponent(this.bboxParam)}&max_age=${this.maxAge}`;
-
-    try {
-      const res = await fetch(proxyUrl, { headers: { Accept: "application/json" } });
-      if (res.ok) {
-        const json = (await res.json()) as RawGeoJsonCollection;
-        const vessels = normalizeGeoJsonVessels(json);
-        if (vessels.length > 0) {
-          this.lastFetchedAt = Date.now();
-          this.source = "proxy";
-          return { vessels, source: "proxy", attribution: json.attribution };
-        }
-      }
-    } catch {
-      // fall through to direct
-    }
-
-    const res = await fetch(directUrl, { headers: { Accept: "application/json" } });
+    const proxyUrl = this.sceneId
+      ? `/api/ais?scene=${encodeURIComponent(this.sceneId)}`
+      : `/api/ais?bbox=${encodeURIComponent(this.bboxParam)}&max_age=${this.maxAge}`;
+    const res = await viewportApiFetch(proxyUrl);
     if (!res.ok) {
-      throw new Error(`Open Waters AIS HTTP ${res.status}`);
+      throw new Error(`Viewport AIS HTTP ${res.status}`);
     }
     const json = (await res.json()) as RawGeoJsonCollection;
     const vessels = normalizeGeoJsonVessels(json);
     this.lastFetchedAt = Date.now();
-    this.source = "direct";
-    return { vessels, source: "direct", attribution: json.attribution };
+    this.source = "proxy";
+    return { vessels, source: "proxy", attribution: json.attribution };
   }
 
   async fetchTrack(mmsi: string | number, windowStr = "6h"): Promise<[number, number][] | null> {
     const encoded = encodeURIComponent(String(mmsi));
-    const urls = [
-      `/api/track?mmsi=${encoded}&window=${windowStr}`,
-      `https://ais.openwaters.io/v1/vessels/${encoded}/track?window=${windowStr}`,
-    ];
-    for (const url of urls) {
-      try {
-        const res = await fetch(url);
-        if (!res.ok) continue;
-        const json = (await res.json()) as { geometry?: { coordinates?: unknown } };
-        const coords = json?.geometry?.coordinates;
-        if (Array.isArray(coords) && coords.length >= 2) {
-          return coords as [number, number][];
-        }
-      } catch {
-        // try next
+    try {
+      const res = await viewportApiFetch(`/api/track?mmsi=${encoded}&window=${windowStr}`);
+      if (!res.ok) return null;
+      const json = (await res.json()) as { geometry?: { coordinates?: unknown } };
+      const coords = json?.geometry?.coordinates;
+      if (Array.isArray(coords) && coords.length >= 2) {
+        return coords as [number, number][];
       }
+    } catch {
+      // ignore track fetch failure
     }
     return null;
   }
