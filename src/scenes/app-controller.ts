@@ -1779,21 +1779,29 @@ export class LiveDioramaApp {
             { value: "airborne", label: t("flightsAirborne") },
             { value: "ground", label: t("flightsOnGround") },
           ],
-          vessels: filtered.map((f) => ({
-            id: f.id,
-            name: f.callsign,
-            category: "other",
-            categoryLabel: f.aircraftType,
-            flag: f.route || "",
-            lengthM: 0,
-            maxSog: f.speedKt,
-            icon: "aviation",
-            metaText: [
-              f.aircraftType || "JET",
-              f.route || (f.onGround ? t("flightPhaseGround") : t("flightPhaseCruise")),
-              f.onGround ? `${Math.round(f.speedKt)} ${t("knots")}` : `${Math.round(f.altitudeM)}m`,
-            ].join(" · "),
-          })),
+          vessels: filtered.map((f) => {
+            const routeLabel =
+              typeof f.route === "string"
+                ? f.route
+                : f.route && (f.route.origin || f.route.destination)
+                  ? `${f.route.origin?.iata ?? f.route.origin?.icao ?? "?"} → ${f.route.destination?.iata ?? f.route.destination?.icao ?? "?"}`
+                  : "";
+            return {
+              id: f.id,
+              name: f.callsign,
+              category: "other",
+              categoryLabel: f.aircraftType,
+              flag: routeLabel,
+              lengthM: 0,
+              maxSog: f.speedKt,
+              icon: "aviation",
+              metaText: [
+                f.aircraftType || "JET",
+                routeLabel || (f.onGround ? t("flightPhaseGround") : t("flightPhaseCruise")),
+                f.onGround ? `${Math.round(f.speedKt)} ${t("knots")}` : `${Math.round(f.altitudeM)}m`,
+              ].join(" · "),
+            };
+          }),
           onFilterChange: (next) => {
             this.collectionFilter = next;
             this.renderModal();
