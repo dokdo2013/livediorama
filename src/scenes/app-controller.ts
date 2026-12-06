@@ -2406,7 +2406,7 @@ export class LiveDioramaApp {
           airport.drawStatic(bakeCtx, bakeCamera, palette, cast, "blocks")
         );
         airport.drawProps(this.ctx, this.camera, palette, nowSec);
-        this.aircraftRenderer.draw(this.ctx, this.camera, flights, palette, cast, {
+        this.aircraftRenderer.draw(this.ctx, this.camera, airport.safeGroundTraffic(flights), palette, cast, {
           selectedId: this.selectedId,
           hoveredId: this.hoveredId,
           nowSec,

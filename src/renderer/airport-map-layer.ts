@@ -1,4 +1,6 @@
 import { LocalProjection } from "../core/projection";
+import type { RenderedAircraft } from "../core/aviation-entities";
+import { aircraftModel } from "./aircraft-sprites";
 import type { DioramaCamera } from "../core/camera";
 import type { ResolvedMapPalette } from "./palette";
 import type { ShadowCast } from "./diorama/sun";
@@ -18,6 +20,9 @@ import { planApronPaint, planStandSlab, type ApronPaint, type PaintSegment } fro
 import type { CalloutTarget } from "./diorama/callout";
 import {
   AIRFRAME,
+  groundFootprintClear,
+  GroundTrafficVisibilityCache,
+  standFootprints,
   boxRing,
   drawPrism,
   mixHex,
@@ -197,6 +202,9 @@ export class AirportMapLayer {
   private readonly buildings: ExtrudedAirportBuilding[];
   private readonly gates: Pt[];
   private readonly parkedStands: ParkedGateStand[];
+  private readonly groundOccupied: Pt[][];
+  private readonly groundObstacles: Pt[][];
+  private readonly groundVisibility = new GroundTrafficVisibilityCache();
   /** Every stand, occupied or not (ground markings are painted for all of them). */
   private readonly stands: ParkedGateStand[] = [];
   /** Boarding bridges to draw as raised tubes: mapped ones plus derived links. */
@@ -364,6 +372,8 @@ export class AirportMapLayer {
 
     // Build realistic docked turnaround aircraft spaced cleanly across terminal gates
     this.parkedStands = this.buildParkedStands();
+    this.groundOccupied = this.parkedStands.flatMap((s) => standFootprints(s));
+    this.groundObstacles = this.buildings.map((b) => b.pts);
     this.standSlabs = this.stands.map((st) => planStandSlab(st, this.taxiways));
     this.standPaint = this.stands.map((stand) =>
       planApronPaint(stand, this.taxiways, this.aprons, this.buildings.map((b) => b.pts)));
@@ -395,16 +405,6 @@ export class AirportMapLayer {
     const sfoCenterY = this.towerPos[1];
 
     const open = this.jetBridges.filter((j) => !j.closed).map((j) => j.pts);
-    // Mapped bridges often start inside the terminal outline: keep only the part outside the walls.
-    const walls = this.buildings.filter((b) => b.isTerminal).map((b) => b.pts);
-    for (const b of open) {
-      const outside = b.map((p) => !walls.some((w) => pointInPolygon(p[0], p[1], w)));
-      const first = outside.indexOf(true);
-      const last = outside.lastIndexOf(true);
-      if (first < 0) continue;
-      const kept = b.slice(first, last + 1);
-      if (kept.length >= 2) this.bridgeLines.push(kept);
-    }
     const plans = planStands({
       bridges: open,
       gates: this.gates,
@@ -414,7 +414,7 @@ export class AirportMapLayer {
 
     const occupied: ParkedGateStand[] = [];
     for (const p of plans) {
-      for (const extra of p.bridges) this.bridgeLines.push(extra);
+      for (const bridge of p.bridges) this.bridgeLines.push(bridge);
       const r = p.seed;
       let livery = paletteSet[Math.floor(r * paletteSet.length) % paletteSet.length];
       if (isIcn && p.y < t2ThresholdY - 250) {
@@ -437,6 +437,35 @@ export class AirportMapLayer {
       if (p.occupied) occupied.push(stand);
     }
     return occupied;
+  }
+
+  /** The telemetry store remains untouched. Only unsafe ground sprites are
+   * omitted: reported ADS-B positions are not surveyed gate assignments. */
+  safeGroundTraffic(flights: readonly RenderedAircraft[]): RenderedAircraft[] {
+    const library = sharedModelSprites().library;
+    // Library readiness can change without telemetry moving. Dimensions, not
+    // merely the general parked-model-ready flag, key every ground type.
+    const types = new Set(flights.filter((ac) => ac.onGround).map((ac) => ac.aircraftType));
+    const models = new Map([...types].map((type) => [type, library.get(aircraftModel(type))]));
+    const modelSignature = JSON.stringify([...models].map(([type, model]) => [type, model?.length, model?.width]));
+    return this.groundVisibility.filter(flights, modelSignature, (ground) => {
+      const accepted: Pt[][] = [];
+      const visible = new Set<string>();
+      // Sort and polygon allocation happen only on changed ground geometry.
+      for (const ac of [...ground].sort((a, b) => a.id.localeCompare(b.id))) {
+        const model = models.get(ac.aircraftType);
+        const wide = /^(B7[478]|B76|A3[3458])/.test(ac.aircraftType);
+        const length = model?.length ?? (wide ? 80 : 45);
+        const width = model?.width ?? (wide ? 80 : 36);
+        const hr = ac.heading * Math.PI / 180;
+        const ring = boxRing(ac.x, ac.y, Math.sin(hr), -Math.cos(hr), length, width);
+        if (!groundFootprintClear(ring, this.groundObstacles, this.bridgeLines, this.groundOccupied) ||
+            !groundFootprintClear(ring, [], [], accepted)) continue;
+        accepted.push(ring);
+        visible.add(ac.id);
+      }
+      return visible;
+    });
   }
 
   private buildGseLoops(projection: LocalProjection): GseLoop[] {
@@ -1132,7 +1161,7 @@ export class AirportMapLayer {
     const up = camera.upVector();
     const liftM = 4.6;
     for (const s of this.parkedStands) {
-      const sz = s.heavy ? 40 : 30;
+      const sz = (s.heavy ? AIRFRAME.heavy.halfLen : AIRFRAME.narrow.halfLen) / 0.88;
       // Ground shadow
       ctx.save();
       ctx.translate(s.x + cast.dx * liftM, s.y + cast.dy * liftM);
