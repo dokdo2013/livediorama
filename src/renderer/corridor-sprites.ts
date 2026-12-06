@@ -159,6 +159,10 @@ export class CorridorSpriteRenderer {
       only?: (v: RenderedCorridorVehicle) => boolean;
       /** Keep hit targets from an earlier pass of the same frame. */
       append?: boolean;
+      /** Bodies only: over-track station roofs are painted after trains, so labels come later. */
+      skipLabels?: boolean;
+      /** Labels only, after those roofs: keeps train labels readable instead of clipped. */
+      labelsOnly?: boolean;
       /** Screen offset and opacity per car, e.g. to ride a pulled-out station level. */
       offsetOf?: (v: RenderedCorridorVehicle, x: number, y: number) => { dx: number; dy: number; alpha: number } | null;
     }
@@ -195,17 +199,19 @@ export class CorridorSpriteRenderer {
       const isHovered = v.id === opts.hoveredId;
       const isUnderground = (v.level ?? 0) < 0 && !(headOff && headOff.alpha > 0.5);
 
-      this.hitTargets.push({
-        id: v.id,
-        sx: head.sx,
-        sy: head.sy,
-        radius: v.domain === "rail" ? 22 : 17,
-      });
+      if (!opts.labelsOnly) {
+        this.hitTargets.push({
+          id: v.id,
+          sx: head.sx,
+          sy: head.sy,
+          radius: v.domain === "rail" ? 22 : 17,
+        });
 
-      if (v.domain === "rail") {
-        this.drawTrain(ctx, camera, v, palette, isSelected, isHovered, isUnderground);
-      } else {
-        this.drawBus(ctx, camera, v, palette, isSelected, isHovered);
+        if (v.domain === "rail") {
+          this.drawTrain(ctx, camera, v, palette, isSelected, isHovered, isUnderground);
+        } else {
+          this.drawBus(ctx, camera, v, palette, isSelected, isHovered);
+        }
       }
 
       // Selection halo
@@ -220,7 +226,7 @@ export class CorridorSpriteRenderer {
       }
 
       // Label candidate
-      if (camera.zoom >= 0.2 || isSelected || isHovered) {
+      if (!opts.skipLabels && (camera.zoom >= 0.2 || isSelected || isHovered)) {
         const displayName = pickLocale(v.name, v.nameKo ?? v.name);
         const speedSuffix =
           v.status === "boarding"

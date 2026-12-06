@@ -2497,18 +2497,30 @@ export class LiveDioramaApp {
         this.blockLayer.draw(this.ctx, this.camera, this.dpr, staticKey, nowMs, (bakeCtx, bakeCamera) =>
           urban.drawStatic(bakeCtx, bakeCamera, palette, cast, "blocks")
         );
+        const surfaceOnly = pulled ? (v: RenderedCorridorVehicle) => !isBelow(v) : (v: RenderedCorridorVehicle) => (v.level ?? 0) >= 0;
+        const roofs = urban.hasOverTrackRoofs;
         this.corridorRenderer.draw(this.ctx, this.camera, corridors, palette, {
           selectedId: this.selectedId,
           hoveredId: this.hoveredId,
           nowSec,
-          only: pulled ? (v) => !isBelow(v) : (v) => (v.level ?? 0) >= 0,
+          only: surfaceOnly,
           append: !pulled,
+          skipLabels: roofs,
         });
         urban.drawProps(this.ctx, this.camera, palette, nowSec);
-        if (urban.hasOverTrackRoofs) {
+        if (roofs) {
           this.roofLayer.draw(this.ctx, this.camera, this.dpr, staticKey, nowMs, (bakeCtx, bakeCamera) =>
             urban.drawStatic(bakeCtx, bakeCamera, palette, cast, "roofs")
           );
+          // Train labels stay readable on top of the concourse roof instead of being clipped by it.
+          this.corridorRenderer.draw(this.ctx, this.camera, corridors, palette, {
+            selectedId: this.selectedId,
+            hoveredId: this.hoveredId,
+            nowSec,
+            only: surfaceOnly,
+            append: true,
+            labelsOnly: true,
+          });
         }
         urban.drawOverhead(this.ctx, this.camera, palette);
         traffic?.draw(this.ctx, this.camera, palette, this.trafficClockSec, "deck", this.currentDemand());
