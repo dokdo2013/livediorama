@@ -29,3 +29,9 @@ Baseline parent capture score was 3/10. This patch has no preview deployment or 
 ## Verification
 
 Final workbench `hana-1df45586-e036-460b-bb82-5250d98c3e21`: strict TypeScript check passed; Vitest 99/99 passed; Vite build passed; Python relation parser 5/5 passed, including exact reproduction of bundled geometry from the source fixture. Geometry tests verify the actual hall centre is covered, all three separate rings survive, the north gap stays unfilled, and Culture Station 284 remains outside the repaired massing. Full PR CI and deployed visual verification belong to parent integration.
+
+## PR13 preview review and roof ordering (2026-12-07)
+
+- Image review of pr-13 (wide/main/night vs before): concourse mass now visible, overall 3 -> 4, station 2 -> 4. Defects: platform canopies, platform number badges and surface trains were painted over the concourse roof (they draw after the building layer), and at night the hall roof read as a bright translucent sheet.
+- Fix: buildings that span surface tracks or platforms (`overTrackBuildings`, densified track samples, decided once in the constructor) move to a third cached static layer painted after trains, canopies and signals. Other buildings keep the existing block layer; no per-frame geometry. In Seoul only the three relation 7307085 rings qualify (test).
+- Walls of over-track halls use a teal curtain-wall tone from the Korail photo; roof no longer brightened at night. Height remains the 6-level estimate; roof plan and facade bays are still not reconstructed.
