@@ -1067,7 +1067,7 @@ describe("Airfield stand planning", () => {
     const terminal: P[] = [[0, 0], [400, 0], [400, 60], [0, 60]];
     const bridge: P[] = [[100, 60], [104, 90]];
     const stands = planStands({ bridges: [bridge], gates: [[300, 60]], terminals: [terminal], obstacles: [terminal] });
-    expect(stands.length).toBe(2);
+    expect(stands.length).toBe(1);
     const s = stands[0];
     // Nose points at the wall (toward -y) and stays outside the building
     expect(Math.sin(s.headingRad)).toBeCloseTo(-1, 5);
@@ -1075,8 +1075,8 @@ describe("Airfield stand planning", () => {
     expect(s.y - f.halfLen).toBeGreaterThan(60);
     // The mapped bridge ends at the left front door
     expect(Math.hypot(s.doorX - 104, s.doorY - 90)).toBeLessThan(1e-6);
-    // The gate without a mapped bridge gets a derived one
-    expect(stands[1].bridges.length).toBe(1);
+    // A gate node alone must not invent a physical boarding bridge.
+    expect(s.bridges).toEqual([bridge]);
     const cells = planRoofCells(terminal, 0.3);
     expect(cells.length).toBeGreaterThan(5);
     for (const c of cells) {

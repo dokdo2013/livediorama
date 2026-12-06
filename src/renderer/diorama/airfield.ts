@@ -57,7 +57,7 @@ export interface StandPlan {
   occupied: boolean;
   doorX: number;
   doorY: number;
-  /** Extra bridge segments to draw: fixed links to the terminal, or a whole bridge where the map has none. */
+  /** Validated mapped bridge, oriented from the terminal to the aircraft door. */
   bridges: Pt[][];
   seed: number;
 }
@@ -72,169 +72,116 @@ export interface StandInput {
   maxStands?: number;
 }
 
+/** Distance between closed segments, including crossings and collinear overlap. */
+function segmentDistance(a: Pt, b: Pt, c: Pt, d: Pt): number {
+  const cross = (p: Pt, q: Pt, r: Pt) => (q[0] - p[0]) * (r[1] - p[1]) - (q[1] - p[1]) * (r[0] - p[0]);
+  const pointDistance = (p: Pt, q: Pt, r: Pt) => {
+    const dx = r[0] - q[0], dy = r[1] - q[1];
+    const t = Math.max(0, Math.min(1, ((p[0] - q[0]) * dx + (p[1] - q[1]) * dy) / (dx * dx + dy * dy || 1)));
+    return Math.hypot(p[0] - q[0] - t * dx, p[1] - q[1] - t * dy);
+  };
+  if (cross(a, b, c) * cross(a, b, d) < 0 && cross(c, d, a) * cross(c, d, b) < 0) return 0;
+  return Math.min(pointDistance(a, c, d), pointDistance(b, c, d), pointDistance(c, a, b), pointDistance(d, a, b));
+}
+
+function pathClashes(a: readonly Pt[], b: readonly Pt[], clearance = 3.6): boolean {
+  for (let i = 1; i < a.length; i++) {
+    for (let j = 1; j < b.length; j++) {
+      if (segmentDistance(a[i - 1], a[i], b[j - 1], b[j]) < clearance) return true;
+    }
+  }
+  return false;
+}
+
+function pathHitsRing(path: readonly Pt[], ring: readonly Pt[], clearance = 0): boolean {
+  return path.some(([x, y]) => pointInPolygon(x, y, ring)) || pathClashes(path, [...ring, ring[0]], clearance + 1e-6);
+}
+
+/** Conservative top-down fuselage, wing and tail envelopes, in scene metres. */
+export function standFootprints(s: Pick<StandPlan, "x" | "y" | "headingRad" | "heavy">): Pt[][] {
+  const f = s.heavy ? AIRFRAME.heavy : AIRFRAME.narrow;
+  const fx = Math.cos(s.headingRad), fy = Math.sin(s.headingRad);
+  const world = (ring: Pt[]): Pt[] => ring.map(([u, v]) => [s.x + fx * u + fy * v, s.y + fy * u - fx * v]);
+  return [
+    world([[-f.halfLen, -f.halfW], [f.halfLen, -f.halfW], [f.halfLen, f.halfW], [-f.halfLen, f.halfW]]),
+    world([[f.halfLen * 0.24, 0], [-f.halfLen * 0.2, -f.span / 2], [-f.halfLen * 0.42, -f.span / 2], [-f.halfLen * 0.22, 0], [-f.halfLen * 0.42, f.span / 2], [-f.halfLen * 0.2, f.span / 2]]),
+    world([[-f.halfLen * 0.55, 0], [-f.halfLen * 0.9, -f.span * 0.23], [-f.halfLen, -f.span * 0.23], [-f.halfLen * 0.8, 0], [-f.halfLen, f.span * 0.23], [-f.halfLen * 0.9, f.span * 0.23]]),
+  ];
+}
+
 /**
- * Park aircraft nose-in at the outer end of each boarding bridge, perpendicular
- * to the terminal wall, so airframe, bridge and building interlock. Gates with
- * no mapped bridge get a stand and a bridge derived from the wall itself.
+ * Only mapped bridges can create a stand. A gate node does not prove a bridge
+ * exists (it may be a bus gate). Keep one complete, validated path per stand,
+ * rather than drawing raw OSM paths plus guessed links independently.
+ * References: https://www.flysfo.com/maps and the OSM source bundled per scene.
  */
 export function planStands(input: StandInput): StandPlan[] {
-  const { bridges, gates, terminals, obstacles } = input;
+  const { bridges, terminals, obstacles } = input;
   const max = input.maxStands ?? 140;
-  if (terminals.length === 0) return [];
-  const inAny = (x: number, y: number): boolean => obstacles.some((o) => pointInPolygon(x, y, o));
-
-  interface End {
-    x: number;
-    y: number;
-    nx: number;
-    ny: number;
-    d: number;
-    near: Pt;
-    nearD: number;
-    qx: number;
-    qy: number;
-  }
-  const ends: End[] = [];
-  for (const b of bridges) {
-    if (b.length < 2) continue;
-    const a = b[0];
-    const z = b[b.length - 1];
-    const ha = nearestOnPolys(a, terminals);
-    const hz = nearestOnPolys(z, terminals);
-    if (!ha || !hz) continue;
-    const farIsA = ha.d > hz.d;
-    const far = farIsA ? a : z;
-    const near = farIsA ? z : a;
-    const hf = farIsA ? ha : hz;
-    const hn = farIsA ? hz : ha;
-    if (hf.d < 8 || hf.d > 95) continue;
-    if (inAny(far[0], far[1])) continue;
-    // Park square to the wall the bridge leaves from; fall back to the direction away from the nearest wall.
-    let nx = hn.ey;
-    let ny = -hn.ex;
-    const out = (far[0] - hn.x) * nx + (far[1] - hn.y) * ny;
-    if (out < 0) {
-      nx = -nx;
-      ny = -ny;
+  if (!terminals.length) return [];
+  const inside = (p: Pt) => terminals.some((ring) => pointInPolygon(p[0], p[1], ring));
+  const candidates: { path: Pt[]; nx: number; ny: number; distance: number }[] = [];
+  for (const raw of bridges) {
+    if (raw.length < 2) continue;
+    const a = nearestOnPolys(raw[0], terminals), z = nearestOnPolys(raw[raw.length - 1], terminals);
+    if (!a || !z) continue;
+    const path = (a.d <= z.d ? [...raw] : [...raw].reverse()).filter((p, i, pts) => !i || Math.hypot(p[0] - pts[i - 1][0], p[1] - pts[i - 1][1]) > 0.01);
+    if (path.length < 2) continue;
+    const near = nearestOnPolys(path[0], terminals)!;
+    const far = nearestOnPolys(path[path.length - 1], terminals)!;
+    // Do not invent missing links from unrelated detached geometry.
+    if ((!inside(path[0]) && near.d > 12) || far.d < 8 || far.d > 95 || inside(path[path.length - 1])) continue;
+    // Clip at the actual wall intersection, retaining short two-node bridges.
+    while (path.length > 1 && inside(path[1])) path.shift();
+    if (inside(path[0])) {
+      let lo = path[0], hi = path[1];
+      for (let i = 0; i < 32; i++) {
+        const mid: Pt = [(lo[0] + hi[0]) / 2, (lo[1] + hi[1]) / 2];
+        if (inside(mid)) lo = mid; else hi = mid;
+      }
+      path[0] = hi;
     }
-    if (Math.abs(out) < 0.6 * Math.hypot(far[0] - hn.x, far[1] - hn.y)) {
-      nx = (far[0] - hf.x) / hf.d;
-      ny = (far[1] - hf.y) / hf.d;
-    }
-    ends.push({
-      x: far[0],
-      y: far[1],
-      nx,
-      ny,
-      d: hf.d,
-      near,
-      nearD: hn.d,
-      qx: hn.x,
-      qy: hn.y,
-    });
+    const end = path[path.length - 1];
+    let nx = near.ey, ny = -near.ex;
+    if ((end[0] - near.x) * nx + (end[1] - near.y) * ny < 0) { nx = -nx; ny = -ny; }
+    candidates.push({ path, nx, ny, distance: far.d });
   }
-  ends.sort((p, q) => p.d - q.d);
-
+  candidates.sort((a, b) => a.distance - b.distance);
   const stands: StandPlan[] = [];
-  const tryPlace = (
-    doorX: number,
-    doorY: number,
-    nx: number,
-    ny: number,
-    wantHeavy: boolean,
-    extra: Pt[][],
-    seed: number
-  ): boolean => {
-    for (const heavy of wantHeavy ? [true, false] : [false]) {
-      const f = heavy ? AIRFRAME.heavy : AIRFRAME.narrow;
-      const fx = -nx;
-      const fy = -ny;
-      const lx = fy;
-      const ly = -fx;
-      const cx = doorX - fx * f.doorF - lx * f.halfW;
-      const cy = doorY - fy * f.doorF - ly * f.halfW;
-      const probes: Pt[] = [
-        [cx + fx * (f.halfLen + 5), cy + fy * (f.halfLen + 5)],
-        [cx + fx * f.halfLen, cy + fy * f.halfLen],
-        [cx - fx * 4 + (lx * f.span) / 2, cy - fy * 4 + (ly * f.span) / 2],
-        [cx - fx * 4 - (lx * f.span) / 2, cy - fy * 4 - (ly * f.span) / 2],
-        [cx - fx * f.halfLen, cy - fy * f.halfLen],
-        [cx, cy],
-      ];
-      if (probes.some(([x, y]) => inAny(x, y))) continue;
-      const clash = stands.some(
-        (s) => Math.hypot(s.x - cx, s.y - cy) < 0.5 * (f.span + (s.heavy ? AIRFRAME.heavy.span : AIRFRAME.narrow.span)) * 1.04
-      );
-      if (clash) continue;
-      stands.push({
-        x: cx,
-        y: cy,
-        headingRad: Math.atan2(fy, fx),
-        heavy,
-        occupied: hash01(seed * 91.7, 3.3) > 0.2,
-        doorX,
-        doorY,
-        bridges: extra,
-        seed,
-      });
-      return true;
-    }
-    return false;
-  };
-
-  const used = new Array<boolean>(ends.length).fill(false);
-  for (let i = 0; i < ends.length && stands.length < max; i++) {
-    if (used[i]) continue;
-    used[i] = true;
-    const e = ends[i];
-    const group = [e];
-    for (let j = i + 1; j < ends.length; j++) {
-      if (used[j]) continue;
-      const o = ends[j];
-      if (Math.hypot(o.x - e.x, o.y - e.y) < 26 && o.nx * e.nx + o.ny * e.ny > 0.8) {
-        used[j] = true;
-        group.push(o);
-      }
-    }
-    const seed = hash01(e.x * 0.31, e.y * 0.23);
-    const links: Pt[][] = [];
-    for (const g of group) {
-      if (g.nearD > 4 && g.nearD < 70) links.push([[g.qx, g.qy], [g.near[0], g.near[1]]]);
-    }
-    tryPlace(e.x, e.y, e.nx, e.ny, group.length >= 2 || (e.d > 40 && seed > 0.4), links, seed);
-  }
-
-  for (const g of gates) {
+  for (const { path, nx, ny, distance } of candidates) {
     if (stands.length >= max) break;
-    if (stands.some((s) => Math.hypot(s.doorX - g[0], s.doorY - g[1]) < 60)) continue;
-    const h = nearestOnPolys(g, terminals);
-    if (!h || h.d > 40) continue;
-    let nx: number;
-    let ny: number;
-    if (h.d > 3 && !pointInPolygon(g[0], g[1], terminals[h.poly])) {
-      nx = (g[0] - h.x) / h.d;
-      ny = (g[1] - h.y) / h.d;
-    } else {
-      nx = h.ey;
-      ny = -h.ex;
-      if (pointInPolygon(h.x + nx * 3, h.y + ny * 3, terminals[h.poly])) {
-        nx = -nx;
-        ny = -ny;
-      }
+    // Reversed duplicates, branched duplicates and crossings share the same check.
+    if (stands.some((s) => s.bridges.some((b) => pathClashes(path, b)))) continue;
+    const [doorX, doorY] = path[path.length - 1];
+    const seed = hash01(doorX * 0.31, doorY * 0.23);
+    for (const heavy of distance > 40 && seed > 0.4 ? [true, false] : [false]) {
+      const f = heavy ? AIRFRAME.heavy : AIRFRAME.narrow;
+      const fx = -nx, fy = -ny, lx = fy, ly = -fx;
+      const s: StandPlan = {
+        x: doorX - fx * f.doorF - lx * f.halfW,
+        y: doorY - fy * f.doorF - ly * f.halfW,
+        headingRad: Math.atan2(fy, fx), heavy, occupied: hash01(seed * 91.7, 3.3) > 0.2,
+        doorX, doorY, bridges: [path], seed,
+      };
+      const hulls = standFootprints(s);
+      // A bridge must approach the port/front door from outside, never travel
+      // through the fuselage or behind the door across the wing. Permit only
+      // the cab's final 2 metres to touch the fuselage at the door.
+      const safePath: Pt[] = path.slice(0, -1);
+      const prev = path[path.length - 2];
+      const len = Math.hypot(prev[0] - doorX, prev[1] - doorY);
+      safePath.push([doorX + (prev[0] - doorX) * Math.min(1, 2 / len), doorY + (prev[1] - doorY) * Math.min(1, 2 / len)]);
+      if (hulls.some((h) => pathHitsRing(safePath, h))) continue;
+      if (hulls.some((h) => obstacles.some((o) => pathHitsRing([...h, h[0]], o, 2) || pointInPolygon(o[0][0], o[0][1], h)))) continue;
+      if (stands.some((other) => {
+        const others = standFootprints(other);
+        return hulls.some((h) => others.some((o) => pathHitsRing([...h, h[0]], o, 3) || pointInPolygon(o[0][0], o[0][1], h))) ||
+          other.bridges.some((b) => hulls.some((h) => pathHitsRing(b, h, 1.8))) ||
+          others.some((h) => pathHitsRing(path, h, 1.8));
+      })) continue;
+      stands.push(s);
+      break;
     }
-    const seed = hash01(g[0] * 0.31, g[1] * 0.23);
-    const heavy = seed > 0.7;
-    const f = heavy ? AIRFRAME.heavy : AIRFRAME.narrow;
-    const lx = -ny;
-    const ly = nx;
-    const out = 13 + f.halfLen - f.doorF;
-    const doorX = h.x + nx * out + lx * f.halfW;
-    const doorY = h.y + ny * out + ly * f.halfW;
-    const bridge: Pt[] = [
-      [h.x + lx * (f.halfW + 9), h.y + ly * (f.halfW + 9)],
-      [doorX, doorY],
-    ];
-    tryPlace(doorX, doorY, nx, ny, heavy, [bridge], seed);
   }
   return stands;
 }

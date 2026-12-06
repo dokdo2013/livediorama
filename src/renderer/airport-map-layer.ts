@@ -395,16 +395,6 @@ export class AirportMapLayer {
     const sfoCenterY = this.towerPos[1];
 
     const open = this.jetBridges.filter((j) => !j.closed).map((j) => j.pts);
-    // Mapped bridges often start inside the terminal outline: keep only the part outside the walls.
-    const walls = this.buildings.filter((b) => b.isTerminal).map((b) => b.pts);
-    for (const b of open) {
-      const outside = b.map((p) => !walls.some((w) => pointInPolygon(p[0], p[1], w)));
-      const first = outside.indexOf(true);
-      const last = outside.lastIndexOf(true);
-      if (first < 0) continue;
-      const kept = b.slice(first, last + 1);
-      if (kept.length >= 2) this.bridgeLines.push(kept);
-    }
     const plans = planStands({
       bridges: open,
       gates: this.gates,
@@ -414,7 +404,7 @@ export class AirportMapLayer {
 
     const occupied: ParkedGateStand[] = [];
     for (const p of plans) {
-      for (const extra of p.bridges) this.bridgeLines.push(extra);
+      for (const bridge of p.bridges) this.bridgeLines.push(bridge);
       const r = p.seed;
       let livery = paletteSet[Math.floor(r * paletteSet.length) % paletteSet.length];
       if (isIcn && p.y < t2ThresholdY - 250) {
