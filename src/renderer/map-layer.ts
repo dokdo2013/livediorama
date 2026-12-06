@@ -475,7 +475,10 @@ export class HarborMapLayer {
     ctx: CanvasRenderingContext2D,
     camera: DioramaCamera,
     palette: ResolvedMapPalette,
-    cast: ShadowCast
+    cast: ShadowCast,
+    /** "ground": everything flat plus shadows. "blocks": only the extruded buildings and stacks, on a
+     *  transparent layer drawn over ground vehicles so they pass behind buildings. */
+    part: "all" | "ground" | "blocks" = "all"
   ): void {
     const up = camera.upVector();
     const hs = heightScale(camera.zoom);
@@ -483,6 +486,7 @@ export class HarborMapLayer {
 
     ctx.save();
     camera.applyGroundTransform(ctx);
+    if (part !== "blocks") {
 
     // 1. Shallow coastal water halo around land polygons
     ctx.lineJoin = "miter";
@@ -760,6 +764,8 @@ export class HarborMapLayer {
       }
     }
 
+    }
+
     // 10. Extruded blocks: buildings and container stacks, shadows first
     const prisms: Prism[] = [];
     if (camera.zoom > 0.11) prisms.push(...this.buildingPrisms);
@@ -767,7 +773,7 @@ export class HarborMapLayer {
 
     if (prisms.length > 0) {
       if (tilted) {
-        this.fillPrismShadows(ctx, camera, prisms, hs, palette, cast);
+        if (part !== "blocks") this.fillPrismShadows(ctx, camera, prisms, hs, palette, cast);
         prisms.sort((a, b) => camera.depthOf(a.cx, a.cy) - camera.depthOf(b.cx, b.cy));
       }
       const viewer = camera.towardViewer();
@@ -775,7 +781,7 @@ export class HarborMapLayer {
       const night = palette.night > 0.6;
       const litAlpha = Math.min(0.9, palette.night * 0.95);
       const showWindows = tilted && palette.night > 0.3 && camera.zoom > 0.3;
-      for (const p of prisms) {
+      for (const p of part === "ground" ? [] : prisms) {
         const isStack = p.color !== undefined;
         // Skip blocks outside the baked area.
         const c = camera.worldToScreen(p.cx, p.cy);
@@ -902,7 +908,7 @@ export class HarborMapLayer {
 
     ctx.restore();
 
-    if (tilted && camera.zoom >= 0.85) {
+    if (part !== "ground" && tilted && camera.zoom >= 0.85) {
       for (const p of this.buildingPrisms) {
         drawApartmentNumber(ctx, camera, this.region, p, p.h * hs, palette.night);
       }

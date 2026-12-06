@@ -953,3 +953,13 @@ describe("Scene tokens and lighting", () => {
     for (const c of Object.values(SCENE_LIGHTS)) expect(c).toMatch(/^#[0-9A-F]{6}$/);
   });
 });
+
+describe("Train consist spacing", () => {
+  it("couples cars at their real lengths", async () => {
+    const { trainOffset } = await import("../src/renderer/diorama/traffic");
+    expect(trainOffset("ktx", 0, 8)).toBe(0);
+    expect(trainOffset("ktx", 2, 8) - trainOffset("ktx", 1, 8)).toBeCloseTo(18.7, 5);
+    expect(trainOffset("ktx", 7, 8) - trainOffset("ktx", 6, 8)).toBeCloseTo(20.6, 5);
+    expect(trainOffset("freight", 3, 8) - trainOffset("freight", 2, 8)).toBeCloseTo(15.2, 5);
+  });
+});

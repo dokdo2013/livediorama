@@ -260,14 +260,19 @@ export class UrbanMapLayer {
     ctx: CanvasRenderingContext2D,
     camera: DioramaCamera,
     palette: ResolvedMapPalette,
-    cast?: ShadowCast
+    cast?: ShadowCast,
+    /** "ground": flat map plus shadows. "blocks": only the buildings, on a transparent layer drawn over ground vehicles. */
+    part: "all" | "ground" | "blocks" = "all"
   ): void {
     ctx.save();
-    ctx.fillStyle = palette.land;
-    ctx.fillRect(0, 0, camera.viewportW, camera.viewportH);
+    if (part !== "blocks") {
+      ctx.fillStyle = palette.land;
+      ctx.fillRect(0, 0, camera.viewportW, camera.viewportH);
+    }
 
     camera.applyGroundTransform(ctx);
     const invZ = 1 / Math.max(0.08, camera.zoom);
+    if (part !== "blocks") {
 
     // 1. Subtle architectural city grid on the ground plane
     this.drawCityGrid(ctx, camera, palette);
@@ -295,9 +300,11 @@ export class UrbanMapLayer {
     // 4. Underground subway X-ray layer (translucent neon-tinted tracks beneath ground)
     if (this.subwayTracks.length > 0) {
       ctx.save();
-      ctx.setLineDash([12, 8]);
-      ctx.lineCap = "round";
-      ctx.lineWidth = 5.5;
+      // Thin dashed line in the line color: reads as "below ground" without covering the map.
+      // Constant on-screen weight, so zooming in does not turn the dashes into bars.
+      ctx.setLineDash([6 * invZ, 7 * invZ]);
+      ctx.lineCap = "butt";
+      ctx.lineWidth = 1.5 * invZ;
       const fallback =
         palette.night > 0.45 ? "rgba(92, 200, 240, 0.34)" : "rgba(11, 110, 135, 0.22)";
       ctx.globalAlpha = 1;
@@ -424,12 +431,19 @@ export class UrbanMapLayer {
     }
 
     // 8. 2.5D Extruded Buildings (sorted back-to-front by camera depth)
-    this.drawExtrudedBuildings(ctx, camera, palette, cast);
+    }
+    this.drawExtrudedBuildings(
+      ctx,
+      camera,
+      palette,
+      cast,
+      part === "ground" ? "shadows" : part === "blocks" ? "bodies" : "all"
+    );
 
     ctx.restore();
 
     // Apartment block numbers stay upright, so they are drawn in screen space
-    if (camera.zoom >= 0.85) {
+    if (part !== "ground" && camera.zoom >= 0.85) {
       for (const b of this.buildings) {
         drawApartmentNumber(ctx, camera, this.region, { ring: b.pts, cx: b.cx, cy: b.cy, area: b.area, h: b.height, kind: b.kind }, b.height, palette.night);
       }
@@ -733,7 +747,8 @@ export class UrbanMapLayer {
     ctx: CanvasRenderingContext2D,
     camera: DioramaCamera,
     palette: ResolvedMapPalette,
-    cast?: ShadowCast
+    cast?: ShadowCast,
+    mode: "all" | "shadows" | "bodies" = "all"
   ): void {
     const up = camera.upVector();
     const view = camera.towardViewer();
@@ -762,6 +777,7 @@ export class UrbanMapLayer {
       if (pts.length < 3) continue;
 
       // Ground cast shadow
+      if (mode !== "bodies") {
       const reach = Math.min(h * shadowK, 140);
       const shX = sunX * reach;
       const shY = sunY * reach;
@@ -777,6 +793,9 @@ export class UrbanMapLayer {
       ctx.globalAlpha = shadowAlpha;
       ctx.fill();
       ctx.globalAlpha = 1;
+
+      }
+      if (mode === "shadows") continue;
 
       // Visible front-facing walls
       const ccw = signedArea(pts) > 0;

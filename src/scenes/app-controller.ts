@@ -154,6 +154,8 @@ export class LiveDioramaApp {
   private urbanMapLayer: UrbanMapLayer | null = null;
   private airportMapLayer: AirportMapLayer | null = null;
   private readonly staticLayer = new StaticLayerCache();
+  /** Buildings on their own layer, drawn over ground vehicles and their light beams. */
+  private readonly blockLayer = new StaticLayerCache();
   private dpr = 1;
   private traffic: AmbientTraffic | null = null;
   private ambient: AmbientLife | null = null;
@@ -300,6 +302,7 @@ export class LiveDioramaApp {
     this.ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
     this.dpr = dpr;
     this.staticLayer.invalidate();
+    this.blockLayer.invalidate();
     this.camera.setViewport(w, h);
     this.worldAtlas.setViewport(w, h);
   }
@@ -311,6 +314,7 @@ export class LiveDioramaApp {
     );
     this.camera.setView(this.scene.view ?? HOUSE_VIEW);
     this.staticLayer.invalidate();
+    this.blockLayer.invalidate();
     this.camera.fitDefault(center.x, center.y, 0.88, this.scene.defaultZoomScale ?? 1.12);
   }
 
@@ -408,6 +412,7 @@ export class LiveDioramaApp {
     this.camera.setWorldBounds(this.projection.worldBounds);
     this.camera.setView(this.scene.view ?? HOUSE_VIEW);
     this.staticLayer.invalidate();
+    this.blockLayer.invalidate();
     this.vesselStore.resetForScene(this.projection);
     this.vesselRenderer.setProjection(this.projection);
     this.corridorStore.resetForScene(this.projection);
@@ -432,6 +437,7 @@ export class LiveDioramaApp {
 
       this.mapLayer = new HarborMapLayer(mapData, this.projection, this.scene);
       this.staticLayer.invalidate();
+    this.blockLayer.invalidate();
       this.traffic = new AmbientTraffic(
         this.mapLayer.roadChains,
         this.mapLayer.railChains,
@@ -484,6 +490,7 @@ export class LiveDioramaApp {
         this.ambient = null;
         this.inspect = null;
         this.staticLayer.invalidate();
+    this.blockLayer.invalidate();
         this.aviationStore.setSampleFlights(flightsPayload?.flights ?? []);
         if (flightsPayload?.recordedAt) {
           this.timeEngine.setRecordedAt(flightsPayload.recordedAt);
@@ -514,6 +521,7 @@ export class LiveDioramaApp {
         const urban = new UrbanMapLayer(urbanData, this.projection, region);
         this.urbanMapLayer = urban;
         this.staticLayer.invalidate();
+    this.blockLayer.invalidate();
         const seeds = corridorPayload?.trains ?? corridorPayload?.buses ?? [];
         this.traffic = new AmbientTraffic(urban.roadChains, [], region);
         const urbanCenter = this.projection.lonLatToWorld(
@@ -2152,7 +2160,7 @@ export class LiveDioramaApp {
         );
         const staticKey = `${this.scene.id}|${Math.round(lighting.night * 24)}|${Math.round(lighting.dusk * 24)}|${cast.dx.toFixed(2)}|${cast.dy.toFixed(2)}|${this.camera.headingDeg.toFixed(1)}|${this.camera.tiltDeg.toFixed(1)}`;
         this.staticLayer.draw(this.ctx, this.camera, this.dpr, staticKey, nowMs, (bakeCtx, bakeCamera) =>
-          urban.drawStatic(bakeCtx, bakeCamera, palette, cast)
+          urban.drawStatic(bakeCtx, bakeCamera, palette, cast, "ground")
         );
         const traffic = prefersReducedMotion ? null : this.traffic;
         const ambient = prefersReducedMotion ? null : this.ambient;
@@ -2171,11 +2179,24 @@ export class LiveDioramaApp {
         const pulled = Boolean(levels?.active);
         const isBelow = (v: RenderedCorridorVehicle): boolean =>
           levels?.levelFor(v.lineCode)?.kind === "underground";
+        // Underground trains show through open ground only; buildings cover them.
+        if (!pulled) {
+          this.corridorRenderer.draw(this.ctx, this.camera, corridors, palette, {
+            selectedId: this.selectedId,
+            hoveredId: this.hoveredId,
+            nowSec,
+            only: (v) => (v.level ?? 0) < 0,
+          });
+        }
+        this.blockLayer.draw(this.ctx, this.camera, this.dpr, staticKey, nowMs, (bakeCtx, bakeCamera) =>
+          urban.drawStatic(bakeCtx, bakeCamera, palette, cast, "blocks")
+        );
         this.corridorRenderer.draw(this.ctx, this.camera, corridors, palette, {
           selectedId: this.selectedId,
           hoveredId: this.hoveredId,
           nowSec,
-          only: pulled ? (v) => !isBelow(v) : undefined,
+          only: pulled ? (v) => !isBelow(v) : (v) => (v.level ?? 0) >= 0,
+          append: !pulled,
         });
         urban.drawProps(this.ctx, this.camera, palette, nowSec);
         urban.drawOverhead(this.ctx, this.camera, palette);
@@ -2261,7 +2282,7 @@ export class LiveDioramaApp {
         cam.tiltDeg.toFixed(1),
       ].join("|");
       this.staticLayer.draw(this.ctx, cam, this.dpr, staticKey, nowMs, (bakeCtx, bakeCamera) =>
-        mapLayer.drawStatic(bakeCtx, bakeCamera, palette, cast)
+        mapLayer.drawStatic(bakeCtx, bakeCamera, palette, cast, "ground")
       );
       const reducedMotion =
         typeof window !== "undefined" &&
@@ -2277,6 +2298,9 @@ export class LiveDioramaApp {
         hoveredId: this.hoveredId,
         nowSec,
       });
+      this.blockLayer.draw(this.ctx, cam, this.dpr, staticKey, nowMs, (bakeCtx, bakeCamera) =>
+        mapLayer.drawStatic(bakeCtx, bakeCamera, palette, cast, "blocks")
+      );
       ambient?.drawSmoke(this.ctx, cam, palette, nowSec, vessels, windDir, windKt);
       mapLayer.drawProps(this.ctx, cam, palette, nowSec, windKt ?? 0);
       mapLayer.drawOverhead(this.ctx, cam, palette, nowSec, cast, () =>

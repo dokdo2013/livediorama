@@ -194,6 +194,15 @@ export interface TrafficHit {
   label: [string, string];
 }
 
+/** Distance from the head of a train back to the centre of car `i`, from the real car lengths (coupled, no gaps). */
+export function trainOffset(kind: VehicleKind, i: number, n: number): number {
+  if (i === 0) return 0;
+  if (kind === "freight") return (19.6 + 14.6) / 2 + 0.6 + (i - 1) * 15.2;
+  const first = (22.5 + 18.7) / 2;
+  if (i === n - 1) return first * 2 + (n - 3) * 18.7;
+  return first + (i - 1) * 18.7;
+}
+
 /** Positions (meters along the lane) of the slots currently on a lane (exported for tests). */
 export function laneSlots(length: number, speed: number, spacing: number, phase: number, t: number): Array<{ slot: number; along: number }> {
   const s0 = t * speed + phase;
@@ -271,9 +280,11 @@ export class AmbientTraffic {
     const night = palette.night > 0.35;
     // Volume follows the time of day; without a demand it falls back to a darkness-based guess.
     const fallback = 0.25 + 0.75 * (1 - palette.night);
-    const carLevel = demand?.cars ?? fallback;
-    const freightLevel = demand?.freight ?? fallback;
-    const busLevel = demand?.buses ?? fallback;
+    // Vehicles are drawn enlarged when zoomed out, so fewer of them fill the same road.
+    const room = 0.5 + 0.5 / (big * big);
+    const carLevel = (demand?.cars ?? fallback) * room;
+    const freightLevel = (demand?.freight ?? fallback) * room;
+    const busLevel = (demand?.buses ?? fallback) * room;
     const lamp = lampLevel(palette.night);
     const viewR = Math.hypot(camera.viewportW, camera.viewportH / camera.pitch) / (2 * camera.zoom);
     const pitchKey = Math.round(camera.pitch * 40);
@@ -349,7 +360,9 @@ export class AmbientTraffic {
         );
       }
       if (!sprite) return;
-      const size = radius * 2 * camera.zoom * big;
+      // Trains keep true scale so their cars stay coupled; road vehicles are enlarged when zoomed out.
+      const vbig = kind === "ktx" || kind === "freight" ? 1 : big;
+      const size = radius * 2 * camera.zoom * vbig;
       items.push({ depth: camera.depthOf(x, y), sx: scr.sx, sy: scr.sy, sprite, size, alpha });
       this.hits.push({ sx: scr.sx, sy: scr.sy, radius: Math.max(9, model.half * camera.zoom * big), kind, label });
       if (lamp > 0.02) {
@@ -363,7 +376,7 @@ export class AmbientTraffic {
           fy,
           length: mdl?.length ?? model.half * 2,
           width: mdl ? Math.min(mdl.width, 2.6) : 1.9,
-          scale: big,
+          scale: vbig,
           head: !rail || part === 0,
           tail: !rail || part === parts - 1,
           beamM: rail ? SCENE_LIGHT_RULES.railBeamLengthM : SCENE_LIGHT_RULES.roadBeamLengthM,
@@ -382,7 +395,7 @@ export class AmbientTraffic {
         if (lane.rail) {
           const kind: VehicleKind = r > 0.45 ? "ktx" : "freight";
           for (let car = 0; car < TRAIN_CARS; car++) {
-            const a = along - car * CAR_PITCH_M;
+            const a = along - trainOffset(kind, car, TRAIN_CARS);
             if (a < 0 || a > chain.length) continue;
             const color =
               kind === "freight"
