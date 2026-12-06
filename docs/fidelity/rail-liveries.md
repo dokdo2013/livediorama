@@ -168,8 +168,8 @@ Workbench VM (`shell target=workbench`, clone `~/.hana/clones/livediorama-fideli
 branch `feat/rail-liveries`), after `npm install --ignore-scripts --no-package-lock`:
 
 - `npm run typecheck` (`tsc --noEmit`): clean.
-- `npm test`: 21 files / 254 tests pass, including 18 new ones.
-- `npm run build` (`vite build`): succeeds, `dist/assets/index-_rHNGYlY.js` 416.74 kB.
+- `npm test`: 22 files / 266 tests pass, including 30 new ones.
+- `npm run build` (`vite build`): succeeds, `dist/assets/index-kbeHG7QB.js` 419.84 kB.
 
 New tests, all against the codes the shipped fixtures actually emit rather than invented ones:
 
@@ -250,3 +250,31 @@ clamp removed (1412.9 > 1280), so it guards the regression rather than passing v
 Still not verified: the rendered paint. WebGL is unavailable in this environment (no Playwright
 package, no `glslangValidator`, and port 3090 belongs to the harness), so no scene screenshot was
 taken. The review's remaining judgement, whether each livery reads at 9 px, needs a preview capture.
+
+## HUD-safe labels (after the PR26b review)
+
+The PR26b review confirmed the roof-clipping fix and the coach-size fix, and left one defect:
+in Zurich `S 6 (Küsnacht ZH)` sat behind the left panel and `S 11 (Seuzach)` was half cut at the
+top while also touching a panel. The clamp only knew the canvas edge, not the chrome.
+
+- `hudObstacleRects` turns the four HUD containers (`ld-hud__top-left`, `top-right`,
+  `bottom-center`, `bottom-right`) into label obstacles. The canvas is sized in CSS pixels and
+  scaled by `dpr` through the context transform, and `getBoundingClientRect()` already reports
+  CSS pixels, so the device pixel ratio must **not** be applied here. A test pins that, because
+  multiplying by dpr would push the safe area off every panel on a retina screen.
+- `dodgeLabelFromRects` shifts a chip by the smallest single move that clears every panel and
+  stays on screen, then re-checks. If no move fits, it returns null and the chip is dropped
+  rather than hidden under chrome. A vertical dodge still keeps the chip above its own roof.
+- Obstacles are kept separate from `avoid`: a HUD panel may be dodged, another layer's label
+  may not be covered at all.
+
+Tests in `tests/corridor-label-hud.test.ts` (7 cases) cover the DPR misconception, viewport
+clipping and empty rects, the dodge, the drop fallback, a 390x844 at dpr 3 phone screen filled
+with 60 vehicles, the unchanged path when no obstacles are passed, and roof clearance after a
+nudge. Both regressions were checked to fail when reintroduced: with the clamp only, 23 chips sat
+under panels on the phone screen; with a dpr multiplier, the rects came out as 36/984 instead of
+12/328.
+
+Code paint and feeds are unchanged in this follow-up. Not verified here: the rendered result.
+WebGL and a browser screenshot are unavailable in this environment, so whether the nudged chips
+look right in Zurich still needs the parent's final GPU pass.

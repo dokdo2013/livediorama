@@ -31,7 +31,7 @@ import { AmbientLife } from "../renderer/diorama/ambient";
 import { drawCallout, type CalloutTarget } from "../renderer/diorama/callout";
 import { shadowCast, sunPosition } from "../renderer/diorama/sun";
 import { VesselRenderer, getEffectiveDimensions } from "../renderer/vessel-sprites";
-import { CorridorSpriteRenderer } from "../renderer/corridor-sprites";
+import { CorridorSpriteRenderer, hudObstacleRects } from "../renderer/corridor-sprites";
 import { AircraftSpriteRenderer } from "../renderer/aircraft-sprites";
 import { AtmosphereLayer, parseWeatherPhenomena } from "../renderer/atmosphere";
 import {
@@ -2556,6 +2556,13 @@ export class LiveDioramaApp {
           append: true,
           labelsOnly: true,
           avoid: urban.lastLandmarkLabelRects,
+          // Labels are canvas pixels in CSS units, so the HUD rects are used as-is and a
+          // chip is nudged out from behind the side panels and the bottom bar.
+          obstacles: hudObstacleRects(
+            [this.hudTopLeft, this.hudTopRight, this.hudBottomCenter, this.hudBottomRight],
+            this.camera.viewportW,
+            this.camera.viewportH
+          ),
           // A pulled-out station level moves its train labels with the train, not the ground.
           offsetOf: pulled && levels ? (v, x, y) => levels.trainPlacement(this.camera, v.lineCode, x, y) : undefined,
         });

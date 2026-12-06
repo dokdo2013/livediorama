@@ -94,6 +94,92 @@ export function dropLabelsOverRects<T extends { px: number; py: number; width: n
   );
 }
 
+/** A screen rectangle in CSS pixels that a label chip must not overlap. */
+export interface LabelObstacle {
+  left: number;
+  top: number;
+  right: number;
+  bottom: number;
+}
+
+function overlaps(c: { px: number; py: number; width: number; height: number }, r: LabelObstacle): boolean {
+  return c.px + c.width / 2 > r.left && c.px - c.width / 2 < r.right && c.py + c.height / 2 > r.top && c.py - c.height / 2 < r.bottom;
+}
+
+/**
+ * Turn the HUD regions into label obstacles, in **CSS pixels**.
+ *
+ * The canvas is sized in CSS pixels and scaled by `dpr` through the context transform, and
+ * `getBoundingClientRect()` already reports CSS pixels, so device pixel ratio must not enter
+ * here. Multiplying by `dpr` would push the safe area off the panels at every zoom on a
+ * retina or high-DPR screen. Rects are clipped to the viewport and empty rects dropped.
+ */
+export function hudObstacleRects(
+  elements: readonly { getBoundingClientRect(): { left: number; top: number; right: number; bottom: number; width: number; height: number } }[],
+  viewportW: number,
+  viewportH: number
+): LabelObstacle[] {
+  const out: LabelObstacle[] = [];
+  for (const el of elements) {
+    const r = el.getBoundingClientRect();
+    if (!r || !(r.width > 0) || !(r.height > 0)) continue;
+    const left = Math.max(0, r.left);
+    const top = Math.max(0, r.top);
+    const right = Math.min(viewportW, r.right);
+    const bottom = Math.min(viewportH, r.bottom);
+    if (right - left <= 0 || bottom - top <= 0) continue;
+    out.push({ left, top, right, bottom });
+  }
+  return out;
+}
+
+/**
+ * Nudge a chip out of HUD panels, keeping it inside the canvas.
+ *
+ * Tries the smallest single move that clears every obstacle and stays on screen, so a train
+ * label that would sit behind the left panel or the bottom bar is shifted just enough to read
+ * instead of being drawn under it. Returns null when no nudge works, which lets the caller
+ * drop the chip rather than hide it under chrome.
+ */
+export function dodgeLabelFromRects<T extends { px: number; py: number; width: number; height: number }>(
+  candidate: T,
+  obstacles: readonly LabelObstacle[],
+  viewportW: number,
+  viewportH: number,
+  marginPx = 6
+): T | null {
+  const fit = (c: T): T | null => {
+    const halfW = c.width / 2 + marginPx;
+    const halfH = c.height / 2 + marginPx;
+    if (viewportW < halfW * 2 || viewportH < halfH * 2) return null;
+    const px = Math.max(halfW, Math.min(viewportW - halfW, c.px));
+    const py = Math.max(halfH, Math.min(viewportH - halfH, c.py));
+    const placed = { ...c, px, py };
+    return obstacles.some((o) => overlaps(placed, o)) ? null : placed;
+  };
+
+  const direct = fit(candidate);
+  if (direct) return direct;
+  if (obstacles.length === 0) return null;
+
+  // Candidate moves: clear each blocking obstacle on each side, nearest first.
+  const moves: Array<{ dx: number; dy: number }> = [];
+  const halfW = candidate.width / 2 + marginPx;
+  const halfH = candidate.height / 2 + marginPx;
+  for (const o of obstacles) {
+    moves.push({ dx: o.right + halfW - candidate.px, dy: 0 });
+    moves.push({ dx: o.left - halfW - candidate.px, dy: 0 });
+    moves.push({ dx: 0, dy: o.bottom + halfH - candidate.py });
+    moves.push({ dx: 0, dy: o.top - halfH - candidate.py });
+  }
+  moves.sort((a, b) => Math.hypot(a.dx, a.dy) - Math.hypot(b.dx, b.dy));
+  for (const m of moves) {
+    const tried = fit({ ...candidate, px: candidate.px + m.dx, py: candidate.py + m.dy });
+    if (tried) return tried;
+  }
+  return null;
+}
+
 /** Label baseline offset above the vehicle's ground point, clear of its roof. */
 export function corridorLabelLift(camera: DioramaCamera, domain: "rail" | "transit", stretch: number): number {
   return Math.max(17, corridorBodyPx(camera, domain, stretch) + 11);
@@ -151,6 +237,12 @@ export class CorridorSpriteRenderer {
       labelsOnly?: boolean;
       /** Screen rectangles already claimed by other labels; a vehicle chip is dropped there. */
       avoid?: readonly { x1: number; y1: number; x2: number; y2: number }[];
+      /**
+       * HUD panels in CSS pixels. A chip that would sit under one is nudged clear, or dropped
+       * when no nudge fits. Kept separate from `avoid` because obstacles may be dodged while
+       * another layer's label must not be covered at all.
+       */
+      obstacles?: readonly LabelObstacle[];
       /** Screen offset and opacity per car, e.g. to ride a pulled-out station level. */
       offsetOf?: (v: RenderedCorridorVehicle, x: number, y: number) => { dx: number; dy: number; alpha: number } | null;
     }
@@ -249,8 +341,15 @@ export class CorridorSpriteRenderer {
     }
 
     // Non-overlapping labels, kept inside the canvas so a chip at the edge is not cut off.
-    const clamped = clampLabelToViewport(candidates, camera.viewportW, camera.viewportH, LABEL_EDGE_PX);
-    const placed = resolveNonOverlappingLabels(dropLabelsOverRects(clamped, opts.avoid ?? []), 4);
+    const obstacles = opts.obstacles ?? [];
+    const placedChips = candidates
+      .map((c) =>
+        obstacles.length === 0
+          ? clampLabelToViewport([c], camera.viewportW, camera.viewportH, LABEL_EDGE_PX)[0]
+          : dodgeLabelFromRects(c, obstacles, camera.viewportW, camera.viewportH, LABEL_EDGE_PX)
+      )
+      .filter((c): c is (typeof candidates)[number] => c !== null);
+    const placed = resolveNonOverlappingLabels(dropLabelsOverRects(placedChips, opts.avoid ?? []), 4);
     ctx.save();
     ctx.font = '600 10.5px "IBM Plex Sans", "IBM Plex Sans KR", sans-serif';
     ctx.textAlign = "center";
