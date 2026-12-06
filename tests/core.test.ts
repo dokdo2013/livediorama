@@ -17,9 +17,13 @@ import { resolveNonOverlappingLabels } from "../src/renderer/vessel-sprites";
 import {
   BUSAN_NEW_PORT_SCENE,
   BUSAN_NORTH_PORT_SCENE,
+  SEOUL_EXPRESS_BUS_SCENE,
+  SEOUL_STATION_SCENE,
+  SCENE_LIST,
   classifyHarborZone,
   GLOBAL_SCENE_CATALOG,
 } from "../src/scenes/registry";
+import { CorridorEntityStore } from "../src/core/corridor-entities";
 import { berthCallToVessel } from "../src/adapters/berth-schedule";
 import { summarizeEntity } from "../src/domains";
 import { en } from "../src/i18n/en";
@@ -461,5 +465,72 @@ describe("Seasonality & Atlantic-centered World Atlas", () => {
     expect(atlas.targetZoom).toBe(120);
     atlas.focusRegion("korea");
     expect(atlas.targetZoom).toBeGreaterThan(30);
+  });
+});
+
+describe("Multi-domain live scenes & CorridorEntityStore", () => {
+  it("registers 4 live scenes across Maritime, Rail, and Transit domains", () => {
+    expect(SCENE_LIST.map((s) => s.id)).toEqual([
+      "busan-north-port",
+      "busan-new-port",
+      "seoul-station",
+      "seoul-express-bus",
+    ]);
+    expect(SEOUL_STATION_SCENE.domain).toBe("rail");
+    expect(SEOUL_EXPRESS_BUS_SCENE.domain).toBe("transit");
+    expect(SEOUL_STATION_SCENE.seasonalAnchors?.length).toBeGreaterThan(0);
+    expect(SEOUL_EXPRESS_BUS_SCENE.seasonalAnchors?.length).toBeGreaterThan(0);
+  });
+
+  it("articulates multi-car KTX trains and animates express buses along corridors", () => {
+    const proj = new LocalProjection(SEOUL_STATION_SCENE.bbox);
+    const store = new CorridorEntityStore(proj);
+    const te = new TimeEngine();
+    te.setMode("replay");
+    te.setProgress(0.35);
+
+    store.setSeeds([
+      {
+        domain: "rail",
+        id: "ktx-101",
+        name: "KTX #101",
+        lineCode: "KTX",
+        cars: 10,
+        level: 0,
+        speedMps: 24,
+        source: "schedule",
+        stopRatio: 0.45,
+        phaseOffset: 0.1,
+        track: [
+          [126.971, 37.543],
+          [126.9708, 37.5547],
+          [126.9704, 37.562],
+        ],
+      },
+      {
+        domain: "transit",
+        id: "bus-101",
+        name: "Kumho #101",
+        operator: "Kumho Express",
+        busClass: "premium",
+        bay: "Central Bay 1",
+        speedMps: 11,
+        source: "schedule",
+        stopRatio: 0.4,
+        phaseOffset: 0.25,
+        track: [
+          [127.002, 37.504],
+          [127.005, 37.506],
+          [127.012, 37.508],
+        ],
+      },
+    ]);
+
+    const list = store.update(te);
+    expect(list).toHaveLength(2);
+    const ktx = list.find((v) => v.id === "ktx-101")!;
+    const bus = list.find((v) => v.id === "bus-101")!;
+    expect(ktx.carSegments.length).toBeGreaterThanOrEqual(4);
+    expect(bus.carSegments.length).toBe(1);
   });
 });

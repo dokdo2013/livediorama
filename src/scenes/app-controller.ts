@@ -8,14 +8,21 @@ import {
   saveSeasonPreference,
 } from "../core/seasonality";
 import { VesselStore } from "../core/entities";
+import {
+  CorridorEntityStore,
+  type CorridorSamplePayload,
+  type RenderedCorridorVehicle,
+} from "../core/corridor-entities";
 import { OpenWatersAisAdapter } from "../adapters/openwaters-ais";
 import { loadSampleReplay } from "../adapters/replay-adapter";
 import { fetchHarborWeather } from "../adapters/weather-metar";
 import { fetchBerthSchedule } from "../adapters/berth-schedule";
 import { resolvePalette } from "../renderer/palette";
 import { HarborMapLayer } from "../renderer/map-layer";
+import { UrbanMapLayer, type UrbanMapData } from "../renderer/urban-map-layer";
 import { StaticLayerCache } from "../renderer/diorama/static-cache";
 import { VesselRenderer, getEffectiveDimensions } from "../renderer/vessel-sprites";
+import { CorridorSpriteRenderer } from "../renderer/corridor-sprites";
 import { AtmosphereLayer } from "../renderer/atmosphere";
 import { SeasonalOverlayRenderer } from "../renderer/seasonal-overlay";
 import {
@@ -44,6 +51,7 @@ import { HarborEventFeed, TvDirector } from "./harbor-feed";
 import {
   createCatalogSceneCard,
   createControlDock,
+  createEntityInspectorCard,
   createLoadingCover,
   createMonitorOverlay,
   createScenePanel,
@@ -120,6 +128,8 @@ export class LiveDioramaApp {
   private readonly timeEngine = new TimeEngine();
   private readonly vesselStore: VesselStore;
   private readonly vesselRenderer: VesselRenderer;
+  private readonly corridorStore: CorridorEntityStore;
+  private readonly corridorRenderer = new CorridorSpriteRenderer();
   private readonly atmosphere = new AtmosphereLayer();
   private readonly seasonalOverlay = new SeasonalOverlayRenderer();
   private readonly feed = new HarborEventFeed();
@@ -127,6 +137,7 @@ export class LiveDioramaApp {
 
   private aisAdapter: OpenWatersAisAdapter;
   private mapLayer: HarborMapLayer | null = null;
+  private urbanMapLayer: UrbanMapLayer | null = null;
   private readonly staticLayer = new StaticLayerCache();
   private dpr = 1;
   private weather: HarborWeather | null = null;
@@ -168,6 +179,7 @@ export class LiveDioramaApp {
     this.camera.setView(this.scene.view ?? HOUSE_VIEW);
     this.vesselStore = new VesselStore(this.projection);
     this.vesselRenderer = new VesselRenderer(this.projection);
+    this.corridorStore = new CorridorEntityStore(this.projection);
     this.aisAdapter = new OpenWatersAisAdapter({ bbox: this.scene.aisBbox });
 
     this.root.innerHTML = "";
@@ -317,7 +329,7 @@ export class LiveDioramaApp {
   }
 
   async enterLiveScene(sceneId: SceneId): Promise<void> {
-    const switching = sceneId !== this.scene.id || !this.mapLayer;
+    const switching = sceneId !== this.scene.id || (!this.mapLayer && !this.urbanMapLayer);
     this.appView = "scene";
     this.syncUrlParams();
     this.updateDocumentTitle();
@@ -335,6 +347,10 @@ export class LiveDioramaApp {
     if (nextId === this.scene.id && this.appView === "scene") return;
     this.appView = "scene";
     await this.loadScene(nextId, true, true);
+  }
+
+  private isMaritimeScene(): boolean {
+    return this.scene.domain === "maritime";
   }
 
   private async loadScene(sceneId: SceneId, announce: boolean, showCover: boolean): Promise<void> {
@@ -355,38 +371,70 @@ export class LiveDioramaApp {
     this.staticLayer.invalidate();
     this.vesselStore.resetForScene(this.projection);
     this.vesselRenderer.setProjection(this.projection);
+    this.corridorStore.resetForScene(this.projection);
     this.aisAdapter = new OpenWatersAisAdapter({ bbox: this.scene.aisBbox });
     this.feed.clear();
 
     try {
-      const [mapRes, replay, berthData] = await Promise.all([
-        fetch(this.scene.mapUrl),
-        loadSampleReplay(this.scene.sampleReplayUrl),
-        this.scene.sampleBerthsUrl || this.scene.liveBerthsApiUrl
-          ? fetchBerthSchedule(this.scene.liveBerthsApiUrl, this.scene.sampleBerthsUrl)
-          : Promise.resolve(null),
-      ]);
-      if (token !== this.sceneLoadToken) return;
-      if (!mapRes.ok) throw new Error(`Map HTTP ${mapRes.status}`);
-      const mapData = (await mapRes.json()) as OsmMapData;
+      if (this.isMaritimeScene()) {
+        this.urbanMapLayer = null;
+        const [mapRes, replay, berthData] = await Promise.all([
+          fetch(this.scene.mapUrl),
+          loadSampleReplay(this.scene.sampleReplayUrl),
+          this.scene.sampleBerthsUrl || this.scene.liveBerthsApiUrl
+            ? fetchBerthSchedule(this.scene.liveBerthsApiUrl, this.scene.sampleBerthsUrl)
+            : Promise.resolve(null),
+        ]);
+        if (token !== this.sceneLoadToken) return;
+        if (!mapRes.ok) throw new Error(`Map HTTP ${mapRes.status}`);
+        const mapData = (await mapRes.json()) as OsmMapData;
 
-      this.mapLayer = new HarborMapLayer(mapData, this.projection, this.scene);
-      this.staticLayer.invalidate();
-      this.vesselStore.setReplayDataset(replay.vessels);
-      if (berthData && berthData.berths.length > 0) {
-        this.vesselStore.setBerthSchedule(berthData.berths);
-      }
-      this.timeEngine.setRecordedAt(replay.recordedAt);
-      this.weather = replay.weather;
-      this.resetCameraToScene();
+        this.mapLayer = new HarborMapLayer(mapData, this.projection, this.scene);
+        this.staticLayer.invalidate();
+        this.vesselStore.setReplayDataset(replay.vessels);
+        if (berthData && berthData.berths.length > 0) {
+          this.vesselStore.setBerthSchedule(berthData.berths);
+        }
+        this.timeEngine.setRecordedAt(replay.recordedAt);
+        this.weather = replay.weather;
+        this.resetCameraToScene();
 
-      if (announce) {
-        this.feed.pushSystem("logSceneSwitched", { scene: this.getSceneName() });
+        if (announce) {
+          this.feed.pushSystem("logSceneSwitched", { scene: this.getSceneName() });
+        }
+        if (berthData && berthData.berths.length > 0) {
+          this.feed.pushSystem("logBerthSynced", { n: berthData.berths.length });
+        }
+        this.feed.pushSystem("logFallbackNotice");
+      } else {
+        this.mapLayer = null;
+        const [mapRes, corridorRes] = await Promise.all([
+          fetch(this.scene.mapUrl),
+          fetch(this.scene.sampleCorridorUrl ?? this.scene.sampleReplayUrl),
+        ]);
+        if (token !== this.sceneLoadToken) return;
+        if (!mapRes.ok) throw new Error(`Map HTTP ${mapRes.status}`);
+        const urbanData = (await mapRes.json()) as UrbanMapData;
+        const corridorPayload = corridorRes.ok
+          ? ((await corridorRes.json()) as CorridorSamplePayload)
+          : null;
+
+        this.urbanMapLayer = new UrbanMapLayer(urbanData, this.projection);
+        this.staticLayer.invalidate();
+        const seeds = corridorPayload?.trains ?? corridorPayload?.buses ?? [];
+        this.corridorStore.setSeeds(seeds);
+        if (corridorPayload?.recordedAt) {
+          this.timeEngine.setRecordedAt(corridorPayload.recordedAt);
+        }
+        this.timeEngine.setMode("live");
+        this.weather = null;
+        this.resetCameraToScene();
+
+        if (announce) {
+          this.feed.pushSystem("logSceneSwitched", { scene: this.getSceneName() });
+        }
+        this.feed.pushSystem("logCorridorReady", { n: seeds.length });
       }
-      if (berthData && berthData.berths.length > 0) {
-        this.feed.pushSystem("logBerthSynced", { n: berthData.berths.length });
-      }
-      this.feed.pushSystem("logFallbackNotice");
     } catch (err) {
       console.error("[LiveDiorama] Scene load error:", err);
     }
@@ -397,7 +445,9 @@ export class LiveDioramaApp {
     this.renderStaticHud();
     this.renderDynamicHud(true);
 
-    void this.pollLiveAis(token);
+    if (this.isMaritimeScene()) {
+      void this.pollLiveAis(token);
+    }
     void this.pollWeather(token);
   }
 
@@ -452,6 +502,7 @@ export class LiveDioramaApp {
   }
 
   private async pollLiveAis(token: number): Promise<void> {
+    if (!this.isMaritimeScene()) return;
     try {
       const snap = await this.aisAdapter.fetchSnapshot();
       if (token !== this.sceneLoadToken) return;
@@ -492,6 +543,11 @@ export class LiveDioramaApp {
   }
 
   private getBadgeState(): { variant: StatusBadgeVariant; label: string } {
+    if (!this.isMaritimeScene()) {
+      return this.timeEngine.mode === "live"
+        ? { variant: "live", label: t("modeScheduleBadge") }
+        : { variant: "replay", label: t("modeReplayBadge") };
+    }
     if (this.timeEngine.mode === "live") {
       if (this.liveAvailable || this.vesselStore.berthVessels.length > 0) {
         return { variant: "live", label: t("modeLiveBadge") };
@@ -776,9 +832,22 @@ export class LiveDioramaApp {
       return;
     }
 
+    const isMaritime = this.isMaritimeScene();
     const vessels = this.vesselStore.renderList;
-    const underwayCount = vessels.filter((v) => (v.sog || 0) >= 0.8).length;
-    const mooredCount = Math.max(0, vessels.length - underwayCount);
+    const corridors = this.corridorStore.renderList;
+
+    const totalCount = isMaritime ? vessels.length : corridors.length;
+    const activeCount = isMaritime
+      ? vessels.filter((v) => (v.sog || 0) >= 0.8).length
+      : corridors.filter((c) => c.status !== "boarding").length;
+    const stoppedCount = Math.max(0, totalCount - activeCount);
+
+    const kpiLabels = isMaritime
+      ? { total: t("vesselsInView"), active: t("underway"), stopped: t("moored"), log: t("portLogTitle") }
+      : this.scene.domain === "rail"
+        ? { total: t("trainsInView"), active: t("trainsRunning"), stopped: t("trainsBoarding"), log: t("railLogTitle") }
+        : { total: t("busesInView"), active: t("busesRunning"), stopped: t("busesBoarding"), log: t("busLogTitle") };
+
     const kstFull = `${this.timeEngine.getKstTimeString(true)} ${t("localTimeKst")}`;
     const weatherText = this.formatWeatherText();
     const topEventId = this.feed.events[0]?.id ?? "";
@@ -786,10 +855,10 @@ export class LiveDioramaApp {
       this.scene.id,
       getLang(),
       this.surfaceMode,
-      vessels.length,
-      underwayCount,
-      mooredCount,
-      this.vesselStore.spotted.size,
+      totalCount,
+      activeCount,
+      stoppedCount,
+      isMaritime ? this.vesselStore.spotted.size : corridors.length,
       weatherText,
       topEventId,
       this.feed.events.length,
@@ -819,23 +888,23 @@ export class LiveDioramaApp {
             clockText: kstFull,
             weatherText,
             stats: {
-              vesselsLabel: t("vesselsInView"),
-              vesselsCount: vessels.length,
-              underwayLabel: t("underway"),
-              underwayCount,
-              mooredLabel: t("moored"),
-              mooredCount,
+              vesselsLabel: kpiLabels.total,
+              vesselsCount: totalCount,
+              underwayLabel: kpiLabels.active,
+              underwayCount: activeCount,
+              mooredLabel: kpiLabels.stopped,
+              mooredCount: stoppedCount,
             },
             actions: {
               worldAtlasLabel: t("worldAtlas"),
               tvLabel: t("tvMode"),
               tvActive: this.surfaceMode === "monitor",
               collectionLabel: t("collection"),
-              collectionCount: this.vesselStore.spotted.size,
+              collectionCount: isMaritime ? this.vesselStore.spotted.size : corridors.length,
               aboutAriaLabel: t("about"),
             },
             log: {
-              title: t("portLogTitle"),
+              title: kpiLabels.log,
               emptyText: t("portLogEmpty"),
               items: this.feed.events.slice(0, 14).map((ev) => ({
                 id: ev.id,
@@ -885,12 +954,12 @@ export class LiveDioramaApp {
           badgeLabel: badge.label,
           tickerText,
           stats: {
-            vesselsLabel: t("vesselsInView"),
-            vesselsCount: vessels.length,
-            underwayLabel: t("underway"),
-            underwayCount,
-            mooredLabel: t("moored"),
-            mooredCount,
+            vesselsLabel: kpiLabels.total,
+            vesselsCount: totalCount,
+            underwayLabel: kpiLabels.active,
+            underwayCount: activeCount,
+            mooredLabel: kpiLabels.stopped,
+            mooredCount: stoppedCount,
           },
           labels: {
             exitTv: t("tvModeExit"),
@@ -899,9 +968,9 @@ export class LiveDioramaApp {
           chromeIdle: this.monitorChromeIdle,
           onExitTv: () => this.toggleMonitorSurface(false),
           onSwitchScene: () => {
-            const nextId: SceneId =
-              this.scene.id === "busan-north-port" ? "busan-new-port" : "busan-north-port";
-            void this.switchScene(nextId);
+            const idx = SCENE_LIST.findIndex((s) => s.id === this.scene.id);
+            const next = SCENE_LIST[(idx + 1) % SCENE_LIST.length];
+            void this.switchScene(next.id);
           },
         })
       );
@@ -913,9 +982,124 @@ export class LiveDioramaApp {
     this.renderVesselCard(force);
   }
 
+  private renderCorridorInspectorCard(v: RenderedCorridorVehicle, force: boolean): void {
+    const key = [
+      "CORRIDOR",
+      v.id,
+      getLang(),
+      this.followingId === v.id,
+      v.speedKmh,
+      v.status,
+    ].join("|");
+    if (!force && key === this.lastVesselCardRenderKey) return;
+    this.lastVesselCardRenderKey = key;
+
+    const statusText =
+      v.status === "boarding"
+        ? t("statusBoarding")
+        : v.status === "approaching"
+          ? t("statusApproaching")
+          : t("statusRunning");
+
+    this.hudBottomRight.innerHTML = "";
+    if (v.domain === "rail") {
+      const lvlText = (v.level ?? 0) === 0 ? "L0 (Surface)" : `B${Math.abs(v.level ?? -1)}`;
+      this.hudBottomRight.appendChild(
+        createEntityInspectorCard({
+          name: pickLocale(v.name, v.nameKo ?? v.name),
+          subtitle: `${v.lineCode ?? "Rail"} · ${v.platform ?? "Seoul Station"}`,
+          icon: "rail",
+          fields: [
+            { term: t("vesselSpeed"), value: `${v.speedKmh} ${t("kmh")}`, icon: "speed", mono: true },
+            { term: t("railLevel"), value: lvlText, icon: "layers", mono: true },
+            { term: t("railCars"), value: `${v.cars ?? 8} ${t("carsUnit")}`, icon: "ruler", mono: true },
+            { term: t("vesselDestination"), value: pickLocale(v.nextStation ?? "", v.nextStationKo ?? v.nextStation ?? ""), icon: "destination" },
+            { term: t("railPlatform"), value: v.platform ?? "L0", icon: "harbor" },
+            { term: t("vesselStatus"), value: statusText, icon: "live" },
+          ],
+          following: this.followingId === v.id,
+          labels: {
+            follow: t("followVessel"),
+            following: t("followingVessel"),
+            close: t("close"),
+          },
+          onToggleFollow: () => {
+            this.followingId = this.followingId === v.id ? null : v.id;
+            this.renderVesselCard(true);
+          },
+          onClose: () => {
+            this.selectedId = null;
+            this.followingId = null;
+            this.renderVesselCard(true);
+          },
+        })
+      );
+      return;
+    }
+
+    const classLabel =
+      v.busClass === "premium"
+        ? t("busClassPremium")
+        : v.busClass === "honors"
+          ? t("busClassHonors")
+          : t("busClassGeneral");
+
+    this.hudBottomRight.appendChild(
+      createEntityInspectorCard({
+        name: pickLocale(v.name, v.nameKo ?? v.name),
+        subtitle: `${pickLocale(v.operator ?? "", v.operatorKo ?? v.operator ?? "")} · ${v.bay ?? ""}`,
+        icon: "bus",
+        fields: [
+          { term: t("vesselSpeed"), value: `${v.speedKmh} ${t("kmh")}`, icon: "speed", mono: true },
+          { term: t("busGrade"), value: classLabel, icon: "id" },
+          { term: t("busBay"), value: v.bay ?? "--", icon: "destination", mono: true },
+          { term: t("busRoute"), value: pickLocale(v.routeName ?? "", v.routeNameKo ?? v.routeName ?? ""), icon: "track" },
+          { term: t("vesselDestination"), value: pickLocale(v.destination ?? "", v.destinationKo ?? v.destination ?? ""), icon: "heading" },
+          { term: t("vesselStatus"), value: statusText, icon: "live" },
+        ],
+        following: this.followingId === v.id,
+        labels: {
+          follow: t("followVessel"),
+          following: t("followingVessel"),
+          close: t("close"),
+        },
+        onToggleFollow: () => {
+          this.followingId = this.followingId === v.id ? null : v.id;
+          this.renderVesselCard(true);
+        },
+        onClose: () => {
+          this.selectedId = null;
+          this.followingId = null;
+          this.renderVesselCard(true);
+        },
+      })
+    );
+  }
+
   private renderVesselCard(force = false): void {
+    if (this.surfaceMode === "monitor" || this.appView === "world") {
+      if (this.lastVesselCardRenderKey !== "") {
+        this.lastVesselCardRenderKey = "";
+        this.hudBottomRight.innerHTML = "";
+      }
+      return;
+    }
+
+    if (!this.isMaritimeScene()) {
+      const corridor = this.corridorStore.getById(this.selectedId);
+      if (!corridor) {
+        if (this.lastVesselCardRenderKey !== "") {
+          this.lastVesselCardRenderKey = "";
+          this.hudBottomRight.innerHTML = "";
+        }
+        return;
+      }
+      this.renderCorridorInspectorCard(corridor, force);
+      return;
+    }
+
     const vessel = this.vesselStore.getById(this.selectedId);
-    if (!vessel || this.surfaceMode === "monitor" || this.appView === "world") {
+    if (!vessel) {
       if (this.lastVesselCardRenderKey !== "") {
         this.lastVesselCardRenderKey = "";
         this.hudBottomRight.innerHTML = "";
@@ -1157,8 +1341,12 @@ export class LiveDioramaApp {
         const hit = this.worldAtlas.pick(e.clientX - rect.left, e.clientY - rect.top);
         this.worldHovered = hit;
         this.canvas.classList.toggle("is-pointer", Boolean(hit));
-      } else {
+      } else if (this.isMaritimeScene()) {
         const hit = this.vesselRenderer.pick(e.clientX - rect.left, e.clientY - rect.top);
+        this.hoveredId = hit;
+        this.canvas.classList.toggle("is-pointer", Boolean(hit));
+      } else {
+        const hit = this.corridorRenderer.pick(e.clientX - rect.left, e.clientY - rect.top);
         this.hoveredId = hit;
         this.canvas.classList.toggle("is-pointer", Boolean(hit));
       }
@@ -1202,13 +1390,25 @@ export class LiveDioramaApp {
         return;
       }
 
-      const hit = this.vesselRenderer.pick(e.clientX - rect.left, e.clientY - rect.top);
-      if (hit) {
-        this.selectVessel(hit, false);
+      if (this.isMaritimeScene()) {
+        const hit = this.vesselRenderer.pick(e.clientX - rect.left, e.clientY - rect.top);
+        if (hit) {
+          this.selectVessel(hit, false);
+        } else {
+          this.selectedId = null;
+          this.followingId = null;
+          this.renderVesselCard(true);
+        }
       } else {
-        this.selectedId = null;
-        this.followingId = null;
-        this.renderVesselCard(true);
+        const hit = this.corridorRenderer.pick(e.clientX - rect.left, e.clientY - rect.top);
+        if (hit) {
+          this.selectedId = hit;
+          this.renderVesselCard(true);
+        } else {
+          this.selectedId = null;
+          this.followingId = null;
+          this.renderVesselCard(true);
+        }
       }
     });
 
@@ -1302,6 +1502,55 @@ export class LiveDioramaApp {
         palette.night,
         prefersReducedMotion
       );
+      requestAnimationFrame(this.frameLoop);
+      return;
+    }
+
+    if (!this.isMaritimeScene()) {
+      const corridors = this.corridorStore.update(this.timeEngine);
+      if (this.followingId) {
+        const target = this.corridorStore.getById(this.followingId);
+        if (target) {
+          this.camera.focusOn(target.x, target.y, null);
+        }
+      }
+      this.camera.update(dtSec, prefersReducedMotion);
+
+      if (this.urbanMapLayer) {
+        const urban = this.urbanMapLayer;
+        urban.drawBackdrop(this.ctx, this.camera, palette);
+        const staticKey = `${this.scene.id}|${Math.round(lighting.night * 24)}|${Math.round(lighting.dusk * 24)}`;
+        this.staticLayer.draw(this.ctx, this.camera, this.dpr, staticKey, nowMs, (bakeCtx, bakeCamera) =>
+          urban.drawStatic(bakeCtx, bakeCamera, palette)
+        );
+        this.corridorRenderer.draw(this.ctx, this.camera, corridors, palette, {
+          selectedId: this.selectedId,
+          hoveredId: this.hoveredId,
+          nowSec,
+        });
+        urban.drawProps(this.ctx, this.camera, palette, nowSec);
+        urban.drawOverhead(this.ctx, this.camera, palette);
+        this.atmosphere.draw(this.ctx, this.camera, palette, this.weather, nowSec);
+        this.seasonalOverlay.drawScene(
+          this.ctx,
+          this.camera,
+          this.projection,
+          this.scene.seasonalAnchors,
+          palette,
+          seasonState,
+          nowSec,
+          this.weather?.windKt ?? 0,
+          prefersReducedMotion
+        );
+      }
+
+      if (nowMs - this.lastHudSyncMs > 750) {
+        this.lastHudSyncMs = nowMs;
+        this.renderDynamicHud(false);
+      } else if (this.timeBarHandle?.scrubber && this.timeEngine.mode === "replay") {
+        this.timeBarHandle.scrubber.setProgress(this.timeEngine.replayProgress);
+      }
+
       requestAnimationFrame(this.frameLoop);
       return;
     }

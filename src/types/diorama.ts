@@ -7,10 +7,12 @@ export type DioramaDomain = "maritime" | "rail" | "aviation" | "transit";
 export type SceneStatus = "live" | "blueprint";
 export type SeasonId = "none" | "christmas";
 export type SeasonPreference = "auto" | "christmas" | "none";
-export type LiveSceneId = "busan-north-port" | "busan-new-port";
-export type BlueprintSceneId =
+export type LiveSceneId =
+  | "busan-north-port"
+  | "busan-new-port"
   | "seoul-station"
-  | "seoul-express-bus"
+  | "seoul-express-bus";
+export type BlueprintSceneId =
   | "incheon-airport"
   | "san-francisco-airport"
   | "tokyo-station"
@@ -355,6 +357,7 @@ export interface SceneManifest {
   weatherStation: string;
   mapUrl: string;
   sampleReplayUrl: string;
+  sampleCorridorUrl?: string;
   sampleBerthsUrl?: string;
   liveBerthsApiUrl?: string;
   channelCoords: [number, number][];

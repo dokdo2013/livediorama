@@ -152,9 +152,85 @@ export const BUSAN_NEW_PORT_SCENE: SceneManifest = {
   defaultZoneKey: "zoneNewBasin",
 };
 
+export const SEOUL_STATION_SCENE: SceneManifest = {
+  id: "seoul-station",
+  domain: "rail",
+  countryCode: "KR",
+  code: "KRSEL · RAIL",
+  nameEn: "Seoul Station",
+  nameKo: "서울역 플랫폼",
+  shortEn: "Seoul Stn",
+  shortKo: "서울역",
+  bbox: { minLat: 37.541, minLon: 126.958, maxLat: 37.566, maxLon: 126.985 },
+  aisBbox: { minLat: 37.541, minLon: 126.958, maxLat: 37.566, maxLon: 126.985 },
+  defaultCenter: { lon: 126.9707, lat: 37.5542 },
+  defaultZoomScale: 1.48,
+  view: { headingDeg: 344, tiltDeg: 45 },
+  weatherStation: "RKSS",
+  mapUrl: "/scenes/seoul-station/data/map-osm.json",
+  sampleReplayUrl: "/scenes/seoul-station/data/sample-trains.json",
+  sampleCorridorUrl: "/scenes/seoul-station/data/sample-trains.json",
+  channelCoords: [],
+  containerYards: [],
+  seasonalAnchors: [
+    // Culture Station Seoul 284 Forecourt Grand Tree
+    { lon: 126.9721, lat: 37.5558, kind: "tree", scale: 1.35 },
+    // Seoul Square Plaza Festive Garland & Tree
+    { lon: 126.9733, lat: 37.5555, kind: "tree", scale: 1.1 },
+    { lon: 126.9716, lat: 37.5564, kind: "garland", toLon: 126.9731, toLat: 37.5562 },
+    // West Concourse / AREX Plaza Tree
+    { lon: 126.9684, lat: 37.5544, kind: "tree", scale: 1.0 },
+    // Seoullo 7017 Skygarden Holiday Lights
+    { lon: 126.9701, lat: 37.5568, kind: "garland", toLon: 126.9726, toLat: 37.5567 },
+  ],
+  zones: [
+    { key: "zoneSeoulConcourse", lon: 126.9707, lat: 37.5547, radiusM: 500 },
+    { key: "zoneNamyeongThroat", lon: 126.9712, lat: 37.5445, radiusM: 700 },
+  ],
+  defaultZoneKey: "zoneSeoulConcourse",
+};
+
+export const SEOUL_EXPRESS_BUS_SCENE: SceneManifest = {
+  id: "seoul-express-bus",
+  domain: "transit",
+  countryCode: "KR",
+  code: "KRSEL · BUS",
+  nameEn: "Seoul Express Bus Terminal",
+  nameKo: "서울 고속버스터미널",
+  shortEn: "Express Bus",
+  shortKo: "고속터미널",
+  bbox: { minLat: 37.4985, minLon: 126.9945, maxLat: 37.5125, maxLon: 127.0155 },
+  aisBbox: { minLat: 37.4985, minLon: 126.9945, maxLat: 37.5125, maxLon: 127.0155 },
+  defaultCenter: { lon: 127.0056, lat: 37.5056 },
+  defaultZoomScale: 1.52,
+  view: { headingDeg: 14, tiltDeg: 45 },
+  weatherStation: "RKSS",
+  mapUrl: "/scenes/seoul-express-bus/data/map-osm.json",
+  sampleReplayUrl: "/scenes/seoul-express-bus/data/sample-buses.json",
+  sampleCorridorUrl: "/scenes/seoul-express-bus/data/sample-buses.json",
+  channelCoords: [],
+  containerYards: [],
+  seasonalAnchors: [
+    // Central City / Shinsegae Gangnam Plaza Grand Tree
+    { lon: 127.0038, lat: 37.5048, kind: "tree", scale: 1.35 },
+    { lon: 127.0031, lat: 37.5052, kind: "garland", toLon: 127.0049, toLat: 37.5055 },
+    // Gyeongbu Terminal Entrance Plaza Tree
+    { lon: 127.0060, lat: 37.5065, kind: "tree", scale: 1.18 },
+    // Staging Yard / Sinbanpo-ro Corner Tree
+    { lon: 127.0080, lat: 37.5068, kind: "tree", scale: 0.95 },
+  ],
+  zones: [
+    { key: "zoneGyeongbuTerminal", lon: 127.0058, lat: 37.5060, radiusM: 350 },
+    { key: "zoneCentralCity", lon: 127.0036, lat: 37.5043, radiusM: 350 },
+  ],
+  defaultZoneKey: "zoneGyeongbuTerminal",
+};
+
 export const SCENE_MAP = {
   "busan-north-port": BUSAN_NORTH_PORT_SCENE,
   "busan-new-port": BUSAN_NEW_PORT_SCENE,
+  "seoul-station": SEOUL_STATION_SCENE,
+  "seoul-express-bus": SEOUL_EXPRESS_BUS_SCENE,
 } as const satisfies Record<LiveSceneId, SceneManifest>;
 
 export const SCENE_LIST: readonly SceneManifest[] = Object.values(SCENE_MAP);
@@ -207,7 +283,7 @@ export const GLOBAL_SCENE_CATALOG: readonly GlobalSceneCatalogEntry[] = [
   {
     id: "seoul-station",
     domain: "rail",
-    status: "blueprint",
+    status: "live",
     countryCode: "KR",
     code: "KRSEL · RAIL",
     nameEn: "Seoul Station",
@@ -217,13 +293,13 @@ export const GLOBAL_SCENE_CATALOG: readonly GlobalSceneCatalogEntry[] = [
     coords: { lon: 126.9707, lat: 37.5547 },
     summaryEn: "14 surface KTX/ITX platforms layered above Metro Line 1/4, AREX, and deep GTX-A.",
     summaryKo: "지상 KTX·ITX 14개 승강장과 지하 1·4호선·공항철도·GTX-A 다층 레일 디오라마.",
-    feeds: ["Seoul Metro realtimePosition", "KORAIL / TAGO Schedule", "OpenStreetMap Rail"],
+    feeds: ["KORAIL / Seoul Metro Timetable", "OpenStreetMap Rail", "NOAA METAR (RKSS)"],
     verticalLayers: ["L0 Surface (KTX / ITX)", "B1 Metro Lines 1 & 4", "B2 AREX / B3 GTX-A"],
   },
   {
     id: "seoul-express-bus",
     domain: "transit",
-    status: "blueprint",
+    status: "live",
     countryCode: "KR",
     code: "KRSEL · BUS",
     nameEn: "Seoul Express Bus Terminal",
@@ -233,8 +309,8 @@ export const GLOBAL_SCENE_CATALOG: readonly GlobalSceneCatalogEntry[] = [
     coords: { lon: 127.0049, lat: 37.5049 },
     summaryEn: "Gyeongbu & Central City sawtooth bus bays, staging yards, and Banpo expressway ramps.",
     summaryKo: "경부선·센트럴시티 톱니형 승차홈, 박차장, 반포대로 고속버스 진입 램프 디오라마.",
-    feeds: ["KOBUS / TAGO Express Timetable", "Seoul TOPIS", "OpenStreetMap"],
-    verticalLayers: ["Concourse & Sawtooth Bays (0m)", "Staging Yard & Ramps"],
+    feeds: ["KOBUS / Central City Schedule", "OpenStreetMap Roads", "NOAA METAR (RKSS)"],
+    verticalLayers: ["Concourse & Sawtooth Bays (0m)", "Staging Yard & Banpo IC Ramps"],
   },
   {
     id: "incheon-airport",

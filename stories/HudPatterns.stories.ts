@@ -35,11 +35,13 @@ export const SceneSwitcher: StoryObj = {
     panel.style.maxWidth = "320px";
     panel.appendChild(
       createSceneSwitcher({
-        activeSceneId: "busan-new-port",
+        activeSceneId: "seoul-station",
         ariaLabel: t("sceneSwitcherLabel", null, loc),
         scenes: [
-          { id: "busan-north-port", label: t("sceneNorthShort", null, loc), code: "KRPUS · N" },
-          { id: "busan-new-port", label: t("sceneNewShort", null, loc), code: "KRPUS · W" },
+          { id: "busan-north-port", label: t("sceneNorthShort", null, loc), code: "KRPUS · N", domain: "maritime" },
+          { id: "busan-new-port", label: t("sceneNewShort", null, loc), code: "KRPUS · W", domain: "maritime" },
+          { id: "seoul-station", label: loc === "ko" ? "서울역" : "Seoul Stn", code: "KRSEL · RAIL", domain: "rail" },
+          { id: "seoul-express-bus", label: loc === "ko" ? "고속터미널" : "Express Bus", code: "KRSEL · BUS", domain: "transit" },
         ],
       })
     );

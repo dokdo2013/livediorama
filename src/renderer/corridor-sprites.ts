@@ -1,0 +1,404 @@
+import type { DioramaCamera } from "../core/camera";
+import type { RenderedCorridorVehicle } from "../core/corridor-entities";
+import type { ResolvedMapPalette } from "./palette";
+import { resolveNonOverlappingLabels, type LabelCandidate } from "./vessel-sprites";
+import { pickLocale } from "../i18n";
+
+interface CorridorHitTarget {
+  id: string;
+  sx: number;
+  sy: number;
+  radius: number;
+}
+
+interface VehicleLivery {
+  body: string;
+  roof: string;
+  stripe: string;
+  nose: string;
+}
+
+function railLivery(lineCode: string): VehicleLivery {
+  const lc = lineCode.toLowerCase();
+  if (lc.includes("cheongryong")) {
+    return { body: "#EBF2F8", roof: "#F7FAFD", stripe: "#13438C", nose: "#D69E2E" };
+  }
+  if (lc.includes("eum")) {
+    return { body: "#E4EDF6", roof: "#F2F7FC", stripe: "#1A73B8", nose: "#1A73B8" };
+  }
+  if (lc.includes("ktx")) {
+    return { body: "#EDF2F7", roof: "#FFFFFF", stripe: "#0E4DA4", nose: "#1E3A5F" };
+  }
+  if (lc.includes("saemaeul")) {
+    return { body: "#C93838", roof: "#E05454", stripe: "#2A323D", nose: "#2A323D" };
+  }
+  if (lc.includes("maeum")) {
+    return { body: "#E6ECEF", roof: "#F5F8FA", stripe: "#1C7E8C", nose: "#1E4C7A" };
+  }
+  if (lc.includes("mugunghwa")) {
+    return { body: "#F0ECE4", roof: "#FAF7F2", stripe: "#C83E37", nose: "#1D4E89" };
+  }
+  if (lc.includes("line 1")) {
+    return { body: "#DCE5F0", roof: "#EEF3FA", stripe: "#0052A4", nose: "#0052A4" };
+  }
+  if (lc.includes("line 4")) {
+    return { body: "#DCEEF7", roof: "#EDF7FC", stripe: "#00A5DE", nose: "#00A5DE" };
+  }
+  if (lc.includes("arex")) {
+    return { body: "#F2F5F8", roof: "#FFFFFF", stripe: "#FF6B00", nose: "#0066B3" };
+  }
+  if (lc.includes("gtx")) {
+    return { body: "#EFEAF2", roof: "#FAF7FC", stripe: "#9A6292", nose: "#6E3B68" };
+  }
+  return { body: "#E4EAF0", roof: "#F4F7FA", stripe: "#0B6E87", nose: "#1B2633" };
+}
+
+function busLivery(operator: string, busClass?: string): VehicleLivery {
+  const op = operator.toLowerCase();
+  if (busClass === "premium") {
+    return { body: "#2B3442", roof: "#3B4657", stripe: "#E2B659", nose: "#E2B659" };
+  }
+  if (op.includes("kumho")) {
+    return { body: "#F8F4EE", roof: "#FFFFFF", stripe: "#C92A32", nose: "#C92A32" };
+  }
+  if (op.includes("jungang")) {
+    return { body: "#F4F8FB", roof: "#FFFFFF", stripe: "#1E78C8", nose: "#165C9E" };
+  }
+  if (op.includes("dongyang")) {
+    return { body: "#FAF5EE", roof: "#FFFFFF", stripe: "#E67322", nose: "#D65A12" };
+  }
+  if (op.includes("dongbu")) {
+    return { body: "#F2F8F4", roof: "#FFFFFF", stripe: "#1E8759", nose: "#146843" };
+  }
+  if (op.includes("chunil")) {
+    return { body: "#EEF4FA", roof: "#FFFFFF", stripe: "#1D448A", nose: "#E6B422" };
+  }
+  if (op.includes("hanil")) {
+    return { body: "#F6F8FA", roof: "#FFFFFF", stripe: "#2A72B5", nose: "#D1453B" };
+  }
+  return { body: "#F2F4F7", roof: "#FFFFFF", stripe: "#0B6E87", nose: "#0B6E87" };
+}
+
+/**
+ * Shared 2.5D Sprite Renderer for Rail (multi-car articulated trains)
+ * and Transit (express highway coaches).
+ * Aligns strictly to DioramaCamera worldToScreen + depthOf ordering.
+ */
+export class CorridorSpriteRenderer {
+  private hitTargets: CorridorHitTarget[] = [];
+
+  draw(
+    ctx: CanvasRenderingContext2D,
+    camera: DioramaCamera,
+    vehicles: readonly RenderedCorridorVehicle[],
+    palette: ResolvedMapPalette,
+    opts: {
+      selectedId: string | null;
+      hoveredId: string | null;
+      nowSec: number;
+    }
+  ): void {
+    this.hitTargets = [];
+    const sorted = [...vehicles].sort((a, b) => {
+      // Underground trains always render slightly below surface trains
+      const lvlDiff = (a.level ?? 0) - (b.level ?? 0);
+      if (lvlDiff !== 0) return lvlDiff;
+      return camera.depthOf(a.x, a.y) - camera.depthOf(b.x, b.y);
+    });
+
+    const candidates: LabelCandidate[] = [];
+    ctx.font = '600 10.5px "IBM Plex Sans", "IBM Plex Sans KR", sans-serif';
+
+    for (const v of sorted) {
+      const head = camera.worldToScreen(v.x, v.y, v.domain === "rail" ? 3.5 : 3.2);
+      if (
+        head.sx < -90 ||
+        head.sx > camera.viewportW + 90 ||
+        head.sy < -90 ||
+        head.sy > camera.viewportH + 90
+      ) {
+        continue;
+      }
+
+      const isSelected = v.id === opts.selectedId;
+      const isHovered = v.id === opts.hoveredId;
+      const isUnderground = (v.level ?? 0) < 0;
+
+      this.hitTargets.push({
+        id: v.id,
+        sx: head.sx,
+        sy: head.sy,
+        radius: v.domain === "rail" ? 22 : 17,
+      });
+
+      if (v.domain === "rail") {
+        this.drawTrain(ctx, camera, v, palette, isSelected, isHovered, isUnderground);
+      } else {
+        this.drawBus(ctx, camera, v, palette, isSelected, isHovered);
+      }
+
+      // Selection halo
+      if (isSelected || isHovered) {
+        ctx.save();
+        ctx.strokeStyle = palette.night > 0.45 ? "#5CC8F0" : "#0B6E87";
+        ctx.lineWidth = isSelected ? 2.2 : 1.5;
+        ctx.beginPath();
+        ctx.arc(head.sx, head.sy, isSelected ? 17 : 14, 0, Math.PI * 2);
+        ctx.stroke();
+        ctx.restore();
+      }
+
+      // Label candidate
+      if (camera.zoom >= 0.2 || isSelected || isHovered) {
+        const displayName = pickLocale(v.name, v.nameKo ?? v.name);
+        const speedSuffix =
+          v.status === "boarding"
+            ? pickLocale(" · Boarding", " · 승하차")
+            : v.speedKmh > 0
+              ? ` · ${v.speedKmh}km/h`
+              : "";
+        const label = `${displayName}${speedSuffix}`;
+        const tw = ctx.measureText(label).width + 12;
+        candidates.push({
+          id: v.id,
+          text: label,
+          px: head.sx,
+          py: head.sy - 17,
+          width: tw,
+          height: 17,
+          priority: isSelected
+            ? 1000
+            : isHovered
+              ? 900
+              : isUnderground
+                ? 220
+                : v.status === "boarding"
+                  ? 460
+                  : 380,
+          isSelected,
+        });
+      }
+    }
+
+    // Non-overlapping labels
+    const placed = resolveNonOverlappingLabels(candidates, 4);
+    ctx.save();
+    ctx.font = '600 10.5px "IBM Plex Sans", "IBM Plex Sans KR", sans-serif';
+    ctx.textAlign = "center";
+    ctx.textBaseline = "middle";
+    for (const lbl of placed) {
+      ctx.fillStyle = lbl.isSelected
+        ? palette.night > 0.45
+          ? "#5CC8F0"
+          : "#0B6E87"
+        : palette.night > 0.45
+          ? "rgba(14, 24, 38, 0.90)"
+          : "rgba(251, 248, 241, 0.92)";
+      ctx.beginPath();
+      ctx.roundRect(lbl.px - lbl.width / 2, lbl.py - lbl.height / 2, lbl.width, lbl.height, 4);
+      ctx.fill();
+      ctx.strokeStyle = lbl.isSelected
+        ? "transparent"
+        : palette.night > 0.45
+          ? "rgba(52, 73, 106, 0.85)"
+          : "rgba(201, 191, 174, 0.85)";
+      ctx.lineWidth = 1;
+      ctx.stroke();
+
+      ctx.fillStyle = lbl.isSelected
+        ? palette.night > 0.45
+          ? "#06202C"
+          : "#FFFFFF"
+        : palette.night > 0.45
+          ? "#E6EFF8"
+          : "#1B2633";
+      ctx.fillText(lbl.text, lbl.px, lbl.py + 0.5);
+    }
+    ctx.restore();
+  }
+
+  private drawTrain(
+    ctx: CanvasRenderingContext2D,
+    camera: DioramaCamera,
+    v: RenderedCorridorVehicle,
+    palette: ResolvedMapPalette,
+    isSelected: boolean,
+    isHovered: boolean,
+    isUnderground: boolean
+  ): void {
+    const livery = railLivery(v.lineCode ?? v.name);
+    const carLenPx = Math.max(10, Math.min(24, 18 * camera.zoom));
+    const carWidPx = Math.max(4.5, Math.min(9.5, 4.4 * camera.zoom));
+    const liftPx = Math.max(2.5, Math.min(7, 3.8 * camera.zoom));
+
+    ctx.save();
+    ctx.globalAlpha = isUnderground ? (isSelected || isHovered ? 0.9 : 0.62) : 1;
+
+    // Draw tail-to-head so front locomotive cleanly overlaps cars behind it
+    for (let i = v.carSegments.length - 1; i >= 0; i--) {
+      const seg = v.carSegments[i];
+      const base = camera.worldToScreen(seg.x, seg.y, 0);
+      const angRad = this.screenHeadingRad(camera, seg.headingDeg);
+
+      ctx.save();
+      ctx.translate(base.sx, base.sy);
+      ctx.rotate(angRad);
+
+      // Ground shadow (surface trains only)
+      if (!isUnderground) {
+        ctx.fillStyle = "rgba(10, 16, 26, 0.28)";
+        ctx.beginPath();
+        ctx.roundRect(-carLenPx * 0.48 + 2, -carWidPx * 0.5 + 2.5, carLenPx * 0.96, carWidPx, 2);
+        ctx.fill();
+      }
+
+      // Lower car side body (extrusion)
+      ctx.fillStyle = livery.stripe;
+      ctx.beginPath();
+      ctx.roundRect(-carLenPx * 0.48, -carWidPx * 0.5, carLenPx * 0.96, carWidPx, i === 0 ? 3 : 1.5);
+      ctx.fill();
+
+      // Elevated roof deck
+      ctx.translate(0, -liftPx * 0.6);
+      ctx.fillStyle = i === 0 ? livery.roof : livery.body;
+      ctx.beginPath();
+      ctx.roundRect(-carLenPx * 0.47, -carWidPx * 0.48, carLenPx * 0.94, carWidPx * 0.96, i === 0 ? 3 : 1.5);
+      ctx.fill();
+
+      // Center livery stripe along roof
+      ctx.fillStyle = livery.stripe;
+      ctx.fillRect(-carLenPx * 0.44, -carWidPx * 0.14, carLenPx * 0.88, carWidPx * 0.28);
+
+      // Night cabin window glow
+      if (palette.night > 0.3) {
+        ctx.fillStyle = `rgba(255, 232, 168, ${(0.72 * palette.night).toFixed(2)})`;
+        ctx.fillRect(-carLenPx * 0.36, -carWidPx * 0.38, carLenPx * 0.72, 1.3);
+        ctx.fillRect(-carLenPx * 0.36, carWidPx * 0.25, carLenPx * 0.72, 1.3);
+      }
+
+      // Front locomotive nose & headlight beam
+      if (i === 0) {
+        ctx.fillStyle = livery.nose;
+        ctx.beginPath();
+        ctx.roundRect(carLenPx * 0.28, -carWidPx * 0.42, carLenPx * 0.2, carWidPx * 0.84, 2);
+        ctx.fill();
+
+        if (v.status !== "boarding" && palette.night > 0.2) {
+          const beamGrad = ctx.createLinearGradient(carLenPx * 0.48, 0, carLenPx * 1.9, 0);
+          beamGrad.addColorStop(0, `rgba(255, 245, 200, ${(0.55 * palette.night).toFixed(2)})`);
+          beamGrad.addColorStop(1, "rgba(255, 245, 200, 0)");
+          ctx.fillStyle = beamGrad;
+          ctx.beginPath();
+          ctx.moveTo(carLenPx * 0.48, -carWidPx * 0.22);
+          ctx.lineTo(carLenPx * 1.9, -carWidPx * 0.9);
+          ctx.lineTo(carLenPx * 1.9, carWidPx * 0.9);
+          ctx.lineTo(carLenPx * 0.48, carWidPx * 0.22);
+          ctx.closePath();
+          ctx.fill();
+        }
+      }
+
+      ctx.restore();
+    }
+    ctx.restore();
+  }
+
+  private drawBus(
+    ctx: CanvasRenderingContext2D,
+    camera: DioramaCamera,
+    v: RenderedCorridorVehicle,
+    palette: ResolvedMapPalette,
+    isSelected: boolean,
+    isHovered: boolean
+  ): void {
+    const livery = busLivery(v.operator ?? v.name, v.busClass);
+    const base = camera.worldToScreen(v.x, v.y, 0);
+    const angRad = this.screenHeadingRad(camera, v.heading);
+
+    // 12m x 2.5m miniature coach scaled cleanly for visual clarity
+    const lenPx = Math.max(12, Math.min(26, 15 * camera.zoom));
+    const widPx = Math.max(5.5, Math.min(11, 5.2 * camera.zoom));
+    const liftPx = Math.max(3, Math.min(7.5, 4.2 * camera.zoom));
+
+    ctx.save();
+    ctx.translate(base.sx, base.sy);
+    ctx.rotate(angRad);
+
+    // Ground shadow
+    ctx.fillStyle = "rgba(10, 18, 28, 0.30)";
+    ctx.beginPath();
+    ctx.roundRect(-lenPx * 0.5 + 2, -widPx * 0.5 + 2.5, lenPx, widPx, 2.2);
+    ctx.fill();
+
+    // Coach lower chassis (side extrusion)
+    ctx.fillStyle = livery.stripe;
+    ctx.beginPath();
+    ctx.roundRect(-lenPx * 0.5, -widPx * 0.5, lenPx, widPx, 2.5);
+    ctx.fill();
+
+    // Coach roof lifted in 2.5D
+    ctx.translate(0, -liftPx * 0.55);
+    ctx.fillStyle = livery.roof;
+    ctx.beginPath();
+    ctx.roundRect(-lenPx * 0.49, -widPx * 0.48, lenPx * 0.98, widPx * 0.96, 2.4);
+    ctx.fill();
+
+    // Signature stripe & rooftop A/C unit
+    ctx.fillStyle = livery.stripe;
+    ctx.fillRect(-lenPx * 0.44, -widPx * 0.46, lenPx * 0.88, widPx * 0.16);
+    ctx.fillRect(-lenPx * 0.44, widPx * 0.30, lenPx * 0.88, widPx * 0.16);
+
+    ctx.fillStyle = palette.night > 0.45 ? "#4C5D73" : "#D4CEC2";
+    ctx.beginPath();
+    ctx.roundRect(-lenPx * 0.18, -widPx * 0.24, lenPx * 0.34, widPx * 0.48, 1.2);
+    ctx.fill();
+
+    // Tinted front windshield
+    ctx.fillStyle = isSelected || isHovered ? "#5CC8F0" : "#223347";
+    ctx.beginPath();
+    ctx.roundRect(lenPx * 0.30, -widPx * 0.40, lenPx * 0.16, widPx * 0.80, 1.5);
+    ctx.fill();
+
+    // Headlight beam & brake lights at dusk/night or when boarding
+    if (palette.night > 0.2) {
+      if (v.status === "boarding") {
+        // Warm hazard / boarding brake glow
+        ctx.fillStyle = "rgba(255, 110, 82, 0.85)";
+        ctx.fillRect(-lenPx * 0.50, -widPx * 0.36, 1.8, widPx * 0.72);
+      } else {
+        const beam = ctx.createLinearGradient(lenPx * 0.48, 0, lenPx * 1.55, 0);
+        beam.addColorStop(0, `rgba(255, 240, 190, ${(0.52 * palette.night).toFixed(2)})`);
+        beam.addColorStop(1, "rgba(255, 240, 190, 0)");
+        ctx.fillStyle = beam;
+        ctx.beginPath();
+        ctx.moveTo(lenPx * 0.48, -widPx * 0.26);
+        ctx.lineTo(lenPx * 1.55, -widPx * 0.78);
+        ctx.lineTo(lenPx * 1.55, widPx * 0.78);
+        ctx.lineTo(lenPx * 0.48, widPx * 0.26);
+        ctx.closePath();
+        ctx.fill();
+      }
+    }
+
+    ctx.restore();
+  }
+
+  private screenHeadingRad(camera: DioramaCamera, headingDeg: number): number {
+    // Convert compass heading (0 = North, 90 = East) into rotated screen angle
+    const worldRad = ((headingDeg - 90) * Math.PI) / 180;
+    return worldRad + camera.rotation;
+  }
+
+  pick(sx: number, sy: number): string | null {
+    let best: string | null = null;
+    let bestDist = Infinity;
+    for (const t of this.hitTargets) {
+      const d = Math.hypot(sx - t.sx, sy - t.sy);
+      if (d <= t.radius && d < bestDist) {
+        best = t.id;
+        bestDist = d;
+      }
+    }
+    return best;
+  }
+}
