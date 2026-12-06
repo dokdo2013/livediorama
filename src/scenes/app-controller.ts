@@ -2500,6 +2500,7 @@ export class LiveDioramaApp {
             hoveredId: this.hoveredId,
             nowSec,
             only: (v) => (v.level ?? 0) < 0,
+            skipLabels: true,
           });
         }
         this.blockLayer.draw(this.ctx, this.camera, this.dpr, staticKey, nowMs, (bakeCtx, bakeCamera) =>
@@ -2513,22 +2514,15 @@ export class LiveDioramaApp {
           nowSec,
           only: surfaceOnly,
           append: !pulled,
-          skipLabels: roofs,
+          // Labels are drawn once, in the final overlay below, so they are never clipped by
+          // the over-track roofs or the deck that are painted after the bodies.
+          skipLabels: true,
         });
         urban.drawProps(this.ctx, this.camera, palette, nowSec);
         if (roofs) {
           this.roofLayer.draw(this.ctx, this.camera, this.dpr, staticKey, nowMs, (bakeCtx, bakeCamera) =>
             urban.drawStatic(bakeCtx, bakeCamera, palette, cast, "roofs")
           );
-          // Train labels stay readable on top of the concourse roof instead of being clipped by it.
-          this.corridorRenderer.draw(this.ctx, this.camera, corridors, palette, {
-            selectedId: this.selectedId,
-            hoveredId: this.hoveredId,
-            nowSec,
-            only: surfaceOnly,
-            append: true,
-            labelsOnly: true,
-          });
         }
         urban.drawOverhead(this.ctx, this.camera, palette);
         traffic?.draw(this.ctx, this.camera, palette, this.trafficClockSec, "deck", this.currentDemand());
@@ -2547,9 +2541,24 @@ export class LiveDioramaApp {
             nowSec,
             only: isBelow,
             append: true,
+            skipLabels: true,
             offsetOf: (v, x, y) => levels.trainPlacement(this.camera, v.lineCode, x, y),
           });
         }
+        // Labels are the last overlay: every train and coach chip is redrawn above the
+        // buildings, the over-track roofs, the Seoullo deck and the landmark chips, so a
+        // label is never eaten by geometry drawn after its body. The bodies stay in the
+        // original depth order above; only the chips move here.
+        this.corridorRenderer.draw(this.ctx, this.camera, corridors, palette, {
+          selectedId: this.selectedId,
+          hoveredId: this.hoveredId,
+          nowSec,
+          append: true,
+          labelsOnly: true,
+          avoid: urban.lastLandmarkLabelRects,
+          // A pulled-out station level moves its train labels with the train, not the ground.
+          offsetOf: pulled && levels ? (v, x, y) => levels.trainPlacement(this.camera, v.lineCode, x, y) : undefined,
+        });
         this.atmosphere.draw(this.ctx, this.camera, palette, this.weather, nowSec, {
           reducedMotion: prefersReducedMotion,
           wxOverride: this.wxOverride,

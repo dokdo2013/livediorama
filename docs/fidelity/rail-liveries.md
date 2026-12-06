@@ -168,8 +168,8 @@ Workbench VM (`shell target=workbench`, clone `~/.hana/clones/livediorama-fideli
 branch `feat/rail-liveries`), after `npm install --ignore-scripts --no-package-lock`:
 
 - `npm run typecheck` (`tsc --noEmit`): clean.
-- `npm test`: 16 files / 150 tests pass, including 15 new ones.
-- `npm run build` (`vite build`): succeeds, `dist/assets/index-DFBu6iNC.js` 399.57 kB.
+- `npm test`: 21 files / 254 tests pass, including 18 new ones.
+- `npm run build` (`vite build`): succeeds, `dist/assets/index-_rHNGYlY.js` 416.74 kB.
 
 New tests, all against the codes the shipped fixtures actually emit rather than invented ones:
 
@@ -206,3 +206,47 @@ preview screenshots, image-model re-inspection and merge remain. `airfield.ts` /
 - Seoul Line 1/Line 4, AREX, GTX-A, KTX-Eum, KTX-Cheongryong, ITX-Maeum and Jungang Express still
   draw the neutral default. That is the requested behaviour for unsupported combinations, not an
   oversight.
+
+## Follow-up after the PR #26 GPU review
+
+The GPU review (`/private/tmp/rail-pr26-review/out.txt`) blocked merge on labels being eaten by
+buildings and roofs in Zurich and London, and flagged two coach sizing questions. Three changes
+here; the paint itself is untouched, per the instruction not to change unreadable liveries.
+
+**Labels are now a single last overlay.** Before, train labels were drawn with the bodies and again
+after the over-track roofs, so Zurich's S2/S7/S12/Effretikon chips (and London's "...rden) ·
+Boarding") were painted under buildings, the station roof and the Seoullo deck. Now every surface,
+underground and pulled-level pass sets `skipLabels`, and one `labelsOnly` pass runs after
+`urban.drawOverhead()` and the deck traffic. Bodies keep their original depth order; only the chips
+move. Three supports were added:
+
+- `clampLabelToViewport` keeps a chip fully inside the canvas, so an edge chip is no longer cut off.
+- `dropLabelsOverRects` drops a vehicle chip that would sit on a landmark chip, fed by
+  `UrbanMapLayer.lastLandmarkLabelRects`. Number/landmark collisions are avoided, not just clipped.
+- The pulled-station-level pass passes the same `offsetOf`, so a moved train's chip moves with it.
+
+`app-controller.ts` was touched only at those draw calls, and `corridor-sprites.ts` only at the label
+pass, to keep the diff off the concurrent rail-relation work.
+
+**Coach size was double-stretched (a real bug).** `drawBus` computed its draw size as
+`radius * 2 * zoom * big * stretch`, but `radius` is derived from the scale handed to the baker and
+therefore already includes `stretch`. At close zoom that made every coach 1.7x oversized: 118 px
+instead of 69.5 px in this scene. That is what the review saw as Kumho #822 being bigger than its
+neighbours. It is not a real vehicle-class difference: `sample-buses.json` carries no per-vehicle
+length, width or height field at all (checked against the fixture: `bay, busClass, destination,
+destinationKo, domain, id, name, nameKo, operator, operatorKo, phaseOffset, routeName,
+routeNameKo, source, speedMps, stopRatio, track`), and the renderer sizes every coach from the single
+`bus-coach` model. The Samhwa #709 contact with the neighbouring cream coach came from the same
+oversize. Fixed by extracting `coachSpritePx`, which applies zoom and `big` only. The enlargement cap
+itself was not lowered, because the oversize was an arithmetic error rather than a needed limit.
+
+**Tested against the real renderer.** `tests/corridor-label-overlay.test.ts` drives
+`CorridorSpriteRenderer.draw` with a recording 2D context, which is a Node-side check of the label
+pipeline: chips are emitted only by the `labelsOnly` pass; a sweep of 221 vehicles across the scene
+includes raw chip positions that fall outside the canvas, and every emitted chip lands inside it;
+and a chip overlapping a landmark rectangle is dropped. The clamp test was confirmed to fail with the
+clamp removed (1412.9 > 1280), so it guards the regression rather than passing vacuously.
+
+Still not verified: the rendered paint. WebGL is unavailable in this environment (no Playwright
+package, no `glslangValidator`, and port 3090 belongs to the harness), so no scene screenshot was
+taken. The review's remaining judgement, whether each livery reads at 9 px, needs a preview capture.

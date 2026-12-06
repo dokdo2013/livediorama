@@ -172,6 +172,12 @@ export class UrbanMapLayer {
   private readonly buildings: ExtrudedUrbanBuilding[];
   private readonly signals: ProjectedPoint[];
   private readonly landmarks: ProjectedLandmark[];
+  /**
+   * Screen rectangles of the landmark labels drawn by the last `drawOverhead`. Vehicle
+   * labels are drawn after the buildings and use these so a train chip never lands on a
+   * landmark chip.
+   */
+  private landmarkLabelRects: { x1: number; y1: number; x2: number; y2: number }[] = [];
   private readonly region: RegionStyle;
   private readonly crosswalks: Crosswalk[];
   private readonly busStops: ProjectedPoint[];
@@ -703,7 +709,10 @@ export class UrbanMapLayer {
     }
 
     // Landmark labels
-    if (camera.zoom < 0.16) return;
+    if (camera.zoom < 0.16) {
+      this.landmarkLabelRects = [];
+      return;
+    }
     const candidates: LabelCandidate[] = [];
     ctx.save();
     ctx.font = '600 11px "IBM Plex Sans", "IBM Plex Sans KR", sans-serif';
@@ -730,6 +739,7 @@ export class UrbanMapLayer {
     }
 
     const placed = resolveNonOverlappingLabels(candidates, 8);
+    this.landmarkLabelRects = placed.map((l) => ({ x1: l.x1, y1: l.y1, x2: l.x2, y2: l.y2 }));
     ctx.textAlign = "center";
     ctx.textBaseline = "middle";
     for (const lbl of placed) {
@@ -746,6 +756,11 @@ export class UrbanMapLayer {
       ctx.fillText(lbl.text, lbl.px, lbl.py + 0.5);
     }
     ctx.restore();
+  }
+
+  /** Rectangles of the landmark labels drawn by the most recent `drawOverhead`. */
+  get lastLandmarkLabelRects(): readonly { x1: number; y1: number; x2: number; y2: number }[] {
+    return this.landmarkLabelRects;
   }
 
   /** Underground and surface tracks with their names, for the station levels view. */

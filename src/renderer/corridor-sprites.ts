@@ -8,6 +8,9 @@ import { resolveNonOverlappingLabels, type LabelCandidate } from "./vessel-sprit
 import { pickLocale } from "../i18n";
 import { busLivery, railLivery } from "./diorama/rail-liveries";
 
+/** Margin kept between a label chip and the canvas edge, so a chip is never cut off. */
+const LABEL_EDGE_PX = 6;
+
 interface CorridorHitTarget {
   id: string;
   sx: number;
@@ -49,6 +52,46 @@ const BODY_HEIGHT_M = { rail: 3.9, transit: 3.5 } as const;
  */
 export function corridorBodyPx(camera: DioramaCamera, domain: "rail" | "transit", stretch: number): number {
   return BODY_HEIGHT_M[domain] * stretch * camera.lift * camera.zoom;
+}
+
+/**
+ * Screen size of a coach sprite. `radius` already includes any model stretch, so this must
+ * not multiply by the stretch again: doing so made close coaches 1.7x oversized, which
+ * crowded the neighbouring bay and pushed the body into its own label.
+ */
+export function coachSpritePx(radius: number, zoom: number, big: number): number {
+  return radius * 2 * zoom * big;
+}
+
+/** Keep a label chip fully inside the canvas, so an edge chip is never cut off. */
+export function clampLabelToViewport<T extends { px: number; py: number; width: number; height: number }>(
+  candidates: readonly T[],
+  viewportW: number,
+  viewportH: number,
+  marginPx = 6
+): T[] {
+  return candidates.map((c) => {
+    const halfW = c.width / 2 + marginPx;
+    const halfH = c.height / 2 + marginPx;
+    return {
+      ...c,
+      px: Math.max(halfW, Math.min(viewportW - halfW, c.px)),
+      py: Math.max(halfH, Math.min(viewportH - halfH, c.py)),
+    };
+  });
+}
+
+/** Drop labels that would sit on a rectangle another layer already labelled. */
+export function dropLabelsOverRects<T extends { px: number; py: number; width: number; height: number }>(
+  candidates: readonly T[],
+  rects: readonly { x1: number; y1: number; x2: number; y2: number }[]
+): T[] {
+  if (rects.length === 0) return [...candidates];
+  return candidates.filter((c) =>
+    !rects.some(
+      (r) => c.px + c.width / 2 > r.x1 && c.px - c.width / 2 < r.x2 && c.py + c.height / 2 > r.y1 && c.py - c.height / 2 < r.y2
+    )
+  );
 }
 
 /** Label baseline offset above the vehicle's ground point, clear of its roof. */
@@ -106,6 +149,8 @@ export class CorridorSpriteRenderer {
       skipLabels?: boolean;
       /** Labels only, after those roofs: keeps train labels readable instead of clipped. */
       labelsOnly?: boolean;
+      /** Screen rectangles already claimed by other labels; a vehicle chip is dropped there. */
+      avoid?: readonly { x1: number; y1: number; x2: number; y2: number }[];
       /** Screen offset and opacity per car, e.g. to ride a pulled-out station level. */
       offsetOf?: (v: RenderedCorridorVehicle, x: number, y: number) => { dx: number; dy: number; alpha: number } | null;
     }
@@ -203,8 +248,9 @@ export class CorridorSpriteRenderer {
       }
     }
 
-    // Non-overlapping labels
-    const placed = resolveNonOverlappingLabels(candidates, 4);
+    // Non-overlapping labels, kept inside the canvas so a chip at the edge is not cut off.
+    const clamped = clampLabelToViewport(candidates, camera.viewportW, camera.viewportH, LABEL_EDGE_PX);
+    const placed = resolveNonOverlappingLabels(dropLabelsOverRects(clamped, opts.avoid ?? []), 4);
     ctx.save();
     ctx.font = '600 10.5px "IBM Plex Sans", "IBM Plex Sans KR", sans-serif';
     ctx.textAlign = "center";
@@ -427,7 +473,10 @@ export class CorridorSpriteRenderer {
       lit: true,
     });
     if (coach) {
-      const sz = coach.radius * 2 * camera.zoom * big * stretch;
+      // `coach.radius` already covers the stretched model (it is computed from the scale
+      // passed to the baker), so scaling by `stretch` here too would double-apply it and
+      // make close coaches oversized enough to crowd the neighbouring bay and its label.
+      const sz = coachSpritePx(coach.radius, camera.zoom, big);
       const lamp = lampLevel(palette.night);
       const hr = (v.heading * Math.PI) / 180;
       const light: VehicleLightSpec = {

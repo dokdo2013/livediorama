@@ -15,9 +15,12 @@ import {
   LIVERY_STRETCH_MAX,
   LIVERY_ZOOM_FLOOR,
   LIVERY_ZOOM_FULL,
+  clampLabelToViewport,
+  coachSpritePx,
   corridorBodyPx,
   corridorLabelLift,
   corridorLiveryStretch,
+  dropLabelsOverRects,
 } from "../src/renderer/corridor-sprites";
 import { SEOUL_STATION_SCENE } from "../src/scenes/registry";
 
@@ -223,5 +226,55 @@ describe("corridor sprite legibility", () => {
     expect(corridorLabelLift(cam, "rail", corridorLiveryStretch(0.5))).toBe(17);
     // Buses are shorter than trains, so they never need a larger lift than a train at the same zoom.
     expect(corridorLabelLift(cam, "transit", 1)).toBeLessThanOrEqual(17);
+  });
+});
+
+describe("label overlay and coach sizing regressions", () => {
+  it("does not double-apply the sprite stretch to a coach", () => {
+    // The bug: size = radius * 2 * zoom * big * stretch while `radius` already carried the
+    // stretch, making a close coach 1.7x oversized and crowding the neighbouring bay.
+    const radius = 13.37; // bus-coach radius at 1.7x, from the baked ldm bounds
+    const fixed = coachSpritePx(radius, 2.6, 1);
+    const doubled = radius * 2 * 2.6 * 1 * 1.7;
+    expect(fixed).toBeCloseTo(radius * 2 * 2.6, 6);
+    expect(fixed).toBeLessThan(doubled);
+    // A coach must stay narrower than the gap between two parked bays at close zoom.
+    expect(fixed).toBeLessThan(80);
+  });
+
+  it("clamps a label chip inside the viewport instead of letting the edge cut it", () => {
+    // Zurich/London review: chips were clipped by the canvas edge and by buildings.
+    const out = clampLabelToViewport(
+      [
+        { id: "left", px: 2, py: 100, width: 80, height: 17 },
+        { id: "bottom", px: 400, py: 798, width: 80, height: 17 },
+        { id: "inside", px: 400, py: 300, width: 80, height: 17 },
+      ],
+      800,
+      800,
+      6
+    );
+    for (const c of out) {
+      expect(c.px - c.width / 2).toBeGreaterThanOrEqual(0);
+      expect(c.px + c.width / 2).toBeLessThanOrEqual(800);
+      expect(c.py - c.height / 2).toBeGreaterThanOrEqual(0);
+      expect(c.py + c.height / 2).toBeLessThanOrEqual(800);
+    }
+    // A chip already inside is untouched.
+    expect(out[2]).toMatchObject({ px: 400, py: 300 });
+  });
+
+  it("drops vehicle labels that would land on a landmark label", () => {
+    const rects = [{ x1: 300, y1: 280, x2: 420, y2: 310 }];
+    const out = dropLabelsOverRects(
+      [
+        { id: "on-landmark", px: 360, py: 295, width: 90, height: 17 },
+        { id: "clear", px: 120, py: 295, width: 90, height: 17 },
+      ],
+      rects
+    );
+    expect(out.map((c) => c.id)).toEqual(["clear"]);
+    // With nothing drawn overhead nothing is dropped.
+    expect(dropLabelsOverRects([{ id: "a", px: 10, py: 10, width: 20, height: 10 }], [])).toHaveLength(1);
   });
 });
