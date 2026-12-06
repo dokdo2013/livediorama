@@ -3,6 +3,7 @@ import type { DioramaCamera } from "../../core/camera";
 import type { LocalProjection } from "../../core/projection";
 import type { ResolvedMapPalette } from "../palette";
 import { shade, type Pt } from "./geometry";
+import { sceneOverlay, SCENE_TYPE } from "../../design-system/scene-tokens";
 import { cumulativeLengths, offsetPolyline, pointAlong } from "./polyline";
 
 /**
@@ -65,8 +66,8 @@ export interface LevelTab {
   h: number;
 }
 
-const TAB_FONT = '600 11.5px "IBM Plex Sans", "IBM Plex Sans KR", sans-serif';
-const TAB_SUB_FONT = '400 10.5px "IBM Plex Sans", "IBM Plex Sans KR", sans-serif';
+const TAB_FONT = SCENE_TYPE.title;
+const TAB_SUB_FONT = SCENE_TYPE.detail;
 
 /** Keep the runs of a polyline that lie inside a circle. */
 export function clipToCircle(pts: readonly Pt[], cx: number, cy: number, r: number): Pt[][] {
@@ -332,6 +333,7 @@ export class StationLevels {
     if (!this.active) return;
     const t = this.t;
     const dark = palette.night > 0.45;
+    const ui = sceneOverlay(palette.night, palette.dusk);
     ctx.save();
     ctx.fillStyle = dark ? `rgba(4, 10, 18, ${0.5 * t})` : `rgba(20, 30, 44, ${0.42 * t})`;
     ctx.fillRect(0, 0, camera.viewportW, camera.viewportH);
@@ -457,7 +459,7 @@ export class StationLevels {
         ctx.fill();
       }
     }
-    ctx.fillStyle = dark ? "#5CC8F0" : "#0B6E87";
+    ctx.fillStyle = ui.accent;
     ctx.beginPath();
     ctx.arc(hubScreen.sx, hubScreen.sy, 4, 0, Math.PI * 2);
     ctx.fill();
@@ -511,7 +513,7 @@ export class StationLevels {
       ctx.moveTo(pin.sx, pin.sy);
       ctx.lineTo(Math.max(x + 8, Math.min(x + w - 8, pin.sx)), y + h);
       ctx.stroke();
-      ctx.fillStyle = selected ? g.def.color : dark ? "rgba(14, 24, 38, 0.96)" : "rgba(251, 248, 241, 0.97)";
+      ctx.fillStyle = selected ? g.def.color : ui.panel;
       ctx.beginPath();
       ctx.roundRect(x, y, w, h, 6);
       ctx.fill();
@@ -523,10 +525,10 @@ export class StationLevels {
       ctx.roundRect(x + 6, y + 7, 5, h - 14, 2);
       ctx.fill();
       ctx.font = TAB_FONT;
-      ctx.fillStyle = selected ? "#ffffff" : dark ? "#E6EFF8" : "#1B2633";
+      ctx.fillStyle = selected ? "#ffffff" : ui.textPrimary;
       ctx.fillText(title, x + 17, y + 12.5);
       ctx.font = TAB_SUB_FONT;
-      ctx.fillStyle = selected ? "rgba(255,255,255,0.88)" : dark ? "#A9BACD" : "#4A5868";
+      ctx.fillStyle = selected ? "rgba(255,255,255,0.88)" : ui.textSecondary;
       ctx.fillText(sub, x + 17, y + 26);
     }
     this.tabs = placedTabs;

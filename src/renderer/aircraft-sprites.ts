@@ -1,5 +1,8 @@
 import type { DioramaCamera } from "../core/camera";
 import { quantisePpm, sharedModelSprites } from "./models/sprites";
+import { drawBeam, drawLampAt, lampLevel } from "./diorama/lights";
+import { flashOn } from "./diorama/ambient";
+import { SCENE_LIGHTS, SCENE_LIGHT_RULES } from "../design-system/scene-tokens";
 import type { RenderedAircraft } from "../core/aviation-entities";
 import type { ResolvedMapPalette } from "./palette";
 import type { ShadowCast } from "./diorama/sun";
@@ -310,18 +313,41 @@ export class AircraftSpriteRenderer {
             },
             livery: `${livery.fuselage}${livery.tail}${livery.tailAccent}${livery.engine}`,
             night: palette.night > 0.35,
+            lit: true,
           })
         : null;
       if (plane && mdl) {
         const sz = plane.radius * 2 * (lengthPx / mdl.length);
         ctx.drawImage(plane.sprite as CanvasImageSource, pos.sx - sz / 2, pos.sy - sz / 2, sz, sz);
-        if (palette.night > 0.18 || !ac.onGround) {
-          // Anti-collision beacon and tail strobe
-          if (Math.sin(opts.nowSec * 4.2 + ac.y * 0.01) > 0.72) {
-            ctx.fillStyle = "rgba(255, 70, 70, 0.92)";
-            ctx.beginPath();
-            ctx.arc(pos.sx, pos.sy - (mdl.height * 0.3 * camera.lift * lengthPx) / mdl.length, 1.8, 0, Math.PI * 2);
-            ctx.fill();
+        // Aircraft lights as carried in service: steady red/green/white position lights,
+        // a flashing red beacon, white wingtip strobes when airborne or on the runway,
+        // and landing/taxi light beams ahead of the nose.
+        const k = lengthPx / (mdl.length * camera.zoom);
+        const lamp = Math.max(lampLevel(palette.night), ac.onGround ? 0 : 0.35);
+        const at = { x: ac.x, y: ac.y, z: visualAltM, fx: Math.sin(hr), fy: -Math.cos(hr), length: mdl.length, width: mdl.width, scale: k };
+        const tipX = -mdl.length * 0.1;
+        const half = mdl.width / 2;
+        const wingZ = mdl.height * 0.22;
+        if (lamp > 0.02) {
+          const r = Math.max(0.5, mdl.length * 0.012);
+          drawLampAt(ctx, camera, at, tipX, -half, wingZ, r, SCENE_LIGHTS.navPort, lamp);
+          drawLampAt(ctx, camera, at, tipX, half, wingZ, r, SCENE_LIGHTS.navStarboard, lamp);
+          drawLampAt(ctx, camera, at, -mdl.length * 0.5, 0, mdl.height * 0.4, r * 0.9, SCENE_LIGHTS.navWhite, lamp);
+          const phase = (ac.x * 0.013 + ac.y * 0.007) % 1;
+          if (flashOn(opts.nowSec, 1.2, 0.2, phase)) {
+            drawLampAt(ctx, camera, at, 0, 0, mdl.height * 0.42, r * 1.3, SCENE_LIGHTS.obstruction, lamp);
+          }
+          const moving = !ac.onGround || ac.speedKt > 40;
+          if (moving && (flashOn(opts.nowSec, 1.1, 0.07, phase) || flashOn(opts.nowSec, 1.1, 0.07, phase + 0.12))) {
+            drawLampAt(ctx, camera, at, tipX, -half, wingZ, r * 2.2, SCENE_LIGHTS.strobe, 1);
+            drawLampAt(ctx, camera, at, tipX, half, wingZ, r * 2.2, SCENE_LIGHTS.strobe, 1);
+          }
+          const beamOn = ac.phase === "approach" || ac.phase === "climb" || (ac.onGround && ac.speedKt > 3);
+          const night = lampLevel(palette.night);
+          if (beamOn && night > 0.02) {
+            const nose = camera.worldToScreen(ac.x + at.fx * (mdl.length / 2) * k, ac.y + at.fy * (mdl.length / 2) * k, visualAltM);
+            const reach = (ac.onGround ? 0.5 : 1) * SCENE_LIGHT_RULES.landingBeamLengthM * k * camera.zoom;
+            drawBeam(ctx, camera, nose.sx, nose.sy, Math.atan2(dir.y, dir.x), reach, reach * 0.45, SCENE_LIGHTS.landing, night);
           }
         }
       } else {

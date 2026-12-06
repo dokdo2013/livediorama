@@ -5,6 +5,9 @@ import { paintBoxes, SpriteCache, type ModelBox } from "./boxes";
 import { pointAlong, type Chain } from "./polyline";
 import { GENERIC_REGION, pickVariant, type RegionStyle } from "../../regions";
 import { quantisePpm, sharedModelSprites } from "../models/sprites";
+import { drawVehicleBeam, drawVehicleLamps, lampLevel, type VehicleLightSpec } from "./lights";
+import { SCENE_LIGHT_RULES } from "../../design-system/scene-tokens";
+import type { TrafficDemand } from "../../core/traffic-demand";
 
 /** Which 3D model and livery a traffic vehicle uses. `part` is the car index within a train. */
 export function trafficModel(
@@ -257,7 +260,8 @@ export class AmbientTraffic {
     camera: DioramaCamera,
     palette: ResolvedMapPalette,
     nowSec: number,
-    layer: "ground" | "deck" = "ground"
+    layer: "ground" | "deck" = "ground",
+    demand?: TrafficDemand
   ): void {
     if (layer === "ground") this.hits = [];
     if (camera.zoom < MIN_ZOOM || this.lanes.length === 0) return;
@@ -265,11 +269,16 @@ export class AmbientTraffic {
     // Vehicles are drawn larger than life when zoomed out so they stay readable.
     const big = 1 + Math.max(0, Math.min(1, (0.9 - camera.zoom) / 0.6));
     const night = palette.night > 0.35;
-    const density = 0.4 + 0.6 * (1 - palette.night);
+    // Volume follows the time of day; without a demand it falls back to a darkness-based guess.
+    const fallback = 0.25 + 0.75 * (1 - palette.night);
+    const carLevel = demand?.cars ?? fallback;
+    const freightLevel = demand?.freight ?? fallback;
+    const busLevel = demand?.buses ?? fallback;
+    const lamp = lampLevel(palette.night);
     const viewR = Math.hypot(camera.viewportW, camera.viewportH / camera.pitch) / (2 * camera.zoom);
     const pitchKey = Math.round(camera.pitch * 40);
     const modelPpm = quantisePpm(Math.min(14, Math.max(4, camera.zoom * big * 2)));
-    const lamps: Array<[number, number, number, number]> = [];
+    const lights: VehicleLightSpec[] = [];
 
     interface Item {
       depth: number;
@@ -323,6 +332,7 @@ export class AmbientTraffic {
         colors: spec.colors,
         livery: `${color}/${accent ?? ""}`,
         night,
+        lit: kind === "bus" || kind === "ktx",
       });
       if (baked) {
         sprite = baked.sprite;
@@ -342,10 +352,24 @@ export class AmbientTraffic {
       const size = radius * 2 * camera.zoom * big;
       items.push({ depth: camera.depthOf(x, y), sx: scr.sx, sy: scr.sy, sprite, size, alpha });
       this.hits.push({ sx: scr.sx, sy: scr.sy, radius: Math.max(9, model.half * camera.zoom * big), kind, label });
-      if (night) {
-        const reach = model.half * camera.zoom * big;
-        lamps.push([scr.sx + fwd.x * reach, scr.sy + fwd.y * reach * camera.pitch - 0.9 * camera.lift * camera.zoom * big, 1, alpha]);
-        lamps.push([scr.sx - fwd.x * reach, scr.sy - fwd.y * reach * camera.pitch - 0.9 * camera.lift * camera.zoom * big, 0, alpha]);
+      if (lamp > 0.02) {
+        const mdl = sharedModelSprites().library.get(spec.name);
+        const rail = kind === "ktx" || kind === "freight";
+        lights.push({
+          x,
+          y,
+          z,
+          fx,
+          fy,
+          length: mdl?.length ?? model.half * 2,
+          width: mdl ? Math.min(mdl.width, 2.6) : 1.9,
+          scale: big,
+          head: !rail || part === 0,
+          tail: !rail || part === parts - 1,
+          beamM: rail ? SCENE_LIGHT_RULES.railBeamLengthM : SCENE_LIGHT_RULES.roadBeamLengthM,
+          lampZ: kind === "sedan" || kind === "suv" || kind === "taxi" || kind === "van" ? 0.7 : 1.0,
+          alpha,
+        });
       }
     };
 
@@ -368,12 +392,20 @@ export class AmbientTraffic {
           }
           continue;
         }
-        if (hash01(slot * 9.1, lane.seed) > density) continue;
         const heavy = chain.kind === "motorway" || chain.kind === "trunk";
         const variant = pickVariant(heavy ? this.region.heavyMix : this.region.streetMix, r);
+        const level =
+          variant.kind === "truck" || variant.kind === "tanker"
+            ? freightLevel
+            : variant.kind === "bus"
+              ? busLevel
+              : carLevel;
+        // A slot is occupied while the demand level is above its fixed threshold; it fades at the edge.
+        const present = Math.min(1, (level - hash01(slot * 9.1, lane.seed)) / 0.05);
+        if (present <= 0) continue;
         // Stable gap variation so the stream does not look like a conveyor belt.
         const a = along + (hash01(slot * 2.7, lane.seed + 5) - 0.5) * lane.spacing * 0.5;
-        const alpha = Math.max(0, Math.min(1, a / FADE_M, (chain.length - a) / FADE_M));
+        const alpha = Math.max(0, Math.min(1, a / FADE_M, (chain.length - a) / FADE_M)) * present;
         if (alpha <= 0.02) continue;
         place(lane, a, variant.kind, variant.color, alpha, variant.label, variant.accent);
       }
@@ -381,32 +413,14 @@ export class AmbientTraffic {
 
     items.sort((a, b) => a.depth - b.depth);
     ctx.save();
+    // Light order: beams on the road, then the vehicles, then their lamps on top.
+    for (const l of lights) drawVehicleBeam(ctx, camera, l, lamp);
     for (const it of items) {
       ctx.globalAlpha = it.alpha;
       ctx.drawImage(it.sprite as CanvasImageSource, it.sx - it.size / 2, it.sy - it.size / 2, it.size, it.size);
     }
     ctx.globalAlpha = 1;
-    if (lamps.length > 0) {
-      const r = Math.max(1.1, 2.4 * camera.zoom * big);
-      for (const head of [1, 0]) {
-        ctx.fillStyle = head ? "rgba(255, 244, 200, 0.95)" : "rgba(255, 70, 60, 0.9)";
-        ctx.beginPath();
-        for (const [lx, ly, isHead] of lamps) {
-          if (isHead !== head) continue;
-          ctx.moveTo(lx + r, ly);
-          ctx.arc(lx, ly, r, 0, Math.PI * 2);
-        }
-        ctx.fill();
-      }
-      ctx.fillStyle = "rgba(255, 240, 190, 0.12)";
-      ctx.beginPath();
-      for (const [lx, ly, isHead] of lamps) {
-        if (!isHead) continue;
-        ctx.moveTo(lx + r * 4, ly);
-        ctx.arc(lx, ly, r * 4, 0, Math.PI * 2);
-      }
-      ctx.fill();
-    }
+    for (const l of lights) drawVehicleLamps(ctx, camera, l, lamp);
     ctx.restore();
   }
 

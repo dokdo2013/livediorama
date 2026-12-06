@@ -27,6 +27,8 @@ import { StaticLayerCache } from "../renderer/diorama/static-cache";
 import { AmbientTraffic } from "../renderer/diorama/traffic";
 import { StationLevels } from "../renderer/diorama/levels";
 import { getRegionStyle } from "../regions";
+import { trafficDemand } from "../core/traffic-demand";
+import { sceneOverlay, SCENE_TYPE } from "../design-system/scene-tokens";
 import { Achievements } from "../core/achievements";
 import { AmbientLife } from "../renderer/diorama/ambient";
 import { drawCallout, type CalloutTarget } from "../renderer/diorama/callout";
@@ -878,6 +880,15 @@ export class LiveDioramaApp {
     }
   }
 
+  /** Road traffic volume for the scene's local time of day. */
+  private currentDemand(): ReturnType<typeof trafficDemand> {
+    return trafficDemand(
+      this.timeEngine.getDisplayEpochMs(),
+      this.scene.defaultCenter.lon,
+      getRegionStyle(this.scene.region).demand
+    );
+  }
+
   private syncCompass(): void {
     const heading = this.camera.headingDeg;
     if (!this.compassNeedle || Math.abs(heading - this.compassHeading) < 0.2) return;
@@ -889,42 +900,43 @@ export class LiveDioramaApp {
     const toast = this.achievements.current(nowMs);
     if (!toast) return;
     const ctx = this.ctx;
-    const dark = night > 0.45;
+    const ui = sceneOverlay(night);
+    const medal = ui.theme === "day" ? "#B4812A" : "#E0B252";
     const title = pickLocale(toast.def.title[0], toast.def.title[1]);
     const detail = `${pickLocale(toast.def.detail[0], toast.def.detail[1])} · ${this.achievements.count}/7`;
     ctx.save();
     ctx.globalAlpha = toast.alpha;
-    ctx.font = '600 12.5px "IBM Plex Sans", "IBM Plex Sans KR", sans-serif';
+    ctx.font = SCENE_TYPE.title;
     const tw = ctx.measureText(title).width;
-    ctx.font = '400 11px "IBM Plex Sans", "IBM Plex Sans KR", sans-serif';
+    ctx.font = SCENE_TYPE.detail;
     const dw = ctx.measureText(detail).width;
     const w = Math.max(tw, dw) + 44;
     const h = 44;
     const x = (this.camera.viewportW - w) / 2;
     const y = 76 - (1 - toast.alpha) * 8;
-    ctx.fillStyle = dark ? "rgba(14, 24, 38, 0.95)" : "rgba(251, 248, 241, 0.97)";
+    ctx.fillStyle = ui.panel;
     ctx.beginPath();
     ctx.roundRect(x, y, w, h, 8);
     ctx.fill();
-    ctx.strokeStyle = dark ? "#E0B252" : "#B4812A";
+    ctx.strokeStyle = medal;
     ctx.lineWidth = 1.2;
     ctx.stroke();
     // Small medal mark
-    ctx.fillStyle = dark ? "#E0B252" : "#B4812A";
+    ctx.fillStyle = medal;
     ctx.beginPath();
     ctx.arc(x + 18, y + h / 2, 6, 0, Math.PI * 2);
     ctx.fill();
-    ctx.fillStyle = dark ? "rgba(14, 24, 38, 0.95)" : "rgba(251, 248, 241, 0.97)";
+    ctx.fillStyle = ui.panel;
     ctx.beginPath();
     ctx.arc(x + 18, y + h / 2, 2.4, 0, Math.PI * 2);
     ctx.fill();
     ctx.textAlign = "left";
     ctx.textBaseline = "middle";
-    ctx.font = '600 12.5px "IBM Plex Sans", "IBM Plex Sans KR", sans-serif';
-    ctx.fillStyle = dark ? "#E6EFF8" : "#1B2633";
+    ctx.font = SCENE_TYPE.title;
+    ctx.fillStyle = ui.textPrimary;
     ctx.fillText(title, x + 32, y + 15);
-    ctx.font = '400 11px "IBM Plex Sans", "IBM Plex Sans KR", sans-serif';
-    ctx.fillStyle = dark ? "#A9BACD" : "#4A5868";
+    ctx.font = SCENE_TYPE.detail;
+    ctx.fillStyle = ui.textSecondary;
     ctx.fillText(detail, x + 32, y + 30);
     ctx.restore();
   }
@@ -2189,7 +2201,7 @@ export class LiveDioramaApp {
           this.weather?.windDir ?? null,
           this.weather?.windKt ?? null
         );
-        traffic?.draw(this.ctx, this.camera, palette, nowSec, "ground");
+        traffic?.draw(this.ctx, this.camera, palette, nowSec, "ground", this.currentDemand());
 
         const levels = this.levels;
         levels?.update(dtSec, prefersReducedMotion);
@@ -2204,7 +2216,7 @@ export class LiveDioramaApp {
         });
         urban.drawProps(this.ctx, this.camera, palette, nowSec);
         urban.drawOverhead(this.ctx, this.camera, palette);
-        traffic?.draw(this.ctx, this.camera, palette, nowSec, "deck");
+        traffic?.draw(this.ctx, this.camera, palette, nowSec, "deck", this.currentDemand());
         if (levels && pulled) {
           const counts = new Map<string, number>();
           for (const v of corridors) {
@@ -2305,7 +2317,7 @@ export class LiveDioramaApp {
       const traffic = reducedMotion ? null : this.traffic;
       const ambient = reducedMotion ? null : this.ambient;
       ambient?.drawCloudShadows(this.ctx, cam, palette, nowSec, windDir, windKt);
-      traffic?.draw(this.ctx, cam, palette, nowSec, "ground");
+      traffic?.draw(this.ctx, cam, palette, nowSec, "ground", this.currentDemand());
       this.vesselRenderer.draw(this.ctx, cam, vessels, palette, {
         selectedId: this.selectedId,
         hoveredId: this.hoveredId,
@@ -2314,7 +2326,7 @@ export class LiveDioramaApp {
       ambient?.drawSmoke(this.ctx, cam, palette, nowSec, vessels, windDir, windKt);
       mapLayer.drawProps(this.ctx, cam, palette, nowSec, windKt ?? 0);
       mapLayer.drawOverhead(this.ctx, cam, palette, nowSec, cast, () =>
-        traffic?.draw(this.ctx, cam, palette, nowSec, "deck")
+        traffic?.draw(this.ctx, cam, palette, nowSec, "deck", this.currentDemand())
       );
       mapLayer.drawBeacons(this.ctx, cam, palette, nowSec);
       ambient?.drawGulls(this.ctx, cam, palette, nowSec);

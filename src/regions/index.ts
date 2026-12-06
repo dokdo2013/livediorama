@@ -7,6 +7,8 @@
  * Values are a stylization of what is typical on the street, not live data.
  */
 
+import { URBAN_DEMAND, type DemandProfile } from "../core/traffic-demand";
+
 export type Bilingual = [en: string, ko: string];
 
 export type RoadVehicleKind = "sedan" | "suv" | "taxi" | "van" | "bus" | "truck" | "tanker";
@@ -28,6 +30,8 @@ export interface RoofTint {
 
 export interface RegionStyle {
   id: string;
+  /** Daily traffic volume curve for the region's roads. */
+  demand: DemandProfile;
   label: Bilingual;
   /** Side of the road traffic keeps to. */
   driveSide: "right" | "left";
@@ -90,6 +94,8 @@ const KR_ROAD = {
 
 export const KR_SEOUL: RegionStyle = {
   id: "kr-seoul",
+  // Seoul runs night-owl bus routes after regular service ends.
+  demand: { ...URBAN_DEMAND, nightBusShare: 0.12 },
   label: ["Seoul, Korea", "대한민국 서울"],
   driveSide: "right",
   streetMix: [
@@ -127,6 +133,7 @@ export const KR_SEOUL: RegionStyle = {
 
 export const KR_BUSAN: RegionStyle = {
   id: "kr-busan",
+  demand: { ...URBAN_DEMAND, nightBusShare: 0.04 },
   label: ["Busan, Korea", "대한민국 부산"],
   driveSide: "right",
   streetMix: [
@@ -164,6 +171,7 @@ export const KR_BUSAN: RegionStyle = {
 };
 
 export const JP_TOKYO: RegionStyle = {
+  demand: URBAN_DEMAND,
   id: "jp-tokyo",
   label: ["Tokyo, Japan", "일본 도쿄"],
   driveSide: "left",
@@ -198,6 +206,7 @@ export const JP_TOKYO: RegionStyle = {
 };
 
 export const NL_ROTTERDAM: RegionStyle = {
+  demand: URBAN_DEMAND,
   id: "nl-rotterdam",
   label: ["Rotterdam, Netherlands", "네덜란드 로테르담"],
   driveSide: "right",
@@ -232,6 +241,7 @@ export const NL_ROTTERDAM: RegionStyle = {
 };
 
 export const US_CALIFORNIA: RegionStyle = {
+  demand: URBAN_DEMAND,
   id: "us-ca",
   label: ["California, USA", "미국 캘리포니아"],
   driveSide: "right",
@@ -266,6 +276,7 @@ export const US_CALIFORNIA: RegionStyle = {
 
 export const GENERIC_REGION: RegionStyle = {
   id: "generic",
+  demand: URBAN_DEMAND,
   label: ["Generic", "기본"],
   driveSide: "right",
   streetMix: [

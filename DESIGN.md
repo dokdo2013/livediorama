@@ -170,6 +170,9 @@ All semantic tokens are verified for WCAG AA contrast across Day, Dusk, and Nigh
 - **Primitives:** `Button`, `IconButton`, `SegmentedControl`, `StatusBadge`, `CountChip`, `StatItem`, `DataRow`, `Scrubber`.
 - **HUD Patterns:** `SceneSwitcher` (Busan North Port / Busan New Port), `ScenePanel`, `ControlDock`, `TimeBar` (live/replay mode, play/pause, graduated 6h scrubber with replay timestamp readout, speed selector), `VesselCard`, `MonitorOverlay`.
 - **Modals:** `CollectionModal`, `AboutModal`.
+- **Scene tokens (`src/design-system/scene-tokens.ts`):** everything drawn inside the canvas follows three tiers. (1) `SCENE_LIGHTS` and `SCENE_LIGHT_RULES` define every emitted light (headlight, taillight, cabin, street lamp, obstruction, navigation port/starboard/white, strobe, landing) and how lamps behave (switch-on darkness, lamp sizes in meters, beam reach). (2) `sceneOverlay()` resolves canvas-drawn UI (callouts, station level tabs, toasts) from the same theme tokens as the DOM HUD. (3) Paint that describes the real world (operator liveries, region packs in `src/regions`, model material slots in `tools/models`) is data and stays with its data.
+- **Scene lighting (`src/renderer/diorama/lights.ts`):** one model for all vehicles. Lamps are additive glows at real positions on the model; headlight and landing beams are cones on the ground plane. Order is always beam, vehicle, lamps.
+- **Traffic demand (`src/core/traffic-demand.ts`):** simulated road traffic follows a daily curve for the scene's local time (weekday peaks, small-hours trough, flatter freight curve, bus service hours) declared per region pack.
 
 ## Do's and Don'ts
 
@@ -177,5 +180,6 @@ All semantic tokens are verified for WCAG AA contrast across Day, Dusk, and Nigh
 - **Do** render every telemetry number in `IBM Plex Mono` with `tabular-nums`.
 - **Do** apply `word-break: keep-all` for Korean text to prevent mid-word breaks.
 - **Don't** use emojis (`🚢`, `📺`, `⏸`, `▶`, `⌖`) as UI chrome.
+- **Do** take light colors from `SCENE_LIGHTS` and canvas UI colors from `sceneOverlay()`; do not hard-code new light or overlay colors in renderers.
 - **Don't** put white text on light cyan Night/Dusk accents (`#5CC8F0`); always pair with `accent.on` (`#06202C` / `#0F2229`).
 - **Don't** add decorative gradients, glowing CTA buttons, or marketing fluff subtitles inside the HUD.

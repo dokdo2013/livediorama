@@ -2,6 +2,7 @@ import { pickLocale } from "../../i18n";
 import type { DioramaCamera } from "../../core/camera";
 import type { ResolvedMapPalette } from "../palette";
 import { heightScale } from "./geometry";
+import { sceneOverlay, SCENE_TYPE } from "../../design-system/scene-tokens";
 
 export interface CalloutTarget {
   title: [string, string];
@@ -13,8 +14,8 @@ export interface CalloutTarget {
   noExaggeration?: boolean;
 }
 
-const TITLE_FONT = '600 12px "IBM Plex Sans", "IBM Plex Sans KR", sans-serif';
-const DETAIL_FONT = '400 11px "IBM Plex Sans", "IBM Plex Sans KR", sans-serif';
+const TITLE_FONT = SCENE_TYPE.title;
+const DETAIL_FONT = SCENE_TYPE.detail;
 
 /** Info card pinned to a map feature: roof outline, leader line and a two-line label. */
 export function drawCallout(
@@ -24,8 +25,8 @@ export function drawCallout(
   target: CalloutTarget,
   nowSec: number
 ): void {
-  const dark = palette.night > 0.45;
-  const accent = dark ? "#5CC8F0" : "#0B6E87";
+  const ui = sceneOverlay(palette.night, palette.dusk);
+  const accent = ui.accent;
   const hs = target.noExaggeration ? 1 : heightScale(camera.zoom);
   const z = target.z * hs;
 
@@ -42,7 +43,7 @@ export function drawCallout(
       else ctx.lineTo(x, y);
     });
     ctx.closePath();
-    ctx.fillStyle = dark ? "rgba(92, 200, 240, 0.22)" : "rgba(11, 110, 135, 0.2)";
+    ctx.fillStyle = ui.accentSoft;
     ctx.fill();
     ctx.strokeStyle = accent;
     ctx.lineWidth = Math.max(1.6, 2.2 / camera.zoom) * (1 + Math.sin(nowSec * 4) * 0.08);
@@ -73,7 +74,7 @@ export function drawCallout(
   ctx.arc(anchor.sx, anchor.sy, 3, 0, Math.PI * 2);
   ctx.fill();
 
-  ctx.fillStyle = dark ? "rgba(14, 24, 38, 0.95)" : "rgba(251, 248, 241, 0.97)";
+  ctx.fillStyle = ui.panel;
   ctx.beginPath();
   ctx.roundRect(bx, by, w, h, 6);
   ctx.fill();
@@ -84,10 +85,10 @@ export function drawCallout(
   ctx.textAlign = "left";
   ctx.textBaseline = "middle";
   ctx.font = TITLE_FONT;
-  ctx.fillStyle = dark ? "#E6EFF8" : "#1B2633";
+  ctx.fillStyle = ui.textPrimary;
   ctx.fillText(title, bx + 10, by + 14);
   ctx.font = DETAIL_FONT;
-  ctx.fillStyle = dark ? "#A9BACD" : "#4A5868";
+  ctx.fillStyle = ui.textSecondary;
   ctx.fillText(detail, bx + 10, by + 28.5);
   ctx.restore();
 }

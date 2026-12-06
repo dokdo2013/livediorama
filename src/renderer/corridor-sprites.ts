@@ -1,5 +1,7 @@
 import type { DioramaCamera } from "../core/camera";
 import { quantisePpm, sharedModelSprites } from "./models/sprites";
+import { drawVehicleBeam, drawVehicleLamps, lampLevel, type VehicleLightSpec } from "./diorama/lights";
+import { SCENE_LIGHT_RULES } from "../design-system/scene-tokens";
 import type { RenderedCorridorVehicle } from "../core/corridor-entities";
 import type { ResolvedMapPalette } from "./palette";
 import { resolveNonOverlappingLabels, type LabelCandidate } from "./vessel-sprites";
@@ -329,13 +331,38 @@ export class CorridorSpriteRenderer {
         colors: { body: livery.body, stripe: livery.stripe, nose: livery.nose },
         livery: v.lineCode ?? v.name,
         night: palette.night > 0.35,
+        lit: true,
       });
       if (baked) {
         const sz = baked.radius * 2 * camera.zoom;
+        const last = v.carSegments.length - 1;
+        const lamp = lampLevel(palette.night);
+        const hr = (seg.headingDeg * Math.PI) / 180;
+        const mdl = sharedModelSprites().library.get(spec.name);
+        const light: VehicleLightSpec | null =
+          lamp > 0.02 && (i === 0 || i === last)
+            ? {
+                x: seg.x,
+                y: seg.y,
+                fx: Math.sin(hr),
+                fy: -Math.cos(hr),
+                length: mdl?.length ?? 20,
+                width: 2.4,
+                head: i === 0,
+                tail: i === last,
+                beamM: v.status === "boarding" ? 0 : SCENE_LIGHT_RULES.railBeamLengthM,
+                lampZ: 1.4,
+                alpha: off ? off.alpha : 1,
+                dx: off?.dx,
+                dy: off?.dy,
+              }
+            : null;
+        if (light) drawVehicleBeam(ctx, camera, light, lamp);
         ctx.save();
         if (off) ctx.globalAlpha *= off.alpha;
         ctx.drawImage(baked.sprite as CanvasImageSource, base.sx - sz / 2, base.sy - sz / 2, sz, sz);
         ctx.restore();
+        if (light) drawVehicleLamps(ctx, camera, light, lamp);
         continue;
       }
 
@@ -429,10 +456,28 @@ export class CorridorSpriteRenderer {
       colors: { body: livery.body, accent: livery.stripe },
       livery: `${v.operator ?? v.name}/${v.busClass ?? ""}`,
       night: palette.night > 0.35,
+      lit: true,
     });
     if (coach) {
       const sz = coach.radius * 2 * camera.zoom * big;
+      const lamp = lampLevel(palette.night);
+      const hr = (v.heading * Math.PI) / 180;
+      const light: VehicleLightSpec = {
+        x: v.x,
+        y: v.y,
+        fx: Math.sin(hr),
+        fy: -Math.cos(hr),
+        length: 12,
+        width: 2.5,
+        scale: big,
+        head: true,
+        tail: true,
+        beamM: v.status === "boarding" ? 0 : SCENE_LIGHT_RULES.roadBeamLengthM,
+        lampZ: 1.0,
+      };
+      drawVehicleBeam(ctx, camera, light, lamp);
       ctx.drawImage(coach.sprite as CanvasImageSource, base.sx - sz / 2, base.sy - sz / 2, sz, sz);
+      drawVehicleLamps(ctx, camera, light, lamp);
       return;
     }
 

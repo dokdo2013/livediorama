@@ -900,3 +900,51 @@ describe("3D vehicle models (LDM)", () => {
     expect(quantisePpm(8)).toBe(8);
   });
 });
+
+describe("Time-of-day traffic demand", () => {
+  it("is quiet in the small hours and busy at the weekday peaks", async () => {
+    const { trafficDemand, localSolarTime } = await import("../src/core/traffic-demand");
+    const lon = 126.97; // Seoul
+    const at = (isoUtc: string) => trafficDemand(Date.parse(isoUtc), lon);
+    // 2026-12-07 is a Monday. 03:00 local is 18:32 UTC the day before (solar time).
+    const night = at("2026-12-07T18:30:00Z"); // ~03:00 Tuesday local
+    const peak = at("2026-12-07T23:30:00Z"); // ~08:00 Tuesday local
+    expect(localSolarTime(Date.parse("2026-12-07T23:30:00Z"), lon).hour).toBeCloseTo(7.97, 1);
+    expect(night.cars).toBeLessThan(0.12);
+    expect(peak.cars).toBeGreaterThan(0.9);
+    expect(night.freight).toBeGreaterThan(night.cars * 2);
+    const sunday = at("2026-12-05T23:30:00Z"); // ~08:00 Sunday local
+    expect(sunday.weekend).toBe(true);
+    expect(sunday.cars).toBeLessThan(peak.cars * 0.6);
+  });
+
+  it("stops regular buses at night except the region's night routes", async () => {
+    const { trafficDemand } = await import("../src/core/traffic-demand");
+    const { KR_SEOUL, GENERIC_REGION } = await import("../src/regions");
+    const t = Date.parse("2026-12-07T18:30:00Z"); // ~03:00 local in Seoul
+    expect(trafficDemand(t, 126.97, GENERIC_REGION.demand).buses).toBe(0);
+    const seoul = trafficDemand(t, 126.97, KR_SEOUL.demand).buses;
+    expect(seoul).toBeGreaterThan(0);
+    expect(seoul).toBeLessThan(0.15);
+    expect(trafficDemand(Date.parse("2026-12-08T03:30:00Z"), 126.97, KR_SEOUL.demand).buses).toBeGreaterThan(0.8);
+  });
+});
+
+describe("Scene tokens and lighting", () => {
+  it("switches lamps on smoothly with darkness", async () => {
+    const { lampLevel } = await import("../src/renderer/diorama/lights");
+    expect(lampLevel(0)).toBe(0);
+    expect(lampLevel(0.9)).toBe(1);
+    expect(lampLevel(0.36)).toBeGreaterThan(0);
+    expect(lampLevel(0.36)).toBeLessThan(1);
+  });
+
+  it("resolves canvas overlay colors from the HUD theme tokens", async () => {
+    const { sceneOverlay, SCENE_LIGHTS } = await import("../src/design-system/scene-tokens");
+    const { THEME_TOKENS } = await import("../src/design-system/tokens");
+    expect(sceneOverlay(0).accent).toBe(THEME_TOKENS.day.accent);
+    expect(sceneOverlay(0.9).textPrimary).toBe(THEME_TOKENS.night.textPrimary);
+    expect(sceneOverlay(0.4, 0.8).theme).toBe("dusk");
+    for (const c of Object.values(SCENE_LIGHTS)) expect(c).toMatch(/^#[0-9A-F]{6}$/);
+  });
+});

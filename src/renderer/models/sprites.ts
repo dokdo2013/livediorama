@@ -24,6 +24,8 @@ export interface SpriteRequest {
   /** Slot name -> '#rrggbb' overrides (livery). */
   colors?: Readonly<Record<string, string>>;
   night?: boolean;
+  /** At night, glass glows from lit interiors (buses, trains, ships, airliners). Cars keep dark glass. */
+  lit?: boolean;
   /** Cache key for the livery (colors are not hashed per frame). */
   livery?: string;
 }
@@ -46,6 +48,7 @@ uniform vec2 uView;
 uniform float uInvRadius;
 uniform float uShadow;
 uniform float uNight;
+uniform float uLit;
 uniform vec3 uColors[24];
 uniform float uKinds[24];
 varying vec4 vColor;
@@ -60,7 +63,7 @@ void main() {
   float sy = g.y * uView.x - p.z * uView.y;
   float near = g.y * uView.y + p.z * uView.x;
   gl_Position = vec4(sx * uInvRadius, -sy * uInvRadius, -near * uInvRadius * 0.5, 1.0);
-  if (uShadow > 0.5) { vColor = vec4(0.0, 0.0, 0.0, 0.26); return; }
+  if (uShadow > 0.5) { vColor = vec4(0.0, 0.0, 0.0, uNight > 0.5 ? 0.12 : 0.26); return; }
 
   vec3 n = normalize(aNrm / uScale);
   vec3 nv = vec3(n.x * uRot.x + n.y * uRot.y, n.x * uRot.y - n.y * uRot.x, n.z);
@@ -76,14 +79,14 @@ void main() {
     vec3 h = normalize(light + vec3(0.0, uView.y, uView.x));
     float spec = pow(max(dot(nv, h), 0.0), 10.0);
     c = base * (0.75 + 0.35 * diff) + vec3(0.55, 0.68, 0.80) * (0.18 * max(nv.z, 0.0) + 0.55 * spec);
-    if (uNight > 0.5) c = mix(c * 0.5, vec3(1.0, 0.86, 0.55), 0.38);
+    if (uNight > 0.5) c = uLit > 0.5 ? mix(c * 0.5, vec3(1.0, 0.84, 0.55), 0.55) : c * 0.4;
   } else if (kind > 1.5 && kind < 2.5) {
-    c = uNight > 0.5 ? base * 1.25 : base * (0.72 + 0.3 * diff);
+    c = uNight > 0.5 ? base * 1.3 : base * (0.72 + 0.3 * diff);
   } else if (kind > 2.5) {
     c = base * (0.62 + 0.4 * diff);
     if (uNight > 0.5) c *= 0.7;
   } else if (uNight > 0.5) {
-    c *= vec3(0.50, 0.55, 0.66);
+    c *= vec3(0.40, 0.45, 0.58);
   }
   vColor = vec4(min(c, vec3(1.0)), 1.0);
 }`;
@@ -164,7 +167,7 @@ export class ModelSprites {
       buckets,
       Math.round(req.pitch * 50),
       req.ppm.toFixed(3),
-      req.night ? 1 : 0,
+      req.night ? (req.lit ? 2 : 1) : 0,
       scale.map((s) => s.toFixed(2)).join("x"),
     ].join("|");
     const hit = this.cache.get(key);
@@ -226,7 +229,7 @@ export class ModelSprites {
       gl.bindAttribLocation(program, 2, "aSlot");
       gl.linkProgram(program);
       if (!gl.getProgramParameter(program, gl.LINK_STATUS)) throw new Error(gl.getProgramInfoLog(program) ?? "link");
-      for (const u of ["uMin", "uSize", "uScale", "uRot", "uView", "uInvRadius", "uShadow", "uNight", "uColors", "uKinds"]) {
+      for (const u of ["uMin", "uSize", "uScale", "uRot", "uView", "uInvRadius", "uShadow", "uNight", "uLit", "uColors", "uKinds"]) {
         this.uniforms[u] = gl.getUniformLocation(program, u);
       }
       canvas.addEventListener("webglcontextlost", () => {
@@ -298,6 +301,7 @@ export class ModelSprites {
     gl.uniform2f(u.uView, req.pitch, req.lift);
     gl.uniform1f(u.uInvRadius, 1 / radius);
     gl.uniform1f(u.uNight, req.night ? 1 : 0);
+    gl.uniform1f(u.uLit, req.lit ? 1 : 0);
     const colors = new Float32Array(MAX_SLOTS * 3);
     const kinds = new Float32Array(MAX_SLOTS);
     model.slots.slice(0, MAX_SLOTS).forEach((slot, i) => {
