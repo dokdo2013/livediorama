@@ -35,3 +35,9 @@ mapped footprint of the old station building (1925, 사적 제284호), not the K
 - Workbench: strict typecheck clean, 89 tests pass, production build clean. New tests: `tests/seoul284.test.ts` (mesh sits on the outline vertex mean, axis alignment, footprint detection, baked size and slots) and `tests/seoul284-placement.test.ts` (the sprite blit maps one sprite metre to one drawn metre at four heading/tilt pairs, so the landmark cannot shear or drift off its outline).
 - Four orthographic renders of the baked mesh were inspected for overall massing: dome centred over the central hall, long wings either side, porch toward the square. In-scene camera framing, night lighting and the replacement of the fallback are **not** visually verified yet: the parent task reviews the PR preview near `?scene=seoul-station&at=126.971631,37.555906,3`.
 - Before-review scores from the parent (overall 3/10, old station 1.5/10, night 3/10) are references for that later review, not a measurement of this change.
+
+## PR14 preview review 1 (2026-12-07)
+
+- Model loads in place of the grey box, position, size and orientation match the footprint. Old station 1.5 -> 3.5, scene 4.0 -> 4.1.
+- Review: from the house camera the dark mansard dominated, so the building read as a dark train car; dome looked pale; no small towers; no night lighting; label sat on the dome.
+- Changes: slate roof lifted (#646b72), brick saturated (#a8503d), verdigris dome (#5a8473), two small corner turrets with domed caps beside the dome on the square side, lit glazing at night, label lifted 14 m above the mesh. Turret size/cap and colours are photo-impression approximations, not measurements. Mesh now 4,486 triangles, 132 KB.

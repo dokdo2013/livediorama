@@ -641,7 +641,8 @@ export class UrbanMapLayer {
     ctx.font = '600 11px "IBM Plex Sans", "IBM Plex Sans KR", sans-serif';
     for (const lm of this.landmarks) {
       // The baked old-station mesh is much taller than the 18 m label lift used elsewhere.
-      const lift = lm.id === "culture-station-284" ? SEOUL284.height + 2.5 : 18;
+      // Lift the label clear of the dome and lantern so it does not hide them.
+      const lift = lm.id === "culture-station-284" ? SEOUL284.height + 14 : 18;
       const p = camera.worldToScreen(lm.x, lm.y, lift);
       if (p.sx < 40 || p.sx > camera.viewportW - 40 || p.sy < 40 || p.sy > camera.viewportH - 40) {
         continue;
@@ -961,6 +962,8 @@ export class UrbanMapLayer {
       lift: camera.lift,
       ppm: quantisePpm(Math.min(6, Math.max(0.8, camera.zoom * 2))),
       night: palette.night > 0.35,
+      // Floodlit heritage landmark: windows glow at night like other lit models.
+      lit: palette.night > 0.35,
       shadow: false,
     });
     if (!baked) return;

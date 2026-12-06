@@ -123,10 +123,10 @@ def _bays(length, width, spacing):
 def build():
     m = Model('landmark-seoul284', [
         ('stone', '#d9d3c4', 'solid'),   # pale granite plinth, ground floor, cornices
-        ('brick', '#9b4b3b', 'solid'),   # red brick upper storey and dormer cheeks
+        ('brick', '#a8503d', 'solid'),   # red brick upper storey and dormer cheeks (saturated so it reads from above)
         ('trim', '#c8c1ae', 'solid'),    # granite window surrounds and pavilion attic
-        ('roof', '#4b5058', 'dark'),     # dark mansard and its flat caps
-        ('dome', '#3e4a45', 'solid'),    # oxidised dome shell, drum and lantern
+        ('roof', '#646b72', 'dark'),     # slate mansard, lifted so the roof does not read as a black car body
+        ('dome', '#5a8473', 'solid'),    # verdigris copper dome shell and lantern (photo impression)
         ('glass', '#2c3b46', 'glass'),   # windows and dormer glazing
     ])
 
@@ -227,6 +227,18 @@ def build():
            cap_start=False, cap_end=False)
     m.loft('roof', [circle(Z_LANTERN_TOP - 0.15, 1.25), circle(Z_LANTERN_TOP, 0.42)])
     m.cyl('trim', (DOME_X, DOME_Y, Z_LANTERN_TOP), (DOME_X, DOME_Y, Z_FINIAL_TOP), 0.10, seg=6)
+
+    # Two small corner turrets flank the dome on the square side (official photo shows
+    # small towers beside the dome). Size and cap shape are photo-impression approximations.
+    for tx in (px0 + 1.7, px1 - 1.7):
+        ty = py_east + 1.7
+        m.box('brick', tx - 1.5, tx + 1.5, ty - 1.5, ty + 1.5, Z_PAVILION_TOP - 1.5, Z_PAVILION_TOP + 2.2)
+        m.box('trim', tx - 1.7, tx + 1.7, ty - 1.7, ty + 1.7, Z_PAVILION_TOP + 2.2, Z_PAVILION_TOP + 2.6)
+        cap = []
+        for k in range(5):
+            t = k / 4 * (math.pi / 2)
+            cap.append(circle(Z_PAVILION_TOP + 2.6 + 2.0 * math.sin(t), max(1.6 * math.cos(t), 0.01), tx, ty))
+        m.loft('dome', cap, cap_start=False)
 
     # --- entrance porch on the square side ------------------------------------
     # Sits against the pavilion's east face, with its own roof slab and three steps.
