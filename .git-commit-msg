@@ -1,0 +1,40 @@
+fix(maritime): draw Hamburg's quay crane rows instead of dropping them, prove the plan reaches the render
+
+The PR #24 review follow-up, re-checked against the render path rather than only the planner.
+
+The row rule was misreading the largest frontages. `isCraneRow` tested absolute size
+(`wide < 45, long >= 120`), so Altenwerder's quay crane way (38 x 1447 m, 16 m from the water) and
+Burchardkai's frontage way (70 x 1445 m) failed it and were then dropped by `tooBigForOneCrane` as
+`not-one-crane`: 31 ways lost, and zero cranes drawn at Altenwerder, which is the second-largest
+container terminal in Hamburg. A row is now recognised by elongation
+(`long / wide >= 8, long >= 120, wide <= 100`), which separates the quay rows from the broad shapes
+also tagged as cranes: the yard rails behind Burchardkai (63 x 376 m, ratio 6), Tollerort's gantry
+area (146 x 1217 m), the terminal areas (675 x 483 m, 1204 x 856 m), the rail yard (1204 x 856 m).
+A row is never "too big" anymore.
+
+Two more row defects the measurement found:
+- Overlapping ways on one frontage were each expanded, doubling the frontage. Altenwerder has
+  38 x 1447 m and 69 x 1445 m on the same quay line, 5 m apart with 1442 m of shared length;
+  Burchardkai has 33 x 1014 m and 70 x 1445 m. `rowWayDuplicate` fuses the duplicate into the kept
+  row.
+- Rows were filled at the 25 m duplicate-merge radius. They are filled at `ROW_CRANE_PITCH` 55 m,
+  the spacing Altenwerder actually works (26 quay cranes on its 2600 m quay, its OSM row way
+  1445 m long), so the drawn count matches the terminal instead of doubling it.
+
+Instrumentation, because "it is fixed in the planner" is not "it is fixed on screen":
+`plannedCraneCalls()` counts planCranes, separateSts, quay-edge lookups, quay snaps, inland drops,
+row expansions, row duplicates and spacing fuses. A test builds a Hamburg layer and asserts each
+stage ran, so a future refactor that stops calling the planner on the render path fails the suite.
+
+Measured on this tree (review-scale camera, 3588x2078):
+- Hamburg: 31 quay cranes drawn instead of 0; every drawn crane within 45 m of the water, none
+  inland; 2 duplicate ways fused; row pitch 39-58 m.
+- Busan 36, Singapore 128, LA 41, Panama 5, unchanged by the row fix.
+- Overlap is a 2D projection effect, not world spacing: the closest Busan pair stands 26.8 m
+  (6.6 px) apart, and zero pairs overlap as silhouettes. The sprite square the renderer blits is
+  109.5 px wide (spriteRadius * zoom * 2), so at review zoom each crane is painted on a 109 px
+  square whose own corners overlap at 26 m, even though the crane only occupies 5.6 x 30 px of it.
+  The spacing pass is therefore kept at the crane body width (25 m) rather than widening it, which
+  would have deleted real 26 m quay rows.
+
+Verified: tsc --noEmit, all 297 tests, vite build, and a headless Chrome render of Hamburg.

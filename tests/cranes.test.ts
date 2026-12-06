@@ -5,12 +5,15 @@ import { LocalProjection } from "../src/core/projection";
 import {
   CRANE_SPECS,
   MIN_STS_SPACING,
+  ROW_CRANE_PITCH,
   classifyCrane,
   isCraneRow,
   mergeCranes,
   minStsSpacing,
   planCranes,
+  plannedCraneCalls,
   quayStandoff,
+  resetCraneCalls,
   separateSts,
   tooBigForOneCrane,
   type CraneKind,
@@ -129,14 +132,75 @@ describe("crane classification", () => {
     expect(stats.dropped["inland-of-quay"]).toBe(1);
   });
 
-  it("treats a thin long mapped outline as a crane row, not one crane", () => {
-    expect(isCraneRow(23, 1013)).toBe(true); // Hamburg Burchardkai quay row
-    expect(isCraneRow(31, 1444)).toBe(true); // Altenwerder quay row
+  it("treats a long mapped outline along the quay as a crane row, not one crane", () => {
+    // Hamburg quay crane rows, as OSM maps them: one long way each.
+    expect(isCraneRow(23, 1013)).toBe(true); // Burchardkai quay row
+    expect(isCraneRow(38, 1447)).toBe(true); // Altenwerder quay row
+    expect(isCraneRow(69, 1445)).toBe(true); // Altenwerder quay row, boom included
+    expect(isCraneRow(70, 1445)).toBe(true); // Burchardkai frontage
     expect(isCraneRow(86, 74)).toBe(false); // one real STS
+    // The broad shapes also tagged as cranes are not rows: yard rails (ratio 6), Tollerort's
+    // gantry area (146 m across), the terminal areas, the rail yard.
+    expect(isCraneRow(63, 376)).toBe(false);
+    expect(isCraneRow(64, 375)).toBe(false);
+    expect(isCraneRow(146, 1217)).toBe(false);
+    expect(isCraneRow(675, 483)).toBe(false);
+    expect(isCraneRow(1204, 856)).toBe(false);
     // A whole yard or terminal area tagged as a crane is not one crane and is not drawn.
     expect(tooBigForOneCrane(250, 331)).toBe(true);
     expect(tooBigForOneCrane(675, 483)).toBe(true);
+    expect(tooBigForOneCrane(146, 1217)).toBe(true);
     expect(tooBigForOneCrane(86, 74)).toBe(false);
+    // A row is never "too big": it is drawn as a row.
+    expect(tooBigForOneCrane(38, 1447)).toBe(false);
+    expect(tooBigForOneCrane(69, 1445)).toBe(false);
+  });
+
+  it("runs the planner stages on the real scene path and credits rows to their frontage", () => {
+    // Build a fresh layer: the shared ones above were planned before the counters were reset.
+    resetCraneCalls();
+    const l = layerFor("hamburg-port");
+    const calls = plannedCraneCalls();
+    // Every stage the review depends on actually runs while the layer is built.
+    expect(calls.planCranes).toBe(1);
+    expect(calls.separateSts).toBe(1);
+    expect(calls.quayEdge).toBeGreaterThan(0);
+    expect(calls.rowExpanded).toBeGreaterThan(0);
+    // Overlapping row ways on one frontage are fused, not counted twice.
+    expect(calls.rowDuplicateFused).toBeGreaterThan(0);
+    // Altenwerder's quay rows are drawn: the scene had them removed by the old size rule.
+    const cta = l.cranes.filter((c) => c.kind === "sts" && c.terminal === "cta");
+    expect(cta.length).toBeGreaterThanOrEqual(20);
+    // ...and the row pitch matches how a terminal spaces its quay cranes (about 55 m).
+    const xs = cta.map((c) => c.x);
+    const ys = cta.map((c) => c.y);
+    const span = Math.max(...xs) - Math.min(...xs) + (Math.max(...ys) - Math.min(...ys));
+    const pitch = span / (cta.length - 1);
+    expect(pitch).toBeGreaterThan(ROW_CRANE_PITCH * 0.8);
+    expect(pitch).toBeLessThan(ROW_CRANE_PITCH * 1.6);
+  });
+
+  it("leaves no drawn crane inland of the quay in Hamburg", () => {
+    const l = layers.get("hamburg-port")!;
+    const waterSeg = (x: number, y: number): number => {
+      let best = Infinity;
+      for (const w of l.waterPolygons) {
+        const pts = w.pts;
+        for (let i = 0; i + 1 < pts.length; i++) {
+          const ex = pts[i + 1][0] - pts[i][0];
+          const ey = pts[i + 1][1] - pts[i][1];
+          const l2 = ex * ex + ey * ey;
+          if (l2 < 1) continue;
+          const t = Math.max(0, Math.min(1, ((x - pts[i][0]) * ex + (y - pts[i][1]) * ey) / l2));
+          best = Math.min(best, Math.hypot(x - pts[i][0] - ex * t, y - pts[i][1] - ey * t));
+        }
+      }
+      return best;
+    };
+    // Every drawn crane stands on the water line: the quay standoff plus the portal, not in a yard.
+    for (const c of l.cranes.filter((k) => k.kind === "sts")) {
+      expect(waterSeg(c.x, c.y), `${c.x},${c.y}`).toBeLessThan(45);
+    }
   });
 });
 

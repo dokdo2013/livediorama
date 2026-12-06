@@ -64,28 +64,48 @@ export const CRANE_NIGHT_LIFT = 0.8;
  * A mapped crane outline that is this wide across AND this long cannot be one crane: OSM in
  * Hamburg also records whole yard gantry rails and terminal areas as `man_made=crane`
  * (`crane:type=gantry_crane`, `crane:mobile=rail`): 250 x 331 m and 240 x 325 m for the yard rails
- * behind Burchardkai, 675 x 483 m for the terminal areas, 1204 x 856 m for a rail yard. A real
- * quay crane is 86 x 74 m to 102 x 79 m over the boom.
+ * behind Burchardkai, 675 x 483 m for the terminal areas, 1204 x 856 m for a rail yard,
+ * 146 x 1217 m for Tollerort's gantry area. An outline that is a crane row is excluded first
+ * (see isCraneRow): the row test fires on elongation, this one on a broad shape near the quay.
  */
 export const MAX_CRANE_WIDTH = 60;
 export const MAX_CRANE_LENGTH = 200;
 
-/** True when a mapped crane outline is far too big to be a single crane. */
+/** True when a mapped crane outline is far too big to be a single crane and is not a row. */
 export function tooBigForOneCrane(width: number, length: number): boolean {
+  if (isCraneRow(width, length)) return false;
   return width >= MAX_CRANE_WIDTH && length >= MAX_CRANE_LENGTH;
 }
 
 /**
- * A thin mapped outline along the quay is a crane row, not one crane: OSM maps 1013 x 23 m and
- * 104 x 1444 m `crane:type=gantry_crane` ways on the Burchardkai and Altenwerder quay lines, and
- * the map importer reduces each to one point. Such a row is drawn as evenly spaced cranes along
- * its long axis.
+ * A mapped outline along the quay is a crane row, not one crane: OSM maps the Burchardkai,
+ * Altenwerder and Tollerort quay crane rows as one long thin `crane:type=gantry_crane` way each
+ * (1013 x 23 m, 103 x 1445 m, 38 x 1447 m, 69 x 1445 m) and the map importer reduces each to one
+ * point, so the row has to be spread back out along its long axis.
+ *
+ * A row is recognised by elongation, not by absolute size: `long / wide >= 8` with `long >= 120 m`
+ * and `wide <= 100 m`. Elongation is what separates the quay rows from the broad shapes also
+ * tagged as cranes: the yard rails behind Burchardkai are 63 x 376 m and 64 x 375 m (ratio 6),
+ * Tollerort's gantry area is 146 x 1217 m (ratio 8 but 146 m across), and the terminal areas are
+ * 675 x 483 m and 1204 x 856 m. A crane row way includes the boom reach, so up to about 100 m
+ * across (a super-post-Panamax boom reaches 68 m past the rail).
  */
 export const ROW_MIN_LENGTH = 120;
-export const ROW_MAX_WIDTH = 45;
+export const ROW_MAX_WIDTH = 100;
+export const ROW_MIN_ELONGATION = 8;
+/**
+ * Spacing of the cranes a row is spread into. A terminal works ships with its quay cranes spread
+ * along the rail: Altenwerder's 2600 m quay carries 26 quay cranes, about 55 m apart, and the
+ * Altenwerder row way in OSM is 1445 m long. A row outline is filled at this pitch rather than at
+ * the duplicate-merge radius.
+ */
+export const ROW_CRANE_PITCH = 55;
 
 export function isCraneRow(width: number, length: number): boolean {
-  return width < ROW_MAX_WIDTH && length >= ROW_MIN_LENGTH;
+  if (length < ROW_MIN_LENGTH) return false;
+  if (width > ROW_MAX_WIDTH) return false;
+  if (width <= 0) return length >= ROW_MIN_LENGTH;
+  return length / width >= ROW_MIN_ELONGATION;
 }
 
 export interface CraneInput {
@@ -304,6 +324,49 @@ export function mergeCranes<T extends { x: number; y: number; kind: CraneKind; m
  *
  * Strength: kind, then how many mapped points the crane already stands for, then input order.
  */
+/**
+ * Call counters for the planner stages, so a test can prove each stage runs on the real render
+ * path rather than only in a unit test. Reset with resetCraneCalls(); read with plannedCraneCalls().
+ */
+export interface CraneCalls {
+  planCranes: number;
+  separateSts: number;
+  /** Times the quay-edge lookup was asked (once per STS candidate). */
+  quayEdge: number;
+  /** STS candidates dropped because they stood further inland than QUAY_SNAP_MAX. */
+  inlandDropped: number;
+  /** STS candidates pulled onto the quay edge. */
+  quaySnapped: number;
+  /** Thin mapped outlines expanded into a crane row. */
+  rowExpanded: number;
+  /** Overlapping row ways on one frontage fused into the first row instead of doubling it. */
+  rowDuplicateFused: number;
+  /** Cranes fused by the spacing pass. */
+  spacingFused: number;
+  /** Cranes shifted by the spacing pass. */
+  spacingSpread: number;
+}
+
+const craneCalls: CraneCalls = {
+  planCranes: 0,
+  separateSts: 0,
+  quayEdge: 0,
+  inlandDropped: 0,
+  quaySnapped: 0,
+  rowExpanded: 0,
+  rowDuplicateFused: 0,
+  spacingFused: 0,
+  spacingSpread: 0,
+};
+
+export function resetCraneCalls(): void {
+  for (const k of Object.keys(craneCalls) as Array<keyof CraneCalls>) craneCalls[k] = 0;
+}
+
+export function plannedCraneCalls(): Readonly<CraneCalls> {
+  return { ...craneCalls };
+}
+
 export function separateSts<T extends { x: number; y: number; kind: CraneKind; merged: number }>(
   items: readonly T[],
   spacing: number = MIN_STS_SPACING,
@@ -312,6 +375,7 @@ export function separateSts<T extends { x: number; y: number; kind: CraneKind; m
   const order = items
     .map((item, i) => ({ item, i }))
     .sort((a, b) => RANK[b.item.kind] - RANK[a.item.kind] || b.item.merged - a.item.merged || a.i - b.i);
+  craneCalls.separateSts++;
   const placed: Array<T & { moved: number }> = [];
   for (const { item } of order) {
     if (item.kind !== "sts") {
@@ -338,12 +402,36 @@ export function separateSts<T extends { x: number; y: number; kind: CraneKind; m
       y = ty;
     }
     if (fuseInto) {
+      craneCalls.spacingFused++;
       fuseInto.merged += item.merged;
       continue;
     }
-    placed.push({ ...item, x, y, moved: Math.hypot(x - item.x, y - item.y) });
+    const moved = Math.hypot(x - item.x, y - item.y);
+    if (moved > 0.5) craneCalls.spacingSpread++;
+    placed.push({ ...item, x, y, moved });
   }
   return placed;
+}
+
+/**
+ * True when `a` and `b` are two row ways over the same quay frontage: near-parallel long axes, a
+ * small perpendicular offset, and overlapping extent along the axis. Both are reduced to a point by
+ * the map importer, so the row geometry comes from the outline sides and the row axis.
+ */
+export function rowWayDuplicate(a: CraneInput, b: CraneInput, pitch: number): boolean {
+  const ua = a.rowAxis;
+  const ub = b.rowAxis;
+  if (!ua || !ub) return false;
+  const parallel = Math.abs(ua[0] * ub[0] + ua[1] * ub[1]);
+  if (parallel < 0.95) return false;
+  const perp = Math.abs((b.x - a.x) * -ua[1] + (b.y - a.y) * ua[0]);
+  if (perp > Math.max(a.wide ?? 0, b.wide ?? 0) + pitch) return false;
+  // Overlap of the two extents along a's axis.
+  const along = (b.x - a.x) * ua[0] + (b.y - a.y) * ua[1];
+  const halfA = (a.long ?? 0) / 2;
+  const halfB = (b.long ?? 0) / 2;
+  const overlap = Math.min(halfA, along + halfB) - Math.max(-halfA, along - halfB);
+  return overlap > pitch;
 }
 
 export function planCranes(
@@ -353,6 +441,7 @@ export function planCranes(
   geo: CraneGeometry,
   stats?: CranePlanStats
 ): PlannedCrane[] {
+  craneCalls.planCranes++;
   const drop = (why: string, at?: { x: number; y: number }): void => {
     if (!stats) return;
     stats.dropped[why] = (stats.dropped[why] ?? 0) + 1;
@@ -366,13 +455,26 @@ export function planCranes(
   const inRow = new Set<CraneInput>(candidates.filter((c) => onCraneRow(c, candidates)));
 
   const work: Work[] = [];
+  /** Row ways already expanded, so a duplicate way on the same frontage is not counted twice. */
+  const keptRows: CraneInput[] = [];
   for (const c of inputs) {
     // A thin mapped outline is a crane row, not one crane: the map importer has reduced the whole
     // row to a single point, so spread evenly spaced cranes along its long axis.
     if (c.code === "c" && isCraneRow(c.wide ?? 0, c.long ?? 0) && c.rowAxis) {
+      // A row way on a frontage that another row way already covers is the same quay mapped
+      // twice (Altenwerder: 38 x 1447 m and 69 x 1445 m, 5 m apart, 1442 m of shared length;
+      // Burchardkai: 33 x 1014 m and 70 x 1445 m on one face). Expanding both would double the
+      // frontage, so the duplicate is skipped and its cranes are credited to the kept row.
+      if (keptRows.some((k) => rowWayDuplicate(c, k, ROW_CRANE_PITCH))) {
+        craneCalls.rowDuplicateFused++;
+        continue;
+      }
+      keptRows.push(c);
+      craneCalls.rowExpanded++;
+      const group: Work[] = [];
       const [ux, uy] = c.rowAxis;
       const length = c.long ?? 0;
-      const count = Math.max(2, Math.round(length / MIN_STS_SPACING));
+      const count = Math.max(2, Math.round(length / ROW_CRANE_PITCH));
       const step = length / count;
       for (let i = 0; i < count; i++) {
         const t = (i - (count - 1) / 2) * step;
@@ -399,8 +501,9 @@ export function planCranes(
             quay = [rowEdge.nx, rowEdge.ny];
           }
         }
-        work.push({ x: px, y: py, kind: rowKind, terminal: rowTerminal, merged: 1, quay });
+        group.push({ x: px, y: py, kind: rowKind, terminal: rowTerminal, merged: 1, quay });
       }
+      work.push(...group);
       continue;
     }
     const terminal = terminalAt(terminals, c.x, c.y);
@@ -426,18 +529,21 @@ export function planCranes(
     // would be longer than QUAY_SNAP_MAX the point is not a quay crane and is not drawn.
     const size = terminal?.size ?? policy.defaultSize;
     const standoff = quayStandoff(CRANE_SPECS[size].gauge);
+    craneCalls.quayEdge++;
     const edge = geo.quayEdge ? geo.quayEdge(c.x, c.y) : null;
     let x = c.x;
     let y = c.y;
     let quay: Pt | undefined;
     if (edge) {
       if (edge.d > QUAY_SNAP_MAX) {
+        craneCalls.inlandDropped++;
         drop("inland-of-quay", c);
         continue;
       }
       // Only move points that are clearly off the quay edge: a crane already standing there keeps
       // its surveyed position, so the map's own placement is never nudged.
       if (edge.d > standoff + 15) {
+        craneCalls.quaySnapped++;
         x = edge.x - edge.nx * standoff;
         y = edge.y - edge.ny * standoff;
         quay = [edge.nx, edge.ny];
