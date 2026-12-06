@@ -2464,7 +2464,7 @@ export class LiveDioramaApp {
             this.scene.defaultCenter.lon
           )
         );
-        const staticKey = `${this.scene.id}|${Math.round(lighting.night * 24)}|${Math.round(lighting.dusk * 24)}|${cast.dx.toFixed(2)}|${cast.dy.toFixed(2)}|${this.camera.headingDeg.toFixed(1)}|${this.camera.tiltDeg.toFixed(1)}`;
+        const staticKey = `${this.scene.id}|${Math.round(lighting.night * 24)}|${Math.round(lighting.dusk * 24)}|${cast.dx.toFixed(2)}|${cast.dy.toFixed(2)}|${this.camera.headingDeg.toFixed(1)}|${this.camera.tiltDeg.toFixed(1)}|${urban.landmarkModelsReady ? "lm" : "lf"}`;
         this.staticLayer.draw(this.ctx, this.camera, this.dpr, staticKey, nowMs, (bakeCtx, bakeCamera) =>
           urban.drawStatic(bakeCtx, bakeCamera, palette, cast, "ground")
         );
