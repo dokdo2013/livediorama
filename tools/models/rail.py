@@ -5,6 +5,8 @@ SLOTS = [
     ("body", "#edf2f7", "solid"), ("stripe", "#0e4da4", "solid"), ("glass", "#18212b", "glass"),
     ("roof", "#c9d0d6", "solid"), ("under", "#23272c", "dark"), ("headlight", "#fff6d8", "light"),
     ("taillight", "#d0231c", "light"), ("nose", "#1e3a5f", "solid"), ("load", "#2d6a9f", "solid"),
+    # Upper body above the waist stripe (E5/E7-style two-tone).
+    ("belt", "#edf2f7", "solid"),
 ]
 
 
@@ -61,6 +63,9 @@ def car(name, L, W, H, nf=0.0, nr=0.0, floor=0.55, power=5.0, taper=0.80, drop=0
     sh.loft(m, "body")
     sh.band(m, "roof", 0.88, 1.0, k=1.006)
     sh.band(m, "under", 0.0, 0.10)
+    # Two-tone liveries (E5/E7): everything from the stripe up to the roof in `belt`.
+    # The default equals `body`, so single-colour stock is unchanged.
+    sh.band(m, "belt", 0.46, 0.88, k=1.004, x0=-L / 2 + nr * 0.4, x1=L / 2 - nf * 0.4)
     sh.band(m, "stripe", 0.36, 0.46, x0=-L / 2 + nr * 0.4, x1=L / 2 - nf * 0.4)
     if windows:
         sh.band(m, "glass", 0.54, 0.76, x0=bx0, x1=bx1)

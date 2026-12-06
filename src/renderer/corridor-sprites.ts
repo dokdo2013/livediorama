@@ -6,6 +6,10 @@ import type { RenderedCorridorVehicle } from "../core/corridor-entities";
 import type { ResolvedMapPalette } from "./palette";
 import { resolveNonOverlappingLabels, type LabelCandidate } from "./vessel-sprites";
 import { pickLocale } from "../i18n";
+import { busLivery, railLivery } from "./diorama/rail-liveries";
+
+/** Margin kept between a label chip and the canvas edge, so a chip is never cut off. */
+const LABEL_EDGE_PX = 6;
 
 interface CorridorHitTarget {
   id: string;
@@ -14,11 +18,171 @@ interface CorridorHitTarget {
   radius: number;
 }
 
-interface VehicleLivery {
-  body: string;
-  roof: string;
-  stripe: string;
-  nose: string;
+/**
+ * Zoom above which corridor vehicles stop being enlarged for legibility when zoomed out
+ * (`wide` reaches 1). Only past this point may the livery-driven stretch below apply, so
+ * the two enlargement rules never stack.
+ */
+export const LIVERY_ZOOM_FLOOR = 0.9;
+/** Zoom at which the livery stretch reaches full strength. */
+export const LIVERY_ZOOM_FULL = 1.05;
+/** Largest perpendicular stretch. Length is never stretched, so coupled cars stay coupled. */
+export const LIVERY_STRETCH_MAX = 1.7;
+
+/**
+ * Perpendicular stretch applied to train cars and coaches at close zoom so the paint is
+ * readable. A 3.9 m body is only ~5 px tall at the rail max zoom of 2.6, which collapses
+ * body/belt/stripe into one dot; 1.7x lifts that to ~9 px.
+ *
+ * It returns 1 at or below LIVERY_ZOOM_FLOOR, so the zoomed-out traffic-thinning rule
+ * (`wide` in this file, `room` in traffic.ts) keeps its existing behaviour and vehicles do
+ * not grow where they are already enlarged.
+ */
+export function corridorLiveryStretch(zoom: number): number {
+  const t = Math.max(0, Math.min(1, (zoom - LIVERY_ZOOM_FLOOR) / (LIVERY_ZOOM_FULL - LIVERY_ZOOM_FLOOR)));
+  return 1 + (LIVERY_STRETCH_MAX - 1) * t;
+}
+
+/** Nominal body height (m) used to clear labels above a vehicle, ignoring masts. */
+const BODY_HEIGHT_M = { rail: 3.9, transit: 3.5 } as const;
+
+/**
+ * Pixels a vehicle body occupies above its track at this camera, after stretch. The sprite
+ * square is centred on the ground point, so this is also how far the roof sits above it.
+ */
+export function corridorBodyPx(camera: DioramaCamera, domain: "rail" | "transit", stretch: number): number {
+  return BODY_HEIGHT_M[domain] * stretch * camera.lift * camera.zoom;
+}
+
+/**
+ * Screen size of a coach sprite. `radius` already includes any model stretch, so this must
+ * not multiply by the stretch again: doing so made close coaches 1.7x oversized, which
+ * crowded the neighbouring bay and pushed the body into its own label.
+ */
+export function coachSpritePx(radius: number, zoom: number, big: number): number {
+  return radius * 2 * zoom * big;
+}
+
+/** Keep a label chip fully inside the canvas, so an edge chip is never cut off. */
+export function clampLabelToViewport<T extends { px: number; py: number; width: number; height: number }>(
+  candidates: readonly T[],
+  viewportW: number,
+  viewportH: number,
+  marginPx = 6
+): T[] {
+  return candidates.map((c) => {
+    const halfW = c.width / 2 + marginPx;
+    const halfH = c.height / 2 + marginPx;
+    return {
+      ...c,
+      px: Math.max(halfW, Math.min(viewportW - halfW, c.px)),
+      py: Math.max(halfH, Math.min(viewportH - halfH, c.py)),
+    };
+  });
+}
+
+/** Drop labels that would sit on a rectangle another layer already labelled. */
+export function dropLabelsOverRects<T extends { px: number; py: number; width: number; height: number }>(
+  candidates: readonly T[],
+  rects: readonly { x1: number; y1: number; x2: number; y2: number }[]
+): T[] {
+  if (rects.length === 0) return [...candidates];
+  return candidates.filter((c) =>
+    !rects.some(
+      (r) => c.px + c.width / 2 > r.x1 && c.px - c.width / 2 < r.x2 && c.py + c.height / 2 > r.y1 && c.py - c.height / 2 < r.y2
+    )
+  );
+}
+
+/** A screen rectangle in CSS pixels that a label chip must not overlap. */
+export interface LabelObstacle {
+  left: number;
+  top: number;
+  right: number;
+  bottom: number;
+}
+
+function overlaps(c: { px: number; py: number; width: number; height: number }, r: LabelObstacle): boolean {
+  return c.px + c.width / 2 > r.left && c.px - c.width / 2 < r.right && c.py + c.height / 2 > r.top && c.py - c.height / 2 < r.bottom;
+}
+
+/**
+ * Turn the HUD regions into label obstacles, in **CSS pixels**.
+ *
+ * The canvas is sized in CSS pixels and scaled by `dpr` through the context transform, and
+ * `getBoundingClientRect()` already reports CSS pixels, so device pixel ratio must not enter
+ * here. Multiplying by `dpr` would push the safe area off the panels at every zoom on a
+ * retina or high-DPR screen. Rects are clipped to the viewport and empty rects dropped.
+ */
+export function hudObstacleRects(
+  elements: readonly { getBoundingClientRect(): { left: number; top: number; right: number; bottom: number; width: number; height: number } }[],
+  viewportW: number,
+  viewportH: number
+): LabelObstacle[] {
+  const out: LabelObstacle[] = [];
+  for (const el of elements) {
+    const r = el.getBoundingClientRect();
+    if (!r || !(r.width > 0) || !(r.height > 0)) continue;
+    const left = Math.max(0, r.left);
+    const top = Math.max(0, r.top);
+    const right = Math.min(viewportW, r.right);
+    const bottom = Math.min(viewportH, r.bottom);
+    if (right - left <= 0 || bottom - top <= 0) continue;
+    out.push({ left, top, right, bottom });
+  }
+  return out;
+}
+
+/**
+ * Nudge a chip out of HUD panels, keeping it inside the canvas.
+ *
+ * Tries the smallest single move that clears every obstacle and stays on screen, so a train
+ * label that would sit behind the left panel or the bottom bar is shifted just enough to read
+ * instead of being drawn under it. Returns null when no nudge works, which lets the caller
+ * drop the chip rather than hide it under chrome.
+ */
+export function dodgeLabelFromRects<T extends { px: number; py: number; width: number; height: number }>(
+  candidate: T,
+  obstacles: readonly LabelObstacle[],
+  viewportW: number,
+  viewportH: number,
+  marginPx = 6
+): T | null {
+  const fit = (c: T): T | null => {
+    const halfW = c.width / 2 + marginPx;
+    const halfH = c.height / 2 + marginPx;
+    if (viewportW < halfW * 2 || viewportH < halfH * 2) return null;
+    const px = Math.max(halfW, Math.min(viewportW - halfW, c.px));
+    const py = Math.max(halfH, Math.min(viewportH - halfH, c.py));
+    const placed = { ...c, px, py };
+    return obstacles.some((o) => overlaps(placed, o)) ? null : placed;
+  };
+
+  const direct = fit(candidate);
+  if (direct) return direct;
+  if (obstacles.length === 0) return null;
+
+  // Candidate moves: clear each blocking obstacle on each side, nearest first.
+  const moves: Array<{ dx: number; dy: number }> = [];
+  const halfW = candidate.width / 2 + marginPx;
+  const halfH = candidate.height / 2 + marginPx;
+  for (const o of obstacles) {
+    moves.push({ dx: o.right + halfW - candidate.px, dy: 0 });
+    moves.push({ dx: o.left - halfW - candidate.px, dy: 0 });
+    moves.push({ dx: 0, dy: o.bottom + halfH - candidate.py });
+    moves.push({ dx: 0, dy: o.top - halfH - candidate.py });
+  }
+  moves.sort((a, b) => Math.hypot(a.dx, a.dy) - Math.hypot(b.dx, b.dy));
+  for (const m of moves) {
+    const tried = fit({ ...candidate, px: candidate.px + m.dx, py: candidate.py + m.dy });
+    if (tried) return tried;
+  }
+  return null;
+}
+
+/** Label baseline offset above the vehicle's ground point, clear of its roof. */
+export function corridorLabelLift(camera: DioramaCamera, domain: "rail" | "transit", stretch: number): number {
+  return Math.max(17, corridorBodyPx(camera, domain, stretch) + 11);
 }
 
 /** 3D model for car `i` of an `n`-car train, chosen from the service's line code. */
@@ -41,98 +205,6 @@ function headingAngle(camera: DioramaCamera, headingDeg: number): number {
   const h = (headingDeg * Math.PI) / 180;
   const d = camera.toScreenGround(Math.sin(h), -Math.cos(h));
   return Math.atan2(d.y, d.x);
-}
-
-function railLivery(lineCode: string): VehicleLivery {
-  const lc = lineCode.toLowerCase();
-  if (lc.includes("cheongryong")) {
-    return { body: "#EBF2F8", roof: "#F7FAFD", stripe: "#13438C", nose: "#D69E2E" };
-  }
-  if (lc.includes("eum")) {
-    return { body: "#E4EDF6", roof: "#F2F7FC", stripe: "#1A73B8", nose: "#1A73B8" };
-  }
-  if (lc.includes("ktx")) {
-    return { body: "#EDF2F7", roof: "#FFFFFF", stripe: "#0E4DA4", nose: "#1E3A5F" };
-  }
-  if (lc.includes("saemaeul")) {
-    return { body: "#C93838", roof: "#E05454", stripe: "#2A323D", nose: "#2A323D" };
-  }
-  if (lc.includes("maeum")) {
-    return { body: "#E6ECEF", roof: "#F5F8FA", stripe: "#1C7E8C", nose: "#1E4C7A" };
-  }
-  if (lc.includes("mugunghwa")) {
-    return { body: "#F0ECE4", roof: "#FAF7F2", stripe: "#C83E37", nose: "#1D4E89" };
-  }
-  if (lc.includes("line 1")) {
-    return { body: "#DCE5F0", roof: "#EEF3FA", stripe: "#0052A4", nose: "#0052A4" };
-  }
-  if (lc.includes("line 4")) {
-    return { body: "#DCEEF7", roof: "#EDF7FC", stripe: "#00A5DE", nose: "#00A5DE" };
-  }
-  if (lc.includes("arex")) {
-    return { body: "#F2F5F8", roof: "#FFFFFF", stripe: "#FF6B00", nose: "#0066B3" };
-  }
-  if (lc.includes("gtx")) {
-    return { body: "#EFEAF2", roof: "#FAF7FC", stripe: "#9A6292", nose: "#6E3B68" };
-  }
-  // Japan Shinkansen & JR Tokyo liveries
-  if (lc.includes("tokaido shinkansen")) {
-    return { body: "#F5F8FC", roof: "#FFFFFF", stripe: "#003D82", nose: "#003D82" };
-  }
-  if (lc.includes("tohoku shinkansen")) {
-    return { body: "#F0F4F5", roof: "#009E8E", stripe: "#E4007F", nose: "#009E8E" };
-  }
-  if (lc.includes("hokuriku shinkansen")) {
-    return { body: "#F5F7FA", roof: "#1A5296", stripe: "#B8862B", nose: "#1A5296" };
-  }
-  if (lc.includes("yamanote")) {
-    return { body: "#E8EDF2", roof: "#F5F7FA", stripe: "#9ACD32", nose: "#7CB820" };
-  }
-  if (lc.includes("chuo")) {
-    return { body: "#ECEFF3", roof: "#F6F8FA", stripe: "#F15A22", nose: "#F15A22" };
-  }
-  if (lc.includes("keihin")) {
-    return { body: "#E8EFF5", roof: "#F5F9FC", stripe: "#00B2E5", nose: "#0095C8" };
-  }
-  if (lc.includes("ueno-tokyo")) {
-    return { body: "#ECEFF3", roof: "#F5F7FA", stripe: "#F68B1E", nose: "#2E8B57" };
-  }
-  if (lc.includes("marunouchi")) {
-    return { body: "#E62020", roof: "#F24444", stripe: "#FFFFFF", nose: "#B51515" };
-  }
-  if (lc.includes("sobu")) {
-    return { body: "#E8EDF2", roof: "#F4F6F9", stripe: "#0068B7", nose: "#F2C94C" };
-  }
-  if (lc.includes("keiyo")) {
-    return { body: "#ECEFF3", roof: "#F6F8FA", stripe: "#C9242F", nose: "#C9242F" };
-  }
-  return { body: "#E4EAF0", roof: "#F4F7FA", stripe: "#0B6E87", nose: "#1B2633" };
-}
-
-function busLivery(operator: string, busClass?: string): VehicleLivery {
-  const op = operator.toLowerCase();
-  if (busClass === "premium") {
-    return { body: "#2B3442", roof: "#3B4657", stripe: "#E2B659", nose: "#E2B659" };
-  }
-  if (op.includes("kumho")) {
-    return { body: "#F8F4EE", roof: "#FFFFFF", stripe: "#C92A32", nose: "#C92A32" };
-  }
-  if (op.includes("jungang")) {
-    return { body: "#F4F8FB", roof: "#FFFFFF", stripe: "#1E78C8", nose: "#165C9E" };
-  }
-  if (op.includes("dongyang")) {
-    return { body: "#FAF5EE", roof: "#FFFFFF", stripe: "#E67322", nose: "#D65A12" };
-  }
-  if (op.includes("dongbu")) {
-    return { body: "#F2F8F4", roof: "#FFFFFF", stripe: "#1E8759", nose: "#146843" };
-  }
-  if (op.includes("chunil")) {
-    return { body: "#EEF4FA", roof: "#FFFFFF", stripe: "#1D448A", nose: "#E6B422" };
-  }
-  if (op.includes("hanil")) {
-    return { body: "#F6F8FA", roof: "#FFFFFF", stripe: "#2A72B5", nose: "#D1453B" };
-  }
-  return { body: "#F2F4F7", roof: "#FFFFFF", stripe: "#0B6E87", nose: "#0B6E87" };
 }
 
 /**
@@ -163,6 +235,14 @@ export class CorridorSpriteRenderer {
       skipLabels?: boolean;
       /** Labels only, after those roofs: keeps train labels readable instead of clipped. */
       labelsOnly?: boolean;
+      /** Screen rectangles already claimed by other labels; a vehicle chip is dropped there. */
+      avoid?: readonly { x1: number; y1: number; x2: number; y2: number }[];
+      /**
+       * HUD panels in CSS pixels. A chip that would sit under one is nudged clear, or dropped
+       * when no nudge fits. Kept separate from `avoid` because obstacles may be dodged while
+       * another layer's label must not be covered at all.
+       */
+      obstacles?: readonly LabelObstacle[];
       /** Screen offset and opacity per car, e.g. to ride a pulled-out station level. */
       offsetOf?: (v: RenderedCorridorVehicle, x: number, y: number) => { dx: number; dy: number; alpha: number } | null;
     }
@@ -177,6 +257,8 @@ export class CorridorSpriteRenderer {
     });
 
     const candidates: LabelCandidate[] = [];
+    // Sprite stretch at this zoom, used for both the body and the label clearance.
+    const stretch = corridorLiveryStretch(camera.zoom);
     ctx.font = '600 10.5px "IBM Plex Sans", "IBM Plex Sans KR", sans-serif';
 
     for (const v of sorted) {
@@ -225,7 +307,8 @@ export class CorridorSpriteRenderer {
         ctx.restore();
       }
 
-      // Label candidate
+      // Label candidate. The offset clears the stretched body, so a label never sits on the
+      // roof: the sprite square is centred on the ground point and rises half its height.
       if (!opts.skipLabels && (camera.zoom >= 0.2 || isSelected || isHovered)) {
         const displayName = pickLocale(v.name, v.nameKo ?? v.name);
         const speedSuffix =
@@ -240,7 +323,7 @@ export class CorridorSpriteRenderer {
           id: v.id,
           text: label,
           px: head.sx,
-          py: head.sy - 17,
+          py: head.sy - corridorLabelLift(camera, v.domain, stretch),
           width: tw,
           height: 17,
           priority: isSelected
@@ -257,8 +340,16 @@ export class CorridorSpriteRenderer {
       }
     }
 
-    // Non-overlapping labels
-    const placed = resolveNonOverlappingLabels(candidates, 4);
+    // Non-overlapping labels, kept inside the canvas so a chip at the edge is not cut off.
+    const obstacles = opts.obstacles ?? [];
+    const placedChips = candidates
+      .map((c) =>
+        obstacles.length === 0
+          ? clampLabelToViewport([c], camera.viewportW, camera.viewportH, LABEL_EDGE_PX)[0]
+          : dodgeLabelFromRects(c, obstacles, camera.viewportW, camera.viewportH, LABEL_EDGE_PX)
+      )
+      .filter((c): c is (typeof candidates)[number] => c !== null);
+    const placed = resolveNonOverlappingLabels(dropLabelsOverRects(placedChips, opts.avoid ?? []), 4);
     ctx.save();
     ctx.font = '600 10.5px "IBM Plex Sans", "IBM Plex Sans KR", sans-serif';
     ctx.textAlign = "center";
@@ -309,7 +400,11 @@ export class CorridorSpriteRenderer {
     const liftPx = Math.max(2.5, Math.min(7, 3.8 * camera.zoom));
     // Cars keep their true length (so the train stays coupled) but get wider and taller when zoomed out.
     const wide = 1 + Math.round(Math.max(0, Math.min(1, (0.9 - camera.zoom) / 0.6)) * 4) / 5;
-    const modelPpm = quantisePpm(Math.min(12, Math.max(2, camera.zoom * 2)));
+    // At close zoom the same cars are stretched across their width only, so body/belt/stripe
+    // read as separate bands instead of collapsing into one dot. Length is untouched, so the
+    // coupled consist keeps its spacing.
+    const stretch = corridorLiveryStretch(camera.zoom);
+    const modelPpm = quantisePpm(Math.min(12, Math.max(2, camera.zoom * 2 * stretch)));
 
     ctx.save();
     ctx.globalAlpha = isUnderground ? (isSelected || isHovered ? 0.9 : 0.62) : 1;
@@ -333,9 +428,11 @@ export class CorridorSpriteRenderer {
         pitch: camera.pitch,
         lift: camera.lift,
         ppm: modelPpm,
-        scale: [1, wide, wide],
-        colors: { body: livery.body, stripe: livery.stripe, nose: livery.nose },
-        livery: v.lineCode ?? v.name,
+        scale: [1, wide * stretch, wide * stretch],
+        // `belt` is the upper body above the stripe. Single-colour stock sets it to the body
+        // colour so the band disappears instead of showing the model's neutral grey.
+        colors: { body: livery.body, belt: livery.belt ?? livery.body, stripe: livery.stripe, nose: livery.nose, roof: livery.roof },
+        livery: `${v.lineCode ?? v.name}/${stretch.toFixed(2)}`,
         night: palette.night > 0.35,
         lit: true,
       });
@@ -398,6 +495,14 @@ export class CorridorSpriteRenderer {
       ctx.roundRect(-carLenPx * 0.47, -carWidPx * 0.48, carLenPx * 0.94, carWidPx * 0.96, i === 0 ? 3 : 1.5);
       ctx.fill();
 
+      // Two-tone upper body (E5/E7): paint the half above the stripe, as the 3D `belt` band does.
+      if (livery.belt && i !== 0) {
+        ctx.fillStyle = livery.belt;
+        ctx.beginPath();
+        ctx.roundRect(-carLenPx * 0.46, -carWidPx * 0.48, carLenPx * 0.92, carWidPx * 0.48, 1.5);
+        ctx.fill();
+      }
+
       // Center livery stripe along roof
       ctx.fillStyle = livery.stripe;
       ctx.fillRect(-carLenPx * 0.44, -carWidPx * 0.14, carLenPx * 0.88, carWidPx * 0.28);
@@ -454,18 +559,23 @@ export class CorridorSpriteRenderer {
     const liftPx = Math.max(3, Math.min(7.5, 4.2 * camera.zoom));
 
     const big = 1 + Math.max(0, Math.min(1, (0.9 - camera.zoom) / 0.6));
+    const stretch = corridorLiveryStretch(camera.zoom);
     const coach = sharedModelSprites().get("bus-coach", {
       angle: headingAngle(camera, v.heading),
       pitch: camera.pitch,
       lift: camera.lift,
-      ppm: quantisePpm(Math.min(14, Math.max(4, camera.zoom * big * 2))),
-      colors: { body: livery.body, accent: livery.stripe },
-      livery: `${v.operator ?? v.name}/${v.busClass ?? ""}`,
+      ppm: quantisePpm(Math.min(14, Math.max(4, camera.zoom * big * 2 * stretch))),
+      scale: [1, stretch, stretch],
+      colors: { body: livery.body, accent: livery.stripe, roof: livery.roof },
+      livery: `${v.operator ?? v.name}/${v.busClass ?? ""}/${stretch.toFixed(2)}`,
       night: palette.night > 0.35,
       lit: true,
     });
     if (coach) {
-      const sz = coach.radius * 2 * camera.zoom * big;
+      // `coach.radius` already covers the stretched model (it is computed from the scale
+      // passed to the baker), so scaling by `stretch` here too would double-apply it and
+      // make close coaches oversized enough to crowd the neighbouring bay and its label.
+      const sz = coachSpritePx(coach.radius, camera.zoom, big);
       const lamp = lampLevel(palette.night);
       const hr = (v.heading * Math.PI) / 180;
       const light: VehicleLightSpec = {
@@ -475,7 +585,7 @@ export class CorridorSpriteRenderer {
         fy: -Math.cos(hr),
         length: 12,
         width: 2.5,
-        scale: big,
+        scale: big * stretch,
         head: true,
         tail: true,
         beamM: v.status === "boarding" ? 0 : SCENE_LIGHT_RULES.roadBeamLengthM,
