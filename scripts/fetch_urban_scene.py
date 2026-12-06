@@ -28,6 +28,7 @@ from osm_urban_geometry import (
     resolve_pts,
     sort_by_proximity,
     span_of,
+    surface_signals,
     tag_level,
     building_part_entry,
 )
@@ -188,11 +189,8 @@ def compile_urban(scene_id: str):
         "shellsReplacedByParts": 0,
     }
 
-    for _, (lon, lat, tags) in nodes.items():
-        if tags and tags.get("railway") in ("signal", "switch"):
-            layers["signals"].append({"pt": [lon, lat], "kind": tags["railway"]})
-            if len(layers["signals"]) >= 160:
-                break
+    # Signals only where the network is at ground level (see surface_signals).
+    layers["signals"] = surface_signals(nodes, ways)
 
     for _, (nds, tags) in ways.items():
         if not tags:

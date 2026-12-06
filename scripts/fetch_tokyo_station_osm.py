@@ -15,8 +15,10 @@ from osm_urban_geometry import (
     is_underground,
     relation_building_entries,
     resolve_pts,
+    platform_edge_polygons,
     sort_by_proximity,
     span_of,
+    surface_signals,
     tag_level,
 )
 
@@ -46,11 +48,9 @@ layers = {
     "signals": [],
 }
 
-for nid, (lon, lat, tags) in nodes.items():
-    if not tags:
-        continue
-    if tags.get("railway") in ("signal", "switch", "buffer_stop"):
-        layers["signals"].append({"pt": [lon, lat], "kind": tags["railway"]})
+# Signals and switches only where the network is at ground level: Tokyo maps its underground
+# throat (Keiyo, Sobu) with negative layers, and those must not glow through the blocks.
+layers["signals"] = surface_signals(nodes, ways)
 
 bldg_candidates = []
 parts = 0
@@ -126,6 +126,12 @@ for wid, (nds, tags) in ways.items():
 
 REJECTED = []
 INVENTORY = []
+# Tokyo maps its own platforms as edge lines only: build the islands from them so the
+# platform badges sit at the station, not at Yurakucho or Kanda.
+edge_platforms = platform_edge_polygons(nodes, ways)
+known_refs = {str(p.get("ref") or "") for p in layers["platforms"]}
+layers["platforms"].extend([p for p in edge_platforms if str(p["ref"]) not in known_refs])
+
 rel_buildings = relation_building_entries(
     relations, ways, nodes, min_span=MIN_SPAN, rejected=REJECTED, included=INVENTORY
 )
@@ -219,6 +225,39 @@ def stitch_tracks(raw_tracks, max_gap_m=28.0):
     return chains
 
 
+def nearest_chains(raw_tracks, pattern, near, count=1):
+    """Chains of one named line, the ones that actually pass the platform hall first.
+
+    `pick_chains` ranks by the station centre, so a Marunouchi chain grazing the throat could
+    beat the one through the B1 island. Ranking against the hall keeps the train on its own
+    platform.
+    """
+    import re
+
+    rex = re.compile(pattern, re.I)
+    picked = [t for t in raw_tracks if rex.search(t.get("name") or "")]
+    if not picked:
+        return []
+    chains = stitch_tracks(picked)
+    scored = sorted(chains, key=lambda c: min(dist_m(p, near) for p in c))
+    return [c for c in scored[:count] if len(c) >= 3]
+
+
+def named_chains(raw_tracks, pattern, count=1):
+    """Chains whose OSM line name matches `pattern`, nearest the station first.
+
+    Picking by index put the Keiyo train on whatever corridor happened to be third, which drew
+    its label over the Imperial Palace approach instead of the south underground hall.
+    """
+    import re
+
+    rex = re.compile(pattern, re.I)
+    picked_tracks = [t for t in raw_tracks if rex.search(t.get("name") or "")]
+    if not picked_tracks:
+        return []
+    return pick_chains(picked_tracks, count)
+
+
 def pick_chains(raw_tracks, count):
     chains = stitch_tracks(raw_tracks)
     scored = []
@@ -235,17 +274,21 @@ def pick_chains(raw_tracks, count):
     return picked
 
 
-def stop_ratio(pts):
+def stop_ratio(pts, center=None):
+    """Where along the chain the train stops: the point nearest the station centre."""
+    cx, cy = center or (CENTER_LON, CENTER_LAT)
     cum = [0.0]
     for i in range(len(pts) - 1):
         cum.append(cum[-1] + dist_m(pts[i], pts[i + 1]))
     tot = cum[-1] or 1.0
-    bi = min(range(len(pts)), key=lambda i: dist_m(pts[i], [CENTER_LON, CENTER_LAT]))
+    bi = min(range(len(pts)), key=lambda i: dist_m(pts[i], [cx, cy]))
     return round(max(0.18, min(0.82, cum[bi] / tot)), 3)
 
 
 surf = pick_chains(layers["surfaceTracks"], 10)
-sub = pick_chains(layers["subwayTracks"], 6)
+# Each underground line runs on its own mapped corridor, matched by line name. Picking by
+# index put the Keiyo train on whatever corridor happened to be third, which is why its label
+# landed over the Imperial Palace approach instead of the south underground hall.
 
 surf_specs = [
     ("shinkansen-nozomi-21", "Tokaido Shinkansen", "Nozomi 21", "노조미 21", 16, "Shin-Osaka", "신오사카", 0, 26.0, "Track 16"),
@@ -258,11 +301,36 @@ surf_specs = [
     ("jr-keihin-1044b", "Keihin-Tohoku", "1044B", "게이힌도호쿠선", 10, "Yokohama", "요코하마", 0, 16.0, "Track 6"),
     ("jr-tokaido-1525e", "Ueno-Tokyo Line", "1525E", "우에노도쿄라인", 15, "Atami", "아타미", 0, 18.0, "Track 9"),
 ]
+def hall_centre(ref_pattern):
+    """Centre of the underground platforms whose `ref` matches, straight from the bundle.
+
+    OSM names those islands only by ref (京葉1;京葉2, 総武1;総武2), so a train stops at the hall it
+    belongs to instead of wherever `stopRatio` happened to land. Keiyo is south of the station;
+    an index-based pick had put it north over the Imperial Palace approach.
+    """
+    import re
+
+    rex = re.compile(ref_pattern)
+    pts = [
+        q
+        for p in layers["undergroundPlatforms"]
+        if rex.search(str(p.get("ref") or "")) or rex.search(str(p.get("name") or ""))
+        for q in p["pts"]
+    ]
+    if not pts:
+        return None
+    return (sum(q[0] for q in pts) / len(pts), sum(q[1] for q in pts) / len(pts))
+
+
 sub_specs = [
-    ("metro-marunouchi-m17", "Marunouchi Line", "M17", "마루노우치선", 6, "Shinjuku", "신주쿠", -1, 14.0, "B1 Track 1"),
-    ("jr-sobu-1130f", "Sobu Rapid", "1130F", "소부 쾌속", 15, "Narita Airport", "나리타공항", -2, 19.0, "B5 Track 3"),
-    ("jr-keiyo-1081y", "Keiyo Line", "1081Y", "게이요선", 10, "Maihama / Soga", "마이하마", -3, 17.0, "B4 Track 2"),
+    # The Marunouchi islands are tagged with the station name, not a line name.
+    ("metro-marunouchi-m17", "Marunouchi Line", r"marunouchi", "M17", "마루노우치선", 6, "Shinjuku", "신주쿠", -1, 14.0, "B1 Track 1", r"^Tokyo$"),
+    ("jr-sobu-1130f", "Sobu Rapid", r"s[oō]bu|yokosuka", "1130F", "소부 쾌속", 15, "Narita Airport", "나리타공항", -2, 19.0, "B5 Track 3", "総武"),
+    ("jr-keiyo-1081y", "Keiyo Line", r"keiy[oō]", "1081Y", "게이요선", 10, "Maihama / Soga", "마이하마", -3, 17.0, "B4 Track 2", "京葉"),
 ]
+for _spec in sub_specs:
+    _hall = hall_centre(_spec[-1]) if _spec[-1] else None
+    print(f"[tokyo-station] {_spec[1]} hall: {_hall}")
 
 trains = []
 for idx, (tid, line, num, name_ko, cars, dest_en, dest_ko, lvl, spd, plat) in enumerate(surf_specs):
@@ -289,10 +357,24 @@ for idx, (tid, line, num, name_ko, cars, dest_en, dest_ko, lvl, spd, plat) in en
         "track": pts,
     })
 
-for idx, (tid, line, num, name_ko, cars, dest_en, dest_ko, lvl, spd, plat) in enumerate(sub_specs):
-    if not sub:
-        break
-    pts = sub[idx % len(sub)]
+# Each underground line runs on the corridor that passes its own platform hall.
+sub_corridors = {}
+for _tid, _line, _pattern, _num, _ko, _cars, _de, _dko, _lvl, _spd, _plat, _hall_ref in sub_specs:
+    _hall = hall_centre(_hall_ref) if _hall_ref else (CENTER_LON, CENTER_LAT)
+    sub_corridors[_tid] = nearest_chains(layers["subwayTracks"], _pattern, _hall, 2)
+print("[tokyo-station] underground corridors:",
+      {k: len(v) for k, v in sub_corridors.items()})
+if not all(sub_corridors.values()):
+    # Never fall back to a corridor of another line: that is the defect being fixed.
+    raise SystemExit(
+        "[tokyo-station] missing mapped corridor for "
+        + str([k for k, v in sub_corridors.items() if not v])
+    )
+
+for idx, (tid, line, corridor, num, name_ko, cars, dest_en, dest_ko, lvl, spd, plat, hall_ref) in enumerate(sub_specs):
+    named = sub_corridors[tid]
+    pts = named[idx % len(named)]
+    hall = hall_centre(hall_ref) if hall_ref else None
     if idx % 2 == 1:
         pts = list(reversed(pts))
     trains.append({
@@ -310,7 +392,7 @@ for idx, (tid, line, num, name_ko, cars, dest_en, dest_ko, lvl, spd, plat) in en
         "platform": plat,
         "speedMps": spd,
         "source": "schedule",
-        "stopRatio": stop_ratio(pts),
+        "stopRatio": stop_ratio(pts, hall),
         "phaseOffset": round(((idx + 2) * 0.193) % 1.0, 3),
         "track": pts,
     })

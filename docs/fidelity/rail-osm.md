@@ -85,6 +85,69 @@ except where an underground feature moved to the underground list (New York plat
 surface) and where the roads of a `tunnel=yes` way stopped being surface paint (zurich 1511 → 1371,
 tokyo 492 → 486, london 1176 → 1128). No layer became empty.
 
+## Follow-up after the first visual review (PR28 captures)
+
+The six-scene capture review found four things inside this patch's scope. All four are fixed here:
+
+1. **Underground features glowing through the blocks (GCT).** Grand Central maps its whole throat
+   as `layer=-1` + `tunnel=yes`, and every switch node in the box belongs only to those ways. All
+   192 signals were therefore below ground but were still drawn as surface LEDs, which read as an
+   underground yard shining through the blocks north of the terminal. `surface_signals()` now keeps
+   a node only when at least one way using it is at ground level (or no way uses it, the common
+   standalone signal). GCT drops to 0 surface signals, Tokyo 109 → 51, Shinjuku 109 → 64, London
+   154 → 129; Zurich already had surface main-line signals and stays at 160.
+2. **Tube trains on the St Pancras surface approaches.** `fetchLondonTfl` folded Circle,
+   Metropolitan, Hammersmith & City and Northern departures into the single `Thameslink` line code.
+   The level matcher then had one crowded below-ground corridor, and the overflow pass in
+   `ingestLiveTrains` filled whatever track was free, including Eurostar surface tracks. Each Tube
+   line now keeps its own line code, the registry gained `subsurface` (Circle, Metropolitan,
+   Hammersmith & City) and `northern` levels, and ingestion never places a vehicle across the
+   surface/underground boundary: a line whose level is unknown counts as urban rail (below ground).
+3. **Tokyo label and badge positions.** The Keiyo train was picked by corridor index, so it sat on
+   whatever chain came third and its label landed over the Imperial Palace approach. Underground
+   corridors are now matched by OSM line name, the stop point is the train's own platform hall from
+   the bundle (京葉1;京葉2 at 139.76506, 35.67768), and `stop_ratio` can take that centre. Keiyo now
+   stops at 139.76464, 35.67779 and Sōbu at 139.76548, 35.68185. The platform badges were built
+   from `railway=platform` polygons that belong to Yurakucho and Kanda (730 to 1,237 m away), so the
+   23 station tracks now get islands from their own `railway=platform_edge` lines: every one of the
+   20 refs sits 22 to 123 m from the hall, and the neighbouring stops' polygons stay in the bundle
+   untouched.
+4. **Water was never drawn.** The Zurich bundle has carried the Limmat and Sihl since before this
+   PR (9 polygons), but `UrbanMapLayer` had no water pass at all, so they read as land and bridges
+   floated on dry ground. Water polygons are now drawn first on the ground, in `palette.seaShallow`,
+   under parks, aprons, tracks and buildings. Tokyo and the Seoul bus terminal have no mapped river
+   inside their boxes, so nothing is invented for them. The Han at Seoul Station is outside that
+   scene's bundle and remains a separate gap.
+
+Also fixed in the live feed: the Swiss stationboard sometimes reports the operator with the
+category repeated in lower case (`SOB-sob IR 35`). `swissOperatorName()` trims the suffix, so the
+label reads `SOB IR 35`.
+
+### Static bake cost with a real city
+
+Building counts went from 340 to 1,364 to 3,074 per scene. `tests/rail-urban-bake.test.ts` measures
+one full ground + blocks + roofs bake on a 1,280 × 800 viewport:
+
+- new-york-gct: 3,074 buildings, 12.1 ms
+- zurich-hb: 2,682 buildings, 9.2 ms
+- tokyo-station: 2,127 buildings, 7.6 ms
+- london-st-pancras: 1,364 buildings, 4.5 ms
+
+The static cache still bakes once per camera/light signature, so a full rebuild costs a few
+milliseconds and the extra city does not add per-frame work. Numbers measured under Node in the
+workbench VM, not in a browser and not against production.
+
+### Verification
+
+typecheck, 298 vitest tests (25 files), vite build, 18 python tests and `node --check` on the rail
+function all pass in the workbench VM. New coverage:
+`tests/rail-underground-separation.test.ts` (surface signals, live-level placement both ways,
+Keiyo hall, platform badge distance, water presence, every bundled underground line having a
+level), `tests/rail-urban-bake.test.ts` (bake budget) and the new python cases for
+`surface_signals`, `strip_polygon`, `platform_edge_polygons` and the building-passage rule.
+No preview deployment and no after-capture review in this change, so no visual score is claimed;
+the parent thread owns the capture review. `docs/fidelity/ledger.md` was not touched.
+
 ## Limits
 
 - This patch is data plumbing and massing, not a landmark model. Tokyo Station is now a real
@@ -95,9 +158,17 @@ tokyo 492 → 486, london 1176 → 1128). No layer became empty.
   is still drawn from the outer ring, which is right for a hollow block but wrong for a colonnade.
 - A part is attached by its centroid. A part whose centroid sits in a courtyard but whose walls
   belong to the shell stays free-standing.
-- Overage: the bundles grew (new-york-gct 189 → 729 KB, zurich-hb 284 → 663 KB) because a real city
+- Overage: the bundles grew (new-york-gct 189 → 722 KB, zurich-hb 284 → 668 KB) because a real city
   has thousands of buildings. Static-layer baking is unchanged; the extra massing is baked once per
-  camera signature.
+  camera signature, measured at 4.5 to 12 ms per full bake for 1,364 to 3,074 buildings.
+- A live departure is placed by line level, not by line geometry: a surface line code lands on a
+  surface corridor and an unknown or below-ground code on a below-ground one. That is coarse. It
+  cannot tell which of two below-ground corridors a given Tube train uses, so a Victoria train may
+  still ride the Piccadilly corridor's track shape.
+- The Tokyo platform islands are built from `platform_edge` centrelines as 2.2 m half-width strips,
+  which approximates the island shape. Real platform widths and ends are not modelled.
+- Water is drawn as a flat `seaShallow` fill; there is no depth gradient, shoreline treatment or
+  reflection. Rivers outside a scene's OSM box (the Han at Seoul Station) are still missing.
 - No preview deployment, no after-capture and no image review in this change, so no score is claimed.
   `docs/fidelity/ledger.md` was not touched by this branch.
 - Sample timetables were regenerated with the scenes (same code path, same seeds); their vehicle

@@ -68,6 +68,8 @@ export interface UrbanMapData {
     bridges?: OsmPolygon[];
     busAprons?: OsmPolygon[];
     buildings?: OsmPolygon[];
+    /** Rivers, canals and lakes (`natural=water`, `waterway=riverbank`). */
+    water?: OsmPolygon[];
     /** Platforms tagged layer<0 / tunnel=yes: drawn by the levels view, never on the surface. */
     undergroundPlatforms?: OsmPolygon[];
     signals?: UrbanSignalFeature[];
@@ -175,6 +177,7 @@ const ROAD_WIDTH_M: Record<string, number> = {
  */
 export class UrbanMapLayer {
   private readonly domain: "rail" | "transit";
+  private readonly water: ProjectedPoly[];
   private readonly parks: ProjectedPoly[];
   private readonly busAprons: ProjectedPoly[];
   private readonly platforms: ProjectedPoly[];
@@ -234,6 +237,7 @@ export class UrbanMapLayer {
           covered: "covered" in item ? Boolean(item.covered) : undefined,
         }));
 
+    this.water = projectPolys(data.layers.water);
     this.parks = projectPolys(data.layers.parks);
     this.busAprons = projectPolys(data.layers.busAprons);
     this.platforms = projectPolys(data.layers.platforms);
@@ -404,7 +408,21 @@ export class UrbanMapLayer {
     // the surface trains, so repainting tracks and roads there would hide every train under it.
     if (part === "all" || part === "ground") {
 
-    // 1. Parks & green spaces
+    // 1. Rivers, canals and lakes, under every other ground feature. Without this the Limmat
+    // and the Han read as land and their bridges float on dry ground.
+    if (this.water.length > 0) {
+      ctx.fillStyle = palette.seaShallow;
+      ctx.strokeStyle = shade(palette.seaShallow, 0.82);
+      ctx.lineWidth = Math.max(1, invZ);
+      for (const w of this.water) {
+        if (w.pts.length < 3) continue;
+        this.tracePoly(ctx, w.pts, true);
+        ctx.fill();
+        ctx.stroke();
+      }
+    }
+
+    // 2. Parks & green spaces
     ctx.fillStyle = palette.park;
     ctx.strokeStyle = shade(palette.park, 0.85);
     ctx.lineWidth = Math.max(1, invZ);
@@ -414,7 +432,7 @@ export class UrbanMapLayer {
       ctx.stroke();
     }
 
-    // 2. Bus terminal aprons / staging yards (concrete deck with lane guidelines)
+    // 3. Bus terminal aprons / staging yards (concrete deck with lane guidelines)
     for (const a of this.busAprons) {
       this.tracePoly(ctx, a.pts, true);
       ctx.fillStyle = palette.portYard;
@@ -424,7 +442,7 @@ export class UrbanMapLayer {
       ctx.stroke();
     }
 
-    // 3. Underground subway X-ray layer (translucent neon-tinted tracks beneath ground)
+    // 4. Underground subway X-ray layer (translucent neon-tinted tracks beneath ground)
     if (this.subwayTracks.length > 0) {
       ctx.save();
       // Thin dashed line in the line color: reads as "below ground" without covering the map.
@@ -446,7 +464,7 @@ export class UrbanMapLayer {
       ctx.restore();
     }
 
-    // 4. Service roads / bus terminal ramps & arterial roads
+    // 5. Service roads / bus terminal ramps & arterial roads
     ctx.lineCap = "round";
     ctx.lineJoin = "round";
 
@@ -512,7 +530,7 @@ export class UrbanMapLayer {
       });
     }
 
-    // 5. Surface railway ballast + dual steel rails (Seoul Station)
+    // 6. Surface railway ballast + dual steel rails (Seoul Station)
     if (this.surfaceTracks.length > 0) {
       // Ballast bed
       ctx.strokeStyle = palette.night > 0.45 ? "#263142" : "#BFB5A3";
@@ -540,7 +558,7 @@ export class UrbanMapLayer {
       }
     }
 
-    // 6. Platforms (elevated concrete island with canopy accent)
+    // 7. Platforms (elevated concrete island with canopy accent)
     for (const pf of this.platforms) {
       if (pf.closed && pf.pts.length >= 3) {
         this.tracePoly(ctx, pf.pts, true);
@@ -557,7 +575,7 @@ export class UrbanMapLayer {
       }
     }
 
-    // 7. 2.5D Extruded Buildings (sorted back-to-front by camera depth)
+    // 8. 2.5D Extruded Buildings (sorted back-to-front by camera depth)
     }
     // Station-floor passages run under the over-track concourse roof (OSM layer 1, level 2, against
     // the concourse's layer 5), so they are baked into the roof layer just before the roofs.

@@ -10,7 +10,10 @@ from osm_urban_geometry import (
     covered_by_parts,
     is_underground,
     parse_osm,
+    platform_edge_polygons,
     relation_building_entries,
+    strip_polygon,
+    surface_signals,
     tag_level,
 )
 
@@ -122,10 +125,57 @@ class Underground(unittest.TestCase):
         self.assertFalse(is_underground({"layer": "1"}))
         self.assertFalse(is_underground({}))
 
+    def test_building_passage_is_a_surface_route(self):
+        # A passage through a building is at ground level; only a real tunnel is below.
+        self.assertTrue(is_underground({"tunnel": "building_passage"}))
+        self.assertFalse(is_underground({"tunnel": "building_passage"}, passage_counts=False))
+
     def test_tag_level_parses(self):
         self.assertEqual(tag_level({"layer": "-3"}), -3.0)
         self.assertIsNone(tag_level({}))
         self.assertEqual(tag_level({}, -1.0), -1.0)
+
+
+class Signals(unittest.TestCase):
+    def test_keeps_only_surface_signals(self):
+        nodes, ways, _ = stores("""<osm>
+          <node id="1" lon="1" lat="1"><tag k="railway" v="switch"/></node>
+          <node id="2" lon="2" lat="2"><tag k="railway" v="signal"/></node>
+          <node id="3" lon="3" lat="3"><tag k="railway" v="switch"/></node>
+          <node id="4" lon="4" lat="4"><tag k="railway" v="signal"/></node>
+          <way id="a"><nd ref="1"/><nd ref="3"/>
+            <tag k="railway" v="rail"/><tag k="layer" v="0"/></way>
+          <way id="b"><nd ref="2"/><nd ref="3"/>
+            <tag k="railway" v="rail"/><tag k="layer" v="-1"/><tag k="tunnel" v="yes"/></way>
+        </osm>""")
+        kept = surface_signals(nodes, ways)
+        # Node 2 belongs only to an underground way, so it is not a surface feature. Node 3 is
+        # shared with a surface way and stays; node 4 is used by no way (a standalone signal).
+        self.assertEqual([s["pt"] for s in kept], [[1.0, 1.0], [3.0, 3.0], [4.0, 4.0]])
+
+
+class PlatformEdges(unittest.TestCase):
+    def test_builds_an_island_from_an_edge_line(self):
+        ring = strip_polygon([[0.0, 0.0], [0.001, 0.0]], half_width_m=2.0)
+        self.assertGreaterEqual(len(ring), 4)
+        self.assertEqual(ring[0], ring[-1])
+        # Both sides of the line, roughly 2 m out.
+        self.assertTrue(any(p[1] > 0 for p in ring))
+        self.assertTrue(any(p[1] < 0 for p in ring))
+
+    def test_groups_edges_by_ref_and_skips_underground(self):
+        nodes, ways, _ = stores("""<osm>
+          <node id="1" lon="1.0" lat="1.0"/><node id="2" lon="1.001" lat="1.0"/>
+          <node id="3" lon="2.0" lat="2.0"/><node id="4" lon="2.001" lat="2.0"/>
+          <way id="a"><nd ref="1"/><nd ref="2"/>
+            <tag k="railway" v="platform_edge"/><tag k="ref" v="16"/></way>
+          <way id="b"><nd ref="3"/><nd ref="4"/>
+            <tag k="railway" v="platform_edge"/><tag k="ref" v="1"/>
+            <tag k="layer" v="-2"/></way>
+        </osm>""")
+        out = platform_edge_polygons(nodes, ways)
+        self.assertEqual([p["ref"] for p in out], ["16"])
+        self.assertTrue(out[0]["closed"])
 
 
 if __name__ == "__main__":

@@ -158,11 +158,22 @@ export function parseRttLocationLineUp(data, nowMs = Date.now(), limit = 8, opts
   return out.slice(0, limit);
 }
 
-/** Map a TfL Underground line name to the St Pancras corridor lineCode. */
+/**
+ * Map a TfL Underground line name to the St Pancras corridor lineCode.
+ *
+ * Every Tube line keeps its own code. Folding Circle, Metropolitan, Hammersmith & City and
+ * Northern into one "Thameslink" code put their departures onto Thameslink's single below-ground
+ * corridor and, once that was full, onto the Eurostar surface approaches.
+ */
 export function tflLineCode(lineName) {
   const n = String(lineName || "");
   if (/victoria/i.test(n)) return "Victoria";
   if (/piccadilly/i.test(n)) return "Piccadilly";
+  if (/hammersmith\s*(&|and)\s*city/i.test(n)) return "Hammersmith & City";
+  if (/circle/i.test(n)) return "Circle";
+  if (/metropolitan/i.test(n)) return "Metropolitan";
+  if (/northern/i.test(n)) return "Northern";
+  if (/thameslink/i.test(n)) return "Thameslink";
   return n.trim() || "Underground";
 }
 

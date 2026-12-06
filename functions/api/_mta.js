@@ -99,7 +99,12 @@ export const LIRR_BRANCHES = {
 };
 
 function shortTrip(tripId, entityId) {
-  return (String(tripId || "").split("_").pop() || String(entityId || "")).slice(0, 8);
+  // A GTFS trip id is a long opaque string ("4..N06X0" is only a fragment of it). Prefer a run of
+  // digits for the chip, else a short alphanumeric tail, so a label never shows a broken dotted id.
+  const raw = String(tripId || entityId || "");
+  const numericTail = (raw.match(/\d{3,6}(?!.*\d)/) || [""])[0];
+  if (numericTail) return numericTail;
+  return (raw.split("_").pop() || String(entityId || "")).match(/[A-Za-z0-9]{3,8}$/)?.[0] || "";
 }
 
 /** Subway 4/5/6/7 at Grand Central-42 St. */

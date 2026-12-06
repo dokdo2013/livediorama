@@ -501,6 +501,103 @@ def relation_building_entries(
     return buildings
 
 
+def strip_polygon(pts, half_width_m=2.2):
+    """A thin closed polygon along a polyline, in lon/lat, for platform-edge lines.
+
+    Tokyo Station maps its 23 surface platforms only as `railway=platform_edge` lines; the
+    `railway=platform` polygons in the same box belong to Yurakucho and Kanda. Building the
+    island from the edge keeps the platform badge at the station instead of a neighbouring stop.
+    """
+    if len(pts) < 2:
+        return []
+    lat0 = sum(p[1] for p in pts) / len(pts)
+    m_per_deg_lat = 111320.0
+    m_per_deg_lon = max(1.0, 111320.0 * math.cos(math.radians(lat0)))
+    dx = half_width_m / m_per_deg_lon
+    dy = half_width_m / m_per_deg_lat
+
+    def normals(i):
+        a = pts[max(0, i - 1)]
+        b = pts[min(len(pts) - 1, i + 1)]
+        ex = (b[0] - a[0]) * m_per_deg_lon
+        ey = (b[1] - a[1]) * m_per_deg_lat
+        length = math.hypot(ex, ey) or 1.0
+        # Perpendicular in metres, converted back to degrees.
+        return (-ey / length, ex / length)
+
+    left, right = [], []
+    for i, p in enumerate(pts):
+        nx, ny = normals(i)
+        left.append([round(p[0] + nx * dx, 6), round(p[1] + ny * dy, 6)])
+        right.append([round(p[0] - nx * dx, 6), round(p[1] - ny * dy, 6)])
+    ring = left + list(reversed(right))
+    ring.append(ring[0])
+    return ring
+
+
+def platform_edge_polygons(nodes, ways, eps=0.0):
+    """Platform islands built from `railway=platform_edge` lines, grouped by `ref`."""
+    by_ref = {}
+    for _wid, (nds, tags) in ways.items():
+        if tags.get("railway") != "platform_edge":
+            continue
+        if is_underground(tags):
+            continue
+        ref = str(tags.get("ref") or "").strip()
+        if not ref:
+            continue
+        pts = resolve_pts(nodes, nds, eps)
+        if len(pts) < 2:
+            continue
+        by_ref.setdefault(ref, []).append(pts)
+    out = []
+    for ref, lines in sorted(by_ref.items(), key=lambda kv: kv[0]):
+        lines.sort(key=len, reverse=True)
+        ring = strip_polygon(lines[0])
+        if len(ring) < 4:
+            continue
+        out.append(
+            {
+                "pts": ring,
+                "closed": True,
+                "kind": "platform",
+                "ref": ref,
+                "name": "",
+                "edge": True,
+            }
+        )
+    return out
+
+
+def surface_signals(nodes, ways, limit=160):
+    """Rail signals and switches that sit on the surface network.
+
+    A signal belongs to the ways that use its node. Grand Central maps its whole throat as
+    `layer=-1` + `tunnel=yes`, so every one of its switches is below ground; drawn as surface
+    LEDs they read as an underground yard glowing through the blocks. Only nodes whose ways
+    are all at ground level (or that no way uses, which is the common standalone signal) are
+    kept for the surface map.
+    """
+    used = {}
+    for _wid, (nds, tags) in ways.items():
+        if not tags:
+            continue
+        underground = is_underground(tags, passage_counts=False)
+        for n in nds:
+            used.setdefault(n, []).append(underground)
+    out = []
+    for nid, (lon, lat, tags) in sorted(nodes.items(), key=lambda kv: int(kv[0])):
+        if not tags or tags.get("railway") not in ("signal", "switch"):
+            continue
+        flags = used.get(nid, [])
+        if flags and all(flags):
+            continue
+        out.append({"pt": [lon, lat], "kind": tags["railway"]})
+        if len(out) >= limit:
+            break
+    return out
+
+
 def way_building_parts(ways, nodes, eps=0.000018, min_span=0.00016):
     """`building:part` ways as separate massing volumes (`part: True`)."""
     parts = []
