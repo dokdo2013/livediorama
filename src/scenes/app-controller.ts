@@ -182,6 +182,8 @@ export class LiveDioramaApp {
   private readonly blockLayer = new StaticLayerCache();
   /** Over-track station roofs, painted after surface trains and platform canopies. */
   private readonly roofLayer = new StaticLayerCache();
+  /** Harbor scenes: baked stayed-bridge pylons and cables, painted over deck traffic. */
+  private readonly overheadLayer = new StaticLayerCache();
   private dpr = 1;
   private traffic: AmbientTraffic | null = null;
   private ambient: AmbientLife | null = null;
@@ -335,6 +337,7 @@ export class LiveDioramaApp {
     this.staticLayer.invalidate();
     this.blockLayer.invalidate();
     this.roofLayer.invalidate();
+    this.overheadLayer.invalidate();
     this.camera.setViewport(w, h);
     this.worldAtlas.setViewport(w, h);
   }
@@ -348,6 +351,7 @@ export class LiveDioramaApp {
     this.staticLayer.invalidate();
     this.blockLayer.invalidate();
     this.roofLayer.invalidate();
+    this.overheadLayer.invalidate();
     this.camera.fitDefault(center.x, center.y, 0.88, this.scene.defaultZoomScale ?? 1.12);
     // Deep link to an exact view: ?at=lon,lat,zoom (zoom in pixels per meter, optional).
     const at = detectInitialAt();
@@ -464,6 +468,7 @@ export class LiveDioramaApp {
     this.staticLayer.invalidate();
     this.blockLayer.invalidate();
     this.roofLayer.invalidate();
+    this.overheadLayer.invalidate();
     this.vesselStore.resetForScene(this.projection);
     this.vesselRenderer.setProjection(this.projection);
     this.corridorStore.resetForScene(this.projection);
@@ -490,6 +495,7 @@ export class LiveDioramaApp {
       this.staticLayer.invalidate();
     this.blockLayer.invalidate();
     this.roofLayer.invalidate();
+    this.overheadLayer.invalidate();
       this.traffic = new AmbientTraffic(
         this.mapLayer.roadChains,
         this.mapLayer.railChains,
@@ -544,6 +550,7 @@ export class LiveDioramaApp {
         this.staticLayer.invalidate();
     this.blockLayer.invalidate();
     this.roofLayer.invalidate();
+    this.overheadLayer.invalidate();
         this.aviationStore.setSampleFlights(flightsPayload?.flights ?? []);
         if (flightsPayload?.recordedAt) {
           this.timeEngine.setRecordedAt(flightsPayload.recordedAt);
@@ -576,6 +583,7 @@ export class LiveDioramaApp {
         this.staticLayer.invalidate();
     this.blockLayer.invalidate();
     this.roofLayer.invalidate();
+    this.overheadLayer.invalidate();
         const seeds = corridorPayload?.trains ?? corridorPayload?.buses ?? [];
         this.traffic = new AmbientTraffic(urban.roadChains, [], region);
         const urbanCenter = this.projection.lonLatToWorld(
@@ -2603,6 +2611,7 @@ export class LiveDioramaApp {
         cast.dy.toFixed(2),
         cam.headingDeg.toFixed(1),
         cam.tiltDeg.toFixed(1),
+        mapLayer.landmarkModelsReady ? "lm" : "lf",
       ].join("|");
       this.staticLayer.draw(this.ctx, cam, this.dpr, staticKey, nowMs, (bakeCtx, bakeCamera) =>
         mapLayer.drawStatic(bakeCtx, bakeCamera, palette, cast, "ground")
@@ -2629,6 +2638,13 @@ export class LiveDioramaApp {
       mapLayer.drawOverhead(this.ctx, cam, palette, nowSec, cast, () =>
         traffic?.draw(this.ctx, cam, palette, this.trafficClockSec, "deck", this.currentDemand())
       );
+      if (mapLayer.hasCableStayedBridge) {
+        // Pylons and stays never move: one blit per frame, re-baked only with the static layer's key.
+        this.overheadLayer.draw(this.ctx, cam, this.dpr, staticKey, nowMs, (bakeCtx, bakeCamera) =>
+          mapLayer.drawCableStayedStatic(bakeCtx, bakeCamera, palette, "upper")
+        );
+        mapLayer.drawCableStayedLights(this.ctx, cam, palette, nowSec);
+      }
       mapLayer.drawBeacons(this.ctx, cam, palette, nowSec);
       ambient?.drawGulls(this.ctx, cam, palette, nowSec);
       ambient?.drawBeams(this.ctx, cam, palette, nowSec, mapLayer.beamLights);

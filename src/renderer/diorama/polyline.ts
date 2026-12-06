@@ -141,6 +141,8 @@ export interface Chain {
   z: number[];
   /** One flag per edge: true where the edge is a bridge. */
   edgeBridge: boolean[];
+  /** Vertices over a free (stayed) span: no generic viaduct pier is drawn there. */
+  freeSpan?: boolean[];
   hasDeck: boolean;
   cx: number;
   cy: number;

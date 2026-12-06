@@ -1,4 +1,5 @@
 import { distanceMeters } from "../core/projection";
+import { BUSAN_HARBOR_BRIDGE, BUSAN_HARBOR_BRIDGE_PYLON_MODEL } from "../renderer/diorama/cable-stayed";
 import type {
   GlobalSceneCatalogEntry,
   LiveSceneId,
@@ -38,11 +39,16 @@ export const BUSAN_NORTH_PORT_SCENE: SceneManifest = {
     { lon: 129.0978, lat: 35.0985, cols: 6, rows: 3, ang: 1.52 },
     { lon: 129.0772, lat: 35.1202, cols: 5, rows: 2, ang: 0.08 },
   ],
+  // 부산항대교 cable-stayed section (60 + 227 + 540 + 227 + 60 m) fitted symmetrically on the
+  // centre line of the two mapped carriageways, inside OSM way 496277561. See
+  // docs/fidelity/busan-north-port.md.
   bridgeSpan: {
-    approachSW: [129.06142, 35.10265],
-    p1: [129.06348, 35.10446],
-    p2: [129.06699, 35.10754],
-    approachNE: [129.06905, 35.10935],
+    approachSW: [129.060735, 35.102053],
+    p1: [129.062891, 35.103946],
+    p2: [129.066947, 35.107508],
+    approachNE: [129.069103, 35.109401],
+    cableStayed: BUSAN_HARBOR_BRIDGE,
+    pylonModel: BUSAN_HARBOR_BRIDGE_PYLON_MODEL,
   },
   zones: [
     { key: "zoneBridge", lon: 129.0642, lat: 35.1056, radiusM: 550 },
