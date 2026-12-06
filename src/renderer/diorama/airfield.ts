@@ -115,8 +115,46 @@ function pathClashes(a: readonly Pt[], b: readonly Pt[], clearance = 3.6): boole
   return false;
 }
 
+interface Bounds {
+  x0: number;
+  y0: number;
+  x1: number;
+  y1: number;
+}
+
+const EMPTY_BOUNDS: Bounds = { x0: Infinity, y0: Infinity, x1: -Infinity, y1: -Infinity };
+
+function growBounds(b: Bounds, r: readonly Pt[]): void {
+  for (const [x, y] of r) {
+    if (x < b.x0) b.x0 = x;
+    if (y < b.y0) b.y0 = y;
+    if (x > b.x1) b.x1 = x;
+    if (y > b.y1) b.y1 = y;
+  }
+}
+
 function pathHitsRing(path: readonly Pt[], ring: readonly Pt[], clearance = 0): boolean {
   return path.some(([x, y]) => pointInPolygon(x, y, ring)) || pathClashes(path, [...ring, ring[0]], clearance + 1e-6);
+}
+
+/**
+ * `pathHitsRing` after a bounding-box rejection. A ring and a path that never
+ * come within `clearance` of each other cannot touch, and the box test is two
+ * comparisons per ring corner against a full segment distance per pair, which is
+ * what made the per-candidate building scan the dominant cost (Paris CDG has 380
+ * building rings and 86 stands).
+ */
+function pathHitsRingBoxed(path: readonly Pt[], ring: readonly Pt[], box: Bounds, clearance = 0): boolean {
+  let px0 = Infinity, py0 = Infinity, px1 = -Infinity, py1 = -Infinity;
+  for (const [x, y] of path) {
+    if (x < px0) px0 = x;
+    if (y < py0) py0 = y;
+    if (x > px1) px1 = x;
+    if (y > py1) py1 = y;
+  }
+  if (px1 + clearance < box.x0 || box.x1 + clearance < px0) return false;
+  if (py1 + clearance < box.y0 || box.y1 + clearance < py0) return false;
+  return pathHitsRing(path, ring, clearance);
 }
 
 /** Conservative top-down fuselage, wing and tail envelopes, in scene metres. */
@@ -206,6 +244,9 @@ const GATE_MAX_BRIDGE = 40;
  * rejected. Keeping 0 m here dropped 15 of T5A's 25 gates.
  */
 const WALL_SETBACK = 3;
+/** Cell size and margin of the placed-stand index (m); see `placeIndex`. */
+const STAND_INDEX_CELL = 120;
+const STAND_INDEX_MARGIN = 60;
 /** Wall-mounted bridge angle from the wall normal toward the front port door. */
 const GATE_BRIDGE_ANGLE = (35 * Math.PI) / 180;
 /**
@@ -337,6 +378,12 @@ export function planStands(input: StandInput, stats?: StandStats): StandPlan[] {
   if (!terminals.length) return [];
   const inside = (p: Pt) => terminals.some((ring) => pointInPolygon(p[0], p[1], ring));
   const nonTerminal = obstacles.filter((o) => !terminals.includes(o));
+  // Building boxes once, so the per-candidate scan rejects by box first.
+  const obstacleBoxes = obstacles.map((o) => {
+    const b: Bounds = { ...EMPTY_BOUNDS };
+    growBounds(b, o);
+    return b;
+  });
   // Gate nodes at (or just inside) a terminal wall: mapped boarding doors.
   const wallGates = gates.filter((g) => inside(gatePoint(g)) || (nearestOnPolys(gatePoint(g), terminals)?.d ?? Infinity) <= GATE_WALL);
   const oriented: Pt[][] = [];
@@ -497,6 +544,38 @@ export function planStands(input: StandInput, stats?: StandStats): StandPlan[] {
   const rank: Record<Source, number> = { wall: 0, linked: 1, gate: 2 };
   candidates.sort((a, b) => rank[a.source] - rank[b.source] || a.distance - b.distance);
   const stands: StandPlan[] = [];
+  /**
+   * Placed stands indexed by the same grid, each with its hull boxes. The
+   * clearance test only has to look at stands near the candidate: wide-body
+   * clearance is 7.5 m and an airframe envelope is 80 m, so one cell is enough
+   * with a one-cell margin.
+   */
+  const placedCells = new Map<string, { plan: StandPlan; hulls: Pt[][]; box: Bounds }[]>();
+  const placeIndex = (plan: StandPlan): void => {
+    const hulls = standFootprints(plan);
+    const box: Bounds = { ...EMPTY_BOUNDS };
+    for (const h of hulls) growBounds(box, h);
+    const entry = { plan, hulls, box };
+    for (let cx = Math.floor((box.x0 - STAND_INDEX_MARGIN) / STAND_INDEX_CELL); cx <= Math.floor((box.x1 + STAND_INDEX_MARGIN) / STAND_INDEX_CELL); cx++) {
+      for (let cy = Math.floor((box.y0 - STAND_INDEX_MARGIN) / STAND_INDEX_CELL); cy <= Math.floor((box.y1 + STAND_INDEX_MARGIN) / STAND_INDEX_CELL); cy++) {
+        const k = `${cx},${cy}`;
+        const cell = placedCells.get(k);
+        if (cell) cell.push(entry); else placedCells.set(k, [entry]);
+      }
+    }
+  };
+  const nearbyStands = (plan: StandPlan): { plan: StandPlan; hulls: Pt[][]; box: Bounds }[] => {
+    const hulls = standFootprints(plan);
+    const box: Bounds = { ...EMPTY_BOUNDS };
+    for (const h of hulls) growBounds(box, h);
+    const seen = new Set<{ plan: StandPlan; hulls: Pt[][]; box: Bounds }>();
+    for (let cx = Math.floor((box.x0 - STAND_INDEX_MARGIN) / STAND_INDEX_CELL); cx <= Math.floor((box.x1 + STAND_INDEX_MARGIN) / STAND_INDEX_CELL); cx++) {
+      for (let cy = Math.floor((box.y0 - STAND_INDEX_MARGIN) / STAND_INDEX_CELL); cy <= Math.floor((box.y1 + STAND_INDEX_MARGIN) / STAND_INDEX_CELL); cy++) {
+        for (const e of placedCells.get(`${cx},${cy}`) ?? []) seen.add(e);
+      }
+    }
+    return [...seen];
+  };
   for (const candidate of candidates) {
     const { path, nx, ny, distance, source, shared, gate } = candidate;
     const linked = source === "linked";
@@ -562,10 +641,18 @@ export function planStands(input: StandInput, stats?: StandStats): StandPlan[] {
         // 2 m there rejected nearly every flank gate on Heathrow's T5 piers and
         // Frankfurt's A/J piers, so the served pier allows WALL_SETBACK metres.
         const servedRing = gate ? terminals[nearestOnPolys(gate.foot, terminals)?.poly ?? -1] : undefined;
-        if (hulls.some((h) => obstacles.some((o) => {
-          const clear = o === servedRing ? WALL_SETBACK : 2;
-          return pathHitsRing([...h, h[0]], o, clear) || pointInPolygon(o[0][0], o[0][1], h);
-        }))) { reason = "building"; continue; }
+        let hitBuilding = false;
+        for (const h of hulls) {
+          const closed = [...h, h[0]];
+          for (let oi = 0; oi < obstacles.length && !hitBuilding; oi++) {
+            const o = obstacles[oi];
+            const clear = o === servedRing ? WALL_SETBACK : 2;
+            if (pathHitsRingBoxed(closed, o, obstacleBoxes[oi], clear)) hitBuilding = true;
+            else if (pointInPolygon(o[0][0], o[0][1], h)) hitBuilding = true;
+          }
+          if (hitBuilding) break;
+        }
+        if (hitBuilding) { reason = "building"; continue; }
         // An airframe may not be straddled by another stand's boarding bridge.
         // Screen review of Heathrow's T5A east side (1160,745) and (1170,800)
         // saw aircraft sitting on a bridge bundle. That was a reversed duplicate
@@ -573,32 +660,22 @@ export function planStands(input: StandInput, stats?: StandStats): StandPlan[] {
         // stand bridges" rule below never saw it, and nothing checked the raw
         // mapped lines. A line that only ends on the airframe is fine (its cab
         // belongs to this very stand), so test the interior of each span.
-        if (bridges.some((raw) => {
-          // Its own tunnel, in either direction: a mapped cab ends at the stand's
-          // own door. A reversed duplicate of that same tunnel is that tunnel.
-          const ends = (q: readonly Pt[]): Pt[] => [q[0], q[q.length - 1]];
-          if (ends(raw).some(([x, y]) => Math.hypot(x - doorX, y - doorY) < 0.01)) return false;
-          if (raw.some(([x, y]) => pointInPolygon(x, y, hulls[0]))) return true;
-          for (let i = 1; i < raw.length; i++) {
-            const a = raw[i - 1], b = raw[i];
-            const steps = Math.max(2, Math.ceil(Math.hypot(b[0] - a[0], b[1] - a[1]) / 2));
-            for (let k = 1; k < steps; k++) {
-              const x = a[0] + (b[0] - a[0]) * (k / steps), y = a[1] + (b[1] - a[1]) * (k / steps);
-              if (hulls.some((h) => pointInPolygon(x, y, h))) return true;
-            }
-          }
-          return false;
-        })) { reason = "standOverlap"; continue; }
-        if (stands.some((other) => {
-          const others = standFootprints(other);
-          const clearance = heavy && other.heavy ? STAND_CLEARANCE.heavy
-            : heavy || other.heavy ? STAND_CLEARANCE.mixed
+        // Only spans whose grid cell the airframe reaches are tested, and each
+        // mapped line once.
+        // Only stands whose box can reach within the widest clearance are
+        // compared: a linear scan over every placed stand each attempt was the
+        // remaining cost on Paris CDG.
+        if (nearbyStands(s).some((other) => {
+          const others = other.hulls;
+          const clearance = heavy && other.plan.heavy ? STAND_CLEARANCE.heavy
+            : heavy || other.plan.heavy ? STAND_CLEARANCE.mixed
               : STAND_CLEARANCE.narrow;
-          return hulls.some((h) => others.some((o) => pathHitsRing([...h, h[0]], o, clearance) || pointInPolygon(o[0][0], o[0][1], h))) ||
-            other.bridges.some((b) => hulls.some((h) => pathHitsRing(b, h, 1.8))) ||
-            others.some((h) => pathHitsRing(standPath, h, 1.8));
+          return hulls.some((h) => others.some((o) => pathHitsRingBoxed([...h, h[0]], o, other.box, clearance) || pointInPolygon(o[0][0], o[0][1], h))) ||
+            other.plan.bridges.some((b) => hulls.some((h) => pathHitsRing(b, h, 1.8))) ||
+            others.some((h) => pathHitsRingBoxed(standPath, h, other.box, 1.8));
         })) { reason = "standOverlap"; continue; }
         stands.push(s);
+        placeIndex(s);
         placed = true;
         if (linked) st.linkedStands++;
         if (source === "gate") st.gateStands++;

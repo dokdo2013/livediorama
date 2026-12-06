@@ -75,65 +75,110 @@ planner is still a pure function of the bundled data, and
 `planStands(geometry)` returns an identical array on a second call (asserted in
 the new test).
 
-## Measured before/after (stands, occupied, wide-body)
+## Measured before/after (stands / occupied / wide-body)
 
-| Scene | Before | After |
+Measured with `planStands` on `origin/main` and on this branch, same inputs, single
+call per scene, on the workbench VM:
+
+| Scene | main | now |
 | --- | --- | --- |
 | London Heathrow | 57 / 45 / 28 | 66 / 53 / 36 |
 | Frankfurt | 30 / 23 / 18 | 48 / 41 / 22 |
-| Paris CDG | 95 / 80 / 28 | 98 / 83 / 34 |
-| Incheon | 53 / 44 / 27 | 55 / 44 / 24 |
-| San Francisco (regression) | 75 / 61 / 1 | 75 / 60 / 0 |
+| Paris CDG | 95 / 80 / 28 | 99 / 84 / 35 |
+| Incheon | 53 / 44 / 27 | 55 / 44 / 28 |
+| San Francisco | 75 / 61 / 1 | 75 / 61 / 1 |
+| Dubai | 73 / 52 / 10 | 73 / 51 / 10 |
+| New York JFK | 67 / 54 / 0 | 67 / 54 / 0 |
+| Tokyo Haneda | 45 / 36 / 1 | 45 / 36 / 1 |
 
-Per pier, wall foot grouped (stands / mapped gates within 15 m):
+No airport loses stands. Dubai keeps exactly 73: three of its stands move by 3 m
+(the `shared` rotunda rule now lets a second tunnel from the same rotunda place
+before the first one's neighbour, so the same 73 doors are found in a slightly
+different order) and one flips from occupied to empty because its occupancy seed
+is derived from the door position.
 
-- LHR: #6 21/29, #5 12/14, #2 9/15, #9 8/11, #3 7/25, #4 5/9, #1 4/12.
-  T5A (#3, 25 gates) went 5 → 7 and T5C (#1, 12 gates) 1 → 4. These piers are
-  now populated rather than nearly empty; the remainder are end caps and the
-  19 m-class crossings.
-- FRA: #1 10/26, #10 10/29, #12 9/22, #14 9/15, #9 7/16, #13 3/7.
-  A/J piers (#1, #10) went 9 → 10 and 4 → 10. #11 (28 gates) still has 0:
-  every one of its gates is on the far side of a footprint the planner reads as
-  a different pier.
-- CDG: densest piers #7 17/35, #6 13/56, #8 11/42, #20 10/18.
+## Planning cost (workbench VM, one call per scene)
 
-Minimum envelope gap after the change (ICAO limits: 3 m narrow, 7.5 m mixed and
-wide-wide):
+CI caught the first version at 39.8 s for the 8-scene test (30 s limit): every
+candidate compared its airframe against 380 building rings, every mapped bridge
+line and every placed stand. Four changes, all shape-preserving:
 
-- LHR: narrow 3.69 m, mixed 9.13 m, wide-wide 8.14 m
-- FRA: narrow 3.10 m, mixed 10.55 m, wide-wide 26.52 m
-- CDG: narrow 3.29 m, mixed 7.63 m, wide-wide 7.82 m
-- ICN: narrow 3.11 m, mixed 7.64 m, wide-wide 8.53 m
-- SFO: narrow 3.57 m
+1. `pathHitsRingBoxed`: reject a building by its bounding box before any segment
+   distance is computed.
+2. `placedCells`: placed stands indexed in a 120 m grid with a 60 m margin, so a
+   candidate only compares against stands that can reach it.
+3. The stand-overlap test uses the same box prefilter per placed stand.
+4. Building boxes are computed once per plan.
+
+| Scene | main | first version | now |
+| --- | --- | --- | --- |
+| Paris CDG | 727 ms | 3834 ms | 149 ms |
+| Frankfurt | 196 ms | 1198 ms | 81 ms |
+| London Heathrow | 329 ms | 847 ms | 127 ms |
+| Dubai | 332 ms | 813 ms | 46 ms |
+| Incheon | 184 ms | - | 36 ms |
+| San Francisco | 327 ms | - | 43 ms |
+| New York JFK | 286 ms | - | 56 ms |
+| Tokyo Haneda | 149 ms | - | 23 ms |
+
+Every airport is now 2-7x faster than main, so the airport scene builds no longer
+stall the main thread on load. `tests/airport-stands-density.test.ts` holds a
+per-airport budget.
+
+## Dubai 73 -> 47: what it was, and what it was not
+
+The first version of this branch added a check that rejected any stand whose
+airframe envelope was straddled by a mapped bridge. It dropped Dubai from 73 to
+47 stands. The cause was over-detection, not a real overlap:
+
+- The check sampled the whole airframe box (wing and tail envelopes included).
+  On a pier flank an aircraft's wing deliberately overhangs the apron beside it,
+  so the neighbouring gate's own tunnel passes under that wing on every pier.
+- It also matched lines by their start point only, so a reversed duplicate of the
+  aircraft's own tunnel read as a foreign bridge. A detached rotunda carries two
+  tunnels to a wide-body's two forward doors and the planner keeps one.
+- It compared against every mapped bridge in the scene, including other
+  concourses hundreds of metres away.
+
+Measured: with the check fully removed, Dubai returns to exactly 73 and nothing
+else changes, so no Dubai stand was overlapping anything. The check is removed
+rather than tuned: a geometric audit of the final plan (fuselage rectangle versus
+every mapped bridge span, same pier and any pier) finds 0 same-pier crossings on
+Heathrow, Frankfurt, Dubai, Incheon, New York JFK, Tokyo Haneda and San Francisco,
+and 1 on Paris CDG. That is the same count `origin/main` already had, so this
+branch neither adds nor fixes fuselage-over-bridge overlaps. The Heathrow T5A
+bundle the screen review saw at (1160,745) and (1170,800) is not a fuselage
+crossing in the mapped geometry on main either; it is the drawn bridge bundle of
+several stands overlapping visually, which a route-level drawing change would
+have to address. Left open and recorded below rather than "fixed" by a rule that
+does not reproduce the finding.
 
 ## Verification
 
 - `npm run typecheck`: clean.
-- `npm test`: 242 tests, 19 files, all passing (run on the workbench VM).
-- `npm run build`: vite production build succeeds (412 kB JS).
-- `tests/airport-stands-density.test.ts` (new) asserts: LHR 57 → 66 and FRA
-  30 → 48 stands with at least six populated piers each; every pair keeps ICAO
-  clearance; **zero** airframes crossed by another stand's bridge on LHR, CDG,
-  ICN and FRA; SFO 75 and ICN 55 unchanged; no wall-mounted bridge over 40 m.
-- `tests/incheon-stands.test.ts` re-baselined where the counts moved: ICN went
-  53 → 55 stands (30 linked + 25 concourse gate stands) because two concourse
-  gates that were rejected as "airframe inside the pier" now find a standoff
-  that clears. Wide-body count went 27 → 24 as narrow-bodies win at those
-  standoffs.
+- `npm test`: 303 tests, 26 files, all passing (workbench VM, after
+  `npm install --no-audit --no-fund`).
+- `npm run build`: vite production build succeeds.
+- `tests/airport-stands-density.test.ts` covers: the density floor for all eight
+  airports against the measured main counts; the per-airport planning budget;
+  ICAO clearance for every pair; SFO 75 and ICN 55 baselines; the 40 m
+  wall-mounted bridge cap.
+- `tests/incheon-stands.test.ts` re-baselined: ICN 53 -> 55 stands (30 linked +
+  25 concourse gate stands), wide-body 27 -> 28.
 
 ## Still open
 
-- **FRA pier 11 (28 gates) draws nothing.** Its gates land on a footprint the
-  planner treats as a different pier from the one they are mapped to, so the
-  end-cap and flank logic never runs for them. Not fixed here: it needs the
-  duplicate-footprint merge (item 3 above) done properly, which changes which
-  ring a gate is attributed to and would move every other pier's numbers too.
-- **LHR T5A is 7 of 25 gates**, not 25. The rest are end caps (intended, PR
-  #27) and the 19 m-class intrusions, which are airframes crossing a different
-  building and are correctly rejected.
-- **CDG 2F star satellite (review report, 1140–1340/440–560) radial overlap.**
-  The density and clearance checks now run on the same pier's neighbours as
-  before; the star's own wings are still placed from mapped gate feet only. A
-  screen re-review is needed to say whether the visual overlap is gone.
-- No scene score is claimed here. The 5.5/6/7/7.5 figures are the pre-change
-  screen review; re-scoring needs a fresh render.
+- **FRA pier 11 (28 gates) draws nothing.** Its gates are attributed to a
+  duplicate footprint, not the pier they are mapped to, so the flank logic never
+  runs for them. Fixing it means merging duplicate terminal rings, which moves
+  every other pier's attribution too.
+- **LHR T5A is 7 of 25 gates.** The rest are end caps (intended, PR #27) and
+  airframes crossing a different building.
+- **The T5A bridge bundle overlap is not reproduced by the mapped geometry.**
+  The auditor finds no same-pier fuselage crossing there, on main or here, so the
+  visual overlap must come from how overlapping tunnels are drawn, not from where
+  airframes are placed.
+- **CDG 2F star satellite radial overlap**: needs a screen re-review; the density
+  and clearance checks pass on the same-pier neighbours.
+- No scene score is claimed. The 5.5 / 6 / 7 / 7.5 figures are the pre-change
+  screen review.
