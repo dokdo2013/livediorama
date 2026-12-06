@@ -229,6 +229,10 @@ export interface OsmPolygon {
   kind?: string;
   name?: string;
   nameKo?: string;
+  /** Surveyed height in meters (OSM height), when the map data carries it. */
+  height?: number;
+  /** Floor count (OSM building:levels), when the map data carries it. */
+  levels?: number;
 }
 
 export interface OsmCrane {
@@ -303,6 +307,11 @@ export interface SceneManifest {
   aisBbox: GeoBBox;
   defaultCenter: { lon: number; lat: number };
   defaultZoomScale?: number;
+  /**
+   * Fixed diorama camera of the scene: compass bearing at the top of the
+   * screen and tilt from straight-down. Omit for the engine default.
+   */
+  view?: { headingDeg: number; tiltDeg: number };
   weatherStation: string;
   mapUrl: string;
   sampleReplayUrl: string;
