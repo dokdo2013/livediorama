@@ -165,9 +165,22 @@ for wid, (nds, tags) in ways.items():
             lons = [p[0] for p in pts]; lats = [p[1] for p in pts]
             if max(max(lons) - min(lons), max(lats) - min(lats)) >= 0.0004:
                 b = {"pts": pts, "closed": True, "kind": tags["building"]}
-                hm = parse_height(tags)
-                if hm:
-                    b["heightM"] = hm
+                raw_h = tags.get("height", "").replace("m", "").strip()
+                if raw_h:
+                    try:
+                        hv = round(float(raw_h.split()[0]), 1)
+                        if 2 <= hv <= 400:
+                            b["height"] = hv
+                    except ValueError:
+                        pass
+                raw_lvl = tags.get("building:levels", "").strip()
+                if raw_lvl:
+                    try:
+                        lv = round(float(raw_lvl.split(";")[0]), 1)
+                        if 1 <= lv <= 120:
+                            b["levels"] = lv
+                    except ValueError:
+                        pass
                 if tags.get("name:en") or tags.get("name"):
                     b["name"] = tags.get("name:en") or tags.get("name")
                 layers["buildings"].append(b)

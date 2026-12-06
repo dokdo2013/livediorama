@@ -238,12 +238,29 @@ for wid, (nds, tags) in ways.items():
             span = max(max(lons) - min(lons), max(lats) - min(lats))
             # Keep port/terminal/large structures (approx >= 55m footprint)
             if span >= 0.00055:
-                layers["buildings"].append({
+                b = {
                     "pts": pts,
                     "kind": tags["building"],
                     "name": tags.get("name:en") or tags.get("name") or "",
                     "nameKo": tags.get("name:ko") or tags.get("name") or "",
-                })
+                }
+                raw_h = tags.get("height", "").replace("m", "").strip()
+                if raw_h:
+                    try:
+                        hv = round(float(raw_h.split()[0]), 1)
+                        if 2 <= hv <= 400:
+                            b["height"] = hv
+                    except ValueError:
+                        pass
+                raw_lvl = tags.get("building:levels", "").strip()
+                if raw_lvl:
+                    try:
+                        lv = round(float(raw_lvl.split(";")[0]), 1)
+                        if 1 <= lv <= 120:
+                            b["levels"] = lv
+                    except ValueError:
+                        pass
+                layers["buildings"].append(b)
 
 for ch in stitch_chains(raw_coast):
     # Preserve exact 90-degree pier/quay corners using 3m Douglas-Peucker!
