@@ -256,8 +256,8 @@ export class StationLevels {
 
   /** Open as the light on-load preview. */
   openPreview(): void {
+    // Ghost preview: the underground tracks and trains are painted over the city; no slabs yet.
     this.preview = true;
-    this.target = 1;
   }
 
   toggle(): void {
@@ -364,7 +364,7 @@ export class StationLevels {
     const dark = palette.night > 0.45;
     const ui = sceneOverlay(palette.night, palette.dusk);
     ctx.save();
-    const veil = this.preview ? 0.4 : 1;
+    const veil = 1;
     ctx.fillStyle = dark ? `rgba(4, 10, 18, ${0.5 * t * veil})` : `rgba(20, 30, 44, ${0.42 * t * veil})`;
     ctx.fillRect(0, 0, camera.viewportW, camera.viewportH);
 
@@ -395,7 +395,7 @@ export class StationLevels {
 
     for (const g of [...drawers].reverse()) {
       const dim = this.selectedId && this.selectedId !== g.def.id ? 0.38 : 1;
-      ctx.globalAlpha = t * dim * (this.preview ? 0.55 : 1);
+      ctx.globalAlpha = t * dim;
       const top = g.slab.map((p) => this.place(camera, g, p[0], p[1]));
       const under = g.slab.map((p) => this.place(camera, g, p[0], p[1], -3.5));
       // Slab thickness

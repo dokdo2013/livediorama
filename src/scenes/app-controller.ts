@@ -3015,6 +3015,20 @@ export class LiveDioramaApp {
           skipLabels: true,
         });
         urban.drawProps(this.ctx, this.camera, palette, nowSec);
+        const ghost = Boolean(levels?.preview) && !pulled;
+        if (ghost) {
+          // Every track of this station is underground: show them over the blocks, not under them.
+          urban.drawSubwayGhost(this.ctx, this.camera, palette);
+          this.corridorRenderer.draw(this.ctx, this.camera, corridors, palette, {
+            selectedId: this.selectedId,
+            hoveredId: this.hoveredId,
+            nowSec,
+            only: isBelow,
+            append: true,
+            skipLabels: true,
+            offsetOf: () => ({ dx: 0, dy: 0, alpha: 0.85 }),
+          });
+        }
         if (roofs) {
           this.roofLayer.draw(this.ctx, this.camera, this.dpr, staticKey, nowMs, (bakeCtx, bakeCamera) =>
             urban.drawStatic(bakeCtx, bakeCamera, palette, cast, "roofs")
@@ -3060,7 +3074,7 @@ export class LiveDioramaApp {
           only: (v) =>
             v.id === this.selectedId ||
             v.id === this.hoveredId ||
-            (pulled ? true : !isBelow(v) && !urban.labelHiddenByBuildings(this.camera, v.x, v.y)),
+            (pulled || (levels?.preview && isBelow(v)) ? true : !isBelow(v) && !urban.labelHiddenByBuildings(this.camera, v.x, v.y)),
           avoid: urban.lastLandmarkLabelRects,
           // Labels are canvas pixels in CSS units, so the HUD rects are used as-is and a
           // chip is nudged out from behind the side panels and the bottom bar.
