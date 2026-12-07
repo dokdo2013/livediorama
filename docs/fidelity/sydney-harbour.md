@@ -81,3 +81,18 @@ Baked Blender landmarks placed by `src/renderer/diorama/harbor-landmarks.ts` (ta
 - 전체 after: 5.5 ([기준 검수](baseline-2026-12-07.md#sydney-harbour)). 기존 부분점수나 과거 점수를 새 전체 점수로 바꾸지 않았습니다.
 - 시도/막힘: OSM 육지/수면 [PR #22](https://github.com/dokdo2013/livediorama/pull/22), 크레인 오분류 교정 [PR #24](https://github.com/dokdo2013/livediorama/pull/24), 선박 충돌/모델 [PR #36](https://github.com/dokdo2013/livediorama/pull/36), Blender 하버브리지·오페라하우스·페리 [PR #66](https://github.com/dokdo2013/livediorama/pull/66), 이름표 높이/셸 흰색 [PR #69](https://github.com/dokdo2013/livediorama/pull/69). 막힘: #69가 인용한 이름표 가림은 수정됐으나 후속 전체 재점수/선박 건물 충돌 재검수 없음.
 - 결함/판정: 기준 OVATION 부두 건물 위; 후속 전체 결함 재검수 없음. 7 미달.
+
+## 하버브리지 야간 대비 (2026-12-07, #144)
+
+검수는 밤에 "아치가 사라지고 라벨만 뜬다"고 적었다. 근접 캡처(줌 3.6)로 확인하니 **모델은 정확**했다: 격자 트러스·X 브레이싱·상하현·행어·데크 차량·화강암 주탑, 근접 7.5/10. 결함은 야간 톤 하나였다.
+
+- 측정: 아치 강철 `(46, 65, 90)` vs 옆 바다 `(34, 55, 79)`. 네 단 차이라 개요에서 다리가 물에 녹았다.
+- 수정: 야간 steel `#7c8590` → `#c9d2dc`(첫 시도), 차량 불빛과 섞여 너무 밝다는 재검수에 `#b4bfcb`로 10% 낮춤. deck·granite도 함께 올림.
+- 점수: 밤 5 → 6.5(첫 시도) → **6**(조정본). 낮 6 유지. 판정용 after 5.5 → 6.0.
+- **근거 없이 바꾸지 않은 것:** 조명 색. 이 문서에 "Bridge night lighting colours … not confirmed"로 이미 적혀 있고, Wikipedia는 행사 조명("constantly changing, multi-coloured")만, Wikimedia 사진은 Vivid Sydney·데크 점등 시험 같은 행사 프로그램이라 상시 조명 색 근거가 아니다. 그래서 중립 강철을 유지하고 밝기만 올렸다.
+
+### 남은 격차
+- 개요에서 아치가 여전히 작게 읽힌다(구조 힌트 수준), 라벨이 아치 정상에 얹혀 가린다("Sydney Harbour Bridge" 라벨을 위로 올려야 함).
+- 항로 차량 불빛이 프레임에서 가장 밝아 시선을 뺏는다.
+- 물과 육지 톤이 밤에 가까워 항만 형태가 안 읽힌다.
+- 오페라하우스 하우스가 개요에서 갈색 덩어리로 읽힌다(밤에는 흰 번짐).
