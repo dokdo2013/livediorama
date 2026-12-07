@@ -9,9 +9,10 @@
 
 const HOUR_MS = 3600 * 1000;
 const KST_OFFSET_MS = 9 * HOUR_MS;
-const ICN_CACHE_TTL_SEC = 600;
-const ICN_FAIL_TTL_SEC = 120;
-const ICN_TIMEOUT_MS = 8500;
+const ICN_FRESH_TTL_MS = 600 * 1000;
+const ICN_FAIL_BACKOFF_MS = 60 * 1000;
+const ICN_STORE_TTL_SEC = 3600;
+const ICN_TIMEOUT_MS = 10000;
 const ICN_BASE = "https://apis.data.go.kr/B551177/StatusOfPassengerFlightsOdp";
 
 export const MAX_MERGED_GATEBOARD = 120;
@@ -318,57 +319,72 @@ function extractItems(json) {
 }
 
 /**
- * Fetches & edge-caches the official Incheon passenger gateboard (600 s TTL).
- * Never throws; returns null when unavailable so FlightAware remains unaffected.
+ * Fetches & edge-caches one IIAC feed (departures or arrivals) independently with
+ * stale-while-error retention (1 h store, 10 min refresh, 60 s failure retry backoff)
+ * so an intermittent data.go.kr timeout on one direction never wipes out the gateboard.
  */
-export async function fetchIncheonOfficialGateboard(context, apiKey, nowMs = Date.now()) {
-  if (!apiKey) return null;
-  const cache = caches.default;
-  const cacheKey = new Request("https://livediorama.internal/icn-official-gateboard-v1", { method: "GET" });
+async function fetchIncheonDirection(context, cache, kind, url, nowMs) {
+  const cacheKey = new Request(`https://livediorama.internal/icn-official-${kind}-v2`, { method: "GET" });
+  let prev = { items: [], fetchedAt: 0, failedAt: 0 };
   try {
     const hit = await cache.match(cacheKey);
     if (hit) {
-      const cached = await hit.json();
-      if (cached && cached.ok && Array.isArray(cached.depItems) && Array.isArray(cached.arrItems)) {
-        return parseIncheonGateboard(cached.depItems, cached.arrItems, nowMs);
-      }
-      return null;
+      const parsed = await hit.json();
+      if (parsed && Array.isArray(parsed.items)) prev = parsed;
     }
   } catch {
     // cache miss
   }
 
-  const encodedKey = apiKey.includes("%") ? apiKey : encodeURIComponent(apiKey);
-  const { fromTime, toTime } = incheonTimeWindowKst(nowMs);
-  const depUrl = `${ICN_BASE}/getPassengerDeparturesOdp?serviceKey=${encodedKey}&type=json&lang=E&from_time=${fromTime}&to_time=${toTime}`;
-  const arrUrl = `${ICN_BASE}/getPassengerArrivalsOdp?serviceKey=${encodedKey}&type=json&lang=E&from_time=${fromTime}&to_time=${toTime}`;
+  const fresh = prev.fetchedAt > 0 && nowMs - prev.fetchedAt < ICN_FRESH_TTL_MS;
+  const inBackoff = prev.failedAt > 0 && nowMs - prev.failedAt < ICN_FAIL_BACKOFF_MS;
+  if (fresh || inBackoff) return prev.items;
 
-  const fetchOne = async (url) => {
+  let next = prev;
+  try {
     const res = await fetch(url, {
       headers: { "User-Agent": "LiveDiorama/1.0 (https://diorama24.live)", Accept: "application/json" },
       signal: AbortSignal.timeout(ICN_TIMEOUT_MS),
     });
     if (!res.ok) throw new Error(`http_${res.status}`);
-    return extractItems(await res.json());
-  };
+    const items = extractItems(await res.json());
+    next = { items, fetchedAt: nowMs, failedAt: 0 };
+  } catch {
+    next = { items: prev.items, fetchedAt: prev.fetchedAt, failedAt: nowMs };
+  }
+
+  const put = cache.put(
+    cacheKey,
+    new Response(JSON.stringify(next), {
+      headers: {
+        "Content-Type": "application/json; charset=utf-8",
+        "Cache-Control": `public, max-age=${ICN_STORE_TTL_SEC}`,
+      },
+    })
+  );
+  if (context && typeof context.waitUntil === "function") context.waitUntil(put.catch(() => {}));
+  return next.items;
+}
+
+/**
+ * Fetches & edge-caches the official Incheon passenger gateboard (independent dep/arr caches).
+ * Never throws; returns null only when both directions have zero retained items.
+ */
+export async function fetchIncheonOfficialGateboard(context, apiKey, nowMs = Date.now()) {
+  if (!apiKey) return null;
+  const cache = caches.default;
+  const encodedKey = apiKey.includes("%") ? apiKey : encodeURIComponent(apiKey);
+  const { fromTime, toTime } = incheonTimeWindowKst(nowMs);
+  const depUrl = `${ICN_BASE}/getPassengerDeparturesOdp?serviceKey=${encodedKey}&type=json&lang=E&from_time=${fromTime}&to_time=${toTime}`;
+  const arrUrl = `${ICN_BASE}/getPassengerArrivalsOdp?serviceKey=${encodedKey}&type=json&lang=E&from_time=${fromTime}&to_time=${toTime}`;
 
   try {
-    const [depRes, arrRes] = await Promise.allSettled([fetchOne(depUrl), fetchOne(arrUrl)]);
-    const depItems = depRes.status === "fulfilled" ? depRes.value : [];
-    const arrItems = arrRes.status === "fulfilled" ? arrRes.value : [];
-    const ok = depRes.status === "fulfilled" || arrRes.status === "fulfilled";
-    const entry = { ok, depItems, arrItems, fetchedAt: nowMs };
-    const put = cache.put(
-      cacheKey,
-      new Response(JSON.stringify(entry), {
-        headers: {
-          "Content-Type": "application/json; charset=utf-8",
-          "Cache-Control": `public, max-age=${ok ? ICN_CACHE_TTL_SEC : ICN_FAIL_TTL_SEC}`,
-        },
-      })
-    );
-    if (context && typeof context.waitUntil === "function") context.waitUntil(put.catch(() => {}));
-    return ok ? parseIncheonGateboard(depItems, arrItems, nowMs) : null;
+    const [depItems, arrItems] = await Promise.all([
+      fetchIncheonDirection(context, cache, "dep", depUrl, nowMs),
+      fetchIncheonDirection(context, cache, "arr", arrUrl, nowMs),
+    ]);
+    if (depItems.length === 0 && arrItems.length === 0) return null;
+    return parseIncheonGateboard(depItems, arrItems, nowMs);
   } catch {
     return null;
   }
