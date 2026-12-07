@@ -340,11 +340,11 @@ export class HarborMapLayer {
     this.coastlines = mapLayer(L.coastlines);
     this.landuse = mapLayer(L.landuse);
     const luRankOf = (kind: string | undefined): number =>
-      kind === "forest" || kind === "scrub" || kind === "wetland" || kind === "wood"
+      kind === "park" || kind === "grass" || kind === "recreation_ground"
         ? 0
-        : kind === "park" || kind === "grass" || kind === "recreation_ground"
-          ? 1
-          : 2;
+        : kind === "forest" || kind === "scrub" || kind === "wetland" || kind === "wood"
+          ? 2
+          : 1;
     this.landuseSorted = [...this.landuse].sort((a, b) => luRankOf(a.kind) - luRankOf(b.kind));
     this.piers = mapLayer(L.piers);
     this.breakwaters = mapLayer(L.breakwaters);
