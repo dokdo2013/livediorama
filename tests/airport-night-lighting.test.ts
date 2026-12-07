@@ -75,6 +75,8 @@ describe("airport night lighting", () => {
 
   it("draws many windows on a lit hall rather than one glowing slab", () => {
     const src = fs.readFileSync("src/renderer/airport-map-layer.ts", "utf8");
-    expect(/const panes = Math\.min\(26, Math\.max\(2, Math\.floor\(len \/ 11\)\)\)/.test(src)).toBe(true);
+    // A lit hall gets many small panes, not one glowing slab (2026-12-07: the count was raised so a
+    // long terminal reads as rooms at overview zoom).
+    expect(/const panes = Math\.min\(30, Math\.max\(3, Math\.floor\(len \/ 10\)\)\)/.test(src)).toBe(true);
   });
 });
