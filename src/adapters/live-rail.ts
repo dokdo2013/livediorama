@@ -31,6 +31,24 @@ export const LIVE_RAIL_SCENES = new Set([
   "tokyo-station",
 ]);
 
+/**
+ * Seed lineCodes (public/scenes/<scene>/data/sample-trains.json) that each scene's live feed
+ * actually reports. While the feed delivers, these corridors show live trains only; every other
+ * corridor keeps a simulated vehicle labelled "Simulated (no live feed)". docs/data-provenance.md.
+ */
+export const LIVE_RAIL_COVERAGE: Readonly<Record<string, readonly string[] | "all">> = {
+  // SBB stationboard lists every departure at Zürich HB (IC/IR/EC/ICE/TGV, S-Bahn, SZU).
+  "zurich-hb": "all",
+  // TfL arrivals for King's Cross St Pancras: tube lines only (no Eurostar/LNER/EMR/Thameslink).
+  "london-st-pancras": ["Victoria", "Piccadilly"],
+  // MTA GTFS-RT: Metro-North (both GCT levels) and subway 4/5/6/7. LIRR is not in the feed.
+  "new-york-gct": ["MNR Upper", "MNR Lower", "Lexington 456", "Line 7"],
+  // Seoul real-time subway arrivals: Line 1/4, AREX, GTX-A. KORAIL (KTX/ITX/Mugunghwa) has no feed.
+  "seoul-station": ["Line 1", "Line 4", "AREX Express", "GTX-A"],
+  // ODPT Tokyo Metro (Marunouchi). JR East / JR Central have no open real-time feed here.
+  "tokyo-station": ["Marunouchi Line"],
+};
+
 export async function fetchLiveRail(sceneId: string): Promise<LiveRailPayload | null> {
   if (!LIVE_RAIL_SCENES.has(sceneId)) return null;
   try {

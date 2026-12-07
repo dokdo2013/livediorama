@@ -62,7 +62,6 @@ MARITIME_CONFIGS = {
             {"id": "ys-reclaim", "lat": 30.6385, "lon": 122.0800, "en": "Reclamation (under construction)", "ko": "매립 공사 구역", "kind": "park"},
         ],
         # Never manufacture AIS observations for this newly enabled scene.
-        "fallbackVessels": [],
         # OSM's coastline closes the north-east reclamation as one solid block. Esri World Imagery
         # and the Sentinel-2 cloudless mosaics of 2023, 2024 and 2025 (EOX) all show open sea in its
         # north-east part and a tidal flat behind a thin causeway: the new edge follows the fill that
@@ -100,18 +99,6 @@ MARITIME_CONFIGS = {
             {"id": "sg-strait", "lat": 1.2490, "lon": 103.7900, "en": "Singapore Strait TSS", "ko": "싱가포르 해협 주항로", "kind": "channel"},
             {"id": "sg-cruise", "lat": 1.2655, "lon": 103.8210, "en": "HarbourFront Cruise Centre", "ko": "하버프론트 크루즈 터미널", "kind": "pier"},
         ],
-        "fallbackVessels": [
-            ("EVER ACE", 70, 400, 61, 103.782, 1.252, 11.4, 108, "SGSIN", "PA"),
-            ("MSC GULSUN", 70, 399, 61, 103.816, 1.246, 12.1, 286, "NLRTM", "PA"),
-            ("CMA CGM JACQUES SAADE", 70, 400, 61, 103.778, 1.268, 0.1, 122, "SGSIN", "FR"),
-            ("HMM ALGECIRAS", 70, 399, 61, 103.792, 1.266, 0.0, 122, "KRPUS", "KR"),
-            ("ONE APUS", 70, 364, 51, 103.834, 1.263, 0.2, 95, "JPTYO", "JP"),
-            ("MAERSK MC-KINNEY MOLLER", 70, 399, 59, 103.802, 1.250, 9.8, 110, "CNSHA", "DK"),
-            ("VLCC PACIFIC SPIRIT", 80, 333, 60, 103.768, 1.248, 8.6, 290, "OMDB", "SG"),
-            ("SENTOSA FERRY 01", 60, 44, 11, 103.820, 1.261, 14.2, 195, "BATAM", "SG"),
-            ("PSA TUG TITAN", 52, 32, 11, 103.788, 1.262, 6.4, 48, "SGSIN", "SG"),
-            ("BUNKER STAR 8", 80, 98, 18, 103.842, 1.255, 5.2, 240, "SGSIN", "SG"),
-        ],
     },
     "port-of-los-angeles": {
         "bbox": (33.716, -118.294, 33.770, -118.186),
@@ -124,18 +111,6 @@ MARITIME_CONFIGS = {
             {"id": "la-mainch", "lat": 33.7385, "lon": -118.2735, "en": "LA Main Channel", "ko": "LA 메인 수로", "kind": "channel"},
             {"id": "lb-pierj", "lat": 33.7345, "lon": -118.2025, "en": "Long Beach Pier J & G", "ko": "롱비치 피어 J · G", "kind": "terminal"},
             {"id": "lb-middle", "lat": 33.7520, "lon": -118.2150, "en": "Long Beach Middle Harbor", "ko": "롱비치 미들 하버", "kind": "terminal"},
-        ],
-        "fallbackVessels": [
-            ("CMA CGM MARCO POLO", 70, 396, 54, -118.248, 33.728, 0.1, 180, "USLAX", "GB"),
-            ("EVER GIVEN", 70, 400, 59, -118.268, 33.742, 6.8, 355, "USLAX", "PA"),
-            ("COSCO SHIPPING UNIVERSE", 70, 400, 58, -118.214, 33.748, 0.0, 90, "USLGB", "HK"),
-            ("HMM OSLO", 70, 399, 61, -118.228, 33.736, 8.2, 320, "USLGB", "KR"),
-            ("MAERSK EDINBURGH", 70, 366, 48, -118.254, 33.732, 0.0, 178, "USLAX", "DK"),
-            ("ONE COLUMBA", 70, 364, 51, -118.204, 33.734, 0.1, 180, "USLGB", "JP"),
-            ("PACIFIC CRUISE PRINCESS", 60, 290, 36, -118.276, 33.748, 0.0, 0, "USLAX", "BM"),
-            ("FOSS TUG SAN PEDRO", 52, 34, 12, -118.266, 33.735, 7.5, 25, "USLAX", "US"),
-            ("CATALINA EXPRESS", 60, 44, 11, -118.271, 33.722, 18.4, 195, "AVALON", "US"),
-            ("CHEVRON CALIFORNIA", 80, 248, 44, -118.234, 33.724, 9.1, 125, "USLGB", "US"),
         ],
     },
     "panama-canal": {
@@ -150,17 +125,6 @@ MARITIME_CONFIGS = {
             {"id": "pa-pedro", "lat": 9.0175, "lon": -79.6130, "en": "Pedro Miguel Locks", "ko": "페드로 미겔 갑문", "kind": "pier"},
             {"id": "pa-balboa", "lat": 8.9685, "lon": -79.5755, "en": "Pacific Approach & Balboa", "ko": "태평양 진입 수로 · 발보아", "kind": "channel"},
         ],
-        "fallbackVessels": [
-            ("COSCO SHIPPING PANAMA", 70, 300, 48, -79.5988, 8.9855, 2.4, 326, "USNYC", "MH"),
-            ("EVER LAMBENT", 70, 334, 46, -79.5912, 8.9974, 1.8, 328, "NLRTM", "TW"),
-            ("MSC ARIANE", 70, 366, 48, -79.6032, 9.0072, 5.4, 322, "USMIA", "PA"),
-            ("MAERSK ENSENADA", 70, 300, 48, -79.5842, 8.9760, 6.2, 146, "CLVAP", "SG"),
-            ("LNG PACIFIC VENTURE", 80, 292, 46, -79.6122, 9.0168, 2.1, 144, "JPTYO", "BS"),
-            ("ONE TRITON", 70, 366, 51, -79.5780, 8.9695, 7.6, 328, "USHOU", "JP"),
-            ("ACP TUG CERRO ANCON", 52, 30, 12, -79.5955, 8.9912, 5.0, 325, "CANAL", "PA"),
-            ("ACP TUG MIRAFLORES", 52, 30, 12, -79.6002, 8.9895, 4.5, 148, "CANAL", "PA"),
-            ("CARNIVAL PANAMA", 60, 293, 32, -79.5892, 8.9935, 3.1, 148, "MXCBO", "PA"),
-        ],
     },
     "hamburg-port": {
         "bbox": (53.505, 9.910, 53.552, 10.008),
@@ -173,16 +137,6 @@ MARITIME_CONFIGS = {
             {"id": "ham-elbphil", "lat": 53.5413, "lon": 9.9841, "en": "Elbphilharmonie & HafenCity", "ko": "엘프필하모니 · 하펜시티", "kind": "pier"},
             {"id": "ham-landung", "lat": 53.5458, "lon": 9.9690, "en": "Landungsbrücken Ferry Pier", "ko": "란둥스브뤼켄 여객선 부두", "kind": "pier"},
             {"id": "ham-elbe", "lat": 53.5425, "lon": 9.9480, "en": "Norderelbe Fairway", "ko": "엘베강 주항로", "kind": "channel"},
-        ],
-        "fallbackVessels": [
-            ("HAPAG-LLOYD BERLIN EXPRESS", 70, 400, 61, 9.9310, 53.5335, 0.1, 118, "DEHAM", "DE"),
-            ("HMM HAMBURG", 70, 399, 61, 9.9440, 53.5430, 8.4, 272, "NLRTM", "KR"),
-            ("MSC TESSA", 70, 400, 61, 9.9360, 53.5160, 0.0, 175, "DEHAM", "LR"),
-            ("HADAG FERRY 62", 60, 30, 8, 9.9690, 53.5445, 11.2, 265, "FINKENWERDER", "DE"),
-            ("AIDANOVA", 60, 337, 42, 9.9560, 53.5360, 0.0, 95, "DEHAM", "IT"),
-            ("BUGSIER 6 TUG", 52, 31, 11, 9.9480, 53.5390, 6.2, 310, "DEHAM", "DE"),
-            ("ELBE BARGE 14", 70, 110, 11, 9.9780, 53.5405, 7.1, 96, "MAGDEBURG", "DE"),
-            ("CMA CGM ELBE", 70, 366, 48, 9.9210, 53.5435, 9.2, 88, "DEHAM", "FR"),
         ],
     },
     "sydney-harbour": {
@@ -197,16 +151,6 @@ MARITIME_CONFIGS = {
             {"id": "syd-barangaroo", "lat": -33.8620, "lon": 151.2015, "en": "Barangaroo & Darling Harbour", "ko": "바랑가루 · 달링 하버", "kind": "pier"},
             {"id": "syd-channel", "lat": -33.8515, "lon": 151.2260, "en": "Port Jackson Main Channel", "ko": "포트 잭슨 주항로", "kind": "channel"},
         ],
-        "fallbackVessels": [
-            ("MANLY FERRY FRESHWATER", 60, 70, 13, 151.2165, -33.8542, 14.5, 42, "MANLY", "AU"),
-            ("EMERALD CLASS CATHERINE", 60, 37, 10, 151.2115, -33.8588, 16.2, 12, "TARONGA", "AU"),
-            ("RIVERCAT PARRAMATTA", 60, 38, 10, 151.2045, -33.8555, 17.8, 285, "PARRAMATTA", "AU"),
-            ("OVATION OF THE SEAS", 60, 348, 41, 151.2092, -33.8585, 0.0, 180, "AUSYD", "BS"),
-            ("SYDNEY HARBOUR TUG", 52, 30, 11, 151.2215, -33.8520, 7.2, 250, "AUSYD", "AU"),
-            ("WATSONS BAY FERRY", 60, 35, 9, 151.2280, -33.8510, 15.6, 85, "WATSONS BAY", "AU"),
-            ("DARLING HARBOUR CAT", 60, 34, 9, 151.2008, -33.8615, 11.4, 355, "BARANGAROO", "AU"),
-            ("CAPTAIN COOK CRUISER", 60, 48, 12, 151.2190, -33.8575, 8.8, 295, "CIRCULAR QUAY", "AU"),
-        ],
     },
     "hong-kong-port": {
         "bbox": (22.278, 114.112, 22.342, 114.188),
@@ -219,17 +163,6 @@ MARITIME_CONFIGS = {
             {"id": "hk-victoria", "lat": 22.2895, "lon": 114.1650, "en": "Victoria Harbour (Star Ferry)", "ko": "빅토리아 하버 · 스타페리", "kind": "channel"},
             {"id": "hk-central", "lat": 22.2868, "lon": 114.1585, "en": "Central Ferry Piers", "ko": "센트럴 페리 부두", "kind": "pier"},
             {"id": "hk-tst", "lat": 22.2938, "lon": 114.1690, "en": "Tsim Sha Tsui & Ocean Terminal", "ko": "침사추이 · 오션 터미널", "kind": "pier"},
-        ],
-        "fallbackVessels": [
-            ("OOCL HONG KONG", 70, 400, 59, 114.1235, 22.3310, 0.1, 145, "HKHKG", "HK"),
-            ("COSCO SHIPPING ARIES", 70, 400, 58, 114.1285, 22.3260, 0.0, 145, "HKHKG", "HK"),
-            ("EVER GOLDEN", 70, 400, 59, 114.1365, 22.3080, 9.8, 325, "HKHKG", "PA"),
-            ("STAR FERRY MORNING STAR", 60, 34, 9, 114.1635, 22.2902, 8.6, 22, "TST", "HK"),
-            ("STAR FERRY NIGHT STAR", 60, 34, 9, 114.1655, 22.2912, 8.4, 202, "CENTRAL", "HK"),
-            ("TURBOJET MACAU", 60, 42, 11, 114.1480, 22.2930, 28.5, 275, "MACAU", "HK"),
-            ("HMM ST PETERSBURG", 70, 399, 61, 114.1460, 22.2960, 10.4, 112, "KRPUS", "KR"),
-            ("HONG KONG SALVAGE TUG", 52, 32, 11, 114.1310, 22.3185, 6.5, 165, "HKHKG", "HK"),
-            ("AQUA LUNA JUNK", 60, 28, 8, 114.1720, 22.2900, 6.2, 280, "VICTORIA", "HK"),
         ],
     },
 }
@@ -755,39 +688,16 @@ def compile_maritime(scene_id: str):
     if "--map-only" in sys.argv:
         return
 
+    # Only real AIS observations are bundled. A quiet capture stays small (or empty) rather than
+    # being padded with invented ships and MMSIs: docs/data-provenance.md.
     vessels = fetch_live_ais(cfg["aisBbox"], scene_id)
-    if len(vessels) < 5:
-        now_iso = datetime.datetime.now(datetime.timezone.utc).isoformat()
-        for idx, (name, st, ln, bm, lon, lat, sog, hdg, dest, flag) in enumerate(cfg["fallbackVessels"]):
-            rad = math.radians(hdg)
-            dlon = math.sin(rad) * 0.004 / max(0.2, math.cos(math.radians(lat)))
-            dlat = math.cos(rad) * 0.004
-            track = [[round(lon - dlon * (1 - k / 4), 5), round(lat - dlat * (1 - k / 4), 5)] for k in range(5)]
-            vessels.append({
-                "id": f"{scene_id}-{idx+1}",
-                "mmsi": 350000000 + idx * 1117,
-                "name": name,
-                "flag": flag,
-                "shipType": st,
-                "length": ln,
-                "beam": bm,
-                "destination": dest,
-                "navStatus": 5 if sog < 0.4 else 0,
-                "lon": lon,
-                "lat": lat,
-                "sog": sog,
-                "cog": hdg,
-                "heading": hdg,
-                "seen": now_iso,
-                "track": track if sog >= 0.4 else [[lon, lat], [lon, lat]],
-            })
 
     replay_path = out_dir / "sample-replay.json"
     replay_path.write_text(json.dumps({
         "scene": scene_id,
         "recordedAt": datetime.datetime.now(datetime.timezone.utc).isoformat(),
         "weather": None,
-        "attribution": "Open Waters AIS & OpenStreetMap contributors",
+        "attribution": "Recorded AIS snapshot via Open Waters AIS (not live)" if vessels else "No recorded AIS observations bundled for this port. Vessels come from the live Open Waters AIS feed only (docs/data-provenance.md).",
         "vessels": vessels,
     }, separators=(",", ":"), ensure_ascii=False), encoding="utf-8")
     print(f"[{scene_id}] Wrote {replay_path} ({len(vessels)} vessels)")

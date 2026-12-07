@@ -137,6 +137,8 @@ export interface ScenePanelProps {
     mooredLabel: string;
     mooredCount: number;
   };
+  /** Where each drawn layer comes from (live feed, official timetable, recorded, simulated). */
+  provenance?: readonly ProvenanceRowView[];
   actions: {
     worldAtlasLabel?: string;
     tvLabel: string;
@@ -158,6 +160,31 @@ export interface ScenePanelProps {
   onOpenCollection?: () => void;
   onOpenAbout?: () => void;
   onLogVesselClick?: (vesselId: string) => void;
+}
+
+export interface ProvenanceRowView {
+  variant: StatusBadgeVariant;
+  /** Short class label, e.g. "Live" or "Simulated (no live feed)" */
+  label: string;
+  /** What the row covers and where it comes from */
+  detail: string;
+}
+
+/** Provenance list: one badge + one line per drawn layer, so live and simulated never blur. */
+export function createProvenanceList(rows: readonly ProvenanceRowView[]): HTMLUListElement {
+  const list = document.createElement("ul");
+  list.className = "ld-provenance";
+  for (const row of rows) {
+    const li = document.createElement("li");
+    li.className = "ld-provenance__row";
+    li.appendChild(createStatusBadge({ variant: row.variant, label: row.label }));
+    const detail = document.createElement("span");
+    detail.className = "ld-provenance__detail";
+    detail.textContent = row.detail;
+    li.appendChild(detail);
+    list.appendChild(li);
+  }
+  return list;
 }
 
 export function createScenePanel(props: ScenePanelProps): HTMLDivElement {
@@ -253,6 +280,10 @@ export function createScenePanel(props: ScenePanelProps): HTMLDivElement {
     createStatItem({ label: props.stats.mooredLabel, value: props.stats.mooredCount })
   );
   panel.appendChild(statsGrid);
+
+  if (props.provenance && props.provenance.length > 0) {
+    panel.appendChild(createProvenanceList(props.provenance));
+  }
 
   // Action Row (TV Mode | Spotted | Info)
   const actions = document.createElement("div");
@@ -582,6 +613,8 @@ export interface EntityInspectorCardProps {
   name: string;
   subtitle: string;
   icon: IconName;
+  /** Provenance badge under the subtitle (live / official timetable / recorded / simulated). */
+  source?: { variant: StatusBadgeVariant; label: string };
   fields: readonly EntityInspectorField[];
   following: boolean;
   labels: {
@@ -618,6 +651,12 @@ export function createEntityInspectorCard(props: EntityInspectorCardProps): HTML
   sub.textContent = props.subtitle;
   textCol.appendChild(h2);
   textCol.appendChild(sub);
+  if (props.source) {
+    const badgeRow = document.createElement("div");
+    badgeRow.className = "ld-vessel-card__source";
+    badgeRow.appendChild(createStatusBadge(props.source));
+    textCol.appendChild(badgeRow);
+  }
   ident.appendChild(textCol);
 
   header.appendChild(ident);
@@ -672,6 +711,7 @@ export interface VesselCardProps {
   destinationText: string;
   statusText: string;
   trackText: string;
+  source?: { variant: StatusBadgeVariant; label: string };
   following: boolean;
   labels: {
     speed: string;
@@ -693,6 +733,7 @@ export function createVesselCard(props: VesselCardProps): HTMLDivElement {
     name: props.name,
     subtitle: `${props.categoryLabel} · ${props.flagAndMmsi}`,
     icon: shipCategoryIcon(props.category),
+    source: props.source,
     fields: [
       { term: props.labels.speed, value: props.speedText, icon: "underway", mono: true },
       { term: props.labels.course, value: props.courseText, icon: "heading", mono: true },

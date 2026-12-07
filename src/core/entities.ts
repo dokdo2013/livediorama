@@ -81,6 +81,12 @@ export class VesselStore {
   readonly liveVessels = new Map<string, LiveVesselState>();
   replayVessels: ReplayVesselState[] = [];
   berthVessels: VesselRecord[] = [];
+  /**
+   * Live mode only: when the live AIS feed is empty or failing, show the bundled recorded
+   * snapshot (real AIS observations, labelled "recorded") instead of an empty harbour.
+   * Never mixed with live vessels: it is ignored as soon as one live vessel is tracked.
+   */
+  recordedFallback = false;
   readonly spotted = new Map<string, SpottedVessel>();
   renderList: RenderedVessel[] = [];
 
@@ -93,6 +99,7 @@ export class VesselStore {
     this.liveVessels.clear();
     this.replayVessels = [];
     this.berthVessels = [];
+    this.recordedFallback = false;
     this.spotted.clear();
     this.renderList = [];
   }
@@ -120,15 +127,20 @@ export class VesselStore {
       }
       return {
         ...v,
-        source: v.source ?? "replay",
+        // A bundled snapshot is a recording even when it was captured from a live feed.
+        source: "replay" as const,
         hasRealTrack: hasTrack && trackMeters > 100,
         trackMeters,
         phaseOffset: (index * 0.137) % 1,
       };
     });
-    for (const v of this.replayVessels) {
-      this.recordSpotted(v);
-    }
+    // Recorded vessels join the collection only once they are actually shown (Timelapse or the
+    // recorded fallback), so a live session never lists ships nobody observed live.
+  }
+
+  /** True when live mode should draw the recorded snapshot (no live vessel tracked). */
+  showsRecordedFallback(): boolean {
+    return this.recordedFallback && this.liveVessels.size === 0 && this.replayVessels.length > 0;
   }
 
   ingestLiveSnapshot(vessels: readonly VesselRecord[]): void {
@@ -217,7 +229,15 @@ export class VesselStore {
     const out: RenderedVessel[] = [];
     const aisNames = new Set<string>();
 
-    if (timeEngine.mode === "live") {
+    if (timeEngine.mode === "live" && this.showsRecordedFallback()) {
+      // Recorded snapshot, frozen where it was observed: no dead reckoning, no invented motion.
+      for (const v of this.replayVessels) {
+        if (!this.spotted.has(v.id)) this.recordSpotted(v);
+        const pos = this.projection.lonLatToWorld(v.lon, v.lat);
+        aisNames.add(normalizeVesselName(v.name));
+        out.push({ ...v, x: pos.x, y: pos.y, heading: v.heading ?? v.cog ?? 0, sog: v.sog ?? 0, wake: [] });
+      }
+    } else if (timeEngine.mode === "live") {
       const now = Date.now();
       const ease = 1 - Math.exp(-Math.min(dtSec, 0.1) * 3.0);
       for (const [id, v] of this.liveVessels.entries()) {
@@ -250,6 +270,7 @@ export class VesselStore {
     } else {
       const progress = timeEngine.replayProgress;
       for (const v of this.replayVessels) {
+        if (!this.spotted.has(v.id)) this.recordSpotted(v);
         let lon = v.lon;
         let lat = v.lat;
         let heading = v.heading ?? v.cog ?? 0;

@@ -598,8 +598,8 @@ describe("Multi-domain live scenes & CorridorEntityStore", () => {
       [126.42, 37.49, 0],
     ];
     store.setSampleFlights([
-      { id: "a1", callsign: "AAR202", aircraftType: "A359", airline: "Asiana", route: "SFO→ICN", runway: "34R", mode: "arrival", phaseOffset: 0.1, speedKt: 148, waypoints: wps },
-      { id: "a2", callsign: "TWB661", aircraftType: "A333", airline: "T'way", route: "NRT→ICN", runway: "34R", mode: "arrival", phaseOffset: 0.12, speedKt: 136, waypoints: wps },
+      { id: "a1", aircraftType: "A359", runway: "34R", mode: "arrival", phaseOffset: 0.1, speedKt: 148, waypoints: wps },
+      { id: "a2", aircraftType: "A333", runway: "34R", mode: "arrival", phaseOffset: 0.12, speedKt: 136, waypoints: wps },
     ]);
     for (const prog of [0.05, 0.25, 0.5, 0.75, 0.95]) {
       te.setProgress(prog);
@@ -1041,6 +1041,7 @@ describe("Live official rail feed fusion", () => {
     const { TimeEngine } = await import("../src/core/time-engine");
     const proj = new LocalProjection(BUSAN_NORTH_PORT_SCENE.bbox);
     const store = new CorridorEntityStore(proj);
+    store.setLiveCoverage(["IC"]);
     store.setSeeds([
       {
         domain: "rail",
