@@ -615,12 +615,17 @@ export class UrbanMapLayer {
       const fallback =
         palette.night > 0.45 ? "rgba(92, 200, 240, 0.34)" : "rgba(11, 110, 135, 0.22)";
       ctx.globalAlpha = 1;
+      // A track that runs under a building is that building's own basement: the x-ray line belongs
+      // at ground level, not across the roof above it (Grand Central review: ghost tracks drawn over
+      // the MetLife and Park Avenue blocks). Split the polyline at those spans and skip them.
       for (const tr of this.subwayTracks) {
         const c = lineColor(tr.name);
         ctx.strokeStyle = c ?? fallback;
         ctx.globalAlpha = c ? (palette.night > 0.45 ? 0.55 : 0.42) : 1;
-        this.tracePoly(ctx, tr.pts, false);
-        ctx.stroke();
+        for (const run of this.trackRunsShownAtGround(tr.pts)) {
+          this.tracePoly(ctx, run, false);
+          ctx.stroke();
+        }
       }
       ctx.globalAlpha = 1;
       ctx.restore();
@@ -1188,12 +1193,43 @@ export class UrbanMapLayer {
     ctx.lineWidth = 2.2 * invZ;
     ctx.setLineDash([7 * invZ, 6 * invZ]);
     ctx.globalAlpha = palette.night > 0.45 ? 0.75 : 0.6;
+    // Same rule as the x-ray pass: a span under a building is not drawn across its roof.
     for (const tr of this.subwayTracks) {
       ctx.strokeStyle = lineColor(tr.name) ?? (palette.night > 0.45 ? "#5cc8f0" : "#0b6e87");
-      this.tracePoly(ctx, tr.pts, false);
-      ctx.stroke();
+      for (const run of this.trackRunsShownAtGround(tr.pts)) {
+        this.tracePoly(ctx, run, false);
+        ctx.stroke();
+      }
     }
     ctx.restore();
+  }
+
+  /**
+   * The spans of an underground track that are not covered by a building, ready to stroke.
+   *
+   * An underground track is drawn as an x-ray line on the ground layer. Where the line passes under
+   * a building with height, the building's own block is painted over it later, so the line is
+   * invisible and harmless. The problem is the overhead pass and the see-through/ghost passes, which
+   * paint after the blocks: there the line landed on top of the roof (Grand Central review: ghost
+   * tracks over the MetLife block and the Park Avenue strip). Splitting the polyline here lets every
+   * caller draw only what stands in the open.
+   */
+  private trackRunsShownAtGround(pts: readonly Pt[]): Pt[][] {
+    const runs: Pt[][] = [];
+    let run: Pt[] = [];
+    const covered = (p: Pt): boolean => this.underBuilding(p[0], p[1], 6);
+    for (let i = 0; i < pts.length; i++) {
+      const p = pts[i];
+      if (covered(p)) {
+        if (run.length >= 2) runs.push(run);
+        run = [];
+        continue;
+      }
+      // Keep the last point of a covered span out, and do not start a run with a lone vertex.
+      run.push(p);
+    }
+    if (run.length >= 2) runs.push(run);
+    return runs;
   }
 
   /** True when the platform lies under a baked landmark whose roof is glazed (see-through). */
