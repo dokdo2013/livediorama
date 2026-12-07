@@ -235,6 +235,12 @@ export class HarborMapLayer {
   readonly waterPolygons: ProjectedPoly[];
   readonly coastlines: ProjectedPoly[];
   readonly landuse: ProjectedPoly[];
+  /**
+   * The same polygons painted in land-use order: ground cover, then grass and parks, then built land.
+   * OSM returns ways in file order, and an opaque bright grass polygon landing on the darker canopy
+   * left a pale sliver that read as a pane on the terrain (2026-12-07 Panama review).
+   */
+  readonly landuseSorted: ProjectedPoly[];
   readonly piers: ProjectedPoly[];
   readonly breakwaters: ProjectedPoly[];
   readonly roads: ProjectedPoly[];
@@ -333,6 +339,13 @@ export class HarborMapLayer {
     this.waterPolygons = mapLayer(L.waterPolygons);
     this.coastlines = mapLayer(L.coastlines);
     this.landuse = mapLayer(L.landuse);
+    const luRankOf = (kind: string | undefined): number =>
+      kind === "park" || kind === "grass" || kind === "recreation_ground"
+        ? 0
+        : kind === "forest" || kind === "scrub" || kind === "wetland" || kind === "wood"
+          ? 2
+          : 1;
+    this.landuseSorted = [...this.landuse].sort((a, b) => luRankOf(a.kind) - luRankOf(b.kind));
     this.piers = mapLayer(L.piers);
     this.breakwaters = mapLayer(L.breakwaters);
     this.roads = mapLayer(L.roads);
@@ -1293,7 +1306,11 @@ export class HarborMapLayer {
     // Burchardkai and Tollerort are all industrial), so an industrial area carrying quay cranes takes
     // the yard slab tone too: otherwise its paving stayed the cream land colour and the terminal had
     // no paved yard at all (2026-12-07 Hamburg review).
-    for (const lu of this.landuse) {
+    // Paint in land-use order, not in file order. OSM ways come back in an arbitrary order, so an
+    // opaque bright `grass` polygon could land on top of the darker forest canopy and its sliver of
+    // uncovered edge read as a pale strip lying on the terrain (2026-12-07 Panama review). Ground
+    // cover goes first, then parks and grass, then built land, so the darker vegetation keeps its shape.
+    for (const lu of this.landuseSorted) {
       this.tracePath(ctx, lu.pts, true);
       if (lu.kind === "park" || lu.kind === "grass" || lu.kind === "recreation_ground") {
         ctx.fillStyle = palette.park;
@@ -1309,9 +1326,12 @@ export class HarborMapLayer {
         // Mapped jungle: a canopy texture in world metres; scrub and wetland as flat tones.
         ctx.fillStyle = lu.kind === "forest" ? canopyPattern(ctx, coverTone("forest", palette.night)) : coverTone(lu.kind, palette.night);
       } else if (lu.kind === "scrub" || lu.kind === "wood") {
-        // A light tint over the ground: OSM scrub outlines are coarse and straight-edged.
+        // A light tint over the ground: OSM scrub outlines are coarse and straight-edged, so at 0.4 a
+        // single coarse polygon read as a translucent green rectangle lying on the terrain (2026-12-07
+        // Panama review, next to the top-right buildings). A quarter of that still tints without
+        // showing the polygon's edges as a plane.
         ctx.fillStyle = shade(palette.park, 0.9);
-        ctx.globalAlpha = 0.4;
+        ctx.globalAlpha = 0.16;
         ctx.fill();
         ctx.globalAlpha = 1;
         continue;
