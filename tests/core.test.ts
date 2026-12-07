@@ -767,6 +767,31 @@ describe("Sun, shadows and user view control", () => {
     expect(shadowCast(dusk).strength).toBeGreaterThan(0);
   });
 
+  it("turns a sprite's baked cast shadow with the sun instead of a fixed south-east offset", async () => {
+    const { spriteCastFor } = await import("../src/renderer/models/sprites");
+    const proj = new LocalProjection(BUSAN_NORTH_PORT_SCENE.bbox);
+    const cam = new DioramaCamera(proj.worldBounds);
+    cam.setViewport(1600, 1000);
+    cam.setView({ headingDeg: 0, tiltDeg: 45 });
+    cam.fitDefault(0, 0);
+    const at = (h: number) => {
+      const cast = shadowCast(sunPosition(Date.UTC(2026, 11, 7, h, 0), 35.056, 128.811));
+      return spriteCastFor(cast, (dx, dy) => cam.toScreenGround(dx, dy));
+    };
+    // 09:00 KST: the sun is in the south-east, so a model's shadow falls north-west.
+    const morning = at(0);
+    // 15:00 KST: the sun is in the south-west, so the shadow falls north-east: the other way in x.
+    const afternoon = at(6);
+    expect(morning && afternoon).toBeTruthy();
+    expect(morning!.dx).toBeLessThan(0);
+    expect(afternoon!.dx).toBeGreaterThan(0);
+    // Both throw the shadow north (screen-ground y is toward the viewer, i.e. south is positive).
+    expect(morning!.dy).toBeLessThan(0);
+    expect(afternoon!.dy).toBeLessThan(0);
+    // A scene with no sun (night) keeps the bake on its default key rather than a stale direction.
+    expect(spriteCastFor({ dx: 0, dy: 0 }, (dx, dy) => cam.toScreenGround(dx, dy))).toBeUndefined();
+  });
+
   it("rotates and tilts toward a target and returns to the house view", () => {
     const proj = new LocalProjection(BUSAN_NORTH_PORT_SCENE.bbox);
     const cam = new DioramaCamera(proj.worldBounds);

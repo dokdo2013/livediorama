@@ -45,7 +45,7 @@ import {
   placeLandmark,
   type PlacedLandmark,
 } from "./diorama/harbor-landmarks";
-import { quantisePpm, sharedModelSprites } from "./models/sprites";
+import { quantisePpm, sharedModelSprites, spriteCastFor } from "./models/sprites";
 import { CanalLocks } from "./diorama/canal-locks";
 import { TerrainShade, canopyPattern, coverTone, type GroundCover } from "./diorama/terrain";
 import { cablePolyline, layoutSuspension, suspenders, type SuspensionLayout, type SuspensionSpec } from "./diorama/suspension";
@@ -1985,7 +1985,8 @@ export class HarborMapLayer {
     camera: DioramaCamera,
     palette: ResolvedMapPalette,
     nowSec = 0,
-    windKt = 0
+    windKt = 0,
+    cast?: ShadowCast
   ): void {
     this.craneLabelRects = [];
     if (camera.zoom <= 0.1 || this.cranes.length === 0) return;
@@ -1994,6 +1995,9 @@ export class HarborMapLayer {
     const margin = 220 * camera.zoom + 60;
     const night = palette.night > 0.35;
     const ppm = quantisePpm(Math.min(4, Math.max(0.35, camera.zoom * 2)));
+    // The sprite's own cast shadow follows the scene sun. Rotate the world-space shadow offset into
+    // screen-ground axes once, the same way the model's heading is rotated for the bake.
+    const sunCast = spriteCastFor(cast, (dx, dy) => camera.toScreenGround(dx, dy));
 
     const order = this.cranes
       .map((cr, idx) => ({ cr, idx, depth: camera.depthOf(cr.x, cr.y) }))
@@ -2012,8 +2016,8 @@ export class HarborMapLayer {
       ) {
         continue;
       }
-      if (cr.kind === "sts") this.drawStsCrane(ctx, camera, palette, cr, idx, base, hs, ppm, night, nowSec, cranesActive);
-      else this.drawSmallCrane(ctx, camera, palette, cr, base, hs, ppm, night);
+      if (cr.kind === "sts") this.drawStsCrane(ctx, camera, palette, cr, idx, base, hs, ppm, night, nowSec, cranesActive, sunCast);
+      else this.drawSmallCrane(ctx, camera, palette, cr, base, hs, ppm, night, sunCast);
     }
     ctx.restore();
   }
@@ -2043,7 +2047,8 @@ export class HarborMapLayer {
     ppm: number,
     night: boolean,
     nowSec: number,
-    cranesActive: boolean
+    cranesActive: boolean,
+    cast?: { dx: number; dy: number; strength?: number }
   ): void {
     const spec = CRANE_SPECS[cr.size];
     const G = spec.gauge / 2;
@@ -2083,6 +2088,7 @@ export class HarborMapLayer {
       livery: key,
       night,
       nightLift: CRANE_NIGHT_LIFT,
+      cast,
     });
     const legW = Math.max(1.1, 2.4 * camera.zoom);
     if (baked) {
@@ -2181,7 +2187,8 @@ export class HarborMapLayer {
     base: { sx: number; sy: number },
     hs: number,
     ppm: number,
-    night: boolean
+    night: boolean,
+    cast?: { dx: number; dy: number; strength?: number }
   ): void {
     const k = cr.kind === "heritage" ? HERITAGE_SCALE : 1;
     const { key, colors } = this.craneColors(cr);
@@ -2196,6 +2203,7 @@ export class HarborMapLayer {
       livery: key,
       night,
       nightLift: CRANE_NIGHT_LIFT,
+      cast,
     });
     if (baked) {
       const r = baked.radius * camera.zoom;

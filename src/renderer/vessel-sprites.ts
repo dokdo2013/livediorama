@@ -1,5 +1,5 @@
 import { shipCategoryKey } from "../i18n";
-import { quantisePpm, sharedModelSprites, type SpriteResult } from "./models/sprites";
+import { quantisePpm, sharedModelSprites, spriteCastFor, type SpriteResult } from "./models/sprites";
 import { drawLampAt, lampLevel } from "./diorama/lights";
 import { MIN_SHIP_PX } from "./berth-solver";
 import { SCENE_LIGHTS } from "../design-system/scene-tokens";
@@ -134,7 +134,8 @@ function shipSprite(
   beam: number,
   camera: DioramaCamera,
   night: boolean,
-  lengthPx: number
+  lengthPx: number,
+  cast?: { dx: number; dy: number; strength?: number }
 ): SpriteResult | null {
   const sprites = sharedModelSprites();
   const seed = hashInt(String(v.mmsi || v.name || "ship"));
@@ -163,6 +164,7 @@ function shipSprite(
     livery: spec.livery,
     night,
     lit: true,
+    cast,
   });
 }
 
@@ -366,10 +368,18 @@ export class VesselRenderer {
     camera: DioramaCamera,
     vessels: readonly RenderedVessel[],
     palette: ResolvedMapPalette,
-    opts: { selectedId: string | null; hoveredId: string | null; nowSec: number }
+    opts: {
+      selectedId: string | null;
+      hoveredId: string | null;
+      nowSec: number;
+      /** Scene sun, world axes. The hull's own shadow is baked along it, so it is not fixed south-east. */
+      cast?: { dx: number; dy: number; strength?: number };
+    }
   ): void {
     const { selectedId, hoveredId, nowSec } = opts;
     this.hitTargets = [];
+    // Rotate the sun's world-space shadow offset into screen-ground axes once for the whole draw.
+    const hullCast = spriteCastFor(opts.cast, (dx, dy) => camera.toScreenGround(dx, dy));
 
     // 1. Selected vessel 6h historical track
     const selected = vessels.find((v) => v.id === selectedId);
@@ -467,7 +477,16 @@ export class VesselRenderer {
       }
 
       // Real 3D ship model stretched to the vessel's reported length and beam.
-      const ship = shipSprite(v, cat, length, beam, camera, palette.night > 0.35, scaleLen);
+      const ship = shipSprite(
+        v,
+        cat,
+        length,
+        beam,
+        camera,
+        palette.night > 0.35,
+        scaleLen,
+        hullCast
+      );
       if (ship) {
         const sz = ship.radius * 2 * (scaleLen / length);
         ctx.drawImage(ship.sprite as CanvasImageSource, -sz / 2, -sz / 2, sz, sz);

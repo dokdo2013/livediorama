@@ -3749,6 +3749,7 @@ export class LiveDioramaApp {
         selectedId: this.selectedId,
         hoveredId: this.hoveredId,
         nowSec,
+        cast,
       });
       this.blockLayer.draw(
         this.ctx,
@@ -3760,7 +3761,7 @@ export class LiveDioramaApp {
         cacheOpts
       );
       ambient?.drawSmoke(this.ctx, cam, palette, nowSec, vessels, windDir, windKt);
-      mapLayer.drawProps(this.ctx, cam, palette, nowSec, windKt ?? 0);
+      mapLayer.drawProps(this.ctx, cam, palette, nowSec, windKt ?? 0, cast);
       mapLayer.drawOverhead(this.ctx, cam, palette, nowSec, cast, () =>
         traffic?.draw(this.ctx, cam, palette, this.trafficClockSec, "deck", this.currentDemand())
       );

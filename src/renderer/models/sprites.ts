@@ -27,6 +27,13 @@ export interface SpriteRequest {
   night?: boolean;
   /** Landmarks use the static layer's sun-correct shadow instead. */
   shadow?: boolean;
+  /**
+   * Direction the model's own cast shadow falls, as a screen-ground offset per metre of height
+   * (x right, y toward the viewer on the tilted plane). Callers pass the scene sun rotated by
+   * `camera.toScreenGround(cast.dx, cast.dy)`, so a sprite baked under one sun is never reused
+   * under another. Omitted: the old fixed 0.30 / 0.22 offset.
+   */
+  cast?: { dx: number; dy: number };
   /** At night, glass glows from lit interiors (buses, trains, ships, airliners). Cars keep dark glass. */
   lit?: boolean;
   /**
@@ -67,6 +74,8 @@ uniform vec2 uRot;
 uniform vec2 uView;
 uniform float uInvRadius;
 uniform mediump float uShadow;
+/** Screen-ground offset of a model's cast shadow per metre of height (sun direction, rotated). */
+uniform vec2 uCast;
 uniform mediump float uNight;
 uniform float uLit;
 uniform float uLift;
@@ -87,7 +96,14 @@ void main() {
   if (uShadow > 0.5) { p.x += 0.0; p.z = 0.0; }
   // Model +X forward, +Y left -> screen-ground axes (x right, y toward the viewer).
   vec2 g = vec2(p.x * uRot.x + p.y * uRot.y, p.x * uRot.y - p.y * uRot.x);
-  if (uShadow > 0.5) g += vec2(0.30, 0.22) * height;
+  if (uShadow > 0.5) {
+    // Cap the throw at twice the height: the sprite radius is sized for that, and a 14-degree sun
+    // would otherwise stretch a 50 m crane's shadow 200 m across the bake.
+    vec2 sc = uCast;
+    float sl = length(sc);
+    if (sl > 2.0) sc *= 2.0 / sl;
+    g += sc * height;
+  }
   float sx = g.x;
   float sy = g.y * uView.x - p.z * uView.y;
   float near = g.y * uView.y + p.z * uView.x;
@@ -241,12 +257,47 @@ function hexToRgb(hex: string): [number, number, number] {
   return [((n >> 16) & 255) / 255, ((n >> 8) & 255) / 255, (n & 255) / 255];
 }
 
+/** Result of `spriteCastFor`: the sun's shadow offset already in screen-ground axes. */
+export interface SpriteCast {
+  dx: number;
+  dy: number;
+}
+
+/**
+ * Rotate the scene sun's world-space shadow offset (metres of shadow per metre of height, x east,
+ * y south) into the screen-ground axes a model sprite is baked in. Returns undefined when there is
+ * no sun (night) so the bake keeps its cache key clean.
+ */
+export function spriteCastFor(
+  cast: { dx: number; dy: number; strength?: number } | undefined,
+  toScreenGround: (dx: number, dy: number) => { x: number; y: number }
+): SpriteCast | undefined {
+  if (!cast) return undefined;
+  // `shadowCast` already returns strength 0 with the sun below the horizon, but only the direction
+  // reached the sprite, so cranes and ships threw a shadow at 06:00 in December with the sun still
+  // 10 deg under the horizon (2026-12-07 Busan review of this change). A zero-strength cast draws
+  // nothing.
+  if (cast.strength !== undefined && cast.strength <= 0) return undefined;
+  const v = toScreenGround(cast.dx, cast.dy);
+  if (!Number.isFinite(v.x) || !Number.isFinite(v.y)) return undefined;
+  if (v.x === 0 && v.y === 0) return undefined;
+  return { dx: v.x, dy: v.y };
+}
+
 /** Half-extent (meters) a model can cover on screen at any heading, including its cast shadow. */
-export function spriteRadius(model: LdmModel, scale: readonly [number, number, number] = [1, 1, 1]): number {
+export function spriteRadius(
+  model: LdmModel,
+  scale: readonly [number, number, number] = [1, 1, 1],
+  cast?: { dx: number; dy: number }
+): number {
   const hx = Math.max(Math.abs(model.min[0]), Math.abs(model.max[0])) * scale[0];
   const hy = Math.max(Math.abs(model.min[1]), Math.abs(model.max[1])) * scale[1];
   const hz = model.max[2] * scale[2];
-  return Math.hypot(hx, hy) + hz * 1.05 + 0.5;
+  // A low sun throws a shadow longer than the old fixed 1.05 body radii. The sprite must grow with it
+  // or the far end is clipped, but a shadow four times a model's height would also shrink every
+  // sprite's pixels-per-metre, so the baked shadow is capped at 2x (see bake()).
+  const reach = Math.max(1.05, Math.min(2, cast ? Math.hypot(cast.dx, cast.dy) : 0));
+  return Math.hypot(hx, hy) + hz * reach + 0.5;
 }
 
 /** Quantise pixels-per-meter to half-octave steps so nearby zoom levels share sprites. */
@@ -304,6 +355,7 @@ export class ModelSprites {
       Math.round(req.pitch * 50),
       req.ppm.toFixed(3),
       req.shadow === false ? "no-shadow" : "shadow",
+      req.cast ? `${req.cast.dx.toFixed(2)}/${req.cast.dy.toFixed(2)}` : "cast-default",
       req.night ? `${req.lit ? 2 : 1}.${Math.round((req.nightLift ?? 0) * 20)}` : 0,
       scale.map((s) => s.toFixed(2)).join("x"),
       req.maxPx ?? 0,
@@ -367,7 +419,7 @@ export class ModelSprites {
       gl.bindAttribLocation(program, 2, "aSlot");
       gl.linkProgram(program);
       if (!gl.getProgramParameter(program, gl.LINK_STATUS)) throw new Error(gl.getProgramInfoLog(program) ?? "link");
-      for (const u of ["uMin", "uSize", "uScale", "uRot", "uView", "uInvRadius", "uShadow", "uNight", "uLit", "uLift", "uColors", "uKinds", "uPass", "uTailBounds", "uTailSlots", "uPattern", "uTailBase", "uTailAccent"]) {
+      for (const u of ["uMin", "uSize", "uScale", "uRot", "uView", "uInvRadius", "uShadow", "uCast", "uNight", "uLit", "uLift", "uColors", "uKinds", "uPass", "uTailBounds", "uTailSlots", "uPattern", "uTailBase", "uTailAccent"]) {
         this.uniforms[u] = gl.getUniformLocation(program, u);
       }
       canvas.addEventListener("webglcontextlost", () => {
@@ -395,7 +447,7 @@ export class ModelSprites {
   ): SpriteResult | null {
     if (!this.init() || !this.gl || !this.glCanvas || !this.program) return null;
     const gl = this.gl;
-    const radius = spriteRadius(model, scale);
+    const radius = spriteRadius(model, scale, req.cast);
     let ppm = req.ppm;
     const cap = Math.min(MAX_SPRITE_PX * SUPERSAMPLE, Math.max(MAX_SPRITE_PX, req.maxPx ?? MAX_SPRITE_PX));
     if (radius * 2 * ppm > cap) ppm = cap / (radius * 2);
@@ -439,6 +491,10 @@ export class ModelSprites {
     gl.uniform3f(u.uScale, scale[0], scale[1], scale[2]);
     gl.uniform2f(u.uRot, Math.cos(angle), Math.sin(angle));
     gl.uniform2f(u.uView, req.pitch, req.lift);
+    // The model's own cast shadow follows the scene sun: the old fixed (0.30, 0.22) pointed every
+    // baked shadow south-east whatever the time, which the Busan reviews read as "shadows fall the
+    // wrong way". Callers pass the sun offset already rotated into screen-ground axes.
+    gl.uniform2f(u.uCast, req.cast?.dx ?? 0.3, req.cast?.dy ?? 0.22);
     gl.uniform1f(u.uInvRadius, 1 / radius);
     gl.uniform1f(u.uNight, req.night ? 1 : 0);
     gl.uniform1f(u.uLit, req.lit ? 1 : 0);
