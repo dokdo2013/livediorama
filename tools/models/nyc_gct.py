@@ -629,7 +629,8 @@ def build_chrysler():
         ('brick', '#e2dcc6', 'solid'),     # white glazed brick (photo #E4DFC8)
         ('band', '#5a5246', 'solid'),      # grey-black brick bands and corner stripes (photo #524A39)
         ('steel', '#c3c8cb', 'solid'),     # Nirosta stainless crown, spire, eagles (photo highlight #B8BCB8)
-        ('glass', '#2f3a44', 'glass'),     # windows, triangular crown windows
+        ('glass', '#2f3a44', 'glass'),     # windows
+        ('crownWin', '#f0d79a', 'light'),  # triangular crown windows: lit every night in reality
         ('roof', '#9a958a', 'solid'),
     ])
     fp = _ccw(_offset(_ccw(CHRYSLER_FOOTPRINT), 0.35))
@@ -719,7 +720,9 @@ def build_chrysler():
                     t = rr * math.cos(aa)
                     z = zs + rr * math.sin(aa)
                     pts.append((tc[0] + nx * off + tx * t, tc[1] + ny * off + ty * t, z))
-                _face(m, 'glass', pts, (nx, ny, 0))
+                # The crown's triangular windows are the signature night image of this block:
+                # they are on a 'light' slot so they glow after dark (2026-12-07 review).
+                _face(m, 'crownWin', pts, (nx, ny, 0))
 
     # --- spire: 185 ft, 8 ft square at the base ------------------------------------------------------
     m.cyl('steel', (c[0], c[1], CHR_SPIRE_BASE), (c[0], c[1], CHRYSLER_HEIGHT), 1.73, 0.05, seg=4, smooth=False)
