@@ -109,6 +109,22 @@ red tops; apartments now stand behind PNC. Findings and what was done:
   the north-east industrial estate (OSM has few buildings there), DGT yard aisles, Jinudo colour,
   yard floodlighting at night, the reclamation south of DGT's yard.
 
+## Full-scene review round 4 (PR #92 preview, e752505)
+
+Same eight captures and crops. Overall **7/10** (land 7, cranes 7.5, yards 6.5, terrain 7, buildings 5,
+vessels 7, labels 7.5, night 5). Gone: crane over a deckhouse (EDISON clear, PRESIDENT JQ ADAMS about
+12 px clear), the PNIT ships logged at the west terminal, HJNC paint like PNC, BCT paint like HJNC.
+Still open:
+
+- Shadows fall south (global sun model, all scenes; not changed here).
+- DGT yard reads as one slab without aisles; the quay steps back into water south of the yard and the
+  reclamation and islet south-west of DGT are sea (OSM coastline).
+- Jinudo green (ESA WorldCover classes), the north-east industrial estate empty (few OSM buildings),
+  a paving seam where BCT meets BNCT, the fairway dashes ending at the BCT quay wall, no cranes on
+  HJNC's east third, dark yards at night, no ships at HJNC, BCT and DGT (berth feed).
+- Reviewer note left as is: PNIT's crop reads pink-red lattice with a blue house roof, which may be
+  the pink containers below; PNIT keeps its photo-based white and red.
+
 ## Attempts audit (2026-12-07)
 
 - 전체 after: 4.5 (후속 작업 전 운영 재검수) ([PR #61](https://github.com/dokdo2013/livediorama/pull/61)). 기존 부분점수나 과거 점수를 새 전체 점수로 바꾸지 않았습니다.
