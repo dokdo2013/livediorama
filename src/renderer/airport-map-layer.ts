@@ -1067,11 +1067,17 @@ export class AirportMapLayer {
       // samples at SFO/ICN/DXB/LHR average #939E90-#A4A799, with R≈G≈B.
       apron: m("#D2D0C8", "#253044"),
       apronEdge: m("#B4B2A9", "#34445C"),
-      asphalt: m("#66686A", "#1A2433"),
-      shoulder: m("#7F807E", "#222E40"),
-      parking: m("#8A8B88", "#1E2838"),
-      taxiLine: m("#F5C518", "#7A6A34"),
-      paint: m("#FBF7F0", "#5E6A7E"),
+      // Night pavement is the largest surface in the frame: at #1A2433 / #222E40 / #1E2838 it still
+      // averaged brighter than the terminal band and drew the eye away from the building
+      // (2026-12-07 Dubai review, measured: bottom third mean 53.4 vs terminal 52.3). Dropped a
+      // further step so the terminal is the bright thing at night.
+      asphalt: m("#66686A", "#141B28"),
+      shoulder: m("#7F807E", "#181F2C"),
+      parking: m("#8A8B88", "#161D29"),
+      // Taxiway paint was the brightest thing in the night frame — brighter than the terminal —
+      // so the eye went to the roads instead of the building (2026-12-07 Dubai review).
+      taxiLine: m("#F5C518", "#4A4230"),
+      paint: m("#FBF7F0", "#3A4454"),
       boxFill: m("#FFEBE0", "#3A3540"),
       boxEdge: m("#F0452E", "#8C3A34"),
       // Terminal roofs are light silver-grey metal in imagery (Esri samples #B0BAB3-#C8CCC5 at
@@ -1222,12 +1228,24 @@ export class AirportMapLayer {
       // 6. Airport access roads
       ctx.lineCap = "round";
       ctx.lineJoin = "round";
+      // Night access roads keep the scene palette's warm dusk road, which measured brighter than the
+      // terminal itself and made the road loops the brightest thing on an airport night frame
+      // (2026-12-07 Dubai review). Darkened toward the airfield asphalt so the building reads first.
+      const roadNight = t.k > 0.45;
+      // Casing for every road first, then the surface for every road: drawing both per segment left
+      // an outline around each overlapping run, so the loops read as bundled tubes rather than one
+      // paved surface (2026-12-07 review).
       for (const r of this.roads) {
         this.tracePoly(ctx, r, false);
-        ctx.strokeStyle = palette.roadCasing;
+        ctx.strokeStyle = roadNight ? shade(palette.roadCasing, 0.5) : palette.roadCasing;
         ctx.lineWidth = 18;
         ctx.stroke();
-        ctx.strokeStyle = palette.roadMajor;
+      }
+      for (const r of this.roads) {
+        this.tracePoly(ctx, r, false);
+        // Land just above the surrounding ground: a darker road read as a black groove cut into the
+        // ground rather than night pavement (2026-12-07 review of the first darkening pass).
+        ctx.strokeStyle = roadNight ? shade(palette.roadMajor, 0.46) : palette.roadMajor;
         ctx.lineWidth = 13.5;
         ctx.stroke();
       }
@@ -2213,9 +2231,11 @@ export class AirportMapLayer {
       if (p.sx < -80 || p.sx > camera.viewportW + 80 || p.sy < -80 || p.sy > camera.viewportH + 80) {
         continue;
       }
-      const rad = Math.max(20, Math.min(55, 85 * camera.zoom));
+      const rad = Math.max(26, Math.min(72, 105 * camera.zoom));
       const g = ctx.createRadialGradient(p.sx, p.sy, 2, p.sx, p.sy, rad);
-      g.addColorStop(0, `rgba(255, 224, 152, ${(0.20 * nightGlow).toFixed(3)})`);
+      // 2026-12-07 review: "the apron has no lit pools at all" — the pool was 0.20 alpha at a small
+      // radius, invisible on the dark slab next to bright taxiway paint.
+      g.addColorStop(0, `rgba(255, 220, 150, ${(0.34 * nightGlow).toFixed(3)})`);
       g.addColorStop(1, "rgba(255, 224, 152, 0)");
       ctx.fillStyle = g;
       ctx.beginPath();
@@ -2679,17 +2699,33 @@ export class AirportMapLayer {
       // preview showed a 0.42 wash only reaching about (135,116,57) on a dark wall, which still reads
       // as unlit, so the band is stronger and gets window panes like the glazed halls.
       if (!b.glass && b.isTerminal && night > 0.22 && len >= 10) {
-        band(0.15, 0.58, `rgba(255, 222, 166, ${(0.34 + 0.4 * night).toFixed(3)})`);
-        const panes = Math.min(20, Math.max(2, Math.floor(len / 13)));
-        ctx.fillStyle = `rgba(255, 240, 205, ${(0.62 * night).toFixed(2)})`;
+        // A faint wash just outside the front wall, so the building spills light onto the apron
+        // instead of ending in a hard trim line (2026-12-07 review: "no glow on the facade or the
+        // ground around it").
+        ctx.save();
+        ctx.globalAlpha = 0.5 * night;
+        ctx.strokeStyle = "rgba(255, 206, 140, 0.5)";
+        ctx.lineWidth = Math.max(4, 14 * camera.zoom);
+        ctx.lineJoin = "round";
+        ctx.beginPath();
+        ctx.moveTo(a[0] + ux * 0.3, a[1] + uy * 0.3);
+        ctx.lineTo(c[0] + ux * 0.3, c[1] + uy * 0.3);
+        ctx.stroke();
+        ctx.restore();
+        // 2026-12-07 Dubai night review: "the only windows are a broken strip of pale grey-white
+        // cells, cool grey-blue, not amber". The band was too narrow and too cool to read as a lit
+        // terminal, so it is wider, warmer, and much stronger on the wall behind it.
+        band(0.10, 0.66, `rgba(255, 205, 132, ${(0.52 + 0.42 * night).toFixed(3)})`);
+        const panes = Math.min(24, Math.max(3, Math.floor(len / 11)));
+        ctx.fillStyle = `rgba(255, 206, 134, ${(0.92 * night).toFixed(2)})`;
         for (let k = 0; k < panes; k++) {
-          const f0 = 0.17 + (0.39 * k) / panes;
-          const f1 = 0.17 + (0.39 * (k + 1)) / panes - 0.014;
+          const f0 = 0.14 + (0.5 * k) / panes;
+          const f1 = 0.14 + (0.5 * (k + 1)) / panes - 0.012;
           ctx.beginPath();
-          ctx.moveTo(a[0] + ex * f0 + ux * 0.22, a[1] + ey * f0 + uy * 0.22);
-          ctx.lineTo(a[0] + ex * f1 + ux * 0.22, a[1] + ey * f1 + uy * 0.22);
-          ctx.lineTo(a[0] + ex * f1 + ux * 0.52, a[1] + ey * f1 + uy * 0.52);
-          ctx.lineTo(a[0] + ex * f0 + ux * 0.52, a[1] + ey * f0 + uy * 0.52);
+          ctx.moveTo(a[0] + ex * f0 + ux * 0.16, a[1] + ey * f0 + uy * 0.16);
+          ctx.lineTo(a[0] + ex * f1 + ux * 0.16, a[1] + ey * f1 + uy * 0.16);
+          ctx.lineTo(a[0] + ex * f1 + ux * 0.62, a[1] + ey * f1 + uy * 0.62);
+          ctx.lineTo(a[0] + ex * f0 + ux * 0.62, a[1] + ey * f0 + uy * 0.62);
           ctx.closePath();
           ctx.fill();
         }
@@ -2700,9 +2736,9 @@ export class AirportMapLayer {
         // Lit concourse glazing at night: a warm wash plus windows one by one, so a long hall reads
         // as lit rooms rather than one glowing slab.
         if (night > 0.22 && len >= 14) {
-          band(0.16, 0.58, `rgba(255, 220, 160, ${(0.34 * night).toFixed(2)})`);
-          const panes = Math.min(26, Math.max(2, Math.floor(len / 11)));
-          ctx.fillStyle = `rgba(255, 238, 198, ${(0.55 * night).toFixed(2)})`;
+          band(0.14, 0.62, `rgba(255, 206, 140, ${(0.46 * night).toFixed(2)})`);
+          const panes = Math.min(30, Math.max(3, Math.floor(len / 10)));
+          ctx.fillStyle = `rgba(255, 214, 150, ${(0.85 * night).toFixed(2)})`;
           for (let k = 0; k < panes; k++) {
             const f0 = 0.18 + (0.38 * k) / panes;
             const f1 = 0.18 + (0.38 * (k + 1)) / panes - 0.012;
