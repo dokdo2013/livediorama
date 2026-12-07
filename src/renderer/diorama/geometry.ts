@@ -126,13 +126,19 @@ export interface HeightHints {
 const LEVEL_M = 3.3;
 
 /**
+ * Ceiling for a surveyed height. Only guards against a bad OSM value: the tallest mapped tower
+ * inside a scene is the International Commerce Centre in Hong Kong at 484 m.
+ */
+const MAX_SURVEYED_H = 560;
+
+/**
  * Building height in meters. Uses surveyed values when the map data carries
  * them (height, levels); otherwise a stable estimate from building type and
  * footprint so the skyline is plausible rather than flat.
  */
 export function estimateBuildingHeight(hints: HeightHints, areaM2: number, seedX: number, seedY: number): number {
-  if (hints.height && hints.height > 1) return Math.min(hints.height, 420);
-  if (hints.levels && hints.levels > 0) return Math.min(hints.levels * LEVEL_M + 2, 420);
+  if (hints.height && hints.height > 1) return Math.min(hints.height, MAX_SURVEYED_H);
+  if (hints.levels && hints.levels > 0) return Math.min(hints.levels * LEVEL_M + 2, MAX_SURVEYED_H);
   const r = hash01(seedX, seedY);
   const kind = (hints.kind ?? "yes").toLowerCase();
   switch (kind) {
