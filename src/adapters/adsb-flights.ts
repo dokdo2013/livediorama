@@ -105,7 +105,37 @@ export interface AircraftRecord {
   runway?: string;
 }
 
+/**
+ * One airframe the cached FlightAware board shows parked at a gate. Mirrors the
+ * server schema in functions/api/_gateboard.js exactly: every leg field is
+ * nullable because the board's route table does not always carry it.
+ */
+export interface GateboardAircraft {
+  ident: string;
+  iata: string | null;
+  operator: string | null;
+  registration: string | null;
+  aircraftType: string | null;
+  terminal: string | null;
+  gate: string;
+  since: string;
+  until: string;
+  status: string | null;
+}
+
+/** `gateboard` on /api/flights: cached board occupancy, never an extra API request. */
+export interface Gateboard {
+  airport: string;
+  /** "flightaware" when a cached board was read, "none" when nothing is cached. */
+  source: string;
+  boardAgeSec?: number;
+  parked: GateboardAircraft[];
+  /** Parked legs before the per-airframe and per-gate dedupe. */
+  matches?: number;
+}
+
 export interface LiveFlightsPayload {
+  gateboard?: Gateboard | null;
   recordedAt: string;
   sourcesOk?: string[];
   sourcesErr?: Record<string, string>;

@@ -179,6 +179,8 @@ export class LiveDioramaApp {
   private readonly corridorStore: CorridorEntityStore;
   private readonly corridorRenderer = new CorridorSpriteRenderer();
   private readonly aviationStore: AviationEntityStore;
+  /** True once a /api/flights answer has been read for this scene (a missing board is then evidence). */
+  private gateboardPolled = false;
   private readonly aircraftRenderer = new AircraftSpriteRenderer();
   private readonly atmosphere = new AtmosphereLayer();
   private readonly feed = new HarborEventFeed();
@@ -580,6 +582,7 @@ export class LiveDioramaApp {
           : null;
 
         this.airportMapLayer = new AirportMapLayer(airportData, this.projection);
+        this.gateboardPolled = false;
         this.levels = null;
         this.traffic = null;
         this.ambient = null;
@@ -804,6 +807,9 @@ export class LiveDioramaApp {
     if (!this.isAviationScene()) return;
     const data = await fetchLiveFlights(this.scene.id);
     if (token !== this.sceneLoadToken) return;
+    // Live parks from the cached board only: no decorative airframe beside live data.
+    this.airportMapLayer?.setGateboard(data?.gateboard, { live: this.timeEngine.mode !== "replay" });
+    this.gateboardPolled = true;
     if (data && data.aircraft.length > 0) {
       const wasLive = this.liveAvailable;
       this.liveAvailable = true;
@@ -1019,6 +1025,17 @@ export class LiveDioramaApp {
       else if (this.aviationStore.liveCount > 0) row("live", t("provLiveAdsbDetail"));
       else if (this.aviationStore.showsSimulated("live")) row("simulated", t("provSimAircraftDetail"));
       else row("none", t("provNoAircraftDetail"));
+      // Parking provenance is separate from the airborne feed: the apron is
+      // boarded from the cached FlightAware board, or deliberately left empty.
+      const parking = this.airportMapLayer?.parkingSummary();
+      // Only row this once the board has actually been read: before the first
+      // answer there is nothing truthful to say about the apron.
+      if (parking && parking.authority === "board" && this.gateboardPolled) {
+        const board = this.airportMapLayer?.currentGateboard;
+        if (parking.docked.length > 0) row("live", t("provGateboardParkedDetail", { n: parking.docked.length }));
+        else if (board && board.parked.length > 0) row("none", t("provGateboardUnmatchedDetail", { n: board.parked.length }));
+        else row("none", t("provGateboardNoneDetail"));
+      }
       return rows;
     } else {
       const list = this.corridorStore.renderList;
@@ -1475,6 +1492,8 @@ export class LiveDioramaApp {
       },
       onModeChange: (mode) => {
         this.timeEngine.setMode(mode);
+        // Replay keeps the decorative plan; live parks only what the board lists.
+        this.airportMapLayer?.setLiveParking(mode !== "replay");
         if (mode === "replay" && this.isMaritimeScene()) this.feed.pushSystem("logFallbackNotice");
         if (mode === "live" && !this.liveAvailable) {
           if (this.isMaritimeScene()) void this.pollLiveAis(this.sceneLoadToken);
@@ -2856,6 +2875,7 @@ export class LiveDioramaApp {
           this.camera.headingDeg.toFixed(1),
           this.camera.tiltDeg.toFixed(1),
           airport.parkedModelsReady ? "m" : "f",
+          airport.gateboardKey,
           airport.landmarkModelsReady ? "lm" : "lf",
         ].join("|");
         this.staticLayer.draw(this.ctx, this.camera, this.dpr, staticKey, nowMs, (bakeCtx, bakeCamera) =>
