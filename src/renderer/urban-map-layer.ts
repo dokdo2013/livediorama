@@ -2,6 +2,7 @@ import { LocalProjection } from "../core/projection";
 import type { DioramaCamera } from "../core/camera";
 import type { ResolvedMapPalette } from "./palette";
 import { pickLocale } from "../i18n";
+import { dodgeLabelFromRects, type LabelObstacle } from "./corridor-sprites";
 import {
   centroid,
   pointInScreenPrism,
@@ -88,6 +89,21 @@ export interface UrbanMapData {
     signals?: UrbanSignalFeature[];
     busStops?: UrbanSignalFeature[];
   };
+}
+
+/** Exact convex canopy/chip intersection in screen space (separating axes). */
+function chipTouchesPolygon(c: LabelCandidate, poly: Pt[]): boolean {
+  const rect: Pt[] = [[c.px-c.width/2,c.py-c.height/2], [c.px+c.width/2,c.py-c.height/2],
+    [c.px+c.width/2,c.py+c.height/2], [c.px-c.width/2,c.py+c.height/2]];
+  const axes: Pt[] = [[1,0],[0,1]];
+  for (let i=0;i<poly.length;i++) {
+    const a=poly[i], b=poly[(i+1)%poly.length];
+    if (a[0] !== b[0] || a[1] !== b[1]) axes.push([a[1]-b[1],b[0]-a[0]]);
+  }
+  return axes.every(([x,y]) => {
+    const a=poly.map((p)=>p[0]*x+p[1]*y), b=rect.map((p)=>p[0]*x+p[1]*y);
+    return Math.max(...a) > Math.min(...b) && Math.max(...b) > Math.min(...a);
+  });
 }
 
 interface ProjectedPoly {
@@ -833,33 +849,105 @@ export class UrbanMapLayer {
     }
   }
 
-  /**
-   * Platform number badges. Drawn with the overhead layer, after the over-track roofs and train
-   * sheds, so a shed roof never hides the number of the platform under it.
-   */
-  private drawPlatformBadges(ctx: CanvasRenderingContext2D, camera: DioramaCamera): void {
-    if (this.domain !== "rail" || camera.zoom < 0.55) return;
-    const numbered = (pf: ProjectedPoly): boolean => /^\d/.test(pf.ref ?? "") || /^\d/.test(pf.name ?? "");
+  // Placement is static for a camera/HUD bake. Dynamic train chips already avoid the
+  // published landmark rectangles; publishing badges there gives both layers one owner.
+  private labelBakeKey = "";
+  private badgeLabels: LabelCandidate[] = [];
+  private stationLabels: LabelCandidate[] = [];
+  private labelBakeCount = 0;
+  private badgeRoofIntersections = 0;
+  private badgeAttempts = { candidates: 0, roofRejected: 0, collisionRejected: 0, unsafeRejected: 0 };
+
+  get labelPlacementStats() {
+    return { bakes: this.labelBakeCount, badges: this.badgeLabels.length, roofIntersections: this.badgeRoofIntersections, ...this.badgeAttempts };
+  }
+
+  private placePlatformBadges(
+    ctx: CanvasRenderingContext2D, camera: DioramaCamera,
+    obstacles: readonly LabelObstacle[], occupied: readonly LabelCandidate[]
+  ): LabelCandidate[] {
+    if (this.domain !== "rail" || camera.zoom < 0.55) return [];
+    this.badgeAttempts = { candidates: 0, roofRejected: 0, collisionRejected: 0, unsafeRejected: 0 };
+    const platforms = this.platforms.filter((pf) => pf.closed && /^\d/.test(pf.ref || pf.name));
+    // Main island platforms first, ties by number. Keep every mapped platform eligible.
+    platforms.sort((a, b) => Math.abs(signedArea(b.pts)) - Math.abs(signedArea(a.pts)) ||
+      (a.ref || a.name).localeCompare(b.ref || b.name, undefined, { numeric: true }));
+    const result: LabelCandidate[] = [];
+    ctx.font = '700 10px "IBM Plex Sans", sans-serif';
     const shed = this.buildings.some((b) => b.hallRoof);
-    const badgeH = shed ? 8 : 6;
+    const roofs = shed ? [] : platforms.map((pf) => {
+      const [cx, cy] = centroid(pf.pts);
+      return pf.pts.map(([x, y]) => {
+        const p = camera.worldToScreen(x + (cx - x) * 0.06, y + (cy - y) * 0.06, 6 + (pf.elev ?? 0));
+        return [p.sx, p.sy] as Pt;
+      });
+    });
+    for (const [i, pf] of platforms.entries()) {
+      const [cx, cy] = centroid(pf.pts);
+      // Longest polygon edge defines the platform axis, not a screen-space nudge
+      // which could move a number onto the neighbouring track or a glazed roof.
+      let ux = 0, uy = 1, longest = 0;
+      for (let j = 0; j < pf.pts.length; j++) {
+        const a = pf.pts[j], b = pf.pts[(j + 1) % pf.pts.length];
+        const d = Math.hypot(b[0] - a[0], b[1] - a[1]);
+        if (d > longest) { longest = d; ux = (b[0] - a[0]) / d; uy = (b[1] - a[1]) / d; }
+      }
+      const ts = pf.pts.map(([x, y]) => (x - cx) * ux + (y - cy) * uy);
+      const ends = [Math.min(...ts) + 4, Math.max(...ts) - 4];
+      ends.sort((a, b) => camera.worldToScreen(cx + b * ux, cy + b * uy).sy -
+        camera.worldToScreen(cx + a * ux, cy + a * uy).sy);
+      const text = (pf.ref || pf.name).split(";").map(Number).sort((a, b) => a - b).join("·");
+      const width = ctx.measureText(text).width + 10;
+      let placed = false;
+      // Pass one scans the whole centreline from both ends. Only then try
+      // the adjacent platform-end floor apron, never the canopy top.
+      const slots: Array<{ t: number; side: number; apron?: boolean }> = [];
+      for (let step = 0; step <= Math.max(...ts) - Math.min(...ts); step += 12) {
+        for (const end of ends) {
+          const t = end - Math.sign(end) * step;
+          if (Math.sign(t) === Math.sign(end)) slots.push({ t, side: 0 });
+        }
+      }
+      for (const distance of [4, 8, 12]) for (const end of ends) {
+        slots.push({ t: end + Math.sign(end) * distance, side: 0, apron: true });
+        for (const side of [-4, 4, -8, 8])
+          slots.push({ t: end + Math.sign(end) * distance, side });
+      }
+      for (const distance of [4, 8, 12, 16, 20, 24]) for (const end of ends)
+        for (const side of [-1, 1]) slots.push({ t: end, side: side * distance, apron: true });
+      for (const slot of slots) {
+        if (placed) break;
+        {
+          const { t, side } = slot;
+          const x = cx + t * ux - side * uy, y = cy + t * uy + side * ux;
+          if (!side && !slot.apron && !pointInPolygon(x, y, pf.pts)) continue;
+          this.badgeAttempts.candidates++;
+          const p = camera.worldToScreen(x, y, pf.elev ?? 0);
+          if (shed && this.buildings.some((b) => b.hallRoof && pointInPolygon(x, y, b.pts))) continue;
+          const chip: LabelCandidate = { id: `platform-${i}`, text, px: p.sx, py: p.sy,
+            width, height: 16, priority: 600, isSelected: false };
+          const safe = dodgeLabelFromRects(chip, obstacles, camera.viewportW, camera.viewportH);
+          // A floor sign cannot be shifted off its platform to clear the HUD.
+          if (!safe || safe.px !== chip.px || safe.py !== chip.py) { this.badgeAttempts.unsafeRejected++; continue; }
+          if (roofs.some((roof) => chipTouchesPolygon(chip, roof))) { this.badgeAttempts.roofRejected++; continue; }
+          const all = [...occupied, ...result, chip];
+          if (resolveNonOverlappingLabels(all, 3).length !== all.length) { this.badgeAttempts.collisionRejected++; continue; }
+          result.push(chip); placed = true; break;
+        }
+      }
+    }
+    this.badgeRoofIntersections = result.filter((c) => roofs.some((roof) => chipTouchesPolygon(c, roof))).length;
+    return result;
+  }
+
+  private drawBadgeLabels(ctx: CanvasRenderingContext2D): void {
     ctx.save();
     ctx.font = '700 10px "IBM Plex Sans", sans-serif';
-    ctx.textAlign = "center";
-    ctx.textBaseline = "middle";
-    for (const pf of this.platforms) {
-      if (!pf.closed || !numbered(pf)) continue;
-      const [cx, cy] = centroid(pf.pts);
-      const p = camera.worldToScreen(cx, cy, badgeH + (pf.elev ?? 0));
-      if (p.sx < 0 || p.sx > camera.viewportW || p.sy < 0 || p.sy > camera.viewportH) continue;
-      const label = pf.ref || pf.name;
-      const text = label.split(";").map(Number).sort((a, b) => a - b).join("·");
-      const w = ctx.measureText(text).width + 10;
-      ctx.fillStyle = "#0E4DA4";
-      ctx.beginPath();
-      ctx.roundRect(p.sx - w / 2, p.sy - 8, w, 16, 4);
-      ctx.fill();
-      ctx.fillStyle = "#ffffff";
-      ctx.fillText(text, p.sx, p.sy + 0.5);
+    ctx.textAlign = "center"; ctx.textBaseline = "middle";
+    for (const chip of this.badgeLabels) {
+      ctx.fillStyle = "#0E4DA4"; ctx.beginPath();
+      ctx.roundRect(chip.px - chip.width / 2, chip.py - 8, chip.width, 16, 4); ctx.fill();
+      ctx.fillStyle = "#ffffff"; ctx.fillText(chip.text, chip.px, chip.py + 0.5);
     }
     ctx.restore();
   }
@@ -868,9 +956,10 @@ export class UrbanMapLayer {
   drawOverhead(
     ctx: CanvasRenderingContext2D,
     camera: DioramaCamera,
-    palette: ResolvedMapPalette
+    palette: ResolvedMapPalette,
+    obstacles: readonly LabelObstacle[] = [],
+    staticKey = ""
   ): void {
-    this.drawPlatformBadges(ctx, camera);
     // Elevated bridges / skygardens lifted in 2.5D
     if (this.bridges.length > 0) {
       const up = camera.upVector();
@@ -982,48 +1071,63 @@ export class UrbanMapLayer {
 
     // Landmark labels
     if (camera.zoom < 0.16) {
+      this.labelBakeKey = "";
       this.landmarkLabelRects = [];
       return;
     }
-    const candidates: LabelCandidate[] = [];
+    const bakeKey = JSON.stringify([staticKey, camera.x, camera.y, camera.zoom, camera.headingDeg,
+      camera.tiltDeg, camera.viewportW, camera.viewportH, obstacles, pickLocale("en", "ko")]);
     ctx.save();
-    ctx.font = '600 11px "IBM Plex Sans", "IBM Plex Sans KR", sans-serif';
-    for (const lm of this.landmarks) {
-      // The baked old-station mesh is much taller than the 18 m label lift used elsewhere.
-      // Lift the label clear of the dome and lantern so it does not hide them.
-      const deck = this.buildings.find((b) => b.busDeck && pointInPolygon(lm.x, lm.y, b.pts));
-      const lift =
-        lm.id === "culture-station-284"
-          ? SEOUL284.height + 14
-          : deck
-            ? deck.height + 12
-            : Math.max(this.labelLiftAt(lm.x, lm.y), this.vehicleLift(lm.x, lm.y) + 12);
-      const p = camera.worldToScreen(lm.x, lm.y, lift);
-      if (p.sx < 40 || p.sx > camera.viewportW - 40 || p.sy < 40 || p.sy > camera.viewportH - 40) {
-        continue;
+    if (bakeKey !== this.labelBakeKey) {
+      const candidates: LabelCandidate[] = [];
+      ctx.font = '600 11px "IBM Plex Sans", "IBM Plex Sans KR", sans-serif';
+      for (const lm of this.landmarks) {
+        // The baked old-station mesh is much taller than the 18 m label lift used elsewhere.
+        // Lift the label clear of the dome and lantern so it does not hide them.
+        const deck = this.buildings.find((b) => b.busDeck && pointInPolygon(lm.x, lm.y, b.pts));
+        const lift =
+          lm.id === "culture-station-284"
+            ? SEOUL284.height + 14
+            : deck
+              ? deck.height + 12
+              : Math.max(this.labelLiftAt(lm.x, lm.y), this.vehicleLift(lm.x, lm.y) + 12);
+        const p = camera.worldToScreen(lm.x, lm.y, lift);
+        if (p.sx < 40 || p.sx > camera.viewportW - 40 || p.sy < 40 || p.sy > camera.viewportH - 40) {
+          continue;
+        }
+        // A below-ground station (its name carries the floor, "(B2)") is marked as such, so its chip
+        // over the street does not read as a building on the surface.
+        const below = /\(B\d\)/.test(lm.en);
+        const text = (below ? "▼ " : "") + pickLocale(lm.en, lm.ko);
+        const tw = ctx.measureText(text).width + 14;
+        candidates.push({
+          id: lm.id,
+          text,
+          px: p.sx,
+          py: p.sy,
+          width: tw,
+          height: 19,
+          priority: lm.kind === "station" || lm.kind === "terminal" ? 500 : 300,
+          isSelected: false,
+        });
       }
-      // A below-ground station (its name carries the floor, "(B2)") is marked as such, so its chip
-      // over the street does not read as a building on the surface.
-      const below = /\(B\d\)/.test(lm.en);
-      const text = (below ? "▼ " : "") + pickLocale(lm.en, lm.ko);
-      const tw = ctx.measureText(text).width + 14;
-      candidates.push({
-        id: lm.id,
-        text,
-        px: p.sx,
-        py: p.sy,
-        width: tw,
-        height: 19,
-        priority: lm.kind === "station" || lm.kind === "terminal" ? 500 : 300,
-        isSelected: false,
-      });
-    }
 
-    const placed = resolveNonOverlappingLabels(candidates, 8);
-    this.landmarkLabelRects = placed.map((l) => ({ x1: l.x1, y1: l.y1, x2: l.x2, y2: l.y2 }));
+      const safe = candidates.map((c) => dodgeLabelFromRects(c, obstacles, camera.viewportW, camera.viewportH))
+        .filter((c): c is LabelCandidate => c !== null);
+      this.stationLabels = resolveNonOverlappingLabels(safe, 8);
+      this.badgeLabels = this.placePlatformBadges(ctx, camera, obstacles, this.stationLabels);
+      this.landmarkLabelRects = [...this.stationLabels, ...this.badgeLabels].map((l) => ({
+        x1: l.px - l.width / 2 - 3, y1: l.py - l.height / 2 - 3,
+        x2: l.px + l.width / 2 + 3, y2: l.py + l.height / 2 + 3,
+      }));
+      this.labelBakeKey = bakeKey;
+      this.labelBakeCount++;
+    }
+    this.drawBadgeLabels(ctx);
+    ctx.font = '600 11px "IBM Plex Sans", "IBM Plex Sans KR", sans-serif';
     ctx.textAlign = "center";
     ctx.textBaseline = "middle";
-    for (const lbl of placed) {
+    for (const lbl of this.stationLabels) {
       ctx.fillStyle =
         palette.night > 0.45 ? "rgba(14, 24, 38, 0.84)" : "rgba(251, 248, 241, 0.88)";
       ctx.beginPath();
