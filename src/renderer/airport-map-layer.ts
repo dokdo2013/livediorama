@@ -3,7 +3,7 @@ export type { AirportLiveryProfile } from "./diorama/airline-liveries";
 import { LocalProjection } from "../core/projection";
 import type { RenderedAircraft } from "../core/aviation-entities";
 import type { Gateboard, GateboardAircraft } from "../adapters/adsb-flights";
-import { gateboardSignature, matchGateAircraft, isHeavyAircraft } from "./diorama/gateboard";
+import { gateboardSignature, isHeavyAircraft, matchGateAircraft, parkingCacheKey } from "./diorama/gateboard";
 import { aircraftModel, getAirlineLivery } from "./aircraft-sprites";
 import type { DioramaCamera } from "../core/camera";
 import type { ResolvedMapPalette } from "./palette";
@@ -486,7 +486,7 @@ export class AirportMapLayer {
    * ever drawn next to live data.
    */
   private parkingAuthority: "merged" | "board" = "merged";
-  gateboardKey = gateboardSignature(null);
+  gateboardKey = parkingCacheKey("merged", null);
   private parkedStands: ParkedGateStand[];
   private groundOccupied: Pt[][];
   private readonly groundObstacles: Pt[][];
@@ -715,7 +715,7 @@ export class AirportMapLayer {
   setGateboard(board: Gateboard | null | undefined, opts: { live?: boolean } = {}): void {
     const next = board && Array.isArray(board.parked) ? board : null;
     const authority = opts.live ? "board" : "merged";
-    const key = `${authority}|${gateboardSignature(next)}`;
+    const key = parkingCacheKey(authority, next);
     if (key === this.gateboardKey) return;
     this.gateboard = next;
     this.parkingAuthority = authority;
