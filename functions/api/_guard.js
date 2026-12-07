@@ -26,7 +26,7 @@ const ipHits = new Map();
  * - ferryFeed: Transport for NSW GTFS-RT ferry vehicle positions merged into AIS
  */
 export const SCENE_ALLOWLIST = {
-  "shanghai-yangshan": { domain: "maritime", lat: 30.635, lon: 122.050, aisBbox: "30.570,121.960,30.700,122.155", weather: "ZSPD" },
+  "shanghai-yangshan": { domain: "maritime", lat: 30.635, lon: 122.050, aisBbox: "30.570,121.960,30.700,122.155", weather: "ZSPD", tomtom: false },
   "busan-north-port": { domain: "maritime", lat: 35.102, lon: 129.055, aisBbox: "35.055,129.015,35.135,129.135", weather: "RKPK", tomtom: false, itsBbox: "129.025,35.090,129.075,35.125", krFreeFlowKmh: 55 },
   "busan-new-port": { domain: "maritime", lat: 35.068, lon: 128.815, aisBbox: "34.965,128.75,35.105,128.89", weather: "RKPK", berths: true, tomtom: false, itsBbox: "128.780,35.060,128.860,35.110", krFreeFlowKmh: 60 },
   "seoul-station": { domain: "rail", lat: 37.5547, lon: 126.9707, weather: "RKSS", railFeed: "seoul-metro", tomtom: false, seoulLinks: ["1010002900", "1010003000", "1020022900", "1020023000"], krFreeFlowKmh: 45 },
