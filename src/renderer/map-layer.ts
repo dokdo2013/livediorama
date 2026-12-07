@@ -2443,10 +2443,15 @@ export class HarborMapLayer {
       }
 
       const label = pickLocale(lm.en, lm.ko);
+      // Natural places (islands, channels, parks) stay as plain halo text: a pill would make a
+      // headland look as important as a terminal (Busan New Port overview review).
+      const pill = camera.zoom < 0.2 && lm.kind !== "island" && lm.kind !== "channel" && lm.kind !== "park";
       const fontSize = lm.kind === "bridge" || lm.kind === "island" ? 12 : 11;
       ctx.font = `600 ${fontSize}px "IBM Plex Sans", "IBM Plex Sans KR", sans-serif`;
       const tw = ctx.measureText(label).width;
-      const box: [number, number, number, number] = [sx - tw / 2 - 4, sy - 8, sx + tw / 2 + 4, sy + 8];
+      // Pills need a little more room than plain text, so neighbouring terminals keep a visible gap.
+      const halfW = tw / 2 + (pill ? 8 : 4);
+      const box: [number, number, number, number] = [sx - halfW, sy - 8, sx + halfW, sy + 8];
       const overlaps = placedBoxes.some(
         (b) => box[0] < b[2] && box[2] > b[0] && box[1] < b[3] && box[3] > b[1]
       );
@@ -2463,7 +2468,7 @@ export class HarborMapLayer {
       // alone does not separate a terminal name from rows of coloured containers (Busan New Port
       // overview review). A soft pill behind the text keeps it legible there; close up the map is
       // calm enough to leave the plain halo.
-      if (camera.zoom < 0.2) {
+      if (pill) {
         const pad = 4;
         ctx.save();
         ctx.globalAlpha = 0.82;
