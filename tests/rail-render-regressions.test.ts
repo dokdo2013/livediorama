@@ -41,42 +41,30 @@ describe("Vehicles standing inside a building are drawn before it", () => {
     expect(layer.underBuilding(p.x, p.y)).toBe(true);
   });
 
-  it("reports a bus standing behind the terminal as occluded at every bay", () => {
+  it("stops every coach at an OSM boarding bay in the open yard, never inside a terminal", () => {
+    // The boarding bays (승차홈) are the covered platform nodes along the slab's east face and the
+    // north wing's south face (OSM platform ways 1206220496/1206220497), and the Honam stops on the
+    // west face of Central City. The yards in front of them are open: Esri imagery shows the coaches
+    // there. The old seeds stood behind the north wing, so every bus at a bay was hidden by it.
     const map = loadMap("seoul-express-bus");
     const proj = project(map);
     const layer = new UrbanMapLayer(map, proj);
-    const camera = new DioramaCamera({
-      minX: 0,
-      maxX: 4000,
-      minY: 0,
-      maxY: 4000,
-      width: 4000,
-      height: 4000,
-    });
-    camera.setViewport(1280, 800);
-    // Scene house view for the Seoul bus terminal (heading 344-ish, 45 degrees).
-    camera.setView({ headingDeg: 344, tiltDeg: 45 });
-    const c = proj.lonLatToWorld(
-      (map.bbox.minLon + map.bbox.maxLon) / 2,
-      (map.bbox.minLat + map.bbox.maxLat) / 2
-    );
-    camera.fitDefault(c.x, c.y, 0.88, 1.48);
-
-    const store = new CorridorEntityStore(proj);
     const seeds = JSON.parse(
       fs.readFileSync(`${ROOT}/public/scenes/seoul-express-bus/data/sample-buses.json`, "utf8")
-    ) as { buses: never[] };
-    store.setSeeds(seeds.buses);
-    const hidden = new Set<string>();
-    for (let t = 0; t < 40; t++) {
-      store.update({ mode: "replay", replayProgress: t / 40 } as never);
-      for (const v of store.renderList) {
-        if (layer.hiddenByBuildings(camera, v.x, v.y)) hidden.add(v.id);
-      }
+    ) as { buses: Array<{ track: [number, number][]; stopRatio: number; bay: string }> };
+    expect(seeds.buses.length).toBeGreaterThanOrEqual(16);
+    for (const bus of seeds.buses) {
+      const pts = bus.track.map(([lon, lat]) => proj.lonLatToWorld(lon, lat));
+      const cum = [0];
+      for (let i = 1; i < pts.length; i++) cum.push(cum[i - 1] + Math.hypot(pts[i].x - pts[i - 1].x, pts[i].y - pts[i - 1].y));
+      const target = bus.stopRatio * cum[cum.length - 1];
+      let k = 0;
+      while (k + 1 < cum.length - 1 && cum[k + 1] < target) k++;
+      const t = (target - cum[k]) / (cum[k + 1] - cum[k] || 1);
+      const x = pts[k].x + (pts[k + 1].x - pts[k].x) * t;
+      const y = pts[k].y + (pts[k + 1].y - pts[k].y) * t;
+      expect(layer.underBuilding(x, y), bus.bay).toBe(false);
     }
-    // Every one of the 16 bays must be covered at some point in its cycle: a bus standing in a
-    // terminal bay is behind the terminal, so it may not be painted over the roof.
-    expect(hidden.size).toBe(seeds.buses.length);
   });
 
   it("leaves open road and open platform unsheltered", () => {

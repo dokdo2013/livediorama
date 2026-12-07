@@ -933,7 +933,41 @@ export class AirportMapLayer {
       ink: m("#24292F", "#0A1019"),
       bridgeTop: m("#DCDDDC", "#5A7396"),
       bridgeSide: m("#949494", "#3A4C66"),
+      // Second roof finish for a scene's satellite halls (ICN Concourse), else the main roof.
+      concourseRoof: m("#FCECDC", "#3A5270"),
+      concourseBand: m("#E3CFBA", "#31465F"),
+      ...this.sceneSurface(m),
     };
+  }
+
+  /**
+   * Scene surface finishes read off Esri imagery (docs/fidelity/incheon-airport.md,
+   * docs/fidelity/sfo-control-tower.md). Other airports keep the shared house tones.
+   */
+  private sceneSurface(
+    m: (day: string, night: string) => string
+  ): Partial<Record<"apron" | "apronEdge" | "roof" | "roofBand" | "panel" | "skylight" | "concourseRoof" | "concourseBand", string>> {
+    if (this.sceneId === "incheon-airport") {
+      return {
+        // Concrete apron, light beige (#d2c6aa in the imagery, toned toward the house greys).
+        apron: m("#D5CDB8", "#253044"),
+        apronEdge: m("#BDB49E", "#34445C"),
+        // T1 and T2: blue-grey metal roof (#9ca6b8, panels #7c8698 to #c8d0dc) with a mint glazed
+        // rim (#8ccfc0) along the airside arc.
+        roof: m("#A7AFBD", "#3A4C64"),
+        roofBand: m("#8CCFC0", "#35605E"),
+        panel: m("#8C96A8", "#2C3A4E"),
+        skylight: m("#C8D0DC", "#C7A266"),
+        // Concourse: pale mint roof (#c4d6cf, edges #9fbcb0).
+        concourseRoof: m("#C4D6CF", "#3A5458"),
+        concourseBand: m("#9FBCB0", "#2F4A4E"),
+      };
+    }
+    if (this.sceneId === "san-francisco-airport") {
+      // Light grey concrete aprons (imagery), not the warm house apron.
+      return { apron: m("#D3D1CB", "#253044"), apronEdge: m("#B9B7B0", "#34445C") };
+    }
+    return {};
   }
 
   drawStatic(
@@ -1648,6 +1682,42 @@ export class AirportMapLayer {
   }
 
   /** Aircraft parked at the gates as real 3D models (screen space, call after the static layer). */
+  /**
+   * Animated apron GSE vehicles. Painted with the parked aircraft, before the baked building layer,
+   * so a terminal standing in front covers them: drawn after it they landed on the T1/T2 roofs.
+   */
+  drawGroundVehicles(ctx: CanvasRenderingContext2D, camera: DioramaCamera, nowSec: number): void {
+    if (camera.zoom >= 0.16) {
+      ctx.save();
+      for (const gse of this.gseLoops) {
+        const pt = this.sampleLoop(gse.pts, (nowSec * gse.speed + gse.phase) % 1);
+        const p = camera.worldToScreen(pt.x, pt.y, 1.5);
+        if (p.sx < -20 || p.sx > camera.viewportW + 20 || p.sy < -20 || p.sy > camera.viewportH + 20) {
+          continue;
+        }
+        ctx.save();
+        ctx.translate(p.sx, p.sy);
+        ctx.rotate(pt.angRad + camera.rotation);
+        const len = Math.max(4.5, Math.min(9.5, 11 * camera.zoom));
+        const wid = Math.max(2.4, Math.min(4.6, 5 * camera.zoom));
+        ctx.fillStyle = gse.color;
+        ctx.beginPath();
+        ctx.roundRect(-len / 2, -wid / 2, len, wid, 1);
+        ctx.fill();
+        // Blinking amber GSE roof beacon
+        if (Math.sin(nowSec * 8 + gse.phase * 20) > 0.25) {
+          ctx.fillStyle = "#FFC83D";
+          ctx.beginPath();
+          ctx.arc(0, 0, Math.max(1.2, wid * 0.45), 0, Math.PI * 2);
+          ctx.fill();
+        }
+        ctx.restore();
+      }
+      ctx.restore();
+    }
+
+  }
+
   drawParkedModels(ctx: CanvasRenderingContext2D, camera: DioramaCamera, palette: ResolvedMapPalette): void {
     if (!this.parkedModelsReady) return;
     const sprites = sharedModelSprites();
@@ -1819,36 +1889,6 @@ export class AirportMapLayer {
     nowSec: number
   ): void {
     const nightGlow = Math.max(palette.night, palette.dusk * 0.72);
-
-    // 1. Animated Apron GSE vehicles (day & night)
-    if (camera.zoom >= 0.16) {
-      ctx.save();
-      for (const gse of this.gseLoops) {
-        const pt = this.sampleLoop(gse.pts, (nowSec * gse.speed + gse.phase) % 1);
-        const p = camera.worldToScreen(pt.x, pt.y, 1.5);
-        if (p.sx < -20 || p.sx > camera.viewportW + 20 || p.sy < -20 || p.sy > camera.viewportH + 20) {
-          continue;
-        }
-        ctx.save();
-        ctx.translate(p.sx, p.sy);
-        ctx.rotate(pt.angRad + camera.rotation);
-        const len = Math.max(4.5, Math.min(9.5, 11 * camera.zoom));
-        const wid = Math.max(2.4, Math.min(4.6, 5 * camera.zoom));
-        ctx.fillStyle = gse.color;
-        ctx.beginPath();
-        ctx.roundRect(-len / 2, -wid / 2, len, wid, 1);
-        ctx.fill();
-        // Blinking amber GSE roof beacon
-        if (Math.sin(nowSec * 8 + gse.phase * 20) > 0.25) {
-          ctx.fillStyle = "#FFC83D";
-          ctx.beginPath();
-          ctx.arc(0, 0, Math.max(1.2, wid * 0.45), 0, Math.PI * 2);
-          ctx.fill();
-        }
-        ctx.restore();
-      }
-      ctx.restore();
-    }
 
     if (nightGlow < 0.1) return;
 
@@ -2350,8 +2390,11 @@ export class AirportMapLayer {
       ctx.closePath();
     };
     roofPath();
+    const concourse = /concourse/i.test(b.name);
     ctx.fillStyle = b.glass
-      ? t.roof
+      ? concourse
+        ? t.concourseRoof
+        : t.roof
       : b.isTerminal
         ? t.plainRoof
         : shade(palette.buildingRoof, 0.92 + b.seed * 0.14);
@@ -2361,7 +2404,7 @@ export class AirportMapLayer {
       // Parapet: a darker band just inside the roof edge
       ctx.save();
       ctx.clip();
-      ctx.strokeStyle = b.glass ? t.roofBand : shade(t.plainRoof, 0.9);
+      ctx.strokeStyle = b.glass ? (concourse ? t.concourseBand : t.roofBand) : shade(t.plainRoof, 0.9);
       ctx.lineWidth = Math.min(7, Math.max(3.2, 2.4 * px));
       roofPath();
       ctx.stroke();

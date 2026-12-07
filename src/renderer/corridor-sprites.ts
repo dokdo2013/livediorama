@@ -407,7 +407,10 @@ export class CorridorSpriteRenderer {
     const modelPpm = quantisePpm(Math.min(12, Math.max(2, camera.zoom * 2 * stretch)));
 
     ctx.save();
-    ctx.globalAlpha = isUnderground ? (isSelected || isHovered ? 0.9 : 0.62) : 1;
+    // An underground train is an x-ray under the street: at 0.62 it read as a train running on the
+    // road above (Seoul Station Line 1 / AREX under the bus transfer centre), so it stays a ghost
+    // until it is picked or the levels view pulls it out.
+    ctx.globalAlpha = isUnderground ? (isSelected || isHovered ? 0.9 : 0.3) : 1;
 
     // Draw tail-to-head so front locomotive cleanly overlaps cars behind it
     for (let i = v.carSegments.length - 1; i >= 0; i--) {
