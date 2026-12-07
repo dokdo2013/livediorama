@@ -1234,10 +1234,10 @@ export class AirportMapLayer {
       const roadNight = t.k > 0.45;
       for (const r of this.roads) {
         this.tracePoly(ctx, r, false);
-        ctx.strokeStyle = roadNight ? shade(palette.roadCasing, 0.42) : palette.roadCasing;
+        ctx.strokeStyle = roadNight ? shade(palette.roadCasing, 0.5) : palette.roadCasing;
         ctx.lineWidth = 18;
         ctx.stroke();
-        ctx.strokeStyle = roadNight ? shade(palette.roadMajor, 0.34) : palette.roadMajor;
+        ctx.strokeStyle = roadNight ? shade(palette.roadMajor, 0.46) : palette.roadMajor;
         ctx.lineWidth = 13.5;
         ctx.stroke();
       }
