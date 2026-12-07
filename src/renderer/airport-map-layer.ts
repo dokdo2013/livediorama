@@ -1232,11 +1232,19 @@ export class AirportMapLayer {
       // terminal itself and made the road loops the brightest thing on an airport night frame
       // (2026-12-07 Dubai review). Darkened toward the airfield asphalt so the building reads first.
       const roadNight = t.k > 0.45;
+      // Casing for every road first, then the surface for every road: drawing both per segment left
+      // an outline around each overlapping run, so the loops read as bundled tubes rather than one
+      // paved surface (2026-12-07 review).
       for (const r of this.roads) {
         this.tracePoly(ctx, r, false);
         ctx.strokeStyle = roadNight ? shade(palette.roadCasing, 0.5) : palette.roadCasing;
         ctx.lineWidth = 18;
         ctx.stroke();
+      }
+      for (const r of this.roads) {
+        this.tracePoly(ctx, r, false);
+        // Land just above the surrounding ground: a darker road read as a black groove cut into the
+        // ground rather than night pavement (2026-12-07 review of the first darkening pass).
         ctx.strokeStyle = roadNight ? shade(palette.roadMajor, 0.46) : palette.roadMajor;
         ctx.lineWidth = 13.5;
         ctx.stroke();
