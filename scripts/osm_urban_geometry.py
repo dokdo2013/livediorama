@@ -318,6 +318,81 @@ def assemble_multipolygon(members, ways, nodes, eps=0.000018):
     )
 
 
+def clip_ring_to_bbox(pts, bbox):
+    """Sutherland-Hodgman clip of a closed lon/lat ring to the scene bbox (S, W, N, E).
+
+    A canal or river area mapped as one long multipolygon runs far outside a scene; dropping the
+    outside vertices would draw chords across the map, so the ring is clipped instead.
+    """
+    S, W, N, E = bbox
+    ring = [tuple(p) for p in pts]
+    if len(ring) > 1 and ring[0] == ring[-1]:
+        ring = ring[:-1]
+    edges = (
+        (lambda p: p[0] >= W, lambda a, b: _cut_x(a, b, W)),
+        (lambda p: p[0] <= E, lambda a, b: _cut_x(a, b, E)),
+        (lambda p: p[1] >= S, lambda a, b: _cut_y(a, b, S)),
+        (lambda p: p[1] <= N, lambda a, b: _cut_y(a, b, N)),
+    )
+    for inside, cut in edges:
+        out = []
+        for i, cur in enumerate(ring):
+            prev = ring[i - 1]
+            if inside(cur):
+                if not inside(prev):
+                    out.append(cut(prev, cur))
+                out.append(cur)
+            elif inside(prev):
+                out.append(cut(prev, cur))
+        ring = out
+        if not ring:
+            return []
+    ring = [[round(x, 6), round(y, 6)] for x, y in ring]
+    return ring + [ring[0]] if len(ring) >= 3 else []
+
+
+def _cut_x(a, b, x):
+    t = (x - a[0]) / (b[0] - a[0])
+    return (x, a[1] + (b[1] - a[1]) * t)
+
+
+def _cut_y(a, b, y):
+    t = (y - a[1]) / (b[1] - a[1])
+    return (a[0] + (b[0] - a[0]) * t, y)
+
+
+def water_relation_polygons(relations, ways, nodes, bbox, eps=0.000025, log=print):
+    """`natural=water` / `waterway=riverbank` multipolygon relations as water polygons.
+
+    The outer rings are clipped to the scene bbox; inner rings (lock islands, moored-boat
+    pontoons mapped as islands) become holes. Relations that cannot be assembled are skipped
+    and reported, never closed by guesswork.
+    """
+    out = []
+    for rid, (members, tags) in relations.items():
+        if tags.get("type") != "multipolygon":
+            continue
+        if tags.get("natural") != "water" and tags.get("waterway") != "riverbank":
+            continue
+        try:
+            outers, inners = assemble_multipolygon(members, ways, nodes, eps)
+        except RingError as exc:
+            log(f"  water relation {rid} skipped: {exc}")
+            continue
+        for outer in outers:
+            ring = clip_ring_to_bbox(outer["pts"], bbox)
+            if len(ring) < 4:
+                continue
+            holes = [h["pts"] for h in inners if point_in_ring(*centroid_ll(h["pts"]), ring)]
+            item = {"pts": ring, "closed": True, "osm": f"relation/{rid}"}
+            if tags.get("name"):
+                item["name"] = tags["name"]
+            if holes:
+                item["holes"] = holes
+            out.append(item)
+    return out
+
+
 # --------------------------------------------------------------------------------------
 # Tags
 # --------------------------------------------------------------------------------------

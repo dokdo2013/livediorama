@@ -30,7 +30,7 @@ import { UrbanMapLayer, type UrbanMapData } from "../renderer/urban-map-layer";
 import { AirportMapLayer, type AirportMapData } from "../renderer/airport-map-layer";
 import { StaticLayerCache } from "../renderer/diorama/static-cache";
 import { AmbientTraffic } from "../renderer/diorama/traffic";
-import { StationLevels } from "../renderer/diorama/levels";
+import { StationLevels, levelsOnLoad } from "../renderer/diorama/levels";
 import { getRegionStyle } from "../regions";
 import { trafficDemand } from "../core/traffic-demand";
 import { sceneOverlay, SCENE_TYPE } from "../design-system/scene-tokens";
@@ -648,6 +648,10 @@ export class LiveDioramaApp {
                 }))
             )
           : null;
+        if (this.levels && levelsOnLoad(this.scene.stationLevels?.openOnLoad)) {
+          this.levels.openPreview();
+          this.toggleLevelsButtonState();
+        }
         this.corridorStore.setSeeds(seeds);
         this.corridorStore.setLiveCoverage(LIVE_RAIL_COVERAGE[this.scene.id] ?? []);
         this.busTemplates = this.scene.domain === "transit" ? seeds : [];

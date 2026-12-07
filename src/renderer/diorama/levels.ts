@@ -33,6 +33,24 @@ export interface StationLevelDef {
 export interface StationLevelsConfig {
   hub: { lon: number; lat: number; radiusM: number };
   levels: StationLevelDef[];
+  /**
+   * Open the levels view as a light preview when the scene loads. For a station whose every track
+   * is underground (Grand Central: all Metro-North, subway and LIRR tracks are mapped tunnel=yes or
+   * layer<0), the plain surface view has no train in it at all. The preview uses a lighter veil so
+   * the city stays readable; the first toggle, tab or step turns it into the normal levels view.
+   */
+  openOnLoad?: boolean;
+}
+
+/**
+ * Whether the station levels open on load: the scene's own default, overridden by `?levels=1`
+ * (open) or `?levels=0` (closed) for links and captures.
+ */
+export function levelsOnLoad(sceneDefault: boolean | undefined, search = typeof window !== "undefined" ? window.location.search : ""): boolean {
+  const v = new URLSearchParams(search).get("levels");
+  if (v === "1") return true;
+  if (v === "0") return false;
+  return Boolean(sceneDefault);
 }
 
 export interface LevelTrackInput {
@@ -123,6 +141,8 @@ export class StationLevels {
   target = 0;
   selectedId: string | null = null;
   tabs: LevelTab[] = [];
+  /** Opened on load (see StationLevelsConfig.openOnLoad): lighter veil until the user takes over. */
+  preview = false;
 
   constructor(
     config: StationLevelsConfig,
@@ -234,19 +254,28 @@ export class StationLevels {
     return this.t > 0.02;
   }
 
+  /** Open as the light on-load preview. */
+  openPreview(): void {
+    this.preview = true;
+    this.target = 1;
+  }
+
   toggle(): void {
+    this.preview = false;
     this.target = this.target > 0.5 ? 0 : 1;
     if (this.target === 0) this.selectedId = null;
   }
 
   /** Select a level (opens the levels view); selecting the current one clears the selection. */
   select(id: string | null): void {
+    this.preview = false;
     this.selectedId = id !== null && this.selectedId === id ? null : id;
     if (id !== null) this.target = 1;
   }
 
   /** Step to the next / previous level in the stack (top to bottom). */
   step(dir: 1 | -1): StationLevelDef | null {
+    this.preview = false;
     const order = [...this.levels].sort((a, b) => b.def.z - a.def.z);
     const i = order.findIndex((l) => l.def.id === this.selectedId);
     const next = order[Math.max(0, Math.min(order.length - 1, i < 0 ? (dir > 0 ? 0 : order.length - 1) : i + dir))];
@@ -335,7 +364,8 @@ export class StationLevels {
     const dark = palette.night > 0.45;
     const ui = sceneOverlay(palette.night, palette.dusk);
     ctx.save();
-    ctx.fillStyle = dark ? `rgba(4, 10, 18, ${0.5 * t})` : `rgba(20, 30, 44, ${0.42 * t})`;
+    const veil = this.preview ? 0.4 : 1;
+    ctx.fillStyle = dark ? `rgba(4, 10, 18, ${0.5 * t * veil})` : `rgba(20, 30, 44, ${0.42 * t * veil})`;
     ctx.fillRect(0, 0, camera.viewportW, camera.viewportH);
 
     const drawers = this.levels.filter((l) => l.drawer > 0 && l.slab.length === 4).sort((a, b) => a.drawer - b.drawer);

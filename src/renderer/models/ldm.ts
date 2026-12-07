@@ -7,7 +7,8 @@
  * Model axes: +X forward, +Y left, +Z up, meters. z = 0 is the ground (or waterline).
  */
 
-export type SlotKind = "solid" | "glass" | "light" | "dark";
+/** `clear` = translucent roof glazing (drawn in a blended pass, see sprites.ts). */
+export type SlotKind = "solid" | "glass" | "light" | "dark" | "clear";
 
 export interface LdmSlot {
   name: string;
@@ -78,6 +79,11 @@ export class ModelLibrary {
         .finally(() => this.pending.delete(name));
     }
     return null;
+  }
+
+  /** True once the model has arrived or failed for good (no download pending). */
+  settled(name: string): boolean {
+    return this.models.has(name);
   }
 
   /** Start downloading a set of models ahead of first use. */

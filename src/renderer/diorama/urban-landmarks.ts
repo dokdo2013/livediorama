@@ -1,0 +1,167 @@
+/**
+ * Baked architectural landmarks that replace one mapped OSM building in an urban or rail scene.
+ *
+ * Each record names the OSM outline it replaces and the placement of the mesh built by a script in
+ * tools/models/ (same local axes as the script's FOOTPRINT constant):
+ *   origin = mean of the outline's unique vertices, +X = `axis` in the scene's ground axes
+ *   (x east, y south), +Y = left of +X seen from above, z = 0 on the ground.
+ * When the mesh replaces an outline, every other mapped building whose centre falls inside that
+ * outline (its `building:part` volumes, shops mapped inside a concourse) is hidden as well, so the
+ * part extrusions do not poke through the mesh. Evidence for every model is in docs/fidelity/.
+ */
+import { SEOUL284, SEOUL284_MODEL, isSeoul284Footprint, type LandmarkPlacement } from "./seoul284";
+
+export interface UrbanLandmarkMesh extends LandmarkPlacement {
+  /** Model file in public/models (without .ldm). */
+  model: string;
+  /** Scene id whose map carries the outline. */
+  scene: string;
+  /** True for the OSM building this mesh replaces. */
+  matches: (building: { name?: string; nameKo?: string }) => boolean;
+  /** Inspector line under the building name. */
+  detail: [en: string, ko: string];
+  /**
+   * The roof is glazed ("clear" slots): trains under it stay visible, so their chips are not
+   * hidden as if a solid roof covered them.
+   */
+  seeThrough?: boolean;
+  /** Glass glows at night (floodlit heritage building or lit offices). */
+  lit?: boolean;
+}
+
+const byName =
+  (...names: string[]) =>
+  (b: { name?: string; nameKo?: string }): boolean => {
+    const n = (b.name ?? "").trim();
+    return names.includes(n);
+  };
+
+export const SEOUL284_MESH: UrbanLandmarkMesh = {
+  ...SEOUL284,
+  model: SEOUL284_MODEL,
+  scene: "seoul-station",
+  matches: isSeoul284Footprint,
+  detail: [
+    "red brick above a stone ground floor, central dome (approximate)",
+    "1층 석조 위 붉은 벽돌, 중앙 돔 (근사)",
+  ],
+  lit: true,
+};
+
+/**
+ * Placements below come from `python3 tools/models/footprint.py <scene> "<OSM name>"` on the
+ * committed scene map; the model scripts use the same numbers (see their ANCHOR / AXIS constants).
+ */
+/** St Pancras: Barlow shed (1868) and the 2007 flat-roofed extension. tools/models/london_stp.py */
+export const STP_SHED_MESH: UrbanLandmarkMesh = {
+  model: "landmark-ldn-stp-shed",
+  scene: "london-st-pancras",
+  anchor: { lon: -0.1262844, lat: 51.5313033 },
+  axis: { east: -0.4226182617406992, south: -0.90630778703665 },
+  height: 35.9,
+  matches: byName("St Pancras International Station"),
+  detail: [
+    "Barlow train shed: 73.2 m span, 30.5 m to the apex above the tracks, glazed roof",
+    "발로 트레인 셰드: 경간 73.2 m, 선로 위 30.5 m, 유리 지붕",
+  ],
+  seeThrough: true,
+  lit: true,
+};
+
+/** St Pancras Renaissance Hotel (Midland Grand Hotel, 1873). tools/models/london_stp.py */
+export const MIDLAND_GRAND_MESH: UrbanLandmarkMesh = {
+  model: "landmark-ldn-midland-grand",
+  scene: "london-st-pancras",
+  anchor: { lon: -0.1258608, lat: 51.5298196 },
+  axis: { east: -0.4226182617406992, south: -0.90630778703665 },
+  height: 76,
+  matches: byName("St Pancras Renaissance London Hotel"),
+  detail: [
+    "red brick Gothic Revival, clock tower 76 m (eaves and roof heights approximate)",
+    "붉은 벽돌 고딕 리바이벌, 시계탑 76 m (처마·지붕 높이 근사)",
+  ],
+  lit: true,
+};
+
+/** King's Cross: Cubitt's twin vaults (1852) and the 2012 western concourse. tools/models/london_stp.py */
+export const KINGS_CROSS_MESH: UrbanLandmarkMesh = {
+  model: "landmark-ldn-kings-cross",
+  scene: "london-st-pancras",
+  anchor: { lon: -0.1239308, lat: 51.5318336 },
+  axis: { east: 0.03489949670250097, south: -0.9993908270190958 },
+  height: 34,
+  matches: byName("London King's Cross Railway Station"),
+  detail: [
+    "twin arched train sheds, 34 m clock tower, semicircular diagrid concourse (2012)",
+    "쌍둥이 아치 셰드, 34 m 시계탑, 반원형 다이아그리드 콘코스(2012)",
+  ],
+  seeThrough: true,
+  lit: true,
+};
+
+/** Grand Central Terminal headhouse (1913). tools/models/nyc_gct.py */
+export const GCT_MESH: UrbanLandmarkMesh = {
+  model: "landmark-nyc-gct",
+  scene: "new-york-gct",
+  anchor: { lon: -73.977334, lat: 40.752574 },
+  axis: { east: 0.8746197071393959, south: 0.484809620246337 },
+  height: 45.8,
+  matches: byName("Grand Central Terminal"),
+  detail: [
+    "Beaux-Arts headhouse: three arched windows, clock and Glory of Commerce on 42nd Street, copper roof",
+    "보자르 양식 본관: 42번가 정면 아치 창 3개·시계·조각상군, 구리 지붕",
+  ],
+  lit: true,
+};
+
+/** MetLife Building (former Pan Am Building, 1963). tools/models/nyc_gct.py */
+export const METLIFE_MESH: UrbanLandmarkMesh = {
+  model: "landmark-nyc-metlife",
+  scene: "new-york-gct",
+  anchor: { lon: -73.976775, lat: 40.7533475 },
+  axis: { east: 0.48480962024633706, south: -0.8746197071393957 },
+  height: 246,
+  matches: byName("MetLife Building"),
+  detail: ["elongated octagonal slab, 59 floors, 246 m", "길쭉한 팔각 판상 타워, 59층, 246 m"],
+  lit: true,
+};
+
+/** Chrysler Building (1930). tools/models/nyc_gct.py */
+export const CHRYSLER_MESH: UrbanLandmarkMesh = {
+  model: "landmark-nyc-chrysler",
+  scene: "new-york-gct",
+  anchor: { lon: -73.975322, lat: 40.751576 },
+  axis: { east: 0.8746197071393959, south: 0.484809620246337 },
+  height: 319,
+  matches: byName("Chrysler Building"),
+  detail: ["Art Deco tower, stainless steel crown and spire, 319 m", "아르데코 타워, 스테인리스 크라운·첨탑, 319 m"],
+  lit: true,
+};
+
+/** One Vanderbilt (2020). tools/models/nyc_gct.py */
+export const ONE_VANDERBILT_MESH: UrbanLandmarkMesh = {
+  model: "landmark-nyc-one-vanderbilt",
+  scene: "new-york-gct",
+  anchor: { lon: -73.9786088, lat: 40.7528838 },
+  axis: { east: 0.48480962024633706, south: -0.8746197071393957 },
+  height: 427,
+  matches: byName("One Vanderbilt"),
+  detail: ["four interlocking tapered volumes, roof 397 m, spire 427 m", "맞물린 테이퍼 볼륨 4개, 지붕 397 m, 첨탑 427 m"],
+  lit: true,
+};
+
+export const URBAN_LANDMARK_MESHES: readonly UrbanLandmarkMesh[] = [
+  SEOUL284_MESH,
+  GCT_MESH,
+  METLIFE_MESH,
+  CHRYSLER_MESH,
+  ONE_VANDERBILT_MESH,
+  STP_SHED_MESH,
+  MIDLAND_GRAND_MESH,
+  KINGS_CROSS_MESH,
+];
+
+/** Meshes that can replace a building in this scene. */
+export function landmarkMeshesFor(scene: string): UrbanLandmarkMesh[] {
+  return URBAN_LANDMARK_MESHES.filter((m) => m.scene === scene);
+}

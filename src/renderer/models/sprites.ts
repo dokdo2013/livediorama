@@ -45,6 +45,12 @@ export interface SpriteResult {
   radius: number;
 }
 
+/**
+ * Opacity of a "clear" slot (glazed station shed roofs). Low enough that a train under the roof
+ * reads through it, high enough that the roof plane and its ribs still read as a roof.
+ */
+export const CLEAR_GLASS_ALPHA = 0.34;
+
 const VS = `
 attribute vec3 aPos;
 attribute vec3 aNrm;
@@ -61,6 +67,8 @@ uniform float uLit;
 uniform float uLift;
 uniform vec3 uColors[24];
 uniform float uKinds[24];
+// 0 = opaque slots only, 1 = translucent "clear" slots only, -1 = every slot (shadow pass).
+uniform float uPass;
 uniform vec4 uTailBounds;
 uniform vec2 uTailSlots;
 varying mediump vec2 vTailUV;
@@ -98,9 +106,13 @@ void main() {
     if (uNight > 0.5) c = uLit > 0.5 ? mix(c * 0.5, vec3(1.0, 0.84, 0.55), 0.55) : c * 0.4;
   } else if (kind > 1.5 && kind < 2.5) {
     c = uNight > 0.5 ? base * 1.3 : base * (0.72 + 0.3 * diff);
-  } else if (kind > 2.5) {
+  } else if (kind > 2.5 && kind < 3.5) {
     c = base * (0.62 + 0.4 * diff);
     if (uNight > 0.5) c *= 0.7;
+  } else if (kind > 3.5) {
+    // Clear roof glazing (station sheds): a pale sky sheen; the pass below makes it translucent.
+    c = base * (0.80 + 0.25 * diff) + vec3(0.30, 0.36, 0.42) * 0.25 * max(nv.z, 0.0);
+    if (uNight > 0.5) c = uLit > 0.5 ? mix(base * 0.35, vec3(1.0, 0.86, 0.60), 0.35) : base * 0.3;
   } else if (uNight > 0.5) {
     c *= vec3(0.40, 0.45, 0.58);
   }
@@ -109,7 +121,16 @@ void main() {
     vec3 lit = base * (0.58 + 0.30 * diff + 0.10 * nv.z) * vec3(0.94, 0.97, 1.06);
     c = mix(c, lit, uLift);
   }
-  vColor = vec4(min(c, vec3(1.0)), 1.0);
+  bool clear = kind > 3.5;
+  if ((uPass > 0.5 && !clear) || (uPass > -0.5 && uPass < 0.5 && clear)) {
+    // Not this pass: push the vertex outside the clip volume.
+    gl_Position = vec4(2.0, 2.0, 2.0, 1.0);
+    vColor = vec4(0.0);
+    return;
+  }
+  // Clear glazing keeps about a third of its colour, so what stands under it shows through.
+  float a = clear ? ${CLEAR_GLASS_ALPHA.toFixed(2)} : 1.0;
+  vColor = vec4(min(c, vec3(1.0)), a);
 }`;
 
 const FS = `
@@ -340,7 +361,7 @@ export class ModelSprites {
       gl.bindAttribLocation(program, 2, "aSlot");
       gl.linkProgram(program);
       if (!gl.getProgramParameter(program, gl.LINK_STATUS)) throw new Error(gl.getProgramInfoLog(program) ?? "link");
-      for (const u of ["uMin", "uSize", "uScale", "uRot", "uView", "uInvRadius", "uShadow", "uNight", "uLit", "uLift", "uColors", "uKinds", "uTailBounds", "uTailSlots", "uPattern", "uTailBase", "uTailAccent"]) {
+      for (const u of ["uMin", "uSize", "uScale", "uRot", "uView", "uInvRadius", "uShadow", "uNight", "uLit", "uLift", "uColors", "uKinds", "uPass", "uTailBounds", "uTailSlots", "uPattern", "uTailBase", "uTailAccent"]) {
         this.uniforms[u] = gl.getUniformLocation(program, u);
       }
       canvas.addEventListener("webglcontextlost", () => {
@@ -419,7 +440,7 @@ export class ModelSprites {
     model.slots.slice(0, MAX_SLOTS).forEach((slot, i) => {
       const rgb = hexToRgb(req.colors?.[slot.name] ?? slot.color);
       colors.set(rgb, i * 3);
-      kinds[i] = slot.kind === "glass" ? 1 : slot.kind === "light" ? 2 : slot.kind === "dark" ? 3 : 0;
+      kinds[i] = slot.kind === "glass" ? 1 : slot.kind === "light" ? 2 : slot.kind === "dark" ? 3 : slot.kind === "clear" ? 4 : 0;
     });
     // Derive fin bounds from existing tail material slots, never enlarge/rebuild the airframe.
     const tailSlots = model.slots.map((slot, i) => slot.name === "tail" || slot.name === "tailAccent" ? i : -1).filter(i => i >= 0);
@@ -447,13 +468,26 @@ export class ModelSprites {
     gl.disable(gl.DEPTH_TEST);
     gl.depthMask(false);
     gl.uniform1f(u.uShadow, 1);
+    gl.uniform1f(u.uPass, -1);
     if (req.shadow !== false) gl.drawArrays(gl.TRIANGLES, 0, model.vertexCount);
-    // Pass 2: the model.
+    // Pass 2: the opaque model.
     gl.enable(gl.DEPTH_TEST);
     gl.depthFunc(gl.LEQUAL);
     gl.depthMask(true);
     gl.uniform1f(u.uShadow, 0);
+    gl.uniform1f(u.uPass, 0);
     gl.drawArrays(gl.TRIANGLES, 0, model.vertexCount);
+    // Pass 3: translucent "clear" glazing over it, depth-tested but not written, so the sprite keeps
+    // partial alpha where only glass covers the ground and the scene under the roof shows through.
+    if (model.slots.some((slot) => slot.kind === "clear")) {
+      gl.enable(gl.BLEND);
+      gl.blendFunc(gl.ONE, gl.ONE_MINUS_SRC_ALPHA);
+      gl.depthMask(false);
+      gl.uniform1f(u.uPass, 1);
+      gl.drawArrays(gl.TRIANGLES, 0, model.vertexCount);
+      gl.depthMask(true);
+      gl.disable(gl.BLEND);
+    }
     gl.disable(gl.SCISSOR_TEST);
 
     const out: Sprite =

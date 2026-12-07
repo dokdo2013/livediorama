@@ -1,0 +1,113 @@
+# London St Pancras & King's Cross: landmark fidelity
+
+Scene `london-st-pancras`. Before this change the three station buildings were generic OSM
+extrusions (beige boxes with teal walls), the shed hid every Eurostar under an opaque lid, and the
+Regent's Canal was missing apart from two basins. Review score before: 6/10 (PR28 preview review,
+`/private/tmp/r28c-review/out.txt`, not a measurement of this change).
+
+## Landmark models (tools/models/london_stp.py)
+
+Built with `blender -b -P tools/models/build_all.py -- london_stp`. Footprints are the OSM outlines
+of the committed scene map, projected by `python3 tools/models/footprint.py london-st-pancras
+"<name>" --axis-deg <bearing>` (origin = mean of the unique outline vertices, +X = bearing, +Y = left
+of +X). The renderer places each mesh with the same numbers (`src/renderer/diorama/urban-landmarks.ts`),
+and `tests/urban-landmarks.test.ts` checks anchor, axis, ground contact, size and that the mesh stays
+inside its outline.
+
+### landmark-ldn-stp-shed: Barlow train shed and the 2007 extension
+
+- Outline: OSM "St Pancras International Station" (building=train_station, height=30.5), 446.9 x
+  123.9 m along bearing 335 (the track direction).
+- Sources: Wikipedia, "St Pancras railway station", read 2026-12-07,
+  https://en.wikipedia.org/wiki/St_Pancras_railway_station
+  - shed 689 ft (210 m) long, 240 ft (73.2 m) wide, 100 ft (30.5 m) high at the apex above the tracks;
+  - span wall to wall 245 ft 6 in (74.83 m), a rib every 29 ft 4 in (8.94 m), a 24-rib roof;
+  - the shed floor is elevated about 5 m above the street (undercroft);
+  - the 2007 extension north of the shed is a new flat-roofed shed for the 300 m+ Eurostar trains.
+- Placement: the Barlow shed occupies x = -152 to +58 m (210 m) from the hotel end; the OSM platform
+  layer puts platforms 5 to 10 under it, which fixes the span between y = -57 and +16.2 m (73.2 m).
+  Everything north of x = +58 m is the flat-roofed extension (platforms 1 to 4 and 11 to 13).
+- Roof section: a two-centred pointed arch, springing at deck level (5 m) and rising 30.5 m. The
+  centre offset (12 m past the centre line) is chosen so the gentle point at the apex shows; it is
+  not a measured profile.
+- Glazing: slate low on each side and a narrow slate ridge, glass (`clear` slot, alpha 0.34) over
+  the middle of each slope, about 60 % of the arc. No published glazed share was found; this is a
+  photo estimate.
+- Ribs: 24 at 8.94 m centres, painted sky blue as in photographs of the restored roof.
+- Extension: flat roof at 17 m (photo estimate) in alternating opaque framing and glazed strips of
+  18 m (estimate). Low brick range (14 m, estimate) on the Midland Road side inside the same outline.
+- 1,213 triangles, 36 KB.
+
+### landmark-ldn-midland-grand: St Pancras Renaissance Hotel (former Midland Grand Hotel)
+
+- Outline: OSM "St Pancras Renaissance London Hotel" (no height tag), same axis as the shed. The
+  long leg along y is the Euston Road front; the clock tower stands at its east end.
+- Source: Wikipedia, "St Pancras Renaissance London Hotel", read 2026-12-07,
+  https://en.wikipedia.org/wiki/St_Pancras_Renaissance_London_Hotel : clock tower 76 m (249 ft);
+  four floors below roof level; 1993 re-roofing in Westmorland green slate (station article).
+- Estimates: eaves 24 m, ridge 33 m, west tower 58 m, spirelets along the front, window rhythm one
+  bay per 4.2 m on two bands, dormers every second bay. Colours: Nottingham red brick, stone bands,
+  green-grey slate.
+- The slate roof is lofted on the outline with notches shorter than 6 m dropped, so the ridge ring
+  does not fold over itself at the light-well returns.
+- 1,988 triangles, 58.7 KB.
+
+### landmark-ldn-kings-cross: King's Cross
+
+- Outline: OSM "London King's Cross Railway Station" (building=train_station, levels 2), bearing 2.
+- Source: Wikipedia, "London King's Cross railway station", read 2026-12-07,
+  https://en.wikipedia.org/wiki/London_King%27s_Cross_railway_station
+  - two great arched train sheds with a brick south front reflecting the arches;
+  - 112 ft (34 m) clock tower;
+  - 2012 semi-circular western departures concourse: radius 54 m, more than 2,000 triangular roof
+    panels, half of them glass; white steel grid roof (Arup).
+- Vault spans come from the OSM platform layer: platforms 0 to 4 under the eastern vault
+  (y = -84 to -52 m), 5 to 8 under the western vault (y = -50 to -18 m). Vault crown 22 m, springing
+  9 m, south front 21 m: estimates.
+- Western concourse: the mapped outer arc of the outline fits a circle of radius about 69.6 m about
+  (-28, 3.5); the published 54 m is the roof structure, the mapped outline also takes in the
+  perimeter. The roof is a checkered diagrid of solid white and glass cells with both diagonal rib
+  families, rising from 7 m at the edge to 19 m at the funnel column (heights estimated).
+- 1,620 triangles, 48 KB.
+
+### Model review
+
+Orthographic renders of the three meshes (`/private/tmp/ldn-lm-render`) were read by an image model.
+Findings fixed: Midland Grand roof faces folding through each other at small notches (roof now on a
+simplified ring), King's Cross clock tower too small and the front too thin (8 m tower, 6 m deep
+front with piers), the diagrid reading as a pinwheel (now both diagonal families), the funnel column
+poking through the roof. Two findings came from the preview camera's 100 m clip distance and were
+not model faults.
+
+## Renderer
+
+- `src/renderer/diorama/urban-landmarks.ts`: one record per baked landmark (model, OSM outline name,
+  anchor, axis, height, inspector line). The Seoul 284 mesh moved onto the same path.
+  `UrbanMapLayer` draws the mesh in the outline's back-to-front slot and hides every mapped volume
+  whose centre lies inside a replaced outline (King's Cross shops and roof parts), decided once.
+- `clear` slot kind (`src/renderer/models/sprites.ts`): the sprite bake draws opaque slots first,
+  then the clear glazing blended on top without depth writes, so the baked sprite keeps partial alpha
+  where only glass covers the ground. Trains under the shed roof show through it; their chips are no
+  longer dropped as hidden (`seeThrough`).
+- Landmark labels inside a replaced outline sit above the mesh height so they do not cover the
+  facade or the clock tower.
+- Over-track halls are painted in the roofs pass after the trains. A baked landmark nearer the viewer
+  than an adjoining hall is repainted after it, so the hotel is not covered by the shed.
+
+## Regent's Canal
+
+The canal area is mapped only as multipolygon relation 3297055 (natural=water, water=canal, outer
+way 140635072); the canal itself is not a closed way, so the urban compiler, which read water ways
+only, dropped it. `scripts/osm_urban_geometry.py` now reads water multipolygons (outer ring clipped
+to the scene bbox, inner rings as holes) and `scripts/patch_scene_water.py london-st-pancras 3297055`
+added it to the committed map without recompiling the other layers. Source:
+https://www.openstreetmap.org/relation/3297055 (API read 2026-12-07).
+
+## Remaining gaps
+
+- Heights other than the published figures above are estimates; the hotel's west tower in
+  particular has no published height.
+- The hotel facade is one brick prism with window slabs: no gables, no Gothic arch heads.
+- The Barlow roof profile and its glazed share are photo estimates.
+- The gasholder frames north of the canal are not modelled (OSM maps the Gasholder Apartments as
+  buildings only).

@@ -18,7 +18,7 @@ def reset():
 
 class Model:
     def __init__(self, name, slots):
-        """slots: list of (slot_name, '#rrggbb', kind) kind in solid|glass|light|dark"""
+        """slots: list of (slot_name, '#rrggbb', kind) kind in solid|glass|light|dark|clear (clear = translucent roof glazing)"""
         self.name = name
         self.slots = slots
         self.slot_index = {s[0]: i for i, s in enumerate(slots)}
