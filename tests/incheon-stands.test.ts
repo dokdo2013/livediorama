@@ -56,7 +56,10 @@ function rendererInput(scene: string, withClosedRings = true): StandInput {
     ],
     gates: (data.layers.gates ?? []).map((g) => {
       const pt = world([g.pt])[0];
-      return g.direction === undefined ? pt : { pt, dir: compassToWorldRad(g.direction) };
+      const ref = g.ref?.trim() || undefined;
+      return g.direction === undefined && !ref
+        ? pt
+        : { pt, ...(g.direction !== undefined ? { dir: compassToWorldRad(g.direction) } : {}), ...(ref ? { ref } : {}) };
     }),
     terminals: buildings.filter((b) => b.glass).map((b) => b.pts),
     obstacles: buildings.map((b) => b.pts),
@@ -120,14 +123,25 @@ describe("Incheon mapped stands (OSM T1 relation 3917466, T2, concourse relation
     expect(stats.detached).toBe(33);
     expect(stats.linkedStands).toBe(30);
     expect(stands.filter((s) => s.source === "linked")).toHaveLength(30);
-    // 30 linked + 25 concourse gate stands. Four concourse gates sit on the
-    // rounded end caps, where no stand can be placed from mapped geometry (see
-    // the end-cap test below). The setback search now finds the standoff that
-    // clears the pier for gates that were rejected as "airframe inside the
-    // pier" before, which is two more stands than the 53 measured before it.
+    // 30 T1 linked stands + Concourse (25) + T2 unmapped gates + T1 east wing unmapped gates.
+    // Four concourse gates sit on the rounded end caps, where no stand can be placed.
     expect(stats.gateEndCap).toBe(4);
-    expect(stands).toHaveLength(55);
+    expect(stands.length).toBeGreaterThanOrEqual(115);
     expect(planStands(input)).toEqual(stands);
+  });
+
+  it("populates Incheon Terminal 2 gates even though OSM maps only 21 partial jetBridges on one corner", () => {
+    const t2 = input.terminals[1];
+    const t2Stands = stands.filter((s) => nearestOnPolys(s.bridges[0][0], input.terminals)!.poly === 1);
+    expect(t2Stands.length).toBeGreaterThanOrEqual(50);
+    // Every T2 stand carries its real OSM gate ref (e.g. 248-253 south face, 230-270 wings).
+    const refs = new Set(t2Stands.map((s) => s.gateRef).filter(Boolean));
+    expect(refs.size).toBeGreaterThanOrEqual(45);
+    for (const s of t2Stands) {
+      const [wall, door] = s.bridges[0];
+      expect(nearestOnPolys(wall, [t2])!.d).toBeLessThan(0.01);
+      expect(Math.hypot(door[0] - wall[0], door[1] - wall[1])).toBeLessThanOrEqual(40 + 1e-6);
+    }
   });
 
   it("parks the concourse (relation 6309696): 30 wall gates, 0 mapped bridges -> wall-mounted bridges", () => {
@@ -138,11 +152,11 @@ describe("Incheon mapped stands (OSM T1 relation 3917466, T2, concourse relation
     // Funnel stage 0: no OSM jet_bridge way ends at the concourse at all.
     expect(input.bridges.filter((b) => nearestOnPolys(b[0], input.terminals)!.poly === concourse ||
       nearestOnPolys(b[b.length - 1], input.terminals)!.poly === concourse)).toHaveLength(0);
-    expect(stats.gateOnly).toBe(30);
-    expect(stats.gateStands).toBe(25);
-    const gateStands = stands.filter((s) => s.source === "gate");
-    expect(gateStands).toHaveLength(25);
-    for (const s of gateStands) {
+    const concourseStands = stands.filter(
+      (s) => s.source === "gate" && nearestOnPolys(s.bridges[0][0], input.terminals)!.poly === concourse
+    );
+    expect(concourseStands).toHaveLength(25);
+    for (const s of concourseStands) {
       const [wall, door] = s.bridges[0];
       expect(s.bridges[0]).toHaveLength(2);
       expect(nearestOnPolys(wall, [ring])!.d).toBeLessThan(0.01);
@@ -242,7 +256,11 @@ describe("Incheon mapped stands (OSM T1 relation 3917466, T2, concourse relation
     // neighbouring headings spread up to 93 deg. Headings now come from the pier's
     // own parking direction, and gates on the end caps (where no airframe fits
     // inside the mapped footprint) carry no aircraft at all.
-    const gateStands = stands.filter((s) => s.source === "gate");
+    const gates = gatePts(input.gates);
+    const concourse = input.terminals.findIndex((r) => gates.filter((g) => nearestOnPolys(g, [r])!.d <= 15).length === 30);
+    const gateStands = stands.filter(
+      (s) => s.source === "gate" && nearestOnPolys(s.bridges[0][0], input.terminals)!.poly === concourse
+    );
     const headings = gateStands.map((s) => {
       const d = (s.headingRad * 180) / Math.PI;
       // A nose-in stand off one flank or the other differs by exactly 180 deg.

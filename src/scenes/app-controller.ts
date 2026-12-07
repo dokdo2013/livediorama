@@ -2865,6 +2865,7 @@ export class LiveDioramaApp {
             this.scene.defaultCenter.lon
           )
         );
+        const visibleFlights = airport.safeGroundTraffic(flights);
         airport.drawBackdrop(this.ctx, this.camera, palette);
         const staticKey = [
           this.scene.id,
@@ -2895,7 +2896,7 @@ export class LiveDioramaApp {
           this.camera.viewportH
         );
         const placeLabels = airport.planOverheadLabels(this.ctx, this.camera, hudRects);
-        this.aircraftRenderer.draw(this.ctx, this.camera, airport.safeGroundTraffic(flights), palette, cast, {
+        this.aircraftRenderer.draw(this.ctx, this.camera, visibleFlights, palette, cast, {
           selectedId: this.selectedId,
           hoveredId: this.hoveredId,
           nowSec,

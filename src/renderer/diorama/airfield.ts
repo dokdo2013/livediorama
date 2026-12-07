@@ -238,6 +238,16 @@ export interface StandStats {
 const MAX_FIXED_LINK = 60;
 /** A gate node within this distance of the wall marks a boarding door in it. */
 const GATE_WALL = 15;
+/** Projecting glass boarding rotundas (e.g. Incheon T2 gates 248-253) sit 15-26 m off the roof footprint. */
+const GATE_ROTUNDA_WALL = 26;
+/** Maximum standoff depth attributed to a rotunda-placed gate node so its bridge stays <= GATE_MAX_BRIDGE. */
+const GATE_ROTUNDA_MAX_DEPTH = 15;
+/** Minimum fraction of a pier's mapped gates already backed by accepted bridges before treating the pier as mapped. */
+const PIER_MAPPED_COVERAGE = 0.90;
+/** A wall gate this far from every accepted bridge on a mostly-mapped pier marks an unmapped wing (e.g. ICN T1 east). */
+const GATE_UNMAPPED_WING = 55;
+/** A wall gate within this distance of an accepted bridge foot is already served by that bridge. */
+const GATE_BRIDGE_COVER = 35;
 /** A gate this close to the rotunda end is the one it serves. */
 const GATE_ROTUNDA = 45;
 /** ...and it sits this close to the fixed link's foot on the wall. */
@@ -392,7 +402,7 @@ export function bridgeRingCenterline(ring: readonly Pt[]): Pt[] {
  */
 export function planStands(input: StandInput, stats?: StandStats): StandPlan[] {
   const { bridges, terminals, obstacles, gates } = input;
-  const max = input.maxStands ?? 140;
+  const max = input.maxStands ?? 260;
   const st: StandStats = stats ?? {
     bridges: 0, wallContact: 0, gateLinked: 0, detached: 0, doorRange: 0, pathClash: 0,
     doorPath: 0, building: 0, standOverlap: 0, capped: 0, stands: 0, linkedStands: 0, gateOnly: 0, gateStands: 0,
@@ -438,6 +448,7 @@ export function planStands(input: StandInput, stats?: StandStats): StandPlan[] {
   });
   // Gate nodes at (or just inside) a terminal wall: mapped boarding doors.
   const wallGates = gates.filter((g) => inside(gatePoint(g)) || (nearestOnPolys(gatePoint(g), terminals)?.d ?? Infinity) <= GATE_WALL);
+  const rotundaGates = gates.filter((g) => inside(gatePoint(g)) || (nearestOnPolys(gatePoint(g), terminals)?.d ?? Infinity) <= GATE_ROTUNDA_WALL);
   const oriented: Pt[][] = [];
   for (const raw of bridges) {
     if (raw.length < 2) continue;
@@ -462,6 +473,8 @@ export function planStands(input: StandInput, stats?: StandStats): StandPlan[] {
     shared: boolean;
     gateRef?: string;
     gate?: { foot: Pt; depth: number };
+    rotunda?: boolean;
+    partial?: boolean;
   }[] = [];
   for (const path of oriented) {
     const near = nearestOnPolys(path[0], terminals)!;
@@ -499,43 +512,74 @@ export function planStands(input: StandInput, stats?: StandStats): StandPlan[] {
     if ((end[0] - near.x) * nx + (end[1] - near.y) * ny < 0) { nx = -nx; ny = -ny; }
     candidates.push({ path, nx, ny, distance: far.d, source: linked ? "linked" : "wall", shared });
   }
-  // A terminal with many wall gates but not one mapped bridge (Incheon's
-  // concourse, relation 6309696: 30 gate nodes, 0 jet_bridge ways) has its
-  // bridges unmapped, not absent. Each wall gate there gets one straight
-  // wall-mounted bridge to the front port door of a nose-in airframe; every
-  // fit and overlap check below still applies. Terminals with any mapped
-  // bridge keep the rule that a gate node alone proves nothing.
-  // A terminal counts as having mapped bridges only when at least GATE_ONLY_MIN
-  // bridge ends reach it. One or two rings on a 29-gate pier is unmapped
-  // geometry, not an absence of bridges: Heathrow's 29-gate pier (one closed
-  // footprint) and Frankfurt's piers lost every gate-mounted stand when a single
-  // mapped bridge switched the fallback off.
-  const mappedEnds = new Map<number, number>();
-  for (const o of oriented) {
-    const end = pierOf(nearestOnPolys(o[o.length - 1], terminals)?.poly)!;
-    mappedEnds.set(end, (mappedEnds.get(end) ?? 0) + 1);
+  // A terminal with many wall gates whose boarding bridges are unmapped or only
+  // partially mapped (Incheon Concourse 0/30, Incheon T2 1/75, Incheon T1 east
+  // wing, Heathrow T3/T4/T5, Frankfurt piers) gets straight wall-mounted bridges
+  // at its gate nodes. Fully-mapped piers (>= 90% of wall gates backed by
+  // accepted bridges, e.g. SFO 94-100%, JFK 98-100%, Dubai A/B/C/D 92-100%)
+  // keep the rule that bare gate nodes add nothing.
+  const acceptedByPier = new Map<number, Pt[]>();
+  for (const c of candidates) {
+    const foot = c.path[0];
+    const pier = pierOf(nearestOnPolys(foot, terminals)?.poly);
+    if (pier === undefined) continue;
+    const list = acceptedByPier.get(pier);
+    if (list) list.push(foot);
+    else acceptedByPier.set(pier, [foot]);
   }
-  const mapped = new Set([...mappedEnds].filter(([, n]) => n >= GATE_ONLY_MIN).map(([i]) => i));
+  const rawMappedEnds = new Map<number, number>();
+  for (const o of oriented) {
+    const end = pierOf(nearestOnPolys(o[o.length - 1], terminals)?.poly);
+    if (end !== undefined) rawMappedEnds.set(end, (rawMappedEnds.get(end) ?? 0) + 1);
+  }
   // Grouped by physical pier, not by footprint: a pier mapped as two overlapping
   // ways keeps all its gates together, so neither copy is left with too few
   // gates to qualify and neither is skipped as "already handled".
-  const gatesPer = new Map<number, { g: Pt; hit: NearestHit; dir?: number; ref?: string }[]>();
-  for (const raw of wallGates) {
+  const gatesPer = new Map<number, { g: Pt; hit: NearestHit; dir?: number; ref?: string; rotunda: boolean }[]>();
+  for (const raw of rotundaGates) {
     const g = gatePoint(raw);
     const hit = nearestOnPolys(g, terminals)!;
     const pier = pierOf(hit.poly)!;
-    if (mapped.has(pier)) continue;
-    gatesPer.set(pier, [...(gatesPer.get(pier) ?? []), { g, hit, dir: gateDirection(raw), ref: Array.isArray(raw) ? undefined : (raw as GateNode).ref }]);
+    const rotunda = !inside(g) && hit.d > GATE_WALL;
+    const ref = Array.isArray(raw) ? undefined : (raw as GateNode).ref?.trim() || undefined;
+    // Outer rotunda gates (15-26 m off the roof outline, e.g. Incheon T2 248-253)
+    // require a mapped gate ref so distant unlabelled apron nodes are ignored.
+    if (rotunda && !ref) continue;
+    const list = gatesPer.get(pier);
+    const item = { g, hit, dir: gateDirection(raw), ref, rotunda };
+    if (list) list.push(item);
+    else gatesPer.set(pier, [item]);
   }
-  for (const list of gatesPer.values()) {
+  for (const [pier, list] of gatesPer.entries()) {
     if (list.length < GATE_ONLY_MIN) continue;
+    const foots = acceptedByPier.get(pier) ?? [];
+    // Sort any pier that had >= GATE_ONLY_MIN raw bridges AFTER unmapped piers so
+    // newly unlocked partially-mapped piers strictly add stands without displacing existing ones.
+    const partial = (rawMappedEnds.get(pier) ?? 0) >= GATE_ONLY_MIN;
+    let unmappedWingOnly = false;
+    if (partial && foots.length >= GATE_ONLY_MIN) {
+      const covered = list.filter(({ hit }) =>
+        foots.some((f) => Math.hypot(hit.x - f[0], hit.y - f[1]) <= GATE_BRIDGE_COVER)
+      ).length;
+      if (covered >= list.length * PIER_MAPPED_COVERAGE) {
+        const remote = list.filter(({ hit }) =>
+          foots.every((f) => Math.hypot(hit.x - f[0], hit.y - f[1]) > GATE_UNMAPPED_WING)
+        );
+        if (remote.length < GATE_ONLY_MIN) continue;
+        unmappedWingOnly = true;
+      }
+    }
     // The footprint the most of this pier's gates land on decides the heading
     // axis; the pier's other copies describe the same building.
     const votes = new Map<number, number>();
-    for (const { hit } of list) votes.set(hit.poly, (votes.get(hit.poly) ?? 0) + 1);
+    for (const { hit, rotunda } of list) if (!rotunda) votes.set(hit.poly, (votes.get(hit.poly) ?? 0) + 1);
+    if (votes.size === 0) for (const { hit } of list) votes.set(hit.poly, (votes.get(hit.poly) ?? 0) + 1);
     const ring = terminals[[...votes.entries()].sort((a, b) => b[1] - a[1])[0][0]];
     const axis = pierAxis(ring);
-    for (const { g, hit, dir, ref } of list) {
+    for (const { g, hit, dir, ref, rotunda } of list) {
+      if (unmappedWingOnly && foots.some((f) => Math.hypot(hit.x - f[0], hit.y - f[1]) <= GATE_UNMAPPED_WING)) {
+        continue;
+      }
       st.gateOnly++;
       let nx: number, ny: number;
       if (dir !== undefined) {
@@ -589,7 +633,7 @@ export function planStands(input: StandInput, stats?: StandStats): StandPlan[] {
         ny = flank[1];
         st.gateSide++;
       }
-      const gateDepth = inside(g) ? 0 : hit.d;
+      const gateDepth = inside(g) ? 0 : Math.min(GATE_ROTUNDA_MAX_DEPTH, hit.d);
       const depth = gateDepth + GATE_NOSE + (AIRFRAME.heavy.halfLen - AIRFRAME.heavy.doorF);
       const side = depth * Math.tan(GATE_BRIDGE_ANGLE);
       // Port side of a nose-in airframe (heading -n) is (-ny, nx); the bridge
@@ -597,13 +641,19 @@ export function planStands(input: StandInput, stats?: StandStats): StandPlan[] {
       const door: Pt = [hit.x + nx * depth + ny * side, hit.y + ny * depth - nx * side];
       const path: Pt[] = [[hit.x, hit.y], door];
       if (inside(door) || nonTerminal.some((o) => pathHitsRing(path, o))) { st.doorRange++; continue; }
-      candidates.push({ path, nx, ny, distance: depth, source: "gate", shared: false, gateRef: ref, gate: { foot: [hit.x, hit.y], depth: gateDepth } });
+      candidates.push({ path, nx, ny, distance: depth, source: "gate", shared: false, gateRef: ref, gate: { foot: [hit.x, hit.y], depth: gateDepth }, rotunda, partial });
     }
   }
   // Paths mapped to the wall come first; gate-evidenced links never displace
-  // them, and wall-mounted bridges at bare gate nodes come last.
+  // them, unmapped-pier wall gates come next, partially-mapped pier gates after,
+  // and outer rotunda gates last (strictly monotonic over prior plans).
   const rank: Record<Source, number> = { wall: 0, linked: 1, gate: 2 };
-  candidates.sort((a, b) => rank[a.source] - rank[b.source] || a.distance - b.distance);
+  candidates.sort((a, b) =>
+    rank[a.source] - rank[b.source] ||
+    Number(Boolean(a.partial)) - Number(Boolean(b.partial)) ||
+    Number(Boolean(a.rotunda)) - Number(Boolean(b.rotunda)) ||
+    a.distance - b.distance
+  );
   const stands: StandPlan[] = [];
   /**
    * Placed stands indexed by the same grid, each with its hull boxes. The

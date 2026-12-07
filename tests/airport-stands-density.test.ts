@@ -84,7 +84,10 @@ function rendererInput(scene: string, opts: { towers?: boolean; closedRings?: bo
     ],
     gates: (data.layers.gates ?? []).map((g) => {
       const pt = world([g.pt])[0];
-      return g.direction === undefined ? pt : { pt, dir: compassToWorldRad(g.direction) };
+      const ref = g.ref?.trim() || undefined;
+      return g.direction === undefined && !ref
+        ? pt
+        : { pt, ...(g.direction !== undefined ? { dir: compassToWorldRad(g.direction) } : {}), ...(ref ? { ref } : {}) };
     }),
     terminals: buildings.filter((b) => b.glass).map((b) => b.pts),
     obstacles: [...buildings.map((b) => b.pts), ...towerRings],

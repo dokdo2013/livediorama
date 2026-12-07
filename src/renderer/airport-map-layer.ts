@@ -7,6 +7,7 @@ import { isHeavyAircraft, matchGateAircraft, parkingCacheKey } from "./diorama/g
 import { aircraftModel, getAirlineLivery } from "./aircraft-sprites";
 import type { DioramaCamera } from "../core/camera";
 import type { ResolvedMapPalette } from "./palette";
+import { sceneOverlay } from "../design-system/scene-tokens";
 import type { ShadowCast } from "./diorama/sun";
 import { pickLocale } from "../i18n";
 import { quantisePpm, sharedModelSprites } from "./models/sprites";
@@ -491,6 +492,8 @@ export class AirportMapLayer {
   private groundOccupied: Pt[][];
   private readonly groundObstacles: Pt[][];
   private readonly groundVisibility = new GroundTrafficVisibilityCache();
+  /** Visible live ADS-B ground aircraft footprints from the current frame (take priority over decorative stands). */
+  private liveGroundPoints: Array<{ x: number; y: number; r: number }> = [];
   /** Every stand, occupied or not (ground markings are painted for all of them). */
   private readonly stands: ParkedGateStand[] = [];
   /** Boarding bridges to draw as raised tubes: mapped ones plus derived links. */
@@ -673,7 +676,8 @@ export class AirportMapLayer {
 
     // Build realistic docked turnaround aircraft spaced cleanly across terminal gates
     this.parkedStands = this.buildParkedStands();
-    this.groundOccupied = this.parkedStands.flatMap((s) => standFootprints(s));
+    // Only real board-docked airframes occupy ground space against ADS-B; decorative stands yield to live aircraft.
+    this.groundOccupied = this.parkedStands.filter((s) => !s.decorative).flatMap((s) => standFootprints(s));
     // Live ground targets are hidden where their airframe would stand on a control tower or its
     // podium/anchors too (Haneda review: an ADS-B target drawn across the tower podium).
     this.groundObstacles = [...this.buildings.map((b) => b.pts), ...this.towerFootprints()];
@@ -725,7 +729,8 @@ export class AirportMapLayer {
     this.fixedLinkLines.clear();
     this.bridgeAnchors = null;
     this.parkedStands = this.buildParkedStands();
-    this.groundOccupied = this.parkedStands.flatMap((s) => standFootprints(s));
+    // Only real board-docked airframes occupy ground space against ADS-B; decorative stands yield to live aircraft.
+    this.groundOccupied = this.parkedStands.filter((s) => !s.decorative).flatMap((s) => standFootprints(s));
     this.standSlabs = this.stands.map((s) => planStandSlab(s, this.taxiways));
     this.standPaint = this.stands.map((s) => planApronPaint(s, this.taxiways, this.aprons, this.buildings.map((b) => b.pts)));
   }
@@ -867,7 +872,7 @@ export class AirportMapLayer {
     const types = new Set(flights.filter((ac) => ac.onGround).map((ac) => ac.aircraftType));
     const models = new Map([...types].map((type) => [type, library.get(aircraftModel(type))]));
     const modelSignature = this.gateboardKey + JSON.stringify([...models].map(([type, model]) => [type, model?.length, model?.width]));
-    return this.groundVisibility.filter(flights, modelSignature, (ground) => {
+    const visibleFlights = this.groundVisibility.filter(flights, modelSignature, (ground) => {
       const accepted: Pt[][] = [];
       const visible = new Set<string>();
       // Sort and polygon allocation happen only on changed ground geometry.
@@ -885,6 +890,16 @@ export class AirportMapLayer {
       }
       return visible;
     });
+    const groundPts: Array<{ x: number; y: number; r: number }> = [];
+    for (const ac of visibleFlights) {
+      if (!ac.onGround) continue;
+      const model = models.get(ac.aircraftType);
+      const wide = /^(B7[478]|B76|A3[3458])/.test(ac.aircraftType);
+      const span = Math.max(model?.length ?? (wide ? 70 : 42), model?.width ?? (wide ? 65 : 36));
+      groundPts.push({ x: ac.x, y: ac.y, r: span * 0.55 });
+    }
+    this.liveGroundPoints = groundPts;
+    return visibleFlights;
   }
 
   private buildGseLoops(projection: LocalProjection): GseLoop[] {
@@ -1098,7 +1113,25 @@ export class AirportMapLayer {
         }
       }
 
-      // 4. Concrete aprons: warm slab color, edge line, slab joints
+      // 4. Field taxiway asphalt BEFORE concrete aprons: concrete aprons cleanly mask
+      // the 27 m dark asphalt shoulder so apron taxilanes stay light concrete with crisp
+      // painted centerlines (eliminates the dark asphalt waffle inside remote aprons).
+      ctx.lineCap = "round";
+      ctx.lineJoin = "round";
+      ctx.strokeStyle = t.shoulder;
+      ctx.lineWidth = 27;
+      for (const tw of this.taxiways) {
+        this.tracePoly(ctx, tw, false);
+        ctx.stroke();
+      }
+      ctx.strokeStyle = t.asphalt;
+      ctx.lineWidth = 23;
+      for (const tw of this.taxiways) {
+        this.tracePoly(ctx, tw, false);
+        ctx.stroke();
+      }
+
+      // 5. Concrete aprons: neutral slab color, edge line, slab joints
       ctx.fillStyle = t.apron;
       ctx.strokeStyle = t.apronEdge;
       ctx.lineWidth = Math.max(1.4, px);
@@ -1116,7 +1149,7 @@ export class AirportMapLayer {
       if (camera.zoom >= 0.3 && this.aprons.length > 0) this.drawApronJoints(ctx, px, t.k);
       if (camera.zoom >= 0.6 && this.parking.length > 0) this.drawParkingBays(ctx, px, t.k);
 
-      // 5. Airport access roads
+      // 6. Airport access roads
       ctx.lineCap = "round";
       ctx.lineJoin = "round";
       for (const r of this.roads) {
@@ -1129,21 +1162,16 @@ export class AirportMapLayer {
         ctx.stroke();
       }
 
-      // 6. Taxiways: shoulder, asphalt, thin yellow centerline
-      ctx.strokeStyle = t.shoulder;
-      ctx.lineWidth = 27;
-      for (const tw of this.taxiways) {
-        this.tracePoly(ctx, tw, false);
-        ctx.stroke();
-      }
-      ctx.strokeStyle = t.asphalt;
-      ctx.lineWidth = 23;
+      // 6a. Taxiway & apron taxilane centerlines: thin dark edge for contrast on light concrete,
+      // then ICAO yellow guideline seamlessly linking field taxiways across concrete aprons.
+      ctx.strokeStyle = t.k > 0.45 ? "rgba(10, 16, 26, 0.48)" : "rgba(42, 46, 52, 0.28)";
+      ctx.lineWidth = Math.max(1.8, 2.7 * px);
       for (const tw of this.taxiways) {
         this.tracePoly(ctx, tw, false);
         ctx.stroke();
       }
       ctx.strokeStyle = t.taxiLine;
-      ctx.lineWidth = Math.max(0.9, 1.5 * px);
+      ctx.lineWidth = Math.max(0.85, 1.4 * px);
       for (const tw of this.taxiways) {
         this.tracePoly(ctx, tw, false);
         ctx.stroke();
@@ -1365,6 +1393,34 @@ export class AirportMapLayer {
       ctx.globalAlpha = 0.5;
       stroke(paint.hatch, t.boxEdge, Math.max(0.35, 0.8 * px));
       ctx.globalAlpha = 1;
+    }
+    // Painted ICAO apron gate numbers (e.g. 251, 112, B14) on the concrete lead-in when zoomed in.
+    if (px <= 2.6) {
+      ctx.font = '700 5.4px "IBM Plex Mono", monospace';
+      ctx.textAlign = "center";
+      ctx.textBaseline = "middle";
+      const boxBg = t.k > 0.45 ? "rgba(14, 22, 34, 0.82)" : "rgba(38, 44, 52, 0.72)";
+      const textFg = t.k > 0.45 ? "#E4C567" : "#F8E17A";
+      for (const s of this.stands) {
+        if (!s.gateRef || s.gateRef.length > 6) continue;
+        const f = s.heavy ? AIRFRAME.heavy : AIRFRAME.narrow;
+        const fx = Math.cos(s.headingRad);
+        const fy = Math.sin(s.headingRad);
+        const gx = s.x - fx * (f.halfLen + 5.2);
+        const gy = s.y - fy * (f.halfLen + 5.2);
+        const w = Math.max(10.5, s.gateRef.length * 4.2 + 4.4);
+        const h = 7.4;
+        ctx.save();
+        ctx.translate(gx, gy);
+        let rot = s.headingRad + Math.PI / 2;
+        if (Math.cos(rot) < 0) rot += Math.PI;
+        ctx.rotate(rot);
+        ctx.fillStyle = boxBg;
+        ctx.fillRect(-w / 2, -h / 2, w, h);
+        ctx.fillStyle = textFg;
+        ctx.fillText(s.gateRef, 0, 0.2);
+        ctx.restore();
+      }
     }
     ctx.restore();
   }
@@ -1815,7 +1871,13 @@ export class AirportMapLayer {
     const night = palette.night > 0.35;
     const ppm = quantisePpm(Math.min(8, Math.max(0.6, camera.zoom * 2)));
     const order = [...this.parkedStands].sort((a, b) => camera.depthOf(a.x, a.y) - camera.depthOf(b.x, b.y));
+    const gateBadges: Array<{ sx: number; sy: number; text: string }> = [];
     for (const s of order) {
+      // Decorative stands yield to live ADS-B ground aircraft on the same spot.
+      if (s.decorative && this.liveGroundPoints.length > 0) {
+        const pad = s.heavy ? 36 : 24;
+        if (this.liveGroundPoints.some((g) => Math.hypot(g.x - s.x, g.y - s.y) < g.r + pad)) continue;
+      }
       const p = camera.worldToScreen(s.x, s.y);
       if (p.sx < -160 || p.sx > camera.viewportW + 160 || p.sy < -160 || p.sy > camera.viewportH + 160) continue;
       const d = camera.toScreenGround(Math.cos(s.headingRad), Math.sin(s.headingRad));
@@ -1832,6 +1894,44 @@ export class AirportMapLayer {
       if (!baked) continue;
       const sz = baked.radius * 2 * camera.zoom;
       ctx.drawImage(baked.sprite as CanvasImageSource, p.sx - sz / 2, p.sy - sz / 2, sz, sz);
+      if (s.aircraft && camera.zoom >= 0.42) {
+        const label = s.aircraft.iata || s.aircraft.ident;
+        const gateTag = s.gateRef ?? s.aircraft.gate;
+        gateBadges.push({ sx: p.sx, sy: p.sy - Math.min(26, sz * 0.24), text: gateTag ? `${label} · ${gateTag}` : label });
+      }
+    }
+    if (gateBadges.length > 0) {
+      const ov = sceneOverlay(palette.night, palette.dusk);
+      ctx.save();
+      ctx.font = '600 10px "IBM Plex Mono", monospace';
+      ctx.textAlign = "center";
+      ctx.textBaseline = "middle";
+      const placed: Array<[number, number, number, number]> = [];
+      for (const b of gateBadges) {
+        const tw = ctx.measureText(b.text).width;
+        const bw = tw + 14;
+        const bh = 16;
+        const x0 = b.sx - bw / 2;
+        const y0 = b.sy - bh / 2;
+        if (placed.some(([ax0, ay0, ax1, ay1]) => x0 < ax1 + 4 && x0 + bw + 4 > ax0 && y0 < ay1 + 3 && y0 + bh + 3 > ay0)) {
+          continue;
+        }
+        placed.push([x0, y0, x0 + bw, y0 + bh]);
+        ctx.fillStyle = ov.panel;
+        ctx.strokeStyle = ov.accent;
+        ctx.lineWidth = 1;
+        ctx.beginPath();
+        ctx.roundRect(x0, y0, bw, bh, 4);
+        ctx.fill();
+        ctx.stroke();
+        ctx.fillStyle = ov.accent;
+        ctx.beginPath();
+        ctx.arc(x0 + 6, b.sy, 2.2, 0, Math.PI * 2);
+        ctx.fill();
+        ctx.fillStyle = ov.textPrimary;
+        ctx.fillText(b.text, b.sx + 3.5, b.sy + 0.3);
+      }
+      ctx.restore();
     }
   }
 
@@ -2676,7 +2776,51 @@ export class AirportMapLayer {
       }
     }
 
-    // 2. Extruded airport buildings & terminals (nearest to viewer first)
+    // 2. Live FlightAware-docked gate aircraft (highest priority on aprons)
+    let bestLive: { stand: ParkedGateStand; d: number } | null = null;
+    for (const s of this.parkedStands) {
+      if (!s.aircraft) continue;
+      const p = camera.worldToScreen(s.x, s.y, 4);
+      const d = Math.hypot(px - p.sx, py - p.sy);
+      const hitR = Math.max(16, Math.min(34, (s.heavy ? 36 : 24) * camera.zoom));
+      if (d <= hitR && (!bestLive || d < bestLive.d)) bestLive = { stand: s, d };
+    }
+    const entry = bestLive?.stand.aircraft;
+    if (bestLive && entry) {
+      const stand = bestLive.stand;
+      const flightLabel = entry.iata ? `${entry.iata} (${entry.ident})` : entry.ident;
+      const gateText = stand.gateRef ?? entry.gate;
+      const partsEn: string[] = [];
+      const partsKo: string[] = [];
+      if (entry.aircraftType) {
+        const reg = entry.registration ? `${entry.aircraftType} · ${entry.registration}` : entry.aircraftType;
+        partsEn.push(reg);
+        partsKo.push(reg);
+      } else if (entry.registration) {
+        partsEn.push(entry.registration);
+        partsKo.push(entry.registration);
+      }
+      if (entry.terminal) {
+        partsEn.push(`T${entry.terminal}`);
+        partsKo.push(`제${entry.terminal}터미널`);
+      }
+      if (entry.status) {
+        partsEn.push(entry.status);
+        partsKo.push(entry.status);
+      }
+      partsEn.push("FlightAware Gateboard");
+      partsKo.push("FlightAware 실시간 게이트");
+      return {
+        title: [`${flightLabel} · Gate ${gateText}`, `${flightLabel} · ${gateText}번 게이트`],
+        detail: [partsEn.join(" · "), partsKo.join(" · ")],
+        x: stand.x,
+        y: stand.y,
+        z: 10,
+        noExaggeration: true,
+      };
+    }
+
+    // 3. Extruded airport buildings & terminals (nearest to viewer first)
     const up = camera.upVector();
     const world = camera.screenToWorld(px, py);
     const ordered = [...this.buildings].sort(
