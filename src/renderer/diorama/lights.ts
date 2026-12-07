@@ -20,8 +20,9 @@ function makeCanvas(w: number, h: number): Sprite | null {
 const glows = new Map<string, Sprite | null>();
 const beams = new Map<string, Sprite | null>();
 
-function glowSprite(hex: string): Sprite | null {
-  let s = glows.get(hex);
+function glowSprite(hex: string, wide = false): Sprite | null {
+  const key = wide ? "w:" + hex : hex;
+  let s = glows.get(key);
   if (s !== undefined) return s;
   s = makeCanvas(64, 64);
   const ctx = s?.getContext("2d") as CanvasRenderingContext2D | null;
@@ -32,19 +33,24 @@ function glowSprite(hex: string): Sprite | null {
     // Strait review, third pass: 'a small bright core with a faint warm fringe').
     const g = ctx.createRadialGradient(32, 32, 0, 32, 32, 32);
     g.addColorStop(0, "rgba(255, 255, 255, 1)");
-    g.addColorStop(0.1, hexToRgba(hex, 0.9));
-    g.addColorStop(0.24, hexToRgba(hex, 0.22));
-    g.addColorStop(0.5, hexToRgba(hex, 0.05));
+    if (wide) {
+      // A lone light over water keeps the original profile: the tightened one exists so rows of quay
+      // lamps stop merging, and applied to a single ship lamp it just made the hull dark
+      // (2026-12-07 Rotterdam review of that change).
+      g.addColorStop(0.16, hexToRgba(hex, 0.95));
+      g.addColorStop(0.42, hexToRgba(hex, 0.3));
+    } else {
+      g.addColorStop(0.1, hexToRgba(hex, 0.9));
+      g.addColorStop(0.24, hexToRgba(hex, 0.22));
+      g.addColorStop(0.5, hexToRgba(hex, 0.05));
+    }
     g.addColorStop(1, hexToRgba(hex, 0));
     ctx.fillStyle = g;
     ctx.fillRect(0, 0, 64, 64);
   }
-  glows.set(hex, s);
+  glows.set(key, s);
   return s;
 }
-
-/** Halo reach multiplier: 1.9 for clustered lamps, 2.6 for a lone light over water. */
-let FAR_REACH = 1.9;
 
 function beamSprite(hex: string): Sprite | null {
   let s = beams.get(hex);
@@ -87,15 +93,16 @@ export function drawGlow(
   sy: number,
   radiusPx: number,
   hex: string,
-  alpha = 1
+  alpha = 1,
+  wide = false
 ): void {
-  const s = glowSprite(hex);
+  const s = glowSprite(hex, wide);
   if (!s || alpha <= 0.01) return;
   // The sprite's bright core is ~40% of its radius, so 2.6 drew a halo 6.5x the requested radius.
   // Overlapping quay lamps then compounded under `lighter` into the soft yellow blobs that read as fog
   // or fire across a terminal at night (2026-12-07 Singapore Strait review). 1.9 keeps the same core
   // and shortens the halo, so lamps stay separate points instead of merging into a carpet.
-  const r = radiusPx * FAR_REACH;
+  const r = radiusPx * (wide ? 2.6 : 1.9);
   const prevOp = ctx.globalCompositeOperation;
   const prevA = ctx.globalAlpha;
   ctx.globalCompositeOperation = "lighter";
@@ -244,8 +251,5 @@ export function drawLampAtFar(
   alpha = 1
 ): void {
   const p = frontPoint(camera, s, forward, right, up);
-  const prev = FAR_REACH;
-  FAR_REACH = 2.6;
-  drawGlow(ctx, p.sx, p.sy, Math.max(1, radiusM * (s.scale ?? 1) * camera.zoom), hex, alpha);
-  FAR_REACH = prev;
+  drawGlow(ctx, p.sx, p.sy, Math.max(1, radiusM * (s.scale ?? 1) * camera.zoom), hex, alpha, true);
 }
