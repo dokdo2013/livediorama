@@ -272,7 +272,9 @@ def bake(scene_id: str, dem_dir: str, cover_dir: str, out_dir: str) -> dict:
     yy, xx = np.mgrid[0:oh, 0:ow]
     edge = np.minimum(np.minimum((xx + 0.5) / ow, 1 - (xx + 0.5) / ow),
                       np.minimum((yy + 0.5) / oh, 1 - (yy + 0.5) / oh))
-    a = a * smoothstep(0.0, MARGIN_FRAC / (1 + 2 * MARGIN_FRAC), edge)
+    # Fade only across the outer half of the margin band: the inner half keeps its relief, so the
+    # hills that show past the bbox edge are not washed out (2026-12-07 review of PR #106).
+    a = a * smoothstep(0.0, 0.5 * MARGIN_FRAC / (1 + 2 * MARGIN_FRAC), edge)
 
     out = np.zeros((oh, ow, 4), dtype=np.uint8)
     safe = np.where(a > 1e-4, a, 1)
