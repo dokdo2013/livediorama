@@ -2358,10 +2358,24 @@ export class AirportMapLayer {
         ctx.fill();
       };
       band(0, 1, lit ? wallLit : wallDark);
-      // Every terminal (not only the glazed halls) shows lit floors after dark: the reviews read the
-      // plain terminal walls as dead black at night even though the real halls glow.
+      // Every terminal (not only the glazed halls) shows lit floors after dark. Pixel checks of the
+      // preview showed a 0.42 wash only reaching about (135,116,57) on a dark wall, which still reads
+      // as unlit, so the band is stronger and gets window panes like the glazed halls.
       if (!b.glass && b.isTerminal && night > 0.22 && len >= 10) {
-        band(0.18, 0.55, `rgba(255, 219, 158, ${(0.16 + 0.26 * night).toFixed(3)})`);
+        band(0.15, 0.58, `rgba(255, 222, 166, ${(0.34 + 0.4 * night).toFixed(3)})`);
+        const panes = Math.min(20, Math.max(2, Math.floor(len / 13)));
+        ctx.fillStyle = `rgba(255, 240, 205, ${(0.62 * night).toFixed(2)})`;
+        for (let k = 0; k < panes; k++) {
+          const f0 = 0.17 + (0.39 * k) / panes;
+          const f1 = 0.17 + (0.39 * (k + 1)) / panes - 0.014;
+          ctx.beginPath();
+          ctx.moveTo(a[0] + ex * f0 + ux * 0.22, a[1] + ey * f0 + uy * 0.22);
+          ctx.lineTo(a[0] + ex * f1 + ux * 0.22, a[1] + ey * f1 + uy * 0.22);
+          ctx.lineTo(a[0] + ex * f1 + ux * 0.52, a[1] + ey * f1 + uy * 0.52);
+          ctx.lineTo(a[0] + ex * f0 + ux * 0.52, a[1] + ey * f0 + uy * 0.52);
+          ctx.closePath();
+          ctx.fill();
+        }
       }
       if (b.glass) {
         band(0, 0.13, lit ? t.base : shade(t.base, 0.84));
