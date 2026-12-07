@@ -254,6 +254,11 @@ export interface HarborWeather {
   wavePeriodS?: number | null;
   seaTempC?: number | null;
   sources?: string[];
+  /** METAR state: ok | stale (> 3 h old) | not_issued (station publishes none) | unavailable (upstream down). */
+  metarStatus?: "ok" | "stale" | "not_issued" | "unavailable";
+  metarAgeMin?: number | null;
+  metarObsTime?: string | null;
+  omTime?: string | null;
 }
 
 export interface SampleReplayData {
