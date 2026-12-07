@@ -1213,9 +1213,14 @@ export class AirportMapLayer {
         // overlay still turns beige ground green: Guarulhos' industrial blocks read as farmland
         // (2026-12-07 GRU review). The relief is used for its shading, so the overlay is desaturated
         // before it lands and only luminance survives.
+        // Multiply alone darkened the whole plain and left the flat apron mottling as loud as the ridges
+        // (2026-12-07 GRU review). A brightness lift brings the overlay's mid-tone back toward white, so
+        // only the darker side of the hillshade lands, and a slight blur calms the flat-ground speckle.
         ctx.globalCompositeOperation = "multiply";
-        ctx.globalAlpha = palette.night > 0.5 ? 0.85 : 0.45;
-        if (typeof ctx.filter === "string") ctx.filter = "saturate(0)";
+        ctx.globalAlpha = palette.night > 0.5 ? 0.85 : 0.42;
+        if (typeof ctx.filter === "string") {
+          ctx.filter = palette.night > 0.5 ? "saturate(0) brightness(1.06)" : "saturate(0) brightness(1.22) blur(1px)";
+        }
         ctx.drawImage(this.terrainImage, wb.minX - mx, wb.minY - my, wb.width + 2 * mx, wb.height + 2 * my);
         if (typeof ctx.filter === "string") ctx.filter = "none";
         ctx.globalCompositeOperation = "source-over";
