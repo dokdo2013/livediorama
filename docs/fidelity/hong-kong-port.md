@@ -157,7 +157,25 @@ Six images at `--virtual-time-budget=24000`: production `diorama24.live` before 
 `pr-104.livediorama.pages.dev` preview after it, read by an independent image-reading reviewer
 (`claude -p` read-only, no files written).
 
-- **Before 3.5 / 10, after 6.6 / 10.** Skyline: before none, after a continuous tower band along the
+### PR #106 re-check (terrain overlay)
+
+The same reviewer re-read three bakes of the same aligned day view: bake A (PR #104, hard edge),
+bake B (fade across the whole 16.7% margin band) and bake C (fade across the outer half only, shipped
+in PR #106). A 5/10 (richest hills, but a straight diagonal cut from about (1000, 989) to
+(1580, 879)), B 6/10 (no cut, but the southern and eastern hills wash out and the pale rim widens
+three times), **C 8/10** (keeps 85-90% of A's relief at the right edge, no straight cut, rim only
++5-7 brightness and 7-37 px wide). Only bake C is shipped.
+
+A third pass over production before (3/10), production now / PR #104 (#104 merged, 6/10) and the
+PR #106 preview (6.5-7/10) scored PR #104 as the bigger gain (about +3, from the surveyed heights)
+and PR #106 as about +0.5-1 on top (green blotching gone, relief cut gone). Its remaining list:
+East Kowloon and the eastern Island have no buildings, the hill texture smears next to sharp
+buildings, Central Ferry Piers draw as hollow frames, label crowding over the Central skyline, all
+towers are the same beige box, and the relief is almost invisible at night.
+
+### Scores
+
+- **Before 3.5 / 10, after 6.6 / 10** (first pass), **6.5-7.0 (PR #106 pass)**. Skyline: before none, after a continuous tower band along the
   north shore of Hong Kong Island and dense Kowloon, with a single dominant tower on the West
   Kowloon waterfront next to the "JOHNSON 1" ship label (measured about 2x its neighbours in
   `pr-day`). Night: lit-window towers and red aviation lights make a convincing skyline.
@@ -171,5 +189,8 @@ Six images at `--virtual-time-budget=24000`: production `diorama24.live` before 
   towers are the same beige extrusion, so BOC, Central Plaza and The Center do not read as
   themselves.
 - Limits: one reviewer, one browser and one time of day per theme, no night-to-night comparison, and
-  the terrain smearing is a consequence of the 10 m/pixel overlay at zoom 0.6. The 6.6 is below the
-  7 the ledger requires, so the scene stays `in-progress`.
+  the terrain smearing is a consequence of the 10 m/pixel overlay at zoom 0.6. The PR #106 pass put
+  the scene at 6.5 (low side of 6.5-7.0), still below the 7 the ledger requires, so the scene stays
+  `in-progress`. Capture note: headless Chrome screenshots hung on the preview host after PR #104
+  merged, so the PR #104 and PR #106 previews were captured with the ego browser at 1600x1000
+  (screenshots were 3600x2056 and were downscaled to 1600x1000 before the read).
