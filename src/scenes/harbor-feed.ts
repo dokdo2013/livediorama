@@ -16,6 +16,17 @@ export function formatClockShort(displayTimeStr: string): string {
   return /^\d{2}:\d{2}$/.test(hhmm) ? hhmm : "--:--";
 }
 
+/**
+ * Epoch of the line's moment in the scene's clock.
+ *
+ * A system line is written "now", but "now" must be the scene clock, not the host clock: in replay
+ * the panel shows a recorded moment, and stamping the host wall clock with the scene offset gave a
+ * line 4 h 41 min away from the clock (2026-12-07 Grand Central review: clock 04:58 EST, log 00:17).
+ */
+export function sceneEpoch(displayEpochMs: number): number {
+  return Number.isFinite(displayEpochMs) ? displayEpochMs : Date.now();
+}
+
 export class HarborEventFeed {
   events: HarborEventItem[] = [];
   private readonly lastEventByVessel = new Map<string, { zoneKey: string; at: number }>();
@@ -34,7 +45,10 @@ export class HarborEventFeed {
     this.events.unshift({
       id: `sys-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`,
       vesselId: null,
-      time: formatClockShort(displayTimeStr ?? this.lastClock),
+      // The scene clock, not the host clock: in replay these differ by design.
+      time: formatClockShort(
+        displayTimeStr ?? this.clockTextFor(this.lastEpochMs)
+      ),
       key,
       vars,
       kind: "system",
@@ -42,15 +56,43 @@ export class HarborEventFeed {
     if (this.events.length > this.maxEvents) this.events.pop();
   }
 
-  /** The clock text of the last frame, so a system line can share the panel's time zone. */
+  /** The scene clock of the last frame, so a system line shares the panel clock. */
   private lastClock = "";
+  private lastEpochMs = Date.now();
 
-  setClock(displayTimeStr: string): void {
-    this.lastClock = displayTimeStr;
+  /** Clock face for an epoch, in the same offset the panel uses. */
+  private offsetMin = 540;
+  /** Zone label shown nowhere in the log yet, kept so a header can use it later. */
+  tzLabel = "KST";
+
+  setTimezone(offsetMin: number, label?: string): void {
+    this.offsetMin = offsetMin;
+    if (label) this.tzLabel = label;
   }
 
-  observe(vessels: readonly RenderedVessel[], displayTimeStr: string, scene: SceneManifest): void {
+  private clockTextFor(epochMs: number): string {
+    const local = new Date(epochMs + this.offsetMin * 60 * 1000);
+    return `${String(local.getUTCHours()).padStart(2, "0")}:${String(local.getUTCMinutes()).padStart(2, "0")}`;
+  }
+
+  setClock(displayTimeStr: string, displayEpochMs = Date.now()): void {
     this.lastClock = displayTimeStr;
+    this.lastEpochMs = sceneEpoch(displayEpochMs);
+  }
+
+  /** The scene clock text of the last frame (used when a system line has no explicit clock). */
+  get clockText(): string {
+    return this.lastClock || this.clockTextFor(this.lastEpochMs);
+  }
+
+  observe(
+    vessels: readonly RenderedVessel[],
+    displayTimeStr: string,
+    scene: SceneManifest,
+    displayEpochMs?: number
+  ): void {
+    this.lastClock = displayTimeStr;
+    if (displayEpochMs !== undefined) this.lastEpochMs = sceneEpoch(displayEpochMs);
     const now = Date.now();
     for (const v of vessels) {
       const zoneKey = classifyHarborZone(v.lon, v.lat, scene);
