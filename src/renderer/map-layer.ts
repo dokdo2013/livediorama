@@ -2451,10 +2451,13 @@ export class HarborMapLayer {
     // follows surveyed OSM heights.
     const towerTopM = (lm: { id: string; x: number; y: number; kind?: string }): number => {
       if (lm.kind !== "tower") return 0;
+      // A tower landmark can stand inside more than one footprint (the ICC point also falls in the
+      // Elements podium), so take the tallest prism that holds it, not the first one found.
+      let best = 0;
       for (const b of this.buildingPrisms) {
-        if (b.h > 40 && pointInPolygon(lm.x, lm.y, b.ring)) return b.h;
+        if (b.h > best && pointInPolygon(lm.x, lm.y, b.ring)) best = b.h;
       }
-      return 0;
+      return best > 40 ? best : 0;
     };
     for (const lm of this.landmarks) {
       const minor = lm.kind === "park" || lm.kind === "station" || lm.kind === "channel";
