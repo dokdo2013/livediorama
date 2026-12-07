@@ -7,6 +7,7 @@ import type { TimeEngine } from "../src/core/time-engine";
 import { HarborMapLayer } from "../src/renderer/map-layer";
 import {
   isStopped,
+  MAX_FAR_NUDGE,
   ShoreIndex,
   hullObb,
   obbsOverlap,
@@ -143,7 +144,7 @@ describe("vessel berths on the drawn shoreline", () => {
 
   const LIVE = ["busan-north-port", "busan-new-port", "port-of-los-angeles", "panama-canal", "rotterdam-port", "hamburg-port"] as const;
   for (const id of LIVE) {
-    it(`${id}: recorded live AIS, stopped hulls clear of land and of each other`, () => {
+    it(`${id}: recorded live AIS, every hull clear of land and of each other`, () => {
       const s = sceneOf(id);
       const land = drawnLand(s.layer);
       const raw = JSON.parse(fs.readFileSync(path.join(ROOT, "tests/fixtures/live-ais", `${id}.json`), "utf8"));
@@ -156,7 +157,7 @@ describe("vessel berths on the drawn shoreline", () => {
       const placed: Array<{ id: string; o: Obb }> = [];
       const bad: string[] = [];
       for (const ship of ships) {
-        if (!isStopped(ship)) continue;
+        // Moving ships too: real AIS positions must all end clear of land and of each other.
         const p = poses.get(ship.id)!;
         const o = hullObb(p.x, p.y, p.heading, ship.length, p.beam ?? ship.beam);
         const hit = hullOnLand(s.layer, land, o);
@@ -177,13 +178,36 @@ describe("vessel berths on the drawn shoreline", () => {
       for (const ship of ships) {
         const p = poses.get(ship.id)!;
         // AIS is respected: a moving ship never moves further than needed to clear land.
-        expect(Math.hypot(p.x - ship.x, p.y - ship.y)).toBeLessThanOrEqual(220);
+        expect(Math.hypot(p.x - ship.x, p.y - ship.y)).toBeLessThanOrEqual(MAX_FAR_NUDGE + ship.length);
         if (p.how !== "kept" || !hullOnLand(s.layer, land, hullObb(ship.x, ship.y, ship.heading, ship.length, ship.beam))) {
           expect(hullOnLand(s.layer, land, hullObb(p.x, p.y, p.heading, ship.length, p.beam ?? ship.beam)), `${id} ${ship.id}`).toBeNull();
         }
       }
     }
   });
+
+  it("moving hulls stay off land and apart along the whole replay", () => {
+    for (const id of PORTS) {
+      const s = sceneOf(id);
+      const land = drawnLand(s.layer);
+      const bad: string[] = [];
+      for (let k = 0; k <= 20; k++) {
+        const ships = shipsAt(s, k / 20);
+        const poses = solveShipPoses(s.layer.shoreIndex, ships);
+        const hulls = ships.map((sh) => {
+          const p = poses.get(sh.id)!;
+          return { id: sh.id, moving: !isStopped(sh), o: hullObb(p.x, p.y, p.heading, sh.length, p.beam ?? sh.beam) };
+        });
+        for (const h of hulls) {
+          if (!h.moving) continue;
+          const hit = hullOnLand(s.layer, land, h.o);
+          if (hit) bad.push(`${id}@${k / 20} ${h.id}: ${hit}`);
+          for (const q of hulls) if (q.id !== h.id && obbsOverlap(h.o, q.o)) bad.push(`${id}@${k / 20} ${h.id} overlaps ${q.id}`);
+        }
+      }
+      expect(bad).toEqual([]);
+    }
+  }, 60_000);
 
   it("stopped ships berth parallel to the nearest quay", () => {
     const s = sceneOf("busan-north-port");

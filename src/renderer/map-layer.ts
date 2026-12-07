@@ -1563,6 +1563,8 @@ export class HarborMapLayer {
   }
 
   private shore: ShoreIndex | null = null;
+  /** Screen rectangles of the place-name labels drawn this frame; ship labels keep clear of them. */
+  landmarkLabelRects: Array<{ x1: number; y1: number; x2: number; y2: number }> = [];
 
   /** The drawn shoreline as a spatial index (built on first use, then reused). */
   get shoreIndex(): ShoreIndex {
@@ -2179,6 +2181,7 @@ export class HarborMapLayer {
     ctx.textAlign = "center";
     ctx.textBaseline = "middle";
     const placedBoxes: Array<[number, number, number, number]> = [];
+    this.landmarkLabelRects = [];
     for (const lm of this.landmarks) {
       const minor = lm.kind === "park" || lm.kind === "station" || lm.kind === "channel";
       if (minor && camera.zoom < 0.14) continue;
@@ -2197,6 +2200,7 @@ export class HarborMapLayer {
       );
       if (overlaps) continue;
       placedBoxes.push(box);
+      this.landmarkLabelRects.push({ x1: box[0], y1: box[1], x2: box[2], y2: box[3] });
 
       ctx.lineWidth = 3.5;
       ctx.strokeStyle = palette.labelHalo;

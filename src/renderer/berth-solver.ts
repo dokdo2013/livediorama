@@ -483,14 +483,18 @@ const headingOf = (ux: number, uy: number): number => ((Math.atan2(ux, -uy) * 18
 /** Rings of offsets around a point, nearest first, in a fixed order. */
 function* ringOffsets(maxR: number): Generator<Pt> {
   yield [0, 0];
-  for (let r = 3; r <= maxR; r += r < 30 ? 3 : r < 90 ? 6 : 12) {
-    const n = Math.max(12, Math.round((2 * Math.PI * r) / 6));
+  for (let r = 3; r <= maxR; r += r < 30 ? 3 : r < 90 ? 6 : r < 240 ? 12 : 24) {
+    // Points about 6 m apart close in; further out the spacing grows with the radius.
+    const n = Math.max(12, Math.round((2 * Math.PI * r) / Math.max(6, r * 0.08)));
     for (let k = 0; k < n; k++) {
       const a = (2 * Math.PI * k) / n;
       yield [Math.cos(a) * r, Math.sin(a) * r];
     }
   }
 }
+
+/** Clear water kept between two hulls (m): mooring lines and fenders between neighbours. */
+export const SHIP_GAP = 8;
 
 /** Hull grown by a safety margin: positions must stay clear of the wall by at least this much. */
 const MARGIN = 1;
@@ -513,7 +517,7 @@ export function nudgeOffLand(
   for (const [dx, dy] of ringOffsets(maxR)) {
     const o = grown({ ...base, cx: base.cx + dx, cy: base.cy + dy });
     if (shore.hullHitsLand(o)) continue;
-    if (others.some((b) => obbsOverlap(o, b, 1))) continue;
+    if (others.some((b) => obbsOverlap(o, b, SHIP_GAP / 2))) continue;
     return [dx, dy];
   }
   return null;
@@ -528,7 +532,8 @@ function berthAlong(
   ship: ShipInput,
   q: QuayFit,
   others: readonly Obb[],
-  maxSlide = Infinity
+  maxSlide = Infinity,
+  minSqueeze = 0.85
 ): ShipPose | null {
   const hl = ship.length / 2;
   const hb = ship.beam / 2;
@@ -549,7 +554,7 @@ function berthAlong(
   let fitHb = hb;
   if (Number.isFinite(width) && width < 2 * hb + 2 * FENDER_M + 40) {
     if (width < 2 * hb + 2 * MARGIN + 1) fitHb = Math.max(1, width / 2 - MARGIN - 0.75);
-    if (fitHb >= hb * 0.85) offs.push(q.half + width / 2);
+    if (fitHb >= hb * minSqueeze) offs.push(q.half + width / 2);
     else fitHb = hb;
   }
   for (const extra of [0, 3, 8, 15, 25, 40, 60]) offs.push(wall + extra);
@@ -568,7 +573,7 @@ function berthAlong(
     const half = c.off === centred ? fitHb : hb;
     const o: Obb = { cx, cy, ux, uy, hl: hl + MARGIN, hb: half + MARGIN };
     if (shore.hullHitsLand(o)) continue;
-    if (others.some((b) => obbsOverlap(o, b, 1))) continue;
+    if (others.some((b) => obbsOverlap(o, b, SHIP_GAP / 2))) continue;
     const pose: ShipPose = { x: cx, y: cy, heading: headingOf(ux, uy), how: "berthed" };
     if (half < hb) pose.beam = half * 2;
     return pose;
@@ -600,10 +605,9 @@ export function solveShipPoses(shore: ShoreIndex, ships: readonly ShipInput[], o
     out.set(s.id, pose);
     placed.push(hullObb(pose.x, pose.y, pose.heading, s.length, pose.beam ?? s.beam));
   }
-  for (const s of ships) {
-    if (isStopped(s)) continue;
-    out.set(s.id, solveMoving(shore, s, maxNudge));
-  }
+  const moving = ships.filter((s) => !isStopped(s));
+  for (const s of moving) out.set(s.id, solveMoving(shore, s, maxNudge));
+  separateMoving(shore, moving, out, placed);
   return out;
 }
 
@@ -642,18 +646,74 @@ function solveFree(shore: ShoreIndex, s: ShipInput, maxNudge: number, others: re
   return { x: s.x, y: s.y, heading: s.heading, how: "kept" };
 }
 
-/** A moving ship keeps its AIS heading and steps only as far as the nearest clear water. */
-export function solveMoving(shore: ShoreIndex, s: ShipInput, maxNudge = 220): ShipPose {
-  const d = nudgeOffLand(shore, s, maxNudge);
+/**
+ * A moving ship keeps its AIS heading and steps only as far as the nearest clear water. When
+ * no clear spot with that heading is near (a lock chamber, a canal reach, a track that cuts a
+ * corner of the map), it follows the nearest channel wall instead, squeezed into a mapped lock
+ * chamber narrower than the ship if need be; a position deep inside the land goes to the
+ * nearest water that fits the hull.
+ */
+export function solveMoving(shore: ShoreIndex, s: ShipInput, maxNudge = 220, others: readonly Obb[] = []): ShipPose {
+  const d = nudgeOffLand(shore, s, maxNudge, others);
   if (d) {
     return d[0] === 0 && d[1] === 0
       ? { x: s.x, y: s.y, heading: s.heading, how: "kept" }
       : { x: s.x + d[0], y: s.y + d[1], heading: s.heading, how: "moved" };
   }
-  // No clear spot with this heading (a lock chamber with a stale heading): follow the chamber.
-  for (const q of shore.quaysNear(s.x, s.y, s.beam / 2 + 40, s.length / 2)) {
-    const pose = berthAlong(shore, s, q, [], 60);
+  for (const q of shore.quaysNear(s.x, s.y, s.beam / 2 + 120, s.length / 2)) {
+    const pose = berthAlong(shore, s, q, others, 80, 0.6);
+    if (pose) return { ...pose, how: "moved" };
+  }
+  const far = Math.min(MAX_FAR_NUDGE, Math.max(450, s.length + 100));
+  const f = nudgeOffLand(shore, s, far, others);
+  if (f) return { x: s.x + f[0], y: s.y + f[1], heading: s.heading, how: "moved" };
+  // Turn the hull along the nearest channel walls, then find the nearest water that fits it.
+  const r = (s.heading * Math.PI) / 180;
+  for (const q of shore.quaysNear(s.x, s.y, far, s.length / 2)) {
+    const pose = berthAlong(shore, s, q, others, 120, 0.6);
+    if (pose) return { ...pose, how: "moved" };
+    const sign = Math.sin(r) * q.dx - Math.cos(r) * q.dy >= 0 ? 1 : -1;
+    const heading = headingOf(q.dx * sign, q.dy * sign);
+    const g = nudgeOffLand(shore, { ...s, heading }, far, others);
+    if (g) return { x: s.x + g[0], y: s.y + g[1], heading, how: "moved" };
+  }
+  // In a mapped channel narrower than the hull (a lock drawn with its walls): along the axis,
+  // drawn at the channel's width rather than across its walls.
+  for (const q of shore.quaysNear(s.x, s.y, s.beam / 2 + 200, s.length / 2)) {
+    const pose = berthAlong(shore, s, q, others, 200, 0.3);
     if (pose) return { ...pose, how: "moved" };
   }
   return { x: s.x, y: s.y, heading: s.heading, how: "kept" };
+}
+
+/** Furthest a ship is moved to get its hull off land (m). */
+export const MAX_FAR_NUDGE = 700;
+
+/**
+ * Moving ships that touch each other (or a berthed ship): the smaller one steps aside to the
+ * nearest spot clear of land and of every hull already placed. Larger ships keep their place.
+ */
+export function separateMoving(
+  shore: ShoreIndex,
+  ships: readonly ShipInput[],
+  poses: Map<string, ShipPose>,
+  fixed: readonly Obb[]
+): void {
+  const order = [...ships].sort((a, b) => b.length - a.length || (a.id < b.id ? -1 : a.id > b.id ? 1 : 0));
+  const placed: Obb[] = [...fixed];
+  for (const s of order) {
+    const p = poses.get(s.id);
+    if (!p) continue;
+    const o = hullObb(p.x, p.y, p.heading, s.length, p.beam ?? s.beam);
+    if (placed.some((b) => obbsOverlap(o, b, SHIP_GAP / 2))) {
+      const d = nudgeOffLand(shore, { x: p.x, y: p.y, heading: p.heading, length: s.length, beam: p.beam ?? s.beam }, 160, placed);
+      if (d) {
+        const moved: ShipPose = { ...p, x: p.x + d[0], y: p.y + d[1], how: "moved" };
+        poses.set(s.id, moved);
+        placed.push(hullObb(moved.x, moved.y, moved.heading, s.length, moved.beam ?? s.beam));
+        continue;
+      }
+    }
+    placed.push(o);
+  }
 }

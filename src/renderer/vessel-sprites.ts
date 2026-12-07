@@ -63,6 +63,8 @@ const DECKHOUSE: Partial<
 const CARGO_HULLS = ["#2b394a", "#1f3a6e", "#8c2f2a", "#1d5c4a", "#30363d", "#c8442e", "#3a6ea5"];
 const TANKER_HULLS = ["#8c322c", "#22262b", "#1f3a6e", "#b3402f"];
 const FISHING_HULLS = ["#1f5f8a", "#2f7d4f", "#f1f1ee", "#c8442e"];
+/** Ro-ro trailers and their boxes: mostly white and grey curtainsiders, a few coloured. */
+const TRAILERS = ["#e8e8e4", "#c9ced3", "#f1f1ee", "#9aa3ab", "#2d6a9f", "#c84b3e", "#dfe3e6"];
 const FUNNELS = ["#1f3a6e", "#c8442e", "#e2b93b", "#1d5c4a", "#f1f1ee", "#22262b", "#d6337f"];
 
 /**
@@ -89,7 +91,8 @@ export function shipModel(
       colors = { hull: "#f4f6f8", boot: "#1d4ed8", funnel: pick(FUNNELS, 1) };
       break;
     case "roro":
-      colors = { hull: pick(CARGO_HULLS, 1), house: "#f1f1ee", funnel };
+      colors = { hull: pick(CARGO_HULLS, 1), house: "#f1f1ee", funnel, band: "#30363d" };
+      for (let i = 0; i < 6; i++) colors[`c${i}`] = TRAILERS[(seed + i * 3) % TRAILERS.length];
       break;
     case "pctc":
       colors = { hull: pick(CARGO_HULLS, 1), house: pick(["#f1f1ee", "#e4e7ea", "#1f3a6e"], 2), funnel };
@@ -113,9 +116,10 @@ export function shipModel(
       colors = { hull: pick(CARGO_HULLS, cat === "other" ? 2 : 0), funnel };
   }
   const livery = operatorLivery(name, cls);
-  if (livery) applyLivery(colors, livery, seed, CONTAINER_PALETTE);
+  const generic = cls === "roro" ? TRAILERS : CONTAINER_PALETTE;
+  if (livery) applyLivery(colors, livery, seed, generic);
   else withFunnelMarks(colors);
-  return { name: HULL_MODEL[cls], colors, cls, livery: livery ? `${livery.id}:${seed % CONTAINER_PALETTE.length}` : String(seed % 1000) };
+  return { name: HULL_MODEL[cls], colors, cls, livery: livery ? `${livery.id}:${seed % generic.length}` : String(seed % 1000) };
 }
 
 function shipSprite(
@@ -594,10 +598,23 @@ export class VesselRenderer {
   drawLabels(
     ctx: CanvasRenderingContext2D,
     palette: ResolvedMapPalette,
-    avoid: ReadonlyArray<{ x1: number; y1: number; x2: number; y2: number }> = []
+    avoid: ReadonlyArray<{ x1: number; y1: number; x2: number; y2: number }> = [],
+    view?: { viewportW: number; viewportH: number }
   ): void {
     const labelFont = '600 11px "IBM Plex Sans", "IBM Plex Sans KR", sans-serif';
-    const placedLabels = placeVesselLabels(this.pendingLabels, 3, avoid);
+    let pending = this.pendingLabels;
+    if (view) {
+      // Keep every spot wholly on screen: slide it in from the edge, never cut a name in half.
+      const fit = (c: VesselLabelCandidate, p: { px: number; py: number }) => ({
+        px: Math.max(c.width / 2 + 4, Math.min(view.viewportW - c.width / 2 - 4, p.px)),
+        py: Math.max(c.height / 2 + 4, Math.min(view.viewportH - c.height / 2 - 4, p.py)),
+      });
+      pending = pending.map((c) => {
+        const spots = c.spots.map((p) => fit(c, p));
+        return { ...c, px: spots[0].px, py: spots[0].py, spots };
+      });
+    }
+    const placedLabels = placeVesselLabels(pending, 3, avoid);
     this.pendingLabels = [];
     const night = palette.night > 0.45;
     ctx.save();

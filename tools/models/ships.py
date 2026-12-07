@@ -328,7 +328,9 @@ def roro():
     m = Model("ship-roro", SLOTS)
     h = Hull(m, L, B, D, bow=0.20, stern=0.05, sheer=1.4, stern_cut=0.12)
     # Closed freight decks (two tiers of hull side) under an open weather deck
-    m.box("house", -L / 2 + 2, L / 2 - 0.20 * L, -B / 2 + 0.2, B / 2 - 0.2, D - 0.2, D + 6.0)     # upper hull: superstructure colour (DFDS white)
+    # Slab-sided freight decks up to the weather deck: the ro-ro silhouette (DFDS: white upper hull)
+    m.box("house", -L / 2 + 2, L / 2 - 0.20 * L, -B / 2 + 0.2, B / 2 - 0.2, D - 0.2, D + 6.0)
+    m.box("band", -L / 2 + 2, L / 2 - 0.20 * L, -B / 2 + 0.15, B / 2 - 0.15, D + 2.2, D + 3.0)       # rubbing strake / hull band
     m.box("deck", -L / 2 + 2.5, L / 2 - 0.21 * L, -B / 2 + 0.6, B / 2 - 0.6, D + 6.0, D + 6.3)
     hx1 = L / 2 - 0.20 * L
     top = house(m, hx1 - 26, hx1, B / 2 - 0.8, D + 6.0, 3, deck_h=2.8)
@@ -341,10 +343,12 @@ def roro():
     x = -L / 2 + 6
     while x + 13.6 < hx1 - 30:
         for i in range(lanes):
-            if rnd.random() < 0.25:
+            if rnd.random() < 0.35:
                 continue
             y = (i - (lanes - 1) / 2) * 3.3
-            m.box(f"c{rnd.randint(0, 5)}", x, x + 13.6, y - 1.25, y + 1.25, D + 6.3, D + 6.3 + 2.7)
+            # Trailers: low box bodies with a gap underneath for the running gear.
+            m.box("dark", x + 1.0, x + 12.6, y - 1.1, y + 1.1, D + 6.3, D + 7.3)
+            m.box(f"c{rnd.randint(0, 5)}", x, x + 13.6, y - 1.25, y + 1.25, D + 7.3, D + 6.3 + 4.0)
         x += 14.6
     m.box("dark", -L / 2 - 0.3, -L / 2 + 0.3, -B * 0.36, B * 0.36, 1.4, D + 5.5)          # stern ramp
     mooring_gear(m, h, L)

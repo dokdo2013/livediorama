@@ -325,7 +325,8 @@ export function withFunnelMarks(colors: Record<string, string>, livery?: Livery 
   const funnel = colors.funnel ?? "#1f3a6e";
   colors.star = livery?.star ?? funnel;
   colors.disc = livery?.disc ?? funnel;
-  colors.band = livery?.band ?? funnel;
+  // A model may already use the band slot elsewhere (the ro-ro hull strake sets it first).
+  colors.band = livery?.band ?? colors.band ?? funnel;
   return colors;
 }
 
