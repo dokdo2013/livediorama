@@ -96,13 +96,13 @@ def zurich():
     # --- south facade: triumph portal in the axis of Bahnhofstrasse ---------------
     # The mapped portal projection sits between x = 4.8 and 10.8 on the south face.
     px, py = 7.8, -42.6
-    m.box("stone", px - 8.0, px + 8.0, py, py + 9.0, 0.0, 23.5)
-    m.box("trim", px - 8.4, px + 8.4, py - 0.4, py + 9.0, 23.5, 25.0)
+    m.box("stone", px - 8.0, px + 8.0, py - 3.0, py + 9.0, 0.0, 23.5)
+    m.box("trim", px - 8.4, px + 8.4, py - 3.4, py + 9.0, 23.5, 25.0)
     m.box("trim", px - 7.0, px + 7.0, py + 0.5, py + 8.0, 25.0, 27.5)   # attic
     for dx in (-6.6, -4.4, 4.4, 6.6):                                     # colossal pilasters
         m.box("trim", px + dx - 0.55, px + dx + 0.55, py - 0.7, py, 1.0, 22.5)
-    A.slab(m, "dark", (px - 3.2, py), (px + 3.2, py), (0, -1), 0.08, 0.0, 11.5)
-    arch = [(px + 3.2 * math.cos(t * math.pi / 8), py - 0.1, 11.5 + 3.2 * math.sin(t * math.pi / 8)) for t in range(9)]
+    A.slab(m, "dark", (px - 3.2, py - 3.0), (px + 3.2, py - 3.0), (0, -1), 0.08, 0.0, 11.5)
+    arch = [(px + 3.2 * math.cos(t * math.pi / 8), py - 3.1, 11.5 + 3.2 * math.sin(t * math.pi / 8)) for t in range(9)]
     m.loft("dark", [arch, [(x, y - 0.05, 11.5) for x, y, _ in arch]], cap_start=False, cap_end=False, smooth=False)
     # Helvetia with two seated figures on the attic, four standing figures below.
     m.box("figure", px - 1.0, px + 1.0, py + 2.0, py + 4.0, 27.5, 31.5)
