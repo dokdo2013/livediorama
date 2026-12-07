@@ -2633,6 +2633,8 @@ export class HarborMapLayer {
           nightLift: night ? 0.8 : 0,
           colors: night ? p.def.nightColors : undefined,
           livery: night ? "floodlit" : "",
+          lit: night && p.def.lit === true,
+          maxPx: p.def.maxPx,
         });
         if (!baked) continue;
         ctx.save();
