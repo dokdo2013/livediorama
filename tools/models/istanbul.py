@@ -64,7 +64,7 @@ def build():
     for s in range(steps + 1):
         t = s / steps
         # The shell runs past the slab edge (74.5 m) so the rim stands above it like a petal cup.
-        z = t * 78.5
+        z = t * 73.2
         # Groove depth has to read in the outline but the crown must stay inside the scene's width
         # budget (the scene test caps the model at 22 m across for a 90 m tower).
         groove = 0.08 + 0.30 * t
