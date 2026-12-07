@@ -449,6 +449,14 @@ export interface SceneManifest {
   containerYards: ContainerYardSeed[];
   extraCranes?: [number, number][];
   bridgeSpan?: BridgeSpanConfig;
+  /** Measured two-tower suspension bridge (towers, main cables, deck height). */
+  suspensionBridge?: import("../renderer/diorama/suspension").SuspensionBridgeConfig;
+  /** Canal lock flights: chamber walls, gates and towing-locomotive tracks. */
+  canalLocks?: import("../renderer/diorama/canal-locks").CanalLocksConfig;
+  /** Baked hill shade over the scene bbox. */
+  terrainShade?: import("../renderer/diorama/terrain").TerrainShadeConfig;
+  /** Ground tone of the open land (default: the palette's land colour). */
+  groundCover?: import("../renderer/diorama/terrain").GroundCover;
   /** Region pack id (vehicle mixes, liveries, road paint, rooftops). See src/regions. */
   region?: string;
   /** Vertical structure of a multi-level station or terminal. */

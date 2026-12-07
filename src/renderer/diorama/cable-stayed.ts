@@ -38,6 +38,19 @@ export interface CableStayedSpec {
   anchorBandM: [number, number];
   /** Half spacing of the two cable planes on the shaft. */
   shaftAnchorHalfWidthM: number;
+  /** Pylon outline for the flat fallback and the cast shadow (default: the Busan inverted Y). */
+  pylonShape?: PylonShape;
+}
+
+export interface PylonShape {
+  footingTopM: number;
+  legBaseHalfSpreadM: number;
+  /** Height where the legs reach `joinHalfSpreadM` (the top for separate twin columns). */
+  joinM: number;
+  joinHalfSpreadM: number;
+  crossbeamM: readonly [number, number];
+  /** Two free-standing columns: no single shaft above the join. */
+  twin?: boolean;
 }
 
 /**
@@ -59,7 +72,7 @@ export const BUSAN_HARBOR_BRIDGE: CableStayedSpec = {
  * Outline of the inverted-Y pylon in the model's own axes (meters), shared by the Blender script
  * (tools/models/busan_bridge.py), the flat fallback and the cast shadow. `y` is across the deck.
  */
-export const BUSAN_PYLON_SHAPE = {
+export const BUSAN_PYLON_SHAPE: PylonShape = {
   footingTopM: 6,
   legBaseHalfSpreadM: 30,
   joinM: 132,

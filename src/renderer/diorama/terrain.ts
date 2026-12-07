@@ -1,0 +1,148 @@
+/**
+ * Ground cover and relief for scenes that are mostly green hills rather than a built-up port
+ * (Panama Canal): a tropical ground tone, a canopy texture for mapped forest, and a baked hill
+ * shade image laid over the land.
+ *
+ * All of it is painted into the static ground layer, so nothing here runs per frame. The hill
+ * shade is a grey PNG made offline from the AWS Terrain Tiles (SRTM-derived) by
+ * scripts/build_panama_canal.py: 128 is flat ground, darker and lighter is relief lit from the
+ * north-west.
+ */
+import type { LocalProjection } from "../../core/projection";
+import { hash01 } from "./geometry";
+
+export interface TerrainShadeConfig {
+  url: string;
+  bbox: { minLat: number; minLon: number; maxLat: number; maxLon: number };
+  /** Elevation range inside the bbox (m), for the record. */
+  elevationM: [number, number];
+}
+
+export type GroundCover = "tropical";
+
+/** Day and night tones of the open ground and of the forest canopy in the tropics. */
+const TROPICAL = {
+  ground: { day: "#9fb07a", night: "#18261f" },
+  forest: { day: "#4f7a3e", night: "#102119" },
+  scrub: { day: "#7b9656", night: "#15241b" },
+  wetland: { day: "#7f9a6a", night: "#142420" },
+};
+
+const rgb = (hex: string): [number, number, number] => {
+  const v = parseInt(hex.slice(1), 16);
+  return [(v >> 16) & 255, (v >> 8) & 255, v & 255];
+};
+
+/** Linear blend of two '#rrggbb' colours (t = 0 gives a, 1 gives b). */
+export function mixHex(a: string, b: string, t: number): string {
+  const k = Math.max(0, Math.min(1, t));
+  const ca = rgb(a);
+  const cb = rgb(b);
+  const c = ca.map((v, i) => Math.round(v + (cb[i] - v) * k));
+  return `#${((1 << 24) | (c[0] << 16) | (c[1] << 8) | c[2]).toString(16).slice(1)}`;
+}
+
+/** Tone of a ground cover class at the current night level. */
+export function coverTone(kind: keyof typeof TROPICAL, night: number): string {
+  const t = TROPICAL[kind];
+  return mixHex(t.day, t.night, night);
+}
+
+type PatternCanvas = HTMLCanvasElement | OffscreenCanvas;
+const patterns = new Map<string, CanvasPattern | null>();
+
+function makeCanvas(size: number): PatternCanvas | null {
+  if (typeof OffscreenCanvas !== "undefined") return new OffscreenCanvas(size, size);
+  if (typeof document !== "undefined") return Object.assign(document.createElement("canvas"), { width: size, height: size });
+  return null;
+}
+
+/**
+ * Canopy texture: one 160 m tile of overlapping crowns (6-13 m radius) in three tones of the
+ * forest colour, used as a repeating fill under the ground transform (1 pattern pixel = 1 m).
+ * Cached per colour; returns null where no canvas exists (tests).
+ */
+export function canopyPattern(ctx: CanvasRenderingContext2D, base: string): CanvasPattern | string {
+  let p = patterns.get(base);
+  if (p === undefined) {
+    p = null;
+    const size = 160;
+    const canvas = makeCanvas(size);
+    const c = canvas?.getContext("2d") as CanvasRenderingContext2D | null | undefined;
+    if (canvas && c) {
+      c.fillStyle = mixHex(base, "#000000", 0.18);
+      c.fillRect(0, 0, size, size);
+      const tones = [mixHex(base, "#000000", 0.1), base, mixHex(base, "#ffffff", 0.1)];
+      for (let i = 0; i < 230; i++) {
+        const x = hash01(i, 1.7) * size;
+        const y = hash01(i, 5.3) * size;
+        const r = 6 + hash01(i, 9.1) * 7;
+        c.fillStyle = tones[i % 3];
+        // Wrap crowns across the tile edges so the repeat has no seams.
+        for (const dx of [-size, 0, size]) {
+          for (const dy of [-size, 0, size]) {
+            if (x + dx + r < 0 || x + dx - r > size || y + dy + r < 0 || y + dy - r > size) continue;
+            c.beginPath();
+            c.arc(x + dx, y + dy, r, 0, Math.PI * 2);
+            c.fill();
+          }
+        }
+      }
+      p = ctx.createPattern(canvas as CanvasImageSource, "repeat");
+    }
+    patterns.set(base, p);
+  }
+  return p ?? base;
+}
+
+/** The baked hill shade over the scene bbox, in world metres. */
+export class TerrainShade {
+  private img: HTMLImageElement | null = null;
+  private loaded = false;
+  private failed = false;
+  readonly x0: number;
+  readonly y0: number;
+  readonly x1: number;
+  readonly y1: number;
+
+  constructor(cfg: TerrainShadeConfig, projection: LocalProjection) {
+    const nw = projection.lonLatToWorld(cfg.bbox.minLon, cfg.bbox.maxLat);
+    const se = projection.lonLatToWorld(cfg.bbox.maxLon, cfg.bbox.minLat);
+    this.x0 = nw.x;
+    this.y0 = nw.y;
+    this.x1 = se.x;
+    this.y1 = se.y;
+    if (typeof Image === "undefined") {
+      this.failed = true;
+      return;
+    }
+    const img = new Image();
+    img.decoding = "async";
+    img.onload = () => {
+      this.loaded = true;
+    };
+    img.onerror = () => {
+      this.failed = true;
+    };
+    img.src = cfg.url;
+    this.img = img;
+  }
+
+  /** Loaded or given up: part of the static cache key, so the layer is re-baked once. */
+  get settled(): boolean {
+    return this.loaded || this.failed;
+  }
+
+  /** Paint the relief over whatever is already on the (land-clipped) ground. */
+  draw(ctx: CanvasRenderingContext2D, night: number): void {
+    if (!this.loaded || !this.img) return;
+    ctx.save();
+    ctx.globalCompositeOperation = "soft-light";
+    ctx.globalAlpha = 1 - 0.5 * night;
+    // Twice: one soft-light pass alone is too faint for 0-200 m hills at diorama scale.
+    ctx.drawImage(this.img, this.x0, this.y0, this.x1 - this.x0, this.y1 - this.y0);
+    ctx.globalAlpha = 0.55 - 0.3 * night;
+    ctx.drawImage(this.img, this.x0, this.y0, this.x1 - this.x0, this.y1 - this.y0);
+    ctx.restore();
+  }
+}
