@@ -3,9 +3,17 @@ import { classifyHarborZone } from "./registry";
 import type { DioramaCamera } from "../core/camera";
 import type { HarborEventItem, RenderedVessel, SceneManifest } from "../types/diorama";
 
-function formatKstShort(): string {
-  const kst = new Date(Date.now() + 9 * 3600 * 1000);
-  return `${String(kst.getUTCHours()).padStart(2, "0")}:${String(kst.getUTCMinutes()).padStart(2, "0")}`;
+/**
+ * Clock face for a system log line, in the scene's own time zone.
+ *
+ * The panel clock and the vessel lines both use the scene's offset; a system line used to be pinned
+ * to KST, so Hong Kong logged 13:59 next to a 15:29 clock and New York logged 17:31 next to 03:31
+ * (2026-12-07 review of the Hong Kong and Grand Central scenes). The caller passes the same clock
+ * text it shows in the panel.
+ */
+export function formatClockShort(displayTimeStr: string): string {
+  const hhmm = (displayTimeStr ?? "").slice(0, 5);
+  return /^\d{2}:\d{2}$/.test(hhmm) ? hhmm : "--:--";
 }
 
 export class HarborEventFeed {
@@ -18,11 +26,15 @@ export class HarborEventFeed {
     this.lastEventByVessel.clear();
   }
 
-  pushSystem(key: MessageKey, vars: Record<string, string | number> | null = null): void {
+  pushSystem(
+    key: MessageKey,
+    vars: Record<string, string | number> | null = null,
+    displayTimeStr?: string
+  ): void {
     this.events.unshift({
       id: `sys-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`,
       vesselId: null,
-      time: formatKstShort(),
+      time: formatClockShort(displayTimeStr ?? this.lastClock),
       key,
       vars,
       kind: "system",
@@ -30,7 +42,15 @@ export class HarborEventFeed {
     if (this.events.length > this.maxEvents) this.events.pop();
   }
 
+  /** The clock text of the last frame, so a system line can share the panel's time zone. */
+  private lastClock = "";
+
+  setClock(displayTimeStr: string): void {
+    this.lastClock = displayTimeStr;
+  }
+
   observe(vessels: readonly RenderedVessel[], displayTimeStr: string, scene: SceneManifest): void {
+    this.lastClock = displayTimeStr;
     const now = Date.now();
     for (const v of vessels) {
       const zoneKey = classifyHarborZone(v.lon, v.lat, scene);
