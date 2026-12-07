@@ -1,5 +1,24 @@
 import { LocalProjection } from "../core/projection";
 import { DioramaCamera, HOUSE_VIEW } from "../core/camera";
+import {
+  DoubleTapDetector,
+  interpretOrbitDrag,
+  interpretWheelGesture,
+  PanVelocityTracker,
+  tapTolerancePx,
+  TwoFingerGestureTracker,
+} from "../core/gestures";
+import {
+  applyCustomOption,
+  createSettingsForPreset,
+  detectDeviceCapabilities,
+  loadInitialRenderSettings,
+  resolveRenderConfig,
+  saveRenderSettings,
+  type RenderPresetId,
+  type RenderSettings,
+  type ResolvedRenderConfig,
+} from "../core/render-settings";
 import { TimeEngine, resolveHudTheme } from "../core/time-engine";
 import { VesselStore } from "../core/entities";
 import {
@@ -80,7 +99,11 @@ import {
   type TimeBarHandle,
 } from "../design-system/patterns";
 import type { EntityInspectorField } from "../design-system/patterns";
-import { createAboutModal, createCollectionModal } from "../design-system/modals";
+import {
+  createAboutModal,
+  createCollectionModal,
+  createSettingsModal,
+} from "../design-system/modals";
 import type { IconName } from "../design-system/icons";
 import type { StatusBadgeVariant } from "../design-system/primitives";
 import type { ProvenanceRowView } from "../design-system/patterns";
@@ -153,6 +176,7 @@ export class LiveDioramaApp {
   private readonly canvas: HTMLCanvasElement;
   private readonly ctx: CanvasRenderingContext2D;
 
+  private readonly hudEl: HTMLDivElement;
   private readonly hudTopLeft: HTMLDivElement;
   private readonly hudTopRight: HTMLDivElement;
   private readonly hudBottomCenter: HTMLDivElement;
@@ -160,6 +184,16 @@ export class LiveDioramaApp {
   private readonly monitorRoot: HTMLDivElement;
   private readonly modalRoot: HTMLDivElement;
   private loadingEl: HTMLDivElement;
+
+  private renderSettings: RenderSettings;
+  private renderConfig: ResolvedRenderConfig;
+  private panelCollapsed = false;
+  private panelUserToggled = false;
+  private fpsPillEl: HTMLDivElement | null = null;
+  private fpsFrames = 0;
+  private fpsWindowStartMs = performance.now();
+  private measuredFps = 60;
+  private lastRenderDrawMs = 0;
 
   private appView: AppViewMode = detectInitialView();
   private worldAtlas = new WorldAtlasRenderer();
@@ -210,7 +244,10 @@ export class LiveDioramaApp {
   private levels: StationLevels | null = null;
   /** Active touch points, for two-finger pinch / twist / tilt. */
   private readonly pointers = new Map<number, { x: number; y: number }>();
-  private gesture: { dist: number; angle: number; midY: number } | null = null;
+  private twoFingerGesture: TwoFingerGestureTracker | null = null;
+  private readonly panVelocity = new PanVelocityTracker();
+  private readonly doubleTap = new DoubleTapDetector();
+  private activePointerType = "mouse";
   private compassNeedle: SVGElement | null = null;
   private compassHeading = NaN;
   private readonly achievements = new Achievements();
@@ -241,7 +278,7 @@ export class LiveDioramaApp {
   /** One fallback notice per scene load, not one per poll. */
   private fallbackLogged = false;
   private surfaceMode: SurfaceMode = "explore";
-  private activeModal: "collection" | "about" | null = null;
+  private activeModal: "collection" | "about" | "settings" | null = null;
   private collectionFilter = "all";
   private logOpen = true;
   private monitorChromeIdle = false;
@@ -267,6 +304,12 @@ export class LiveDioramaApp {
 
   constructor(root: HTMLElement) {
     this.root = root;
+    const initCaps = detectDeviceCapabilities();
+    this.renderSettings = loadInitialRenderSettings(initCaps);
+    this.renderConfig = resolveRenderConfig(this.renderSettings, initCaps);
+    this.panelCollapsed = this.shouldCollapsePanelByDefault();
+    this.logOpen = this.getViewportTier() === "desktop";
+
     this.scene = getSceneManifest(detectInitialScene());
     const initTz = getSceneTimezone(this.scene);
     this.timeEngine.setTimezone(initTz.offsetMin, initTz.label);
@@ -293,6 +336,7 @@ export class LiveDioramaApp {
 
     const hud = document.createElement("div");
     hud.className = "ld-hud";
+    this.hudEl = hud;
 
     this.hudTopLeft = document.createElement("div");
     this.hudTopLeft.className = "ld-hud__top-left";
@@ -356,8 +400,62 @@ export class LiveDioramaApp {
     }
   }
 
+  private getViewportTier(): "mobile" | "tablet" | "desktop" {
+    if (typeof window === "undefined") return "desktop";
+    const w = window.innerWidth;
+    const h = window.innerHeight;
+    const coarse =
+      typeof window.matchMedia === "function" && window.matchMedia("(pointer: coarse)").matches;
+    if (w <= 640 || (h <= 520 && coarse)) return "mobile";
+    if (w <= 1024) return "tablet";
+    return "desktop";
+  }
+
+  private shouldCollapsePanelByDefault(): boolean {
+    if (typeof window === "undefined") return false;
+    const tier = this.getViewportTier();
+    if (tier === "mobile") return true;
+    return window.innerWidth <= 860;
+  }
+
+  private syncHudLayoutClasses(): void {
+    const hasCard = this.hudBottomRight.childElementCount > 0;
+    this.hudEl.classList.toggle("has-entity-card", hasCard);
+    this.hudEl.classList.toggle("has-panel-open", !this.panelCollapsed);
+  }
+
+  private togglePanelCollapsed(forceCollapsed?: boolean): void {
+    this.panelUserToggled = true;
+    this.panelCollapsed = forceCollapsed ?? !this.panelCollapsed;
+    this.lastScenePanelRenderKey = "";
+    this.renderDynamicHud(true);
+    this.syncHudLayoutClasses();
+  }
+
+  private applyRenderSettings(next: RenderSettings): void {
+    this.renderSettings = next;
+    saveRenderSettings(next);
+    this.renderConfig = resolveRenderConfig(next, detectDeviceCapabilities());
+    this.resizeCanvas();
+    this.renderStaticHud();
+    if (this.activeModal === "settings") {
+      this.renderModal();
+    }
+  }
+
+  private formatLivePerfMeter(): string {
+    return t("perfLiveMeter", {
+      fps: Math.round(this.measuredFps),
+      dpr: this.dpr.toFixed(1),
+      w: this.canvas.width,
+      h: this.canvas.height,
+    });
+  }
+
   private resizeCanvas(): void {
-    const dpr = Math.min(window.devicePixelRatio || 1, 2);
+    const caps = detectDeviceCapabilities();
+    this.renderConfig = resolveRenderConfig(this.renderSettings, caps);
+    const dpr = this.renderConfig.effectiveDpr;
     const w = window.innerWidth;
     const h = window.innerHeight;
     this.canvas.width = Math.round(w * dpr);
@@ -370,6 +468,16 @@ export class LiveDioramaApp {
     this.overheadLayer.invalidate();
     this.camera.setViewport(w, h);
     this.worldAtlas.setViewport(w, h);
+
+    if (!this.panelUserToggled) {
+      const autoCollapse = this.shouldCollapsePanelByDefault();
+      if (autoCollapse !== this.panelCollapsed) {
+        this.panelCollapsed = autoCollapse;
+        this.lastScenePanelRenderKey = "";
+        this.renderDynamicHud(true);
+      }
+    }
+    this.syncHudLayoutClasses();
   }
 
   private resetCameraToScene(): void {
@@ -1119,6 +1227,7 @@ export class LiveDioramaApp {
       createControlDock({
         locale: getLang(),
         themeMode: this.timeEngine.themeMode,
+        settingsActive: this.activeModal === "settings",
         labels: {
           localeAria: t("localeAria"),
           themeAria: t("themeAria"),
@@ -1129,6 +1238,7 @@ export class LiveDioramaApp {
           zoomIn: t("zoomIn"),
           zoomOut: t("zoomOut"),
           recenter: t("resetView"),
+          settings: t("settingsAria"),
         },
         onLocaleChange: (loc: Locale) => setLang(loc),
         onThemeChange: (mode: ThemeMode) => {
@@ -1136,6 +1246,7 @@ export class LiveDioramaApp {
           const lighting = this.timeEngine.getLightingState();
           this.applyThemeAttribute(lighting.phase);
           this.renderStaticHud();
+          if (this.activeModal === "settings") this.renderModal();
         },
         onZoomIn: () => {
           if (this.appView === "world") {
@@ -1160,10 +1271,29 @@ export class LiveDioramaApp {
             this.renderVesselCard(true);
           }
         },
+        onOpenSettings: () => {
+          this.activeModal = this.activeModal === "settings" ? null : "settings";
+          this.renderStaticHud();
+          this.renderModal();
+        },
       })
     );
 
-    this.hudTopRight.appendChild(this.createViewControls());
+    if (this.appView !== "world") {
+      this.hudTopRight.appendChild(this.createViewControls());
+    } else {
+      this.compassNeedle = null;
+    }
+
+    this.fpsPillEl = null;
+    if (this.renderConfig.showFps) {
+      const pill = document.createElement("div");
+      pill.className = "ld-fps-pill";
+      pill.textContent = `${Math.round(this.measuredFps)} FPS · ${this.dpr.toFixed(1)}x`;
+      this.hudTopRight.appendChild(pill);
+      this.fpsPillEl = pill;
+    }
+
     this.renderTimeBar(true);
   }
 
@@ -1175,7 +1305,7 @@ export class LiveDioramaApp {
     const compass = document.createElement("button");
     compass.type = "button";
     compass.className = "ld-compass";
-    const compassLabel = pickLocale("Compass: reset rotation and tilt", "나침반: 회전과 기울기 초기화");
+    const compassLabel = t("compassResetAria");
     compass.setAttribute("aria-label", compassLabel);
     compass.title = compassLabel;
     compass.innerHTML =
@@ -1189,9 +1319,13 @@ export class LiveDioramaApp {
     this.compassHeading = NaN;
     row.appendChild(compass);
 
+    const isCoarse =
+      typeof window !== "undefined" &&
+      typeof window.matchMedia === "function" &&
+      window.matchMedia("(pointer: coarse)").matches;
     const hint = document.createElement("span");
     hint.className = "ld-view-controls__hint";
-    hint.textContent = pickLocale("Shift-drag or two fingers to turn", "Shift+드래그 또는 두 손가락으로 회전");
+    hint.textContent = isCoarse ? t("gestureHintTouch") : t("gestureHintDesktop");
     row.appendChild(hint);
 
     if (this.levels && this.appView !== "world") {
@@ -1201,8 +1335,8 @@ export class LiveDioramaApp {
       const on = this.levels.target > 0.5;
       btn.classList.toggle("is-active", on);
       btn.setAttribute("aria-pressed", String(on));
-      btn.textContent = pickLocale("Levels", "층 보기");
-      btn.title = pickLocale("Pull the underground levels out (L)", "지하층을 꺼내 보기 (L)");
+      btn.textContent = t("levelsLabel");
+      btn.title = t("levelsTitle");
       btn.addEventListener("click", () => {
         this.toggleLevels();
         const now = (this.levels?.target ?? 0) > 0.5;
@@ -1247,19 +1381,19 @@ export class LiveDioramaApp {
     }
   }
 
-  /** Road traffic volume for the scene's local time of day, modulated by live congestion when available. */
+  /** Road traffic volume for the scene's local time of day, modulated by live congestion and render quality. */
   private currentDemand(): ReturnType<typeof trafficDemand> {
     const base = trafficDemand(
       this.timeEngine.getDisplayEpochMs(),
       this.scene.defaultCenter.lon,
       getRegionStyle(this.scene.region).demand
     );
-    if (!this.liveTraffic?.live) return base;
-    const boost = this.liveTraffic.densityBoost;
+    const boost = this.liveTraffic?.live ? this.liveTraffic.densityBoost : 1;
+    const perfScale = this.renderConfig.trafficScale;
     return {
       ...base,
-      cars: Math.min(1, base.cars * boost),
-      freight: Math.min(1, base.freight * (1 + (boost - 1) * 0.6)),
+      cars: Math.min(1, base.cars * boost * perfScale),
+      freight: Math.min(1, base.freight * (1 + (boost - 1) * 0.6) * perfScale),
     };
   }
 
@@ -1528,6 +1662,7 @@ export class LiveDioramaApp {
       getLang(),
       this.worldDomainFilter,
       this.worldSelectedId ?? "",
+      this.panelCollapsed ? "C" : "E",
     ].join("|");
 
     if (force || key !== this.lastScenePanelRenderKey) {
@@ -1546,6 +1681,10 @@ export class LiveDioramaApp {
           backLabel: t("backToScene"),
           domainFilter: this.worldDomainFilter,
           selectedSceneId: this.worldSelectedId,
+          collapsed: this.panelCollapsed,
+          collapseAriaLabel: t("panelCollapse"),
+          expandAriaLabel: t("panelExpand"),
+          onToggleCollapse: () => this.togglePanelCollapsed(),
           domainLabels: {
             aria: t("sceneSwitcherLabel"),
             all: t("domainAll"),
@@ -1579,20 +1718,24 @@ export class LiveDioramaApp {
           },
           onSelectRegion: (regionId) => {
             this.worldAtlas.focusRegion(regionId as AtlasRegionId);
+            if (this.getViewportTier() === "mobile") this.togglePanelCollapsed(true);
           },
           onSelectScene: (id) => {
             const entry = GLOBAL_SCENE_CATALOG.find((s) => s.id === id);
             if (!entry) return;
             if (entry.status === "live" && isSceneId(entry.id)) {
+              if (this.getViewportTier() === "mobile") this.panelCollapsed = true;
               void this.enterLiveScene(entry.id);
               return;
             }
             this.worldSelectedId = id;
             this.worldAtlas.focusOn(entry.coords.lon, entry.coords.lat, 24);
+            if (this.getViewportTier() === "mobile") this.panelCollapsed = true;
             this.renderWorldAtlasHud(true);
           },
         })
       );
+      this.syncHudLayoutClasses();
     }
 
     // Bottom-right card for selected global scene
@@ -1602,6 +1745,7 @@ export class LiveDioramaApp {
       if (this.lastVesselCardRenderKey !== "") {
         this.lastVesselCardRenderKey = "";
         this.hudBottomRight.innerHTML = "";
+        this.syncHudLayoutClasses();
       }
       return;
     }
@@ -1640,6 +1784,7 @@ export class LiveDioramaApp {
         },
       })
     );
+    this.syncHudLayoutClasses();
   }
 
   private renderDynamicHud(force = false): void {
@@ -1690,6 +1835,7 @@ export class LiveDioramaApp {
       this.sceneDomainFilter,
       getLang(),
       this.surfaceMode,
+      this.panelCollapsed ? "C" : "E",
       totalCount,
       activeCount,
       stoppedCount,
@@ -1713,6 +1859,16 @@ export class LiveDioramaApp {
             brand: t("brand"),
             sceneTitle: this.getSceneName(),
             sceneCode: this.scene.code,
+            collapsed: this.panelCollapsed,
+            collapseAriaLabel: t("panelCollapse"),
+            expandAriaLabel: t("panelExpand"),
+            settingsAriaLabel: t("settingsAria"),
+            onToggleCollapse: () => this.togglePanelCollapsed(),
+            onOpenSettings: () => {
+              this.activeModal = "settings";
+              this.renderStaticHud();
+              this.renderModal();
+            },
             scenes: SCENE_LIST.map((s) => ({
               id: s.id,
               label: this.getSceneShort(s),
@@ -1759,7 +1915,10 @@ export class LiveDioramaApp {
               })),
               open: this.logOpen,
             },
-            onSceneSelect: (sceneId) => void this.switchScene(sceneId),
+            onSceneSelect: (sceneId) => {
+              if (this.getViewportTier() === "mobile") this.panelCollapsed = true;
+              void this.switchScene(sceneId);
+            },
             onDomainFilterChange: (domain) => {
               this.sceneDomainFilter = domain;
               this.renderDynamicHud(true);
@@ -1774,9 +1933,13 @@ export class LiveDioramaApp {
               this.activeModal = "about";
               this.renderModal();
             },
-            onLogVesselClick: (vid) => this.selectVessel(vid, true),
+            onLogVesselClick: (vid) => {
+              if (this.getViewportTier() === "mobile") this.togglePanelCollapsed(true);
+              this.selectVessel(vid, true);
+            },
           })
         );
+        this.syncHudLayoutClasses();
         const nextList = this.hudTopLeft.querySelector(".ld-log-list");
         if (nextList && prevScroll > 0) nextList.scrollTop = prevScroll;
         const activeBtn = this.hudTopLeft.querySelector<HTMLElement>(".ld-scene-switcher__grid .is-active");
@@ -2079,46 +2242,43 @@ export class LiveDioramaApp {
   }
 
   private renderVesselCard(force = false): void {
-    if (this.surfaceMode === "monitor" || this.appView === "world") {
+    const clearCard = (): void => {
       if (this.lastVesselCardRenderKey !== "") {
         this.lastVesselCardRenderKey = "";
         this.hudBottomRight.innerHTML = "";
+        this.syncHudLayoutClasses();
       }
+    };
+    if (this.surfaceMode === "monitor" || this.appView === "world") {
+      clearCard();
       return;
     }
 
     if (this.isAviationScene()) {
       const ac = this.aviationStore.getById(this.selectedId);
       if (!ac) {
-        if (this.lastVesselCardRenderKey !== "") {
-          this.lastVesselCardRenderKey = "";
-          this.hudBottomRight.innerHTML = "";
-        }
+        clearCard();
         return;
       }
       this.renderAircraftInspectorCard(ac, force);
+      this.syncHudLayoutClasses();
       return;
     }
 
     if (!this.isMaritimeScene()) {
       const corridor = this.corridorStore.getById(this.selectedId);
       if (!corridor) {
-        if (this.lastVesselCardRenderKey !== "") {
-          this.lastVesselCardRenderKey = "";
-          this.hudBottomRight.innerHTML = "";
-        }
+        clearCard();
         return;
       }
       this.renderCorridorInspectorCard(corridor, force);
+      this.syncHudLayoutClasses();
       return;
     }
 
     const vessel = this.vesselStore.getById(this.selectedId);
     if (!vessel) {
-      if (this.lastVesselCardRenderKey !== "") {
-        this.lastVesselCardRenderKey = "";
-        this.hudBottomRight.innerHTML = "";
-      }
+      clearCard();
       return;
     }
 
@@ -2189,11 +2349,92 @@ export class LiveDioramaApp {
         },
       })
     );
+    this.syncHudLayoutClasses();
   }
 
   private renderModal(): void {
     this.modalRoot.innerHTML = "";
     if (!this.activeModal) return;
+
+    if (this.activeModal === "settings") {
+      const tierLabel =
+        this.renderConfig.tier === "low"
+          ? t("perfPresetLow")
+          : this.renderConfig.tier === "high"
+            ? t("perfPresetHigh")
+            : t("perfPresetMedium");
+      this.modalRoot.appendChild(
+        createSettingsModal({
+          title: t("settingsTitle"),
+          closeLabel: t("close"),
+          locale: getLang(),
+          themeMode: this.timeEngine.themeMode,
+          settings: this.renderSettings,
+          resolved: this.renderConfig,
+          liveMeterText: this.formatLivePerfMeter(),
+          autoHintText: t("perfAutoHint", {
+            tier: tierLabel,
+            dpr: this.renderConfig.effectiveDpr.toFixed(1),
+          }),
+          labels: {
+            localeAria: t("localeAria"),
+            themeAria: t("themeAria"),
+            themeAuto: t("themeAuto"),
+            themeDay: t("themeDay"),
+            themeDusk: t("themeDusk"),
+            themeNight: t("themeNight"),
+            presetLabel: t("perfPresetLabel"),
+            presetAuto: t("perfPresetAuto"),
+            presetLow: t("perfPresetLow"),
+            presetMedium: t("perfPresetMedium"),
+            presetHigh: t("perfPresetHigh"),
+            resolutionLabel: t("perfResolutionLabel"),
+            res1x: t("perfRes1x"),
+            res15x: t("perfRes15x"),
+            res2x: t("perfRes2x"),
+            fpsLabel: t("perfFpsLabel"),
+            fps30: t("perfFps30"),
+            fps60: t("perfFps60"),
+            fpsNative: t("perfFpsNative"),
+            shadowsLabel: t("perfShadowsLabel"),
+            trafficLabel: t("perfTrafficLabel"),
+            trafficOff: t("perfTrafficOff"),
+            trafficReduced: t("perfTrafficReduced"),
+            trafficFull: t("perfTrafficFull"),
+            ambientLabel: t("perfAmbientLabel"),
+            fpsOverlayLabel: t("perfFpsOverlayLabel"),
+            on: t("perfOn"),
+            off: t("perfOff"),
+          },
+          onLocaleChange: (loc: Locale) => setLang(loc),
+          onThemeChange: (mode: ThemeMode) => {
+            this.timeEngine.themeMode = mode;
+            const lighting = this.timeEngine.getLightingState();
+            this.applyThemeAttribute(lighting.phase);
+            this.renderStaticHud();
+            this.renderModal();
+          },
+          onPresetChange: (preset: Exclude<RenderPresetId, "custom">) => {
+            const next = createSettingsForPreset(
+              preset,
+              detectDeviceCapabilities(),
+              this.renderSettings.showFps
+            );
+            this.applyRenderSettings(next);
+          },
+          onUpdateSettings: (patch) => {
+            const next = applyCustomOption(this.renderSettings, patch);
+            this.applyRenderSettings(next);
+          },
+          onClose: () => {
+            this.activeModal = null;
+            this.renderStaticHud();
+            this.renderModal();
+          },
+        })
+      );
+      return;
+    }
 
     if (this.activeModal === "about") {
       this.modalRoot.appendChild(
@@ -2474,16 +2715,24 @@ export class LiveDioramaApp {
   private bindCanvasEvents(): void {
     this.canvas.addEventListener("pointerdown", (e) => {
       this.pointers.set(e.pointerId, { x: e.clientX, y: e.clientY });
-      if (this.pointers.size === 2 && this.appView !== "world") {
-        // Second finger down: switch from panning to pinch / twist / tilt.
+      this.camera.stopInertia();
+      this.worldAtlas.stopInertia();
+
+      if (this.pointers.size === 2) {
+        // Second finger down: switch cleanly from panning to unified 2-finger gesture
+        // (pinch + pan + twist/tilt on diorama; pinch + pan on world atlas).
         const [a, b] = [...this.pointers.values()];
-        this.gesture = {
-          dist: Math.hypot(b.x - a.x, b.y - a.y) || 1,
-          angle: Math.atan2(b.y - a.y, b.x - a.x),
-          midY: (a.y + b.y) / 2,
-        };
+        this.twoFingerGesture = new TwoFingerGestureTracker(
+          a,
+          b,
+          performance.now(),
+          this.appView !== "world"
+        );
         this.dragging = false;
+        this.rotating = false;
         this.draggedDist = 99;
+        this.panVelocity.reset();
+        this.doubleTap.reset();
         try {
           this.canvas.setPointerCapture(e.pointerId);
         } catch {
@@ -2491,13 +2740,17 @@ export class LiveDioramaApp {
         }
         return;
       }
+
       if (this.activePointerId !== null) return;
       this.activePointerId = e.pointerId;
+      this.activePointerType = e.pointerType || "mouse";
       this.dragging = true;
       this.dragStart = { x: e.clientX, y: e.clientY };
       this.dragLast = { x: e.clientX, y: e.clientY };
       this.draggedDist = 0;
-      this.rotating = this.appView !== "world" && (e.button === 2 || e.shiftKey);
+      this.rotating =
+        this.appView !== "world" && (e.button === 2 || e.button === 1 || e.shiftKey || e.altKey);
+      this.panVelocity.reset();
       this.canvas.classList.add("is-dragging");
       try {
         this.canvas.setPointerCapture(e.pointerId);
@@ -2507,26 +2760,39 @@ export class LiveDioramaApp {
     });
 
     this.canvas.addEventListener("pointermove", (e) => {
-      if (this.pointers.has(e.pointerId)) this.pointers.set(e.pointerId, { x: e.clientX, y: e.clientY });
-      if (this.gesture && this.pointers.size >= 2) {
+      if (this.pointers.has(e.pointerId)) {
+        this.pointers.set(e.pointerId, { x: e.clientX, y: e.clientY });
+      }
+      if (this.twoFingerGesture && this.pointers.size >= 2) {
         const [a, b] = [...this.pointers.values()];
-        const dist = Math.hypot(b.x - a.x, b.y - a.y) || 1;
-        const angle = Math.atan2(b.y - a.y, b.x - a.x);
-        const midX = (a.x + b.x) / 2;
-        const midY = (a.y + b.y) / 2;
+        const step = this.twoFingerGesture.update(a, b);
         const rect = this.canvas.getBoundingClientRect();
-        this.camera.zoomAtScreen(dist / this.gesture.dist, midX - rect.left, midY - rect.top);
-        let turn = ((angle - this.gesture.angle) * 180) / Math.PI;
-        if (turn > 180) turn -= 360;
-        if (turn < -180) turn += 360;
-        if (Math.abs(turn) > 0.05) {
-          this.camera.rotateBy(turn);
-          this.achievements.unlock("turn");
+        if (step.kind === "tilt") {
+          this.camera.rotateAndTiltDirect(0, step.deltaTiltDeg);
+        } else if (this.appView === "world") {
+          this.worldAtlas.transformAtScreen({
+            prevX: step.prevX - rect.left,
+            prevY: step.prevY - rect.top,
+            nextX: step.nextX - rect.left,
+            nextY: step.nextY - rect.top,
+            scaleFactor: step.scaleFactor,
+          });
+        } else {
+          this.followingId = null;
+          if (this.surfaceMode === "monitor") this.tvDirector.stop();
+          this.camera.transformAtScreen({
+            prevX: step.prevX - rect.left,
+            prevY: step.prevY - rect.top,
+            nextX: step.nextX - rect.left,
+            nextY: step.nextY - rect.top,
+            scaleFactor: step.scaleFactor,
+            deltaHeadingDeg: step.deltaHeadingDeg,
+          });
+          if (step.rotationActive) this.achievements.unlock("turn");
         }
-        this.camera.tiltBy((midY - this.gesture.midY) * 0.18);
-        this.gesture = { dist, angle, midY };
         return;
       }
+
       if (this.dragging && e.pointerId === this.activePointerId) {
         const dx = e.clientX - this.dragLast.x;
         const dy = e.clientY - this.dragLast.y;
@@ -2536,23 +2802,28 @@ export class LiveDioramaApp {
           e.clientY - this.dragStart.y
         );
         if (this.appView === "world") {
+          this.panVelocity.push(dx, dy, performance.now());
           this.worldAtlas.panByScreen(dx, dy);
         } else {
           if (this.rotating) {
-            // Right-button or shift drag: turn the model and change the tilt.
-            this.camera.rotateBy(dx * 0.3);
-            this.camera.tiltBy(dy * 0.18);
+            // Right-button, middle-button, or Shift/Alt drag: natural 1:1 orbit & tilt.
+            const { deltaHeadingDeg, deltaTiltDeg } = interpretOrbitDrag(dx, dy);
+            this.camera.rotateAndTiltDirect(deltaHeadingDeg, deltaTiltDeg);
             if (Math.abs(dx) > 2) this.achievements.unlock("turn");
             return;
           }
-          if (this.draggedDist > 5) {
+          if (this.draggedDist > tapTolerancePx(this.activePointerType)) {
             this.followingId = null;
             if (this.surfaceMode === "monitor") this.tvDirector.stop();
           }
+          this.panVelocity.push(dx, dy, performance.now());
           this.camera.panByScreen(dx, dy);
         }
         return;
       }
+
+      // Skip hover picking for touch pointers to save CPU on mobile/tablet.
+      if (e.pointerType === "touch") return;
 
       const rect = this.canvas.getBoundingClientRect();
       if (this.appView === "world") {
@@ -2591,10 +2862,25 @@ export class LiveDioramaApp {
     });
 
     this.canvas.addEventListener("pointerup", (e) => {
+      const nowMs = performance.now();
       this.pointers.delete(e.pointerId);
-      if (this.gesture) {
-        // Ending a two-finger gesture never counts as a tap.
-        if (this.pointers.size < 2) this.gesture = null;
+      if (this.twoFingerGesture) {
+        const quickTap = this.pointers.size === 0 && this.twoFingerGesture.isQuickTap(nowMs);
+        const tapMid = this.twoFingerGesture.midpoint;
+        // Ending a two-finger gesture never counts as a single-finger click.
+        if (this.pointers.size < 2) this.twoFingerGesture = null;
+        this.rotating = false;
+        this.panVelocity.reset();
+        if (quickTap) {
+          const rect = this.canvas.getBoundingClientRect();
+          const mx = tapMid.x - rect.left;
+          const my = tapMid.y - rect.top;
+          if (this.appView === "world") {
+            this.worldAtlas.zoomAtScreen(0.62, mx, my);
+          } else {
+            this.camera.zoomAtScreen(0.62, mx, my);
+          }
+        }
         if (this.pointers.size === 0) {
           this.activePointerId = null;
           this.dragging = false;
@@ -2608,10 +2894,14 @@ export class LiveDioramaApp {
         }
         return;
       }
+
       if (e.pointerId !== this.activePointerId) return;
-      const wasClick = this.draggedDist <= 5;
+      const pointerType = this.activePointerType;
+      const wasClick = this.draggedDist <= tapTolerancePx(pointerType);
+      const wasRotating = this.rotating;
       this.activePointerId = null;
       this.dragging = false;
+      this.rotating = false;
       this.canvas.classList.remove("is-dragging");
       try {
         this.canvas.releasePointerCapture(e.pointerId);
@@ -2619,15 +2909,37 @@ export class LiveDioramaApp {
         // ignore
       }
 
-      if (!wasClick) return;
+      if (!wasClick) {
+        const reduced =
+          typeof window !== "undefined" &&
+          window.matchMedia("(prefers-reduced-motion: reduce)").matches;
+        if (!wasRotating && !reduced) {
+          const vel = this.panVelocity.computeVelocity(nowMs);
+          if (this.appView === "world") {
+            this.worldAtlas.setPanVelocity(vel.vx, vel.vy);
+          } else {
+            this.camera.setPanVelocity(vel.vx, vel.vy);
+          }
+        }
+        this.panVelocity.reset();
+        return;
+      }
+      this.panVelocity.reset();
+
       const rect = this.canvas.getBoundingClientRect();
+      const px = e.clientX - rect.left;
+      const py = e.clientY - rect.top;
+      const isTouch = pointerType === "touch";
+
       if (this.appView === "world") {
-        const hit = this.worldAtlas.pick(e.clientX - rect.left, e.clientY - rect.top);
+        const hit = this.worldAtlas.pick(px, py, isTouch ? 8 : 0);
         if (hit?.kind === "cluster") {
+          this.doubleTap.reset();
           this.worldAtlas.focusOn(hit.lon, hit.lat, hit.suggestedZoom);
           return;
         }
         if (hit?.kind === "scene") {
+          this.doubleTap.reset();
           const entry = GLOBAL_SCENE_CATALOG.find((s) => s.id === hit.id);
           if (entry && entry.status === "live" && isSceneId(entry.id)) {
             void this.enterLiveScene(entry.id);
@@ -2639,6 +2951,10 @@ export class LiveDioramaApp {
           }
           this.renderWorldAtlasHud(true);
         } else {
+          if (isTouch && this.doubleTap.recordTap(px, py, nowMs)) {
+            this.worldAtlas.zoomAtScreen(1.85, px, py);
+            return;
+          }
           this.worldSelectedId = null;
           this.renderWorldAtlasHud(true);
         }
@@ -2646,9 +2962,11 @@ export class LiveDioramaApp {
       }
 
       if (this.isAviationScene()) {
-        const px = e.clientX - rect.left;
-        const py = e.clientY - rect.top;
         const hit = this.aircraftRenderer.pick(px, py);
+        if (!hit && isTouch && this.doubleTap.recordTap(px, py, nowMs)) {
+          this.camera.zoomAtScreen(1.8, px, py);
+          return;
+        }
         this.inspect = null;
         this.inspectUntilMs = Infinity;
         this.selectedId = hit ?? null;
@@ -2662,23 +2980,26 @@ export class LiveDioramaApp {
       }
 
       if (!this.isMaritimeScene()) {
-        const ux = e.clientX - rect.left;
-        const uy = e.clientY - rect.top;
-        const tab = this.levels?.pickTab(ux, uy) ?? null;
+        const tab = this.levels?.pickTab(px, py) ?? null;
         if (tab && this.levels) {
+          this.doubleTap.reset();
           this.levels.select(tab);
           const lowest = this.levels.levels.reduce((m, l) => Math.min(m, l.def.z), 0);
           const picked = this.levels.levels.find((l) => l.def.id === tab);
           if (picked && lowest < 0 && picked.def.z === lowest) this.achievements.unlock("deepest");
           return;
         }
-        const hit = this.corridorRenderer.pick(ux, uy);
+        const hit = this.corridorRenderer.pick(px, py);
+        if (!hit && isTouch && this.doubleTap.recordTap(px, py, nowMs)) {
+          this.camera.zoomAtScreen(1.8, px, py);
+          return;
+        }
         this.inspect = null;
         this.inspectUntilMs = Infinity;
         this.selectedId = hit ?? null;
         if (!hit) {
           this.followingId = null;
-          const car = this.traffic?.pick(ux, uy);
+          const car = this.traffic?.pick(px, py);
           if (car) {
             const at = this.camera.screenToWorld(car.sx, car.sy);
             this.inspect = {
@@ -2691,7 +3012,7 @@ export class LiveDioramaApp {
             this.inspectUntilMs = performance.now() + 3500;
             this.achievements.unlock("spotter");
           } else if (!this.levels?.active) {
-            this.inspect = this.urbanMapLayer?.pickFeature(this.camera, ux, uy) ?? null;
+            this.inspect = this.urbanMapLayer?.pickFeature(this.camera, px, py) ?? null;
             if (this.inspect && /^building/.test((this.inspect as { id?: string }).id ?? "")) {
               this.achievements.unlock("surveyor");
             }
@@ -2700,9 +3021,12 @@ export class LiveDioramaApp {
         this.renderVesselCard(true);
         return;
       }
-      const px = e.clientX - rect.left;
-      const py = e.clientY - rect.top;
+
       const hit = this.vesselRenderer.pick(px, py);
+      if (!hit && isTouch && this.doubleTap.recordTap(px, py, nowMs)) {
+        this.camera.zoomAtScreen(1.8, px, py);
+        return;
+      }
       this.inspect = null;
       this.inspectUntilMs = Infinity;
       if (hit) {
@@ -2735,30 +3059,54 @@ export class LiveDioramaApp {
 
     this.canvas.addEventListener("contextmenu", (e) => e.preventDefault());
     this.canvas.addEventListener("dblclick", (e) => {
-      if (this.appView === "world") return;
       const rect = this.canvas.getBoundingClientRect();
-      this.camera.zoomAtScreen(1.8, e.clientX - rect.left, e.clientY - rect.top);
+      const px = e.clientX - rect.left;
+      const py = e.clientY - rect.top;
+      if (this.appView === "world") {
+        if (!this.worldAtlas.pick(px, py)) {
+          this.worldAtlas.zoomAtScreen(1.85, px, py);
+        }
+        return;
+      }
+      this.camera.zoomAtScreen(1.8, px, py);
     });
 
     this.canvas.addEventListener("pointercancel", (e) => {
       this.pointers.delete(e.pointerId);
-      if (this.pointers.size < 2) this.gesture = null;
+      if (this.pointers.size < 2) this.twoFingerGesture = null;
+      this.panVelocity.reset();
       if (e.pointerId !== this.activePointerId) return;
       this.activePointerId = null;
       this.dragging = false;
+      this.rotating = false;
       this.canvas.classList.remove("is-dragging");
     });
+
+    // Prevent Safari macOS/iPadOS native page-zoom gesture from hijacking canvas pinch.
+    const preventSafariGesture = (e: Event) => e.preventDefault();
+    this.canvas.addEventListener("gesturestart", preventSafariGesture, { passive: false });
+    this.canvas.addEventListener("gesturechange", preventSafariGesture, { passive: false });
 
     this.canvas.addEventListener(
       "wheel",
       (e) => {
         e.preventDefault();
         const rect = this.canvas.getBoundingClientRect();
-        const factor = e.deltaY < 0 ? 1.15 : 0.87;
-        if (this.appView === "world") {
-          this.worldAtlas.zoomAtScreen(factor, e.clientX - rect.left, e.clientY - rect.top);
-        } else {
-          this.camera.zoomAtScreen(factor, e.clientX - rect.left, e.clientY - rect.top);
+        const px = e.clientX - rect.left;
+        const py = e.clientY - rect.top;
+        const action = interpretWheelGesture(e, this.appView !== "world");
+        if (action.kind === "noop") return;
+        if (action.kind === "zoom") {
+          if (this.appView === "world") {
+            this.worldAtlas.zoomAtScreen(action.factor, px, py);
+          } else {
+            this.camera.zoomAtScreen(action.factor, px, py);
+          }
+        } else if (action.kind === "rotate") {
+          this.camera.rotateBy(action.deltaHeadingDeg);
+          this.achievements.unlock("turn");
+        } else if (action.kind === "tilt") {
+          this.camera.tiltBy(action.deltaTiltDeg);
         }
       },
       { passive: false }
@@ -2770,17 +3118,50 @@ export class LiveDioramaApp {
     window.addEventListener("keydown", (e) => {
       const tag = (e.target as HTMLElement | null)?.tagName ?? "";
       const typing = tag === "INPUT" || tag === "TEXTAREA" || tag === "SELECT";
-      if (!typing && !e.metaKey && !e.ctrlKey && !e.altKey && this.appView !== "world" && !this.activeModal) {
+      if (!typing && !e.metaKey && !e.ctrlKey && !e.altKey && !this.activeModal) {
         const k = e.key.toLowerCase();
-        if (k === "q" || k === "e") this.achievements.unlock("turn");
-        if (k === "l") this.toggleLevels();
-        else if (k === "[") this.stepLevel(-1);
-        else if (k === "]") this.stepLevel(1);
-        if (k === "q") this.camera.rotateBy(-15);
-        else if (k === "e") this.camera.rotateBy(15);
-        else if (k === "r") this.camera.tiltBy(-6);
-        else if (k === "f") this.camera.tiltBy(6);
-        else if (k === "0") this.camera.resetView();
+        if (this.appView === "world") {
+          const panStep = 80;
+          if (e.key === "ArrowLeft") this.worldAtlas.panByScreen(panStep, 0);
+          else if (e.key === "ArrowRight") this.worldAtlas.panByScreen(-panStep, 0);
+          else if (e.key === "ArrowUp") this.worldAtlas.panByScreen(0, panStep);
+          else if (e.key === "ArrowDown") this.worldAtlas.panByScreen(0, -panStep);
+          else if (k === "+" || k === "=") {
+            this.worldAtlas.zoomAtScreen(1.4, this.worldAtlas.viewportW / 2, this.worldAtlas.viewportH / 2);
+          } else if (k === "-") {
+            this.worldAtlas.zoomAtScreen(0.72, this.worldAtlas.viewportW / 2, this.worldAtlas.viewportH / 2);
+          } else if (k === "0") {
+            this.worldAtlas.resetView();
+          }
+        } else {
+          const panStep = 90;
+          if (k === "q" || k === "e") this.achievements.unlock("turn");
+          if (k === "l") this.toggleLevels();
+          else if (k === "[") this.stepLevel(-1);
+          else if (k === "]") this.stepLevel(1);
+          if (k === "q") this.camera.rotateBy(-15);
+          else if (k === "e") this.camera.rotateBy(15);
+          else if (k === "r") this.camera.tiltBy(6);
+          else if (k === "f") this.camera.tiltBy(-6);
+          else if (k === "0") this.camera.resetView();
+          else if (k === "+" || k === "=") {
+            this.camera.zoomAtScreen(1.3, this.camera.viewportW / 2, this.camera.viewportH / 2);
+          } else if (k === "-") {
+            this.camera.zoomAtScreen(0.76, this.camera.viewportW / 2, this.camera.viewportH / 2);
+          } else if (e.key === "ArrowLeft") {
+            this.followingId = null;
+            this.camera.panByScreen(panStep, 0);
+          } else if (e.key === "ArrowRight") {
+            this.followingId = null;
+            this.camera.panByScreen(-panStep, 0);
+          } else if (e.key === "ArrowUp") {
+            this.followingId = null;
+            this.camera.panByScreen(0, panStep);
+          } else if (e.key === "ArrowDown") {
+            this.followingId = null;
+            this.camera.panByScreen(0, -panStep);
+          }
+        }
       }
       if (e.key === "Escape") {
         if (this.inspect) {
@@ -2789,6 +3170,7 @@ export class LiveDioramaApp {
           this.toggleLevels();
         } else if (this.activeModal) {
           this.activeModal = null;
+          this.renderStaticHud();
           this.renderModal();
         } else if (this.appView === "world") {
           void this.enterLiveScene(this.scene.id);
@@ -2811,11 +3193,58 @@ export class LiveDioramaApp {
   }
 
   private readonly frameLoop = (nowMs: number): void => {
+    if (typeof document !== "undefined" && document.hidden) {
+      this.lastFrameMs = nowMs;
+      requestAnimationFrame(this.frameLoop);
+      return;
+    }
+
+    const perf = this.renderConfig;
+    const interacting = this.dragging || this.twoFingerGesture !== null;
+    if (perf.fpsLimit > 0) {
+      const minFrameMs = 1000 / perf.fpsLimit - 2;
+      if (nowMs - this.lastRenderDrawMs < minFrameMs) {
+        requestAnimationFrame(this.frameLoop);
+        return;
+      }
+    }
+    this.lastRenderDrawMs = nowMs;
+
+    this.fpsFrames += 1;
+    if (nowMs - this.fpsWindowStartMs >= 500) {
+      this.measuredFps = (this.fpsFrames * 1000) / Math.max(1, nowMs - this.fpsWindowStartMs);
+      this.fpsFrames = 0;
+      this.fpsWindowStartMs = nowMs;
+      if (this.fpsPillEl) {
+        this.fpsPillEl.textContent = `${Math.round(this.measuredFps)} FPS · ${this.dpr.toFixed(1)}x`;
+      }
+      if (this.activeModal === "settings") {
+        const meterEl = this.modalRoot.querySelector(".ld-settings-meter__text");
+        if (meterEl) meterEl.textContent = this.formatLivePerfMeter();
+      }
+    }
+
     const dtSec = Math.min(0.1, Math.max(0.001, (nowMs - this.lastFrameMs) / 1000));
     this.lastFrameMs = nowMs;
     const nowSec = nowMs / 1000;
     const trafficSpeed = this.liveTraffic?.live ? this.liveTraffic.speedFactor : 1;
     this.trafficClockSec += dtSec * trafficSpeed;
+
+    const cacheOpts = {
+      marginPx: perf.staticCacheMarginPx,
+      minRebakeIntervalMs: perf.rebakeIntervalMs,
+      interacting,
+    };
+    const makeShadowCast = () => {
+      const raw = shadowCast(
+        sunPosition(
+          this.timeEngine.getDisplayEpochMs(),
+          this.scene.defaultCenter.lat,
+          this.scene.defaultCenter.lon
+        )
+      );
+      return perf.shadows ? raw : { dx: raw.dx, dy: raw.dy, strength: 0 };
+    };
 
     this.timeEngine.tick(dtSec);
     const lighting = this.timeEngine.getLightingState();
@@ -2858,13 +3287,7 @@ export class LiveDioramaApp {
 
       if (this.airportMapLayer) {
         const airport = this.airportMapLayer;
-        const cast = shadowCast(
-          sunPosition(
-            this.timeEngine.getDisplayEpochMs(),
-            this.scene.defaultCenter.lat,
-            this.scene.defaultCenter.lon
-          )
-        );
+        const cast = makeShadowCast();
         const visibleFlights = airport.safeGroundTraffic(flights);
         airport.drawBackdrop(this.ctx, this.camera, palette);
         const staticKey = [
@@ -2873,20 +3296,33 @@ export class LiveDioramaApp {
           Math.round(lighting.dusk * 24),
           cast.dx.toFixed(2),
           cast.dy.toFixed(2),
-          this.camera.headingDeg.toFixed(1),
-          this.camera.tiltDeg.toFixed(1),
+          perf.shadows ? "s1" : "s0",
           airport.parkedModelsReady ? "m" : "f",
           airport.gateboardKey,
           airport.landmarkModelsReady ? "lm" : "lf",
         ].join("|");
-        this.staticLayer.draw(this.ctx, this.camera, this.dpr, staticKey, nowMs, (bakeCtx, bakeCamera) =>
-          airport.drawStatic(bakeCtx, bakeCamera, palette, cast, "ground")
+        this.staticLayer.draw(
+          this.ctx,
+          this.camera,
+          this.dpr,
+          staticKey,
+          nowMs,
+          (bakeCtx, bakeCamera) => airport.drawStatic(bakeCtx, bakeCamera, palette, cast, "ground"),
+          cacheOpts
         );
         airport.drawParkedModels(this.ctx, this.camera, palette);
-        airport.drawGroundVehicles(this.ctx, this.camera, nowSec);
+        if (perf.trafficScale > 0) {
+          airport.drawGroundVehicles(this.ctx, this.camera, nowSec);
+        }
         // Terminals and boarding bridges go over parked aircraft, so stands behind a pier are hidden by it.
-        this.blockLayer.draw(this.ctx, this.camera, this.dpr, staticKey, nowMs, (bakeCtx, bakeCamera) =>
-          airport.drawStatic(bakeCtx, bakeCamera, palette, cast, "blocks")
+        this.blockLayer.draw(
+          this.ctx,
+          this.camera,
+          this.dpr,
+          staticKey,
+          nowMs,
+          (bakeCtx, bakeCamera) => airport.drawStatic(bakeCtx, bakeCamera, palette, cast, "blocks"),
+          cacheOpts
         );
         airport.drawProps(this.ctx, this.camera, palette, nowSec);
         // Place names first (off the HUD panels), so flight tags can keep off them and off the panels.
@@ -2910,8 +3346,9 @@ export class LiveDioramaApp {
         });
         airport.drawOverhead(this.ctx, this.camera, palette, placeLabels);
         this.atmosphere.draw(this.ctx, this.camera, palette, this.weather, nowSec, {
-          reducedMotion: prefersReducedMotion,
+          reducedMotion: prefersReducedMotion || !perf.ambientEffects,
           wxOverride: this.wxOverride,
+          particleScale: perf.particleScale,
         });
         if (this.inspect) {
           if (nowMs > this.inspectUntilMs) this.inspect = null;
@@ -2946,19 +3383,19 @@ export class LiveDioramaApp {
       if (this.urbanMapLayer) {
         const urban = this.urbanMapLayer;
         urban.drawBackdrop(this.ctx, this.camera, palette);
-        const cast = shadowCast(
-          sunPosition(
-            this.timeEngine.getDisplayEpochMs(),
-            this.scene.defaultCenter.lat,
-            this.scene.defaultCenter.lon
-          )
+        const cast = makeShadowCast();
+        const staticKey = `${this.scene.id}|${Math.round(lighting.night * 24)}|${Math.round(lighting.dusk * 24)}|${cast.dx.toFixed(2)}|${cast.dy.toFixed(2)}|${perf.shadows ? "s1" : "s0"}|${urban.landmarkModelsReady ? "lm" : "lf"}`;
+        this.staticLayer.draw(
+          this.ctx,
+          this.camera,
+          this.dpr,
+          staticKey,
+          nowMs,
+          (bakeCtx, bakeCamera) => urban.drawStatic(bakeCtx, bakeCamera, palette, cast, "ground"),
+          cacheOpts
         );
-        const staticKey = `${this.scene.id}|${Math.round(lighting.night * 24)}|${Math.round(lighting.dusk * 24)}|${cast.dx.toFixed(2)}|${cast.dy.toFixed(2)}|${this.camera.headingDeg.toFixed(1)}|${this.camera.tiltDeg.toFixed(1)}|${urban.landmarkModelsReady ? "lm" : "lf"}`;
-        this.staticLayer.draw(this.ctx, this.camera, this.dpr, staticKey, nowMs, (bakeCtx, bakeCamera) =>
-          urban.drawStatic(bakeCtx, bakeCamera, palette, cast, "ground")
-        );
-        const traffic = prefersReducedMotion ? null : this.traffic;
-        const ambient = prefersReducedMotion ? null : this.ambient;
+        const traffic = prefersReducedMotion || perf.trafficScale === 0 ? null : this.traffic;
+        const ambient = prefersReducedMotion || !perf.ambientEffects ? null : this.ambient;
         ambient?.drawCloudShadows(
           this.ctx,
           this.camera,
@@ -2972,14 +3409,8 @@ export class LiveDioramaApp {
         const levels = this.levels;
         levels?.update(dtSec, prefersReducedMotion);
         const pulled = Boolean(levels?.active);
-        // Below ground is decided by the vehicle's own level first, and only then by the scene's
-        // level registry. Using the registry alone left any train whose line code did not match a
-        // level regex in the surface pass as well, so an underground train was painted twice: once
-        // in the x-ray pass and again on the surface tracks.
         const isBelow = (v: RenderedCorridorVehicle): boolean =>
           (v.level ?? 0) < 0 || levels?.levelFor(v.lineCode)?.kind === "underground";
-        // A surface vehicle standing behind or inside a building (the terminal bays, a shed, a
-        // station hall) must be painted before that building, or its image lands on the roof.
         const isSheltered = (v: RenderedCorridorVehicle): boolean => {
           if (isBelow(v)) return false;
           for (const seg of v.carSegments.length > 0 ? v.carSegments : [{ x: v.x, y: v.y }]) {
@@ -2987,8 +3418,6 @@ export class LiveDioramaApp {
           }
           return false;
         };
-        // Trains on a viaduct and buses on a raised deck are drawn on top of it: the screen offset of
-        // the deck height under each car (0 at street level, nothing for below-ground vehicles).
         const deckLift = urban.hasRaisedDecks
           ? (v: RenderedCorridorVehicle, x: number, y: number) => {
               if (isBelow(v)) return null;
@@ -2996,7 +3425,6 @@ export class LiveDioramaApp {
               return z > 0 ? { dx: 0, dy: -z * this.camera.lift * this.camera.zoom, alpha: 1 } : null;
             }
           : undefined;
-        // Underground trains show through open ground only; buildings cover them.
         if (!pulled) {
           this.corridorRenderer.draw(this.ctx, this.camera, corridors, palette, {
             selectedId: this.selectedId,
@@ -3006,7 +3434,6 @@ export class LiveDioramaApp {
             skipLabels: true,
           });
         }
-        // Sheltered surface vehicles go before the buildings so the walls and roof cover them.
         const shelteredCount = corridors.filter((v) => isSheltered(v)).length;
         if (shelteredCount > 0) {
           this.corridorRenderer.draw(this.ctx, this.camera, corridors, palette, {
@@ -3019,8 +3446,14 @@ export class LiveDioramaApp {
             offsetOf: deckLift,
           });
         }
-        this.blockLayer.draw(this.ctx, this.camera, this.dpr, staticKey, nowMs, (bakeCtx, bakeCamera) =>
-          urban.drawStatic(bakeCtx, bakeCamera, palette, cast, "blocks")
+        this.blockLayer.draw(
+          this.ctx,
+          this.camera,
+          this.dpr,
+          staticKey,
+          nowMs,
+          (bakeCtx, bakeCamera) => urban.drawStatic(bakeCtx, bakeCamera, palette, cast, "blocks"),
+          cacheOpts
         );
         const surfaceOnly = (v: RenderedCorridorVehicle) => !isBelow(v) && !isSheltered(v);
         const roofs = urban.hasOverTrackRoofs;
@@ -3031,14 +3464,11 @@ export class LiveDioramaApp {
           only: surfaceOnly,
           append: !pulled,
           offsetOf: deckLift,
-          // Labels are drawn once, in the final overlay below, so they are never clipped by
-          // the over-track roofs or the deck that are painted after the bodies.
           skipLabels: true,
         });
         urban.drawProps(this.ctx, this.camera, palette, nowSec);
         const ghost = Boolean(levels?.preview) && !pulled;
         if (ghost) {
-          // Every track of this station is underground: show them over the blocks, not under them.
           urban.drawSubwayGhost(this.ctx, this.camera, palette);
           this.corridorRenderer.draw(this.ctx, this.camera, corridors, palette, {
             selectedId: this.selectedId,
@@ -3051,8 +3481,14 @@ export class LiveDioramaApp {
           });
         }
         if (roofs) {
-          this.roofLayer.draw(this.ctx, this.camera, this.dpr, staticKey, nowMs, (bakeCtx, bakeCamera) =>
-            urban.drawStatic(bakeCtx, bakeCamera, palette, cast, "roofs")
+          this.roofLayer.draw(
+            this.ctx,
+            this.camera,
+            this.dpr,
+            staticKey,
+            nowMs,
+            (bakeCtx, bakeCamera) => urban.drawStatic(bakeCtx, bakeCamera, palette, cast, "roofs"),
+            cacheOpts
           );
         }
         urban.drawOverhead(this.ctx, this.camera, palette, hudObstacleRects(
@@ -3079,37 +3515,28 @@ export class LiveDioramaApp {
             offsetOf: (v, x, y) => levels.trainPlacement(this.camera, v.lineCode, x, y),
           });
         }
-        // Labels are the last overlay: every train and coach chip is redrawn above the
-        // buildings, the over-track roofs, the Seoullo deck and the landmark chips, so a
-        // label is never eaten by geometry drawn after its body. The bodies stay in the
-        // original depth order above; only the chips move here.
         this.corridorRenderer.draw(this.ctx, this.camera, corridors, palette, {
           selectedId: this.selectedId,
           hoveredId: this.hoveredId,
           nowSec,
           append: true,
           labelsOnly: true,
-          // A below-ground train is an x-ray under the city, so its chip belongs to the levels
-          // view. A surface vehicle hidden behind a wall or a roof is not visible either, so its
-          // chip would point at a building; both are dropped unless it is the selected one.
           only: (v) =>
             v.id === this.selectedId ||
             v.id === this.hoveredId ||
             (pulled || (levels?.preview && isBelow(v)) ? true : !isBelow(v) && !urban.labelHiddenByBuildings(this.camera, v.x, v.y)),
           avoid: urban.lastLandmarkLabelRects,
-          // Labels are canvas pixels in CSS units, so the HUD rects are used as-is and a
-          // chip is nudged out from behind the side panels and the bottom bar.
           obstacles: hudObstacleRects(
             [this.hudTopLeft, this.hudTopRight, this.hudBottomCenter, this.hudBottomRight],
             this.camera.viewportW,
             this.camera.viewportH
           ),
-          // A pulled-out station level moves its train labels with the train, not the ground.
           offsetOf: pulled && levels ? (v, x, y) => levels.trainPlacement(this.camera, v.lineCode, x, y) : deckLift,
         });
         this.atmosphere.draw(this.ctx, this.camera, palette, this.weather, nowSec, {
-          reducedMotion: prefersReducedMotion,
+          reducedMotion: prefersReducedMotion || !perf.ambientEffects,
           wxOverride: this.wxOverride,
+          particleScale: perf.particleScale,
         });
         if (this.inspect) {
           if (nowMs > this.inspectUntilMs) this.inspect = null;
@@ -3148,16 +3575,7 @@ export class LiveDioramaApp {
     if (this.mapLayer) {
       const mapLayer = this.mapLayer;
       mapLayer.drawSea(this.ctx, this.camera, palette, nowSec);
-      // Static land layer comes from an off-screen bake; lighting is quantized so
-      // the bake is reused between visible lighting steps.
-      // Shadows follow the real sun for the scene's place and displayed time.
-      const cast = shadowCast(
-        sunPosition(
-          this.timeEngine.getDisplayEpochMs(),
-          this.scene.defaultCenter.lat,
-          this.scene.defaultCenter.lon
-        )
-      );
+      const cast = makeShadowCast();
       const cam = this.camera;
       const staticKey = [
         this.scene.id,
@@ -3165,21 +3583,22 @@ export class LiveDioramaApp {
         Math.round(lighting.dusk * 24),
         cast.dx.toFixed(2),
         cast.dy.toFixed(2),
-        cam.headingDeg.toFixed(1),
-        cam.tiltDeg.toFixed(1),
+        perf.shadows ? "s1" : "s0",
         mapLayer.landmarkModelsReady ? "lm" : "lf",
       ].join("|");
-      this.staticLayer.draw(this.ctx, cam, this.dpr, staticKey, nowMs, (bakeCtx, bakeCamera) =>
-        mapLayer.drawStatic(bakeCtx, bakeCamera, palette, cast, "ground")
+      this.staticLayer.draw(
+        this.ctx,
+        cam,
+        this.dpr,
+        staticKey,
+        nowMs,
+        (bakeCtx, bakeCamera) => mapLayer.drawStatic(bakeCtx, bakeCamera, palette, cast, "ground"),
+        cacheOpts
       );
-      const reducedMotion =
-        typeof window !== "undefined" &&
-        window.matchMedia("(prefers-reduced-motion: reduce)").matches;
       const windDir = this.weather?.windDir ?? null;
       const windKt = this.weather?.windKt ?? null;
-      const traffic = reducedMotion ? null : this.traffic;
-      const ambient = reducedMotion ? null : this.ambient;
-      // Cloud shadows only when there are clouds to cast them (wx=CLR/SKC/CAVOK or a METAR with no cover).
+      const traffic = prefersReducedMotion || perf.trafficScale === 0 ? null : this.traffic;
+      const ambient = prefersReducedMotion || !perf.ambientEffects ? null : this.ambient;
       const clearSky = this.wxOverride
         ? /^(CLR|SKC|CAVOK|NSC)/.test(this.wxOverride)
         : this.weather?.cloudCover === 0;
@@ -3190,8 +3609,14 @@ export class LiveDioramaApp {
         hoveredId: this.hoveredId,
         nowSec,
       });
-      this.blockLayer.draw(this.ctx, cam, this.dpr, staticKey, nowMs, (bakeCtx, bakeCamera) =>
-        mapLayer.drawStatic(bakeCtx, bakeCamera, palette, cast, "blocks")
+      this.blockLayer.draw(
+        this.ctx,
+        cam,
+        this.dpr,
+        staticKey,
+        nowMs,
+        (bakeCtx, bakeCamera) => mapLayer.drawStatic(bakeCtx, bakeCamera, palette, cast, "blocks"),
+        cacheOpts
       );
       ambient?.drawSmoke(this.ctx, cam, palette, nowSec, vessels, windDir, windKt);
       mapLayer.drawProps(this.ctx, cam, palette, nowSec, windKt ?? 0);
@@ -3199,29 +3624,33 @@ export class LiveDioramaApp {
         traffic?.draw(this.ctx, cam, palette, this.trafficClockSec, "deck", this.currentDemand())
       );
       if (mapLayer.hasCableStayedBridge || mapLayer.hasHarborLandmarks) {
-        // Pylons, stays and baked landmarks never move: one blit per frame, re-baked only with the
-        // static layer's key.
-        this.overheadLayer.draw(this.ctx, cam, this.dpr, staticKey, nowMs, (bakeCtx, bakeCamera) => {
-          mapLayer.drawCableStayedStatic(bakeCtx, bakeCamera, palette, "upper");
-          mapLayer.drawHarborLandmarksStatic(bakeCtx, bakeCamera, palette, "upper");
-        });
+        this.overheadLayer.draw(
+          this.ctx,
+          cam,
+          this.dpr,
+          staticKey,
+          nowMs,
+          (bakeCtx, bakeCamera) => {
+            mapLayer.drawCableStayedStatic(bakeCtx, bakeCamera, palette, "upper");
+            mapLayer.drawHarborLandmarksStatic(bakeCtx, bakeCamera, palette, "upper");
+          },
+          cacheOpts
+        );
         mapLayer.drawCableStayedLights(this.ctx, cam, palette, nowSec);
         mapLayer.drawHarborLandmarkLights(this.ctx, cam, palette, nowSec);
-        // A landmark's own place name goes above its model, never through it.
         mapLayer.drawLiftedLandmarkLabels(this.ctx, palette);
       }
       mapLayer.drawBeacons(this.ctx, cam, palette, nowSec);
       ambient?.drawGulls(this.ctx, cam, palette, nowSec);
       ambient?.drawBeams(this.ctx, cam, palette, nowSec, mapLayer.beamLights);
       this.atmosphere.draw(this.ctx, cam, palette, this.weather, nowSec, {
-        reducedMotion: prefersReducedMotion,
+        reducedMotion: prefersReducedMotion || !perf.ambientEffects,
         wxOverride: this.wxOverride,
+        particleScale: perf.particleScale,
       });
-      // Ship names last: above cranes, sheds, bridge pylons and weather.
       this.vesselRenderer.drawLabels(
         this.ctx,
         palette,
-        // Place names get a margin so a ship name never reads as their subtitle.
         mapLayer.landmarkLabelRects.map((r) => ({ x1: r.x1 - 6, y1: r.y1 - 10, x2: r.x2 + 6, y2: r.y2 + 10 })),
         cam,
         hudObstacleRects(

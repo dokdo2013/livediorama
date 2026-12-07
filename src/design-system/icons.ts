@@ -69,8 +69,13 @@ const ICON_PATHS = {
   layers:
     '<path d="M12 4.5L4 8.5l8 4 8-4-8-4z"/><path d="M4 12.5l8 4 8-4"/><path d="M4 16.5l8 4 8-4"/>',
   "chevron-down": '<path d="M6.5 9.5L12 15l5.5-5.5"/>',
+  "chevron-up": '<path d="M6.5 14.5L12 9l5.5 5.5"/>',
   "chevron-right": '<path d="M9.5 6.5L15 12l-5.5 5.5"/>',
   check: '<path d="M5.5 12.5l4.2 4.2L18.5 8"/>',
+  sliders:
+    '<path d="M4 7h16"/><path d="M4 12h16"/><path d="M4 17h16"/><circle cx="9" cy="7" r="2" fill="currentColor"/><circle cx="15" cy="12" r="2" fill="currentColor"/><circle cx="10" cy="17" r="2" fill="currentColor"/>',
+  gauge:
+    '<path d="M4.8 16.5a8 8 0 1 1 14.4 0"/><path d="M12 13l3.6-3.6"/><circle cx="12" cy="13" r="1.4" fill="currentColor" stroke="none"/>',
 
   // App Utilities
   "tv-mode":
@@ -150,13 +155,14 @@ export const ICON_GROUPS: ReadonlyArray<{ title: string; icons: IconName[] }> = 
       "pine-tree",
       "layers",
       "chevron-down",
+      "chevron-up",
       "chevron-right",
       "check",
     ],
   },
   {
     title: "App Utilities",
-    icons: ["tv-mode", "collection", "info", "close", "external-link", "filter", "log"],
+    icons: ["tv-mode", "collection", "info", "close", "external-link", "filter", "log", "sliders", "gauge"],
   },
   {
     title: "Vessel Classes",

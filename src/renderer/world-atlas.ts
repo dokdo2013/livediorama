@@ -87,6 +87,8 @@ export class WorldAtlasRenderer {
   targetZoom = 3.2;
   viewportW = 1280;
   viewportH = 800;
+  private velX = 0;
+  private velY = 0;
   private hitTargets: AtlasHitTarget[] = [];
 
   setData(data: WorldAtlasData): void {
@@ -99,11 +101,16 @@ export class WorldAtlasRenderer {
     this.viewportH = Math.max(1, h);
   }
 
+  private effectiveMinZoom(): number {
+    return Math.min(MIN_ZOOM, Math.max(0.95, this.viewportW / 380));
+  }
+
   getGlobalFitZoom(): number {
-    return Math.max(2.1, Math.min(4.8, this.viewportW / 345));
+    return Math.max(this.effectiveMinZoom(), Math.min(4.8, this.viewportW / 345));
   }
 
   resetView(): void {
+    this.stopInertia();
     const baseZoom = this.getGlobalFitZoom();
     this.centerLon = -10;
     this.centerLat = 24;
@@ -119,12 +126,18 @@ export class WorldAtlasRenderer {
   }
 
   focusOn(lon: number, lat: number, zoom = 14): void {
+    this.stopInertia();
     this.targetLon = Math.max(-180, Math.min(180, lon));
     this.targetLat = Math.max(-55, Math.min(72, lat));
-    this.targetZoom = Math.max(MIN_ZOOM, Math.min(MAX_ZOOM, zoom));
+    this.targetZoom = Math.max(this.effectiveMinZoom(), Math.min(MAX_ZOOM, zoom));
   }
 
   panByScreen(dx: number, dy: number): void {
+    this.stopInertia();
+    this.applyPanDelta(dx, dy);
+  }
+
+  private applyPanDelta(dx: number, dy: number): void {
     this.targetLon -= dx / this.zoom;
     this.targetLat += dy / (this.zoom * 1.15);
     this.clampTargets();
@@ -132,12 +145,57 @@ export class WorldAtlasRenderer {
     this.centerLat = this.targetLat;
   }
 
-  zoomAtScreen(factor: number, sx: number, sy: number): void {
-    const before = this.screenToLonLat(sx, sy);
-    const nextZoom = Math.max(MIN_ZOOM, Math.min(MAX_ZOOM, this.targetZoom * factor));
+  transformAtScreen(opts: {
+    prevX: number;
+    prevY: number;
+    nextX: number;
+    nextY: number;
+    scaleFactor: number;
+  }): void {
+    this.stopInertia();
+    const anchor = this.screenToLonLat(opts.prevX, opts.prevY);
+    const nextZoom = Math.max(
+      this.effectiveMinZoom(),
+      Math.min(MAX_ZOOM, this.zoom * opts.scaleFactor)
+    );
+    this.zoom = nextZoom;
     this.targetZoom = nextZoom;
-    this.targetLon = before.lon - (sx - this.viewportW / 2) / nextZoom;
-    this.targetLat = before.lat + (sy - this.viewportH / 2) / (nextZoom * 1.15);
+    this.targetLon = anchor.lon - (opts.nextX - this.viewportW / 2) / nextZoom;
+    this.targetLat = anchor.lat + (opts.nextY - this.viewportH / 2) / (nextZoom * 1.15);
+    this.clampTargets();
+    this.centerLon = this.targetLon;
+    this.centerLat = this.targetLat;
+  }
+
+  setPanVelocity(vxPxPerSec: number, vyPxPerSec: number): void {
+    const speed = Math.hypot(vxPxPerSec, vyPxPerSec);
+    if (!Number.isFinite(speed) || speed < 14) {
+      this.velX = 0;
+      this.velY = 0;
+      return;
+    }
+    const scale = speed > 2200 ? 2200 / speed : 1;
+    this.velX = vxPxPerSec * scale;
+    this.velY = vyPxPerSec * scale;
+  }
+
+  stopInertia(): void {
+    this.velX = 0;
+    this.velY = 0;
+  }
+
+  zoomAtScreen(factor: number, sx: number, sy: number): void {
+    this.stopInertia();
+    // Anchor using target state so rapid wheel/pinch ticks never drift off the cursor.
+    const beforeLon = this.targetLon + (sx - this.viewportW / 2) / this.targetZoom;
+    const beforeLat = this.targetLat - (sy - this.viewportH / 2) / (this.targetZoom * 1.15);
+    const nextZoom = Math.max(
+      this.effectiveMinZoom(),
+      Math.min(MAX_ZOOM, this.targetZoom * factor)
+    );
+    this.targetZoom = nextZoom;
+    this.targetLon = beforeLon - (sx - this.viewportW / 2) / nextZoom;
+    this.targetLat = beforeLat + (sy - this.viewportH / 2) / (nextZoom * 1.15);
     this.clampTargets();
   }
 
@@ -148,7 +206,18 @@ export class WorldAtlasRenderer {
   }
 
   update(dtSec: number): void {
-    const ease = 1 - Math.exp(-Math.min(dtSec, 0.1) * 8.2);
+    const step = Math.min(dtSec, 0.1);
+    if (Math.hypot(this.velX, this.velY) >= 14) {
+      this.applyPanDelta(this.velX * step, this.velY * step);
+      const decay = Math.exp(-step * 6.8);
+      this.velX *= decay;
+      this.velY *= decay;
+      if (Math.hypot(this.velX, this.velY) < 14) {
+        this.velX = 0;
+        this.velY = 0;
+      }
+    }
+    const ease = 1 - Math.exp(-step * 10.2);
     this.centerLon += (this.targetLon - this.centerLon) * ease;
     this.centerLat += (this.targetLat - this.centerLat) * ease;
     this.zoom += (this.targetZoom - this.zoom) * ease;
@@ -675,12 +744,12 @@ export class WorldAtlasRenderer {
     ctx.restore();
   }
 
-  pick(sx: number, sy: number): WorldAtlasPickResult | null {
+  pick(sx: number, sy: number, touchRadiusBonus = 0): WorldAtlasPickResult | null {
     let best: AtlasHitTarget | null = null;
     let bestDist = Infinity;
     for (const t of this.hitTargets) {
       const d = Math.hypot(sx - t.sx, sy - t.sy);
-      if (d <= t.radius && d < bestDist) {
+      if (d <= t.radius + touchRadiusBonus && d < bestDist) {
         best = t;
         bestDist = d;
       }

@@ -112,12 +112,13 @@ export class AtmosphereLayer {
     palette: ResolvedMapPalette,
     weather: HarborWeather | null,
     nowSec: number,
-    opts?: { reducedMotion?: boolean; wxOverride?: string | null }
+    opts?: { reducedMotion?: boolean; wxOverride?: string | null; particleScale?: number }
   ): void {
     const w = camera.viewportW;
     const h = camera.viewportH;
     const phen = parseWeatherPhenomena(weather, opts?.wxOverride);
     const reduced = Boolean(opts?.reducedMotion);
+    const pScale = opts?.particleScale ?? 1;
     const windKt = weather?.windKt ?? 6;
 
     // 1. Soft rain/snow clouds. Not in clear air or mist: there the screen-fixed ellipses read as
@@ -169,8 +170,9 @@ export class AtmosphereLayer {
     }
 
     // 2. Live METAR Rain (RA / DZ / SHRA / TSRA)
-    if (phen.rain !== "none" && !reduced) {
-      const dropCount = phen.rain === "heavy" ? 110 : phen.rain === "light" ? 42 : 70;
+    if (phen.rain !== "none" && !reduced && pScale > 0) {
+      const baseDropCount = phen.rain === "heavy" ? 110 : phen.rain === "light" ? 42 : 70;
+      const dropCount = Math.max(12, Math.round(baseDropCount * pScale));
       const slant = Math.max(-14, Math.min(14, windKt * 0.65));
       ctx.save();
       ctx.strokeStyle =
@@ -188,8 +190,9 @@ export class AtmosphereLayer {
     }
 
     // 3. Live METAR Snow (SN / SG / PL / SHSN / BLSN / RASN)
-    if (phen.snow !== "none" && !reduced) {
-      const count = phen.snow === "heavy" ? 110 : phen.snow === "light" ? 45 : 75;
+    if (phen.snow !== "none" && !reduced && pScale > 0) {
+      const baseCount = phen.snow === "heavy" ? 110 : phen.snow === "light" ? 45 : 75;
+      const count = Math.max(12, Math.round(baseCount * pScale));
       const driftX = Math.max(-28, Math.min(28, windKt * 1.5));
       ctx.save();
       ctx.fillStyle = palette.night > 0.45 ? "#ECF6FF" : "#FFFFFF";
