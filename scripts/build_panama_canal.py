@@ -308,7 +308,10 @@ def terrain_shade(cache):
     # ridges, because the same contrast was applied to the highest ground. Above 90 m the shade gain
     # falls off to 0.55, which keeps the ridges legible without modelling a mountain wall on a tropical
     # basin whose real relief is about 200 m (2026-12-07 Panama review).
-    damp = 1.0 - 0.45 * np.clip((elev - 90) / 60, 0, 1)
+    # Review of the first damped bake: 'damping above 90 m doesn't show up as flatter tops … the east
+    # still reads as 400-800 m relief'. The east ridges sit mostly in 60-90 m, so the ramp starts lower
+    # and bites harder: full strength by 120 m, floor 0.45.
+    damp = 1.0 - 0.55 * np.clip((elev - 55) / 65, 0, 1)
     g = np.clip(128 + (shade - flat) * 190 * damp, 0, 255).astype(np.uint8)
     img = Image.fromarray(g, 'L')
     img = img.resize((max(64, img.width // 2), max(64, img.height // 2)), Image.LANCZOS)
