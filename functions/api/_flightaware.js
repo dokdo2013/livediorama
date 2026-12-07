@@ -55,6 +55,8 @@ export const LOOKUPS_PER_REQUEST = 3;
 export const DAILY_LOOKUP_CAP = 180;
 export const LOOKUP_BURST = 12;
 export const FA_TIMEOUT_MS = 4000;
+// Airport boards are ~105 KB and take ~5 s (KJFK/KSFO measured 2026-12-07); 4 s timed out at JFK.
+export const FA_BOARD_TIMEOUT_MS = 10000;
 
 export const FA_PRICE_BOARD_USD = 0.02;
 export const FA_PRICE_LOOKUP_USD = 0.005;
@@ -368,10 +370,10 @@ function cachePutJson(context, cache, url, value, ttlSec) {
   return p;
 }
 
-async function aeroGet(path, apiKey) {
+async function aeroGet(path, apiKey, timeoutMs = FA_TIMEOUT_MS) {
   const res = await fetch(`${AEROAPI_BASE}${path}`, {
     headers: { "x-apikey": apiKey, Accept: "application/json; charset=UTF-8" },
-    signal: AbortSignal.timeout(FA_TIMEOUT_MS),
+    signal: AbortSignal.timeout(timeoutMs),
   });
   return res;
 }
@@ -416,7 +418,11 @@ export async function readBoardState(icao) {
 async function refreshBoard(context, icao, apiKey, prev, nowMs) {
   let next;
   try {
-    const res = await aeroGet(`/airports/${encodeURIComponent(icao)}/flights?max_pages=1`, apiKey);
+    const res = await aeroGet(
+      `/airports/${encodeURIComponent(icao)}/flights?max_pages=1`,
+      apiKey,
+      FA_BOARD_TIMEOUT_MS
+    );
     if (!res.ok) {
       next = { legs: prev.legs || [], fetchedAt: prev.fetchedAt || 0, failedAt: nowMs, status: faErrorTag(res) };
     } else {
