@@ -2242,15 +2242,23 @@ export class AirportMapLayer {
       if (p.sx < -80 || p.sx > camera.viewportW + 80 || p.sy < -80 || p.sy > camera.viewportH + 80) {
         continue;
       }
-      const rad = Math.max(34, Math.min(96, 140 * camera.zoom));
+      const rad = Math.max(40, Math.min(110, 160 * camera.zoom));
       const g = ctx.createRadialGradient(p.sx, p.sy, 2, p.sx, p.sy, rad);
-      // 2026-12-07 review: "the apron has no lit pools at all" — the pool was 0.20 alpha at a small
-      // radius, invisible on the dark slab next to bright taxiway paint.
-      g.addColorStop(0, `rgba(255, 220, 150, ${(0.52 * nightGlow).toFixed(3)})`);
-      g.addColorStop(1, "rgba(255, 224, 152, 0)");
+      // 2026-12-07 reviews: "the apron has no lit pools at all" (Dubai, Istanbul). The pool was a
+      // 0.20-alpha wash on a navy slab, then a 0.52 one — both still invisible once the night veil and
+      // the dark apron tone are composited over them. A pool now has a bright core and a longer
+      // shoulder, so the masts read as light on the ground at overview zoom.
+      g.addColorStop(0, `rgba(255, 226, 160, ${(0.85 * nightGlow).toFixed(3)})`);
+      g.addColorStop(0.35, `rgba(255, 214, 140, ${(0.45 * nightGlow).toFixed(3)})`);
+      g.addColorStop(1, "rgba(255, 214, 140, 0)");
       ctx.fillStyle = g;
       ctx.beginPath();
       ctx.ellipse(p.sx, p.sy, rad, rad * 0.65, 0, 0, Math.PI * 2);
+      ctx.fill();
+      // Lamp centre: at this zoom a pool alone can sink into the slab, a 2 px bulb does not.
+      ctx.fillStyle = `rgba(255, 244, 214, ${(0.75 * nightGlow).toFixed(3)})`;
+      ctx.beginPath();
+      ctx.arc(p.sx, p.sy - 2, Math.max(1.4, rad * 0.045), 0, Math.PI * 2);
       ctx.fill();
     }
 
