@@ -95,6 +95,9 @@ export const BUSAN_NEW_PORT_SCENE: SceneManifest = {
   view: { headingDeg: 346, tiltDeg: 45 },
   weatherStation: "RKPK",
   mapUrl: "/scenes/busan-new-port/data/map-osm.json",
+  // The OSM fetch closes its land ring along its own clip box; that edge crossed the
+  // default view as a ruler-straight fake coastline, so it is pushed off-screen.
+  landReachM: { w: 3000 },
   // Copernicus GLO-30 relief, baked once: scripts/bake_terrain.py.
   terrainUrl: "/scenes/busan-new-port/data/terrain.webp",
   sampleReplayUrl: "/scenes/busan-new-port/data/sample-replay.json",
@@ -493,9 +496,7 @@ export const SINGAPORE_STRAIT_SCENE: SceneManifest = {
   mapUrl: "/scenes/singapore-strait/data/map-osm.json",
   // Copernicus GLO-30 relief, baked once: scripts/bake_terrain.py.
   terrainUrl: "/scenes/singapore-strait/data/terrain.webp",
-  // The OSM land closes along lat 1.3045 (the fetch box), inside the default view: push that edge
-  // 12 km north so Kent Ridge and Queenstown read as land rather than a straight fake shore.
-  landReachM: { n: 12000 },
+  landReachM: { n: 6000, e: 6000 },
   // The one ship-to-shore crane the Esri imagery still shows on Keppel's retired north quay (the other
   // mapped cranes there are dropped by crane-terminals.ts retiredQuays).
   extraCranes: [[103.8367, 1.2678]],
@@ -533,6 +534,9 @@ export const PORT_OF_LA_SCENE: SceneManifest = {
   view: { headingDeg: 0, tiltDeg: 45 },
   weatherStation: "KLGB",
   mapUrl: "/scenes/port-of-los-angeles/data/map-osm.json",
+  // The OSM fetch closes its land ring along its own clip box; that edge crossed the
+  // default view as a ruler-straight fake coastline, so it is pushed off-screen.
+  landReachM: { n: 4000, s: 4000, e: 4000, w: 4000 },
   sampleReplayUrl: "/scenes/port-of-los-angeles/data/sample-replay.json",
   channelCoords: [
     [-118.268, 33.716],
@@ -857,6 +861,9 @@ export const HAMBURG_PORT_SCENE: SceneManifest = {
   view: { headingDeg: 8, tiltDeg: 45 },
   weatherStation: "EDDH",
   mapUrl: "/scenes/hamburg-port/data/map-osm.json",
+  // The OSM fetch closes its land ring along its own clip box; that edge crossed the
+  // default view as a ruler-straight fake coastline, so it is pushed off-screen.
+  landReachM: { n: 4000, s: 4000, e: 4000, w: 4000 },
   sampleReplayUrl: "/scenes/hamburg-port/data/sample-replay.json",
   channelCoords: [
     [9.912, 53.544],
@@ -903,6 +910,9 @@ export const SYDNEY_HARBOUR_SCENE: SceneManifest = {
   view: { headingDeg: 348, tiltDeg: 45 },
   weatherStation: "YSSY",
   mapUrl: "/scenes/sydney-harbour/data/map-osm.json",
+  // The OSM fetch closes its land ring along its own clip box; that edge crossed the
+  // default view as a ruler-straight fake coastline, so it is pushed off-screen.
+  landReachM: { n: 4000, s: 4000, e: 4000, w: 4000 },
   sampleReplayUrl: "/scenes/sydney-harbour/data/sample-replay.json",
   channelCoords: [
     [151.201, -33.860],
@@ -935,6 +945,9 @@ export const HONG_KONG_PORT_SCENE: SceneManifest = {
   view: { headingDeg: 14, tiltDeg: 45 },
   weatherStation: "VHHH",
   mapUrl: "/scenes/hong-kong-port/data/map-osm.json",
+  // The OSM fetch closes its land ring along its own clip box; that edge crossed the
+  // default view (and the phone view) as a ruler-straight fake coastline. 4 km clears both.
+  landReachM: { n: 4000, s: 4000, e: 4000, w: 4000 },
   sampleReplayUrl: "/scenes/hong-kong-port/data/sample-replay.json",
   channelCoords: [
     [114.122, 22.332],
