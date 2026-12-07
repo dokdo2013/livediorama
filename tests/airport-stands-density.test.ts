@@ -129,17 +129,21 @@ describe("Airport stands: towers, building clearance and density floor", () => {
     }
   }, 120_000);
 
-  it("plans Frankfurt with its control tower as an obstacle and loses exactly one stand to it", () => {
-    const withTowers = planStands(rendererInput("frankfurt-airport", { towers: true }), emptyStats());
-    const without = planStands(rendererInput("frankfurt-airport", { towers: false }), emptyStats());
-    console.log(`frankfurt: ${without.length} stands without towers, ${withTowers.length} with the tower obstacle`);
-    // The one stand that overlapped the DFS tower goes; nothing else moves.
-    expect(without.length - withTowers.length).toBe(1);
+  it("plans CDG, Frankfurt and JFK with their OSM-sited towers as obstacles without losing a stand", () => {
+    // The hand-written Frankfurt point sat on the Pier A tip and took one flank stand (47 of 48). On the
+    // OSM DFS site (way 643536706, on the Kontrollturm base building) the tower blocks no stand; CDG Tour
+    // Sud stands landside and the JFK tower on its own base building next to Terminal 4.
+    for (const scene of ["paris-cdg", "frankfurt-airport", "new-york-jfk"]) {
+      const withTowers = planStands(rendererInput(scene, { towers: true }), emptyStats());
+      const without = planStands(rendererInput(scene, { towers: false }), emptyStats());
+      console.log(`${scene}: ${without.length} stands without towers, ${withTowers.length} with the tower obstacle`);
+      expect(without.length - withTowers.length).toBe(0);
+    }
   }, 60_000);
 
   it("holds the density floor for every bundled airport", () => {
-    // Main-frame baselines measured on origin/main with the same inputs, plus
-    // the one stand Frankfurt gives up to its tower.
+    // Main-frame baselines measured on origin/main with the same inputs; every
+    // control tower is a parking obstacle.
     const floor: Record<string, number> = {
       "incheon-airport": 55,
       "san-francisco-airport": 75,
@@ -147,7 +151,8 @@ describe("Airport stands: towers, building clearance and density floor", () => {
       "dubai-airport": 73,
       "tokyo-haneda": 45,
       "paris-cdg": 99,
-      "frankfurt-airport": 47,
+      // The DFS tower moved off the Pier A tip to its OSM site (PR towers-cdg-fra-jfk): 47 -> 48.
+      "frankfurt-airport": 48,
       "new-york-jfk": 67,
       // PR #35 dropped eight unevidenced 60 m+ OSM bridges from the Changi data (87 -> 79).
       "singapore-changi": 39,

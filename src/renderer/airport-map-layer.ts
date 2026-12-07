@@ -191,6 +191,48 @@ export const AIRPORT_TOWERS: Readonly<Record<string, { main: AirportTowerModel; 
       ],
     },
   },
+  "paris-cdg": {
+    // Tour Sud, OSM way 52667314 (10.9 x 10.5 m). 75 m: French Wikipedia ("La tour sud, haute de 75 m");
+    // OSM height=80 is unsourced, the photo scale gives ~72 m to the saucer. tools/models/cdg.py,
+    // docs/fidelity/paris-cdg.md
+    main: {
+      model: "landmark-cdg-tower", height: 75, shadowWidth: 11, cabZ: 60,
+      detail: ["75m · Glass shaft, tulip cab, 22m saucer (photo-derived)", "75m · 유리 기둥, 튤립형 관제실, 22m 원반 지붕 (사진 기반 근사)"],
+      fallback: [
+        { box: [10.9, 10.9, 0, 55], colors: { top: "#9fb0aa", sideLit: "#8c9d97", sideDark: "#6f7f7a" } },
+        { box: [12, 12, 55, 65.7], colors: { top: "#9daba6", sideLit: "#33504a", sideDark: "#28403b" } },
+        { box: [22, 22, 68.8, 71], colors: { top: "#e8e5de", sideLit: "#e8e5de", sideDark: "#bfb9ad" } },
+      ],
+    },
+  },
+  "frankfurt-airport": {
+    // DFS tower (2009-2011), OSM way 643536706 (height=70) on base building way 129836215. 70 m: German
+    // Wikipedia. Raw shaft, blue DFS banner, open stair, "container" technical floor on a V strut, glazed
+    // pavilion and round cab. tools/models/fra.py, docs/fidelity/frankfurt-airport.md
+    main: {
+      model: "landmark-fra-tower", height: 70, shadowWidth: 7, cabZ: 65.5,
+      detail: ["70m · Concrete shaft, DFS banner, container technical floor", "70m · 콘크리트 기둥, DFS 현수막, 컨테이너형 기계층"],
+      fallback: [
+        { box: [6, 6, 0, 51.5], colors: { top: "#c9c7c1", sideLit: "#c9c7c1", sideDark: "#a3a19b" } },
+        { box: [28.5, 12, 51.5, 57.8], colors: { top: "#e4e7ea", sideLit: "#e4e7ea", sideDark: "#b9bdc1" } },
+        { box: [14, 14, 63.5, 70], colors: { top: "#bfc3c6", sideLit: "#30363b", sideDark: "#262b2f" } },
+      ],
+    },
+  },
+  "new-york-jfk": {
+    // OSM node 5561856349 (operator FAA, height=98.45). 320 ft (98 m): English Wikipedia. Pei Cobb Freed,
+    // 1994: square shaft, glazed mid cab and three-tier hull, solid box arm, octagonal cab, radome.
+    // tools/models/jfk.py, docs/fidelity/new-york-jfk.md
+    main: {
+      model: "landmark-jfk-tower", height: 98, shadowWidth: 13, cabZ: 92,
+      detail: ["98m (320ft) · Pei Cobb Freed, glazed hull and box arm", "98m (320ft) · 페이 코브 프리드 설계, 유리 선체형 층과 상자형 팔"],
+      fallback: [
+        { box: [13, 13, 0, 89.5], colors: { top: "#d4d2cb", sideLit: "#d4d2cb", sideDark: "#aeaca5" } },
+        { box: [34, 22, 73.5, 86], colors: { top: "#e4e4e0", sideLit: "#2a3644", sideDark: "#222c38" } },
+        { box: [12, 12, 89.5, 95.1], colors: { top: "#c9c9c5", sideLit: "#2a3644", sideDark: "#222c38" } },
+      ],
+    },
+  },
   "san-francisco-airport": {
     main: {
       model: "landmark-sfo-tower",
@@ -353,7 +395,8 @@ const BRIDGE_Z1 = 7.2;
 export class AirportMapLayer {
   private readonly sceneId: string;
   private readonly liveryProfile: AirportLiveryProfile;
-  private readonly water: Pt[][];
+  /** Water areas; `holes` are islands inside a coastline bay (JFK's Jamaica Bay marshes). */
+  private readonly water: Array<{ pts: Pt[]; holes: Pt[][] }>;
   private readonly runways: ProjectedRunway[];
   private readonly taxiways: Pt[][];
   private readonly aprons: Pt[][];
@@ -400,7 +443,7 @@ export class AirportMapLayer {
 
     this.water = (data.layers.water ?? [])
       .filter((w) => w.pts && w.pts.length >= 4)
-      .map((w) => toWorld(w.pts));
+      .map((w) => ({ pts: toWorld(w.pts), holes: (w.holes ?? []).filter((h) => h.length >= 4).map((h) => toWorld(h)) }));
 
     this.runways = (data.layers.runways ?? [])
       .filter((r) => r.pts && r.pts.length >= 2)
@@ -849,8 +892,13 @@ export class AirportMapLayer {
         ctx.strokeStyle = palette.seaShallow;
         ctx.lineWidth = 2.5;
         for (const w of this.water) {
-          this.tracePoly(ctx, w, true);
-          ctx.fill();
+          this.tracePoly(ctx, w.pts, true);
+          for (const h of w.holes) {
+            ctx.moveTo(h[0][0], h[0][1]);
+            for (let k = 1; k < h.length; k++) ctx.lineTo(h[k][0], h[k][1]);
+            ctx.closePath();
+          }
+          ctx.fill(w.holes.length > 0 ? "evenodd" : "nonzero");
           ctx.stroke();
         }
       }
