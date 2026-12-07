@@ -618,6 +618,8 @@ export const NEW_YORK_GCT_SCENE: SceneManifest = {
   region: "us-nyc",
   stationLevels: {
     hub: { lon: -73.9772, lat: 40.7527, radiusM: 320 },
+    // Every Metro-North, subway and LIRR track here is underground in OSM: open the levels preview.
+    openOnLoad: true,
     levels: [
       { id: "ground", floor: "1F", label: ["Main Concourse & 42nd Street", "메인 대합실 · 42번가"], z: 0, color: "#B89B5E", kind: "ground", anchor: { lon: -73.9772, lat: 40.7527 } },
       { id: "upper", floor: "B1", label: ["Metro-North Upper Level", "메트로노스 상부 승강장"], z: -10, color: "#0039A6", kind: "underground", match: "mnr upper" },

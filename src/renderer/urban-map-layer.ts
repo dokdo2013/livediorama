@@ -23,7 +23,8 @@ import {
   type Crosswalk,
 } from "./diorama/polyline";
 import { drawApartmentNumber, drawRoofDetails, regionalRoofColor } from "./diorama/roofs";
-import { SEOUL284, SEOUL284_MODEL, isSeoul284Footprint } from "./diorama/seoul284";
+import { SEOUL284 } from "./diorama/seoul284";
+import { SEOUL284_MESH, landmarkMeshesFor, type UrbanLandmarkMesh } from "./diorama/urban-landmarks";
 import {
   SEOULLO,
   isSeoulloName,
@@ -91,6 +92,8 @@ interface ProjectedPoly {
   covered?: boolean;
   /** Unnamed footbridge of the Seoullo deck network (stair, lift and building links). */
   seoulloBranch?: boolean;
+  /** Inner rings of a multipolygon area (lock islands in a canal), cut out when filled. */
+  holes?: Pt[][];
 }
 
 /** Line colors of the Seoul metropolitan network, matched on the map's track names. */
@@ -127,8 +130,14 @@ interface ExtrudedUrbanBuilding {
   surveyed: boolean;
   /** Spans surface tracks/platforms: painted after trains and canopies (see over-track.ts). */
   overTrack?: boolean;
-  /** True for the OSM outline that the baked Culture Station Seoul 284 mesh replaces. */
+  /** True for an OSM outline that a baked landmark mesh replaces (see diorama/urban-landmarks.ts). */
   replaced: boolean;
+  /** The baked landmark drawn instead of this outline. */
+  mesh?: UrbanLandmarkMesh;
+  /** World position of the mesh origin (outline vertex mean), set with `mesh`. */
+  meshAt?: Pt;
+  /** Mapped inside a replaced outline (its building:part volumes, shops in a concourse): not drawn once the mesh is. */
+  hiddenBy?: UrbanLandmarkMesh;
   /** A `building:part` volume: its own massing, never merged into the parent height. */
   part?: boolean;
   /** `building=roof` (platform canopy, parking deck): drawn as a thin roof, not a block. */
@@ -247,6 +256,7 @@ export class UrbanMapLayer {
           ref: "ref" in item ? String((item as { ref?: string }).ref ?? "") : "",
           level: "level" in item && typeof item.level === "string" ? item.level : undefined,
           covered: "covered" in item ? Boolean(item.covered) : undefined,
+          holes: "holes" in item && item.holes ? item.holes.map((ring) => toWorld(ring)) : undefined,
         }));
 
     this.water = projectPolys(data.layers.water);
@@ -276,6 +286,11 @@ export class UrbanMapLayer {
     this.surfaceTracks = projectPolys(data.layers.surfaceTracks);
     this.subwayTracks = projectPolys(data.layers.subwayTracks);
 
+    const meshes = landmarkMeshesFor(data.scene);
+    const toPt = (ll: { lon: number; lat: number }): Pt => {
+      const p = projection.lonLatToWorld(ll.lon, ll.lat);
+      return [p.x, p.y];
+    };
     this.buildings = (data.layers.buildings ?? [])
       .filter((b) => b.pts && b.pts.length >= 4)
       .map((b) => {
@@ -283,9 +298,10 @@ export class UrbanMapLayer {
         if (signedArea(ring) < 0) ring.reverse();
         const area = Math.abs(signedArea(ring));
         const [cx, cy] = centroid(ring);
-        const replaced = isSeoul284Footprint(b);
-        const h = replaced
-          ? SEOUL284.height
+        const mesh = meshes.find((m) => m.matches(b));
+        const replaced = Boolean(mesh);
+        const h = mesh
+          ? mesh.height
           : estimateBuildingHeight(
               { height: b.height, levels: b.levels, kind: b.kind },
               area,
@@ -312,13 +328,16 @@ export class UrbanMapLayer {
           levels: b.levels,
           surveyed: Boolean((b.height && b.height > 1) || (b.levels && b.levels > 0)),
           replaced,
+          mesh,
+          meshAt: mesh ? toPt(mesh.anchor) : undefined,
           part: Boolean(b.part),
           canopy: Boolean(b.canopy),
           shellOfParts: Boolean(b.shellOfParts),
           holes: b.holes ? b.holes.map((ring) => openRing(toWorld(ring))) : undefined,
         };
       });
-    this.replacesSeoul284 = this.buildings.some((b) => b.replaced);
+    this.replacesSeoul284 = this.buildings.some((b) => b.mesh === SEOUL284_MESH);
+    this.hideInsideReplaced();
     // A block number painted by hand on a slab whose real OSM name is already "101동" is noise.
     // When the scene carries several named apartment blocks, the invented numbers stay off.
     this.buildingsCarryBlockNames =
@@ -376,6 +395,32 @@ export class UrbanMapLayer {
       const p = projection.lonLatToWorld(lm.lon, lm.lat);
       return { ...lm, x: p.x, y: p.y };
     });
+  }
+
+  /**
+   * A baked landmark already carries the setbacks, crowns and halls that OSM maps as separate
+   * `building:part` volumes or shops inside the outline. Those volumes are hidden while the mesh is
+   * drawn, so they do not poke through it. Decided once from geometry (centre inside the outline).
+   */
+  private hideInsideReplaced(): void {
+    const replaced = this.buildings.filter((b) => b.mesh);
+    if (replaced.length === 0) return;
+    for (const b of this.buildings) {
+      if (b.mesh) continue;
+      for (const r of replaced) {
+        const reach = Math.sqrt(r.area) * 1.5 + 10;
+        if (Math.abs(b.cx - r.cx) > reach || Math.abs(b.cy - r.cy) > reach) continue;
+        if (pointInPolygon(b.cx, b.cy, r.pts)) {
+          b.hiddenBy = r.mesh;
+          break;
+        }
+      }
+    }
+  }
+
+  /** True once this landmark's mesh has arrived, so it is drawn instead of the flat extrusion. */
+  private meshReady(mesh: UrbanLandmarkMesh | undefined): boolean {
+    return Boolean(mesh && sharedModelSprites().library.get(mesh.model));
   }
 
   /**
@@ -444,8 +489,8 @@ export class UrbanMapLayer {
       ctx.lineWidth = Math.max(1, invZ);
       for (const w of this.water) {
         if (w.pts.length < 3) continue;
-        this.tracePoly(ctx, w.pts, true);
-        ctx.fill();
+        // Canal areas come from multipolygon relations: their islands are cut out.
+        this.fillPoly(ctx, w.pts, w.holes);
         ctx.stroke();
       }
     }
@@ -616,6 +661,7 @@ export class UrbanMapLayer {
       part === "ground" ? "shadows" : part === "all" ? "all" : "bodies",
       part === "blocks" ? (b) => !b.overTrack : part === "roofs" ? (b) => Boolean(b.overTrack) : undefined
     );
+    if (part === "roofs") this.repaintLandmarksOverRoofs(ctx, camera, palette);
 
     ctx.restore();
 
@@ -830,8 +876,8 @@ export class UrbanMapLayer {
       // The old station's north wing stands 3 m from the deck edge and rises above the deck. When it
       // is nearer the viewer than the deck, paint the cached mesh sprite again so it hides the deck
       // behind it instead of the deck appearing to rest on its roof.
-      if (hasSeoullo && this.seoul284InFrontOfDeck(camera) && this.landmarkModelsReady) {
-        this.drawSeoul284Mesh(ctx, camera, palette);
+      if (hasSeoullo && this.seoul284InFrontOfDeck(camera) && this.meshReady(SEOUL284_MESH)) {
+        this.drawLandmarkMesh(ctx, camera, palette, SEOUL284_MESH, [this.seoul284.x, this.seoul284.y]);
       }
       ctx.restore();
     }
@@ -847,7 +893,7 @@ export class UrbanMapLayer {
     for (const lm of this.landmarks) {
       // The baked old-station mesh is much taller than the 18 m label lift used elsewhere.
       // Lift the label clear of the dome and lantern so it does not hide them.
-      const lift = lm.id === "culture-station-284" ? SEOUL284.height + 14 : 18;
+      const lift = lm.id === "culture-station-284" ? SEOUL284.height + 14 : this.labelLiftAt(lm.x, lm.y);
       const p = camera.worldToScreen(lm.x, lm.y, lift);
       if (p.sx < 40 || p.sx > camera.viewportW - 40 || p.sy < 40 || p.sy > camera.viewportH - 40) {
         continue;
@@ -886,6 +932,19 @@ export class UrbanMapLayer {
     ctx.restore();
   }
 
+  /**
+   * Height to pin a landmark label at: above a baked landmark whose outline holds the label point, so
+   * the chip does not cover the facade, clock or crown; 18 m elsewhere.
+   */
+  private labelLiftAt(wx: number, wy: number): number {
+    for (const b of this.buildings) {
+      if (!b.mesh || !this.meshReady(b.mesh)) continue;
+      // A skyscraper's chip stays near its crown band rather than hundreds of metres up and off screen.
+      if (pointInPolygon(wx, wy, b.pts)) return Math.min(b.mesh.height + 14, 90);
+    }
+    return 18;
+  }
+
   /** Rectangles of the landmark labels drawn by the most recent `drawOverhead`. */
   get lastLandmarkLabelRects(): readonly { x1: number; y1: number; x2: number; y2: number }[] {
     return this.landmarkLabelRects;
@@ -904,9 +963,10 @@ export class UrbanMapLayer {
    * these vehicles in the pass *before* the buildings instead, so the building covers them.
    * Over-track concourses are excluded: they are painted after the trains on purpose.
    */
-  underBuilding(wx: number, wy: number, minHeightM = 6): boolean {
+  underBuilding(wx: number, wy: number, minHeightM = 6, skipSeeThrough = false): boolean {
     for (const b of this.buildings) {
       if (b.overTrack || b.canopy) continue;
+      if (skipSeeThrough && this.seeThrough(b)) continue;
       if (b.height < minHeightM) continue;
       const reach = Math.sqrt(b.area) * 0.75 + 4;
       if (Math.abs(wx - b.cx) > reach || Math.abs(wy - b.cy) > reach) continue;
@@ -929,7 +989,8 @@ export class UrbanMapLayer {
     wx: number,
     wy: number,
     wz = 2,
-    includeRoofed = false
+    includeRoofed = false,
+    skipSeeThrough = false
   ): boolean {
     const target = camera.worldToScreen(wx, wy, wz);
     const depth = camera.depthOf(wx, wy);
@@ -939,6 +1000,7 @@ export class UrbanMapLayer {
       // do hide it for labelling purposes: a chip over a hall roof would point at nothing.
       if (b.canopy) continue;
       if (b.overTrack && !includeRoofed) continue;
+      if (skipSeeThrough && this.seeThrough(b)) continue;
       if (b.height < 6) continue;
       // Only a building nearer to the viewer than the point can stand in front of it.
       if (camera.depthOf(b.cx, b.cy) <= depth) continue;
@@ -968,7 +1030,13 @@ export class UrbanMapLayer {
    * not visible either.
    */
   labelHiddenByBuildings(camera: DioramaCamera, wx: number, wy: number): boolean {
-    return this.underBuilding(wx, wy) || this.occludedByBuilding(camera, wx, wy, 2, true);
+    return this.underBuilding(wx, wy, 6, true) || this.occludedByBuilding(camera, wx, wy, 2, true, true);
+  }
+
+  /** A glazed landmark roof (or a volume hidden inside one): what stands under it stays visible. */
+  private seeThrough(b: ExtrudedUrbanBuilding): boolean {
+    const mesh = b.mesh ?? b.hiddenBy;
+    return Boolean(mesh?.seeThrough && this.meshReady(mesh));
   }
 
   /** What map feature (platform, bus stop, building) is under a screen point. */
@@ -1001,11 +1069,8 @@ export class UrbanMapLayer {
       return {
         id: `building-${Math.round(best.cx)}-${Math.round(best.cy)}`,
         title: [best.name || `Building (${kind})`, best.nameKo || best.name || `건물 (${kind})`],
-        detail: best.replaced
-          ? [
-              `${meters} m · red brick above a stone ground floor, central dome (approximate)`,
-              `${meters} m · 1층 석조 위 붉은 벽돌, 중앙 돔 (근사)`,
-            ]
+        detail: best.mesh
+          ? [`${meters} m · ${best.mesh.detail[0]}`, `${meters} m · ${best.mesh.detail[1]}`]
           : best.surveyed
             ? [`${meters} m${floors} · OpenStreetMap`, `${meters} m${floors} · OpenStreetMap`]
             : [`about ${meters} m · estimated height`, `약 ${meters} m · 추정 높이`],
@@ -1106,9 +1171,9 @@ export class UrbanMapLayer {
       }
       if (mode === "shadows") return;
 
-      if (b.replaced && this.landmarkModelsReady) {
+      if (b.mesh && b.meshAt && this.meshReady(b.mesh)) {
         // The baked landmark keeps this back-to-front slot, so blocks in front still cover it.
-        this.drawSeoul284Mesh(ctx, camera, palette);
+        this.drawLandmarkMesh(ctx, camera, palette, b.mesh, b.meshAt);
         return;
       }
 
@@ -1228,6 +1293,12 @@ export class UrbanMapLayer {
       if (include && !include(b)) continue;
       // Parts are drawn with their parent building (see attachBuildingParts).
       if (b.parent) continue;
+      // Volumes mapped inside a baked landmark's outline: the mesh already shows them.
+      if (b.hiddenBy && this.meshReady(b.hiddenBy)) continue;
+      if (b.mesh && this.meshReady(b.mesh)) {
+        drawBody(b);
+        continue;
+      }
       // A shell fully covered by its own building:part volumes keeps its identity but is not
       // extruded again: the parts already give the walls, setback and crown.
       if (!b.shellOfParts) drawBody(b);
@@ -1291,33 +1362,68 @@ export class UrbanMapLayer {
    * baked layer is rebuilt once with the real landmark.
    */
   get landmarkModelsReady(): boolean {
-    return !this.replacesSeoul284 || Boolean(sharedModelSprites().library.get(SEOUL284_MODEL));
+    const library = sharedModelSprites().library;
+    for (const b of this.buildings) {
+      if (!b.mesh) continue;
+      // Start the download, then wait until every replacing mesh has arrived or failed for good.
+      library.get(b.mesh.model);
+      if (!library.settled(b.mesh.model)) return false;
+    }
+    return true;
   }
 
   /**
-   * Blits the baked old-station mesh under the world-ground transform. The sprite is a screen-space
-   * rendering, so only the ground rotation and tilt are cancelled here; its radius is in metres,
-   * the unit the ground transform already draws in (same path as the SFO tower).
+   * The roofs layer is painted after the blocks, so an over-track hall painted there would cover a
+   * nearer landmark that stands in front of it (St Pancras: the Midland Grand Hotel stands in front
+   * of the Barlow shed). Baked landmarks nearer the viewer than a hall they adjoin are painted again
+   * on top. Decided per bake from depth and distance only; the sprites are already cached.
    */
-  private drawSeoul284Mesh(
+  private repaintLandmarksOverRoofs(
     ctx: CanvasRenderingContext2D,
     camera: DioramaCamera,
     palette: ResolvedMapPalette
   ): void {
-    const axis = camera.toScreenGround(SEOUL284.axis.east, SEOUL284.axis.south);
-    const baked = sharedModelSprites().get(SEOUL284_MODEL, {
+    const halls = this.buildings.filter((b) => b.overTrack && !b.canopy);
+    if (halls.length === 0) return;
+    const front = this.buildings
+      .filter((b) => !b.overTrack && b.mesh && b.meshAt && this.meshReady(b.mesh))
+      .filter((b) =>
+        halls.some((h) => {
+          if (camera.depthOf(h.cx, h.cy) >= camera.depthOf(b.cx, b.cy)) return false;
+          const near = Math.sqrt(h.area) + Math.sqrt(b.area) + b.height;
+          return Math.hypot(h.cx - b.cx, h.cy - b.cy) < near;
+        })
+      )
+      .sort((a, b) => camera.depthOf(a.cx, a.cy) - camera.depthOf(b.cx, b.cy));
+    for (const b of front) this.drawLandmarkMesh(ctx, camera, palette, b.mesh!, b.meshAt!);
+  }
+
+  /**
+   * Blits a baked landmark mesh under the world-ground transform. The sprite is a screen-space
+   * rendering, so only the ground rotation and tilt are cancelled here; its radius is in metres,
+   * the unit the ground transform already draws in (same path as the SFO tower).
+   */
+  private drawLandmarkMesh(
+    ctx: CanvasRenderingContext2D,
+    camera: DioramaCamera,
+    palette: ResolvedMapPalette,
+    mesh: UrbanLandmarkMesh,
+    at: Pt
+  ): void {
+    const axis = camera.toScreenGround(mesh.axis.east, mesh.axis.south);
+    const baked = sharedModelSprites().get(mesh.model, {
       angle: Math.atan2(axis.y, axis.x),
       pitch: camera.pitch,
       lift: camera.lift,
       ppm: quantisePpm(Math.min(6, Math.max(0.8, camera.zoom * 2))),
       night: palette.night > 0.35,
       // Floodlit heritage landmark: windows glow at night like other lit models.
-      lit: palette.night > 0.35,
+      lit: palette.night > 0.35 && mesh.lit !== false,
       shadow: false,
     });
     if (!baked) return;
     ctx.save();
-    ctx.translate(this.seoul284.x, this.seoul284.y);
+    ctx.translate(at[0], at[1]);
     ctx.rotate(-camera.rotation);
     ctx.scale(1, 1 / Math.max(0.08, camera.pitch));
     ctx.drawImage(

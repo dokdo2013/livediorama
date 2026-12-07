@@ -20,6 +20,7 @@ from osm_urban_geometry import (
     covered_by_parts,
     display_name,
     ensure_relations,
+    water_relation_polygons,
     extract_hl,
     fetch_tiles,
     is_underground,
@@ -127,7 +128,9 @@ URBAN_CONFIGS = {
         "bbox": (51.5255, -0.1355, 51.5405, -0.1145),
         "tiles": (2, 2),
         # St Pancras shed/courtyard and the King's Cross site relation.
-        "relations": ("1710448", "5873189", "7216547"),
+        # St Pancras shed/courtyard and the King's Cross site relation; Regent's Canal water area
+        # (relation 3297055, natural=water + water=canal: the canal is not a closed way).
+        "relations": ("1710448", "5873189", "7216547", "3297055"),
         "sampleFile": "sample-trains.json",
         "sampleKey": "trains",
         "landmarks": [
@@ -255,6 +258,9 @@ def compile_urban(scene_id: str):
                 else:
                     layers["roads"].append(item)
             continue
+
+    # Water areas mapped only as multipolygon relations (Regent's Canal).
+    layers["water"].extend(water_relation_polygons(relations, ways, nodes, cfg["bbox"]))
 
     # Buildings: ways, multipolygon relations and building:part volumes in one pool.
     bldg_candidates = []
