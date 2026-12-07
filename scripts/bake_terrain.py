@@ -270,9 +270,14 @@ def bake(scene_id: str, dem_dir: str, cover_dir: str, out_dir: str, margin_m: fl
     over(FOREST, forest * cover_a)
     green = np.clip(forest + scrub, 0, 1)
     over(TINT, relief * (0.18 + 0.22 * smoothstep(40, 260, h)) * (1 - green))
-    steep = relief * smoothstep(2, 10, slope)
-    over(SHADE, np.clip(-shade, 0, None) * 2.2 * steep)
-    over(LIGHT, np.clip(shade, 0, None) * 1.1 * steep)
+    # Slope, not height, decides where the shading lands: a plateau field (GRU sits at 700-1400 m) had
+    # `relief` already at 1, so its flat apron got the same hillshade strength as the Cantareira ridges
+    # and the whole plain read as dusty grey noise (2026-12-07 production review). Only real slopes
+    # take the shade now, and steep ground takes more of it than before, so the ridges read while the
+    # plain stays clean.
+    steep = smoothstep(1.2, 7.0, slope) * (0.35 + 0.65 * relief)
+    over(SHADE, np.clip(-shade, 0, None) * 3.4 * steep)
+    over(LIGHT, np.clip(shade, 0, None) * 1.5 * steep)
 
     # Index contours every 100 m on the hills only, faint: they mark height without banding.
     band = np.floor(h / 100.0)
