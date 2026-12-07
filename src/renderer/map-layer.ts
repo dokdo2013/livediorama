@@ -1695,11 +1695,15 @@ export class HarborMapLayer {
           : p.roofColour
             ? mappedTone(p.roofColour, palette.night)
             : regionalRoofColor(this.region, p, palette.building, palette.night);
+        // Every wall used to be the single `palette.buildingShadow` tone unless OSM carried a facade
+        // colour (35 of 562 Busan buildings do), so the whole skyline read as identical tan boxes
+        // (2026-12-07 Busan North Port review). A wall is derived from its own roof tone instead, so
+        // buildings differ as their roofs do, and mapped facades still win.
         const wall = isStack
           ? shade(top, 0.72)
           : p.wallColour
             ? mappedTone(shade(p.wallColour, 0.86), palette.night)
-            : palette.buildingShadow;
+            : shade(top, palette.night > 0.5 ? 0.62 : 0.78);
         const h = p.h * hs;
         const ox = up.ux * h;
         const oy = up.uy * h;
