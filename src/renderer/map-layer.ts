@@ -37,6 +37,14 @@ import {
   type CableStayedSpec,
   type StayCable,
 } from "./diorama/cable-stayed";
+import {
+  HARBOR_LANDMARKS,
+  landmarkModelFiles,
+  landmarkPoint,
+  landmarkStation,
+  placeLandmark,
+  type PlacedLandmark,
+} from "./diorama/harbor-landmarks";
 import { quantisePpm, sharedModelSprites } from "./models/sprites";
 import type { ShadowCast } from "./diorama/sun";
 import { ShoreIndex, solveShipPoses, type ShipInput, type ShipPose } from "./berth-solver";
@@ -209,6 +217,8 @@ export class HarborMapLayer {
     piers: WorldPoint[];
     model: string | null;
   } | null;
+  /** Baked landmarks of this scene (src/renderer/diorama/harbor-landmarks.ts), placed on their sites. */
+  readonly harborLandmarks: PlacedLandmark[];
   readonly containerStacks: ContainerStack[];
   readonly channelPts: [number, number][];
 
@@ -220,6 +230,7 @@ export class HarborMapLayer {
   constructor(mapData: OsmMapData, projection: LocalProjection, scene: SceneManifest) {
     this.projection = projection;
     this.region = getRegionStyle(scene.region);
+    this.harborLandmarks = (HARBOR_LANDMARKS[scene.id] ?? []).map((d) => placeLandmark(d, projection));
     this.landmarks = (mapData.landmarks ?? []).map((lm) => ({
       ...lm,
       ...projection.lonLatToWorld(lm.lon, lm.lat),
@@ -252,12 +263,14 @@ export class HarborMapLayer {
     this.breakwaters = mapLayer(L.breakwaters);
     this.roads = mapLayer(L.roads);
     this.bridges = mapLayer(L.bridges);
-    this.railways = mapLayer(L.railways);
+    this.railways = this.dropRailUnderDecks(mapLayer(L.railways));
     this.buildings = mapLayer(L.buildings);
     this.tunnels = mapLayer(L.tunnels);
 
     this.buildingPrisms = [];
+    const replaced = new Set(this.harborLandmarks.flatMap((p) => p.def.replaces ?? []));
     (L.buildings ?? []).forEach((b, i) => {
+      if (b.name && replaced.has(b.name)) return;
       const ring = openRing(this.buildings[i].pts);
       if (ring.length < 3) return;
       const area = signedArea(ring);
@@ -380,6 +393,19 @@ export class HarborMapLayer {
     ]).map((line) => buildChain(line, deckHeight(line.kind)));
     if (this.cableStayed) {
       liftCableStayedDeck(this.roadChains, this.cableStayed.layout, this.cableStayed.spec.deckHeightM);
+    }
+    // Decks carried by a baked landmark (arch bridge, stayed span) are raised to the model's deck.
+    for (const p of this.harborLandmarks) {
+      const { deck, deckM } = p.def;
+      if (!deck || deckM === undefined) continue;
+      const start = landmarkPoint(p, [deck.from, 0, 0]);
+      const end = landmarkPoint(p, [deck.to, 0, 0]);
+      liftCableStayedDeck(
+        this.roadChains,
+        { start, end, axis: p.axis, across: p.across, length: deck.to - deck.from, pylons: [start, end] },
+        deckM,
+        deck.corridorM
+      );
     }
     this.railChains = stitchPolylines(
       this.railways.map((r) => ({ pts: r.pts, kind: "rail", elevated: false })),
@@ -1383,6 +1409,7 @@ export class HarborMapLayer {
 
     // Cast shadow of the inverted-Y pylons on the water (the deck casts its own, per frame).
     if (this.cableStayed && tilted) this.fillPylonShadows(ctx, hs, cast);
+    if (this.harborLandmarks.length > 0 && tilted) this.fillLandmarkShadows(ctx, hs, cast);
 
     }
 
@@ -1910,7 +1937,7 @@ export class HarborMapLayer {
     // With a stayed bridge, every deck shadow goes down first, then the pylons' under-deck part,
     // then the decks: shadows fall on the legs' water, not across the legs, and the deck still
     // covers the legs below it. Other scenes keep the per-run order.
-    const shadowsFirst = this.cableStayed !== null;
+    const shadowsFirst = this.cableStayed !== null || this.hasSplitLandmarks;
     if (shadowsFirst) {
       ctx.lineCap = "butt";
       ctx.strokeStyle = `rgba(8, 18, 28, ${0.24 * cast.strength})`;
@@ -1942,6 +1969,7 @@ export class HarborMapLayer {
       ctx.restore();
       // Cached sprite blits (two pylons); no geometry is built here.
       this.drawCableStayedStatic(ctx, camera, palette, "lower");
+      this.drawHarborLandmarksStatic(ctx, camera, palette, "lower");
       ctx.save();
       camera.applyGroundTransform(ctx);
       ctx.lineCap = "round";
@@ -2236,13 +2264,201 @@ export class HarborMapLayer {
    * loaded, then the overhead layer is rebuilt once with the real model.
    */
   get landmarkModelsReady(): boolean {
-    const model = this.cableStayed?.model;
-    if (!model) return true;
     const lib = sharedModelSprites().library;
+    let landmarks = true;
+    for (const p of this.harborLandmarks) {
+      // Every lookup runs so every file starts loading on the first call.
+      for (const f of landmarkModelFiles(p.def)) if (!lib.get(f)) landmarks = false;
+    }
+    const model = this.cableStayed?.model;
+    if (!model) return landmarks;
+    if (!landmarks) return false;
     // Both lookups run so both files start loading on the first call.
     const lower = lib.get(pylonModelPart(model, "lower"));
     const upper = lib.get(pylonModelPart(model, "upper"));
     return Boolean(lower && upper);
+  }
+
+  /** True when the scene has baked landmarks drawn on the static overhead layer. */
+  get hasHarborLandmarks(): boolean {
+    return this.harborLandmarks.length > 0;
+  }
+
+  private get hasSplitLandmarks(): boolean {
+    return this.harborLandmarks.some((p) => p.def.pieces.some((pc) => pc.split));
+  }
+
+  /** Rail lines on the water under a landmark's deck: the baked bridge carries its own tracks. */
+  private dropRailUnderDecks(polys: ProjectedPoly[]): ProjectedPoly[] {
+    const cuts = this.harborLandmarks.filter((p) => p.def.railUnderDeck);
+    if (cuts.length === 0) return polys;
+    const under = (x: number, y: number): boolean =>
+      cuts.some((p) => {
+        const r = p.def.railUnderDeck!;
+        const { s, t } = landmarkStation(p, x, y);
+        return s >= r.from && s <= r.to && Math.abs(t) <= r.corridorM;
+      });
+    const out: ProjectedPoly[] = [];
+    for (const poly of polys) {
+      let run: [number, number][] = [];
+      const flush = (): void => {
+        if (run.length >= 2) out.push({ ...poly, pts: run, closed: false });
+        run = [];
+      };
+      for (let i = 0; i + 1 < poly.pts.length; i++) {
+        const a = poly.pts[i];
+        const b = poly.pts[i + 1];
+        if (under((a[0] + b[0]) / 2, (a[1] + b[1]) / 2)) {
+          flush();
+          continue;
+        }
+        if (run.length === 0) run.push(a);
+        run.push(b);
+      }
+      flush();
+    }
+    return out;
+  }
+
+  /** Sun shadows of the baked landmarks, in world coordinates under the ground transform. */
+  private fillLandmarkShadows(ctx: CanvasRenderingContext2D, hs: number, cast: ShadowCast): void {
+    ctx.save();
+    ctx.lineCap = "round";
+    ctx.lineJoin = "round";
+    ctx.strokeStyle = `rgba(8, 18, 28, ${(0.2 * cast.strength).toFixed(3)})`;
+    for (const p of this.harborLandmarks) {
+      for (const sh of p.def.shadows ?? []) {
+        ctx.lineWidth = sh.w;
+        ctx.beginPath();
+        sh.pts.forEach((m, i) => {
+          const g = landmarkPoint(p, m);
+          const x = g.x + cast.dx * g.z * hs;
+          const y = g.y + cast.dy * g.z * hs;
+          if (i === 0) ctx.moveTo(x, y);
+          else ctx.lineTo(x, y);
+        });
+        ctx.stroke();
+      }
+    }
+    ctx.restore();
+  }
+
+  /**
+   * Baked landmark pieces (cached sprite blits, no geometry) and their stay cables. "lower" (below the
+   * deck) is blitted per frame between the deck shadows and the decks; "upper" goes into the static
+   * overhead layer after the decks and their traffic. Far pieces first; for a stayed span the cable
+   * plane behind the pylon goes first and the plane in front last.
+   */
+  drawHarborLandmarksStatic(
+    ctx: CanvasRenderingContext2D,
+    camera: DioramaCamera,
+    palette: ResolvedMapPalette,
+    part: PylonPart
+  ): void {
+    if (this.harborLandmarks.length === 0 || !this.landmarkModelsReady) return;
+    const hs = heightScale(camera.zoom);
+    const night = palette.night > 0.35;
+    const sprites = sharedModelSprites();
+    const ppm = quantisePpm(Math.min(6, Math.max(0.6, camera.zoom * 2)));
+    const placed = [...this.harborLandmarks].sort(
+      (a, b) => camera.depthOf(a.origin.x, a.origin.y) - camera.depthOf(b.origin.x, b.origin.y)
+    );
+    for (const p of placed) {
+      const pieces = p.def.pieces.filter((pc) => pc.split || part === "upper");
+      if (pieces.length === 0) continue;
+      const axis = camera.toScreenGround(p.axis.x, p.axis.y);
+      const farPlane =
+        camera.depthOf(p.origin.x + p.across.x, p.origin.y + p.across.y) <
+        camera.depthOf(p.origin.x - p.across.x, p.origin.y - p.across.y)
+          ? 1
+          : -1;
+      const stays = (plane: number): void => {
+        if (part !== "upper" || !p.def.stays) return;
+        ctx.save();
+        ctx.lineCap = "round";
+        ctx.strokeStyle = night ? "rgba(236, 242, 255, 0.7)" : "rgba(246, 248, 250, 0.78)";
+        ctx.lineWidth = Math.max(0.6, 0.5 * camera.zoom);
+        ctx.beginPath();
+        for (const c of p.def.stays) {
+          if (c.plane !== plane) continue;
+          const t = landmarkPoint(p, c.top);
+          const d = landmarkPoint(p, c.deck);
+          const a = camera.worldToScreen(t.x, t.y, t.z * hs);
+          const b = camera.worldToScreen(d.x, d.y, d.z * hs);
+          ctx.moveTo(a.sx, a.sy);
+          ctx.lineTo(b.sx, b.sy);
+        }
+        ctx.stroke();
+        ctx.restore();
+      };
+      stays(farPlane);
+      const order = pieces
+        .map((pc) => ({ pc, g: landmarkPoint(p, [pc.u, 0, 0]) }))
+        .sort((a, b) => camera.depthOf(a.g.x, a.g.y) - camera.depthOf(b.g.x, b.g.y));
+      for (const { pc, g } of order) {
+        const c = camera.worldToScreen(g.x, g.y);
+        const reach = 420 * hs * camera.zoom;
+        if (c.sx < -reach || c.sx > camera.viewportW + reach || c.sy < -reach || c.sy > camera.viewportH + reach) continue;
+        const baked = sprites.get(pc.split ? `${pc.model}-${part}` : pc.model, {
+          angle: Math.atan2(axis.y, axis.x),
+          pitch: camera.pitch,
+          lift: camera.lift,
+          ppm,
+          scale: [1, 1, hs],
+          night,
+          shadow: false,
+          nightLift: night ? 0.8 : 0,
+          colors: night ? p.def.nightColors : undefined,
+          livery: night ? "floodlit" : "",
+        });
+        if (!baked) continue;
+        ctx.save();
+        camera.applyGroundTransform(ctx);
+        ctx.translate(g.x, g.y);
+        ctx.rotate(-camera.rotation);
+        ctx.scale(1, 1 / Math.max(0.08, camera.pitch));
+        ctx.drawImage(baked.sprite as CanvasImageSource, -baked.radius, -baked.radius, baked.radius * 2, baked.radius * 2);
+        ctx.restore();
+      }
+      stays(-farPlane);
+    }
+  }
+
+  /** Per-frame night lights of the baked landmarks: floodlight pools and blinking obstruction lamps. */
+  drawHarborLandmarkLights(
+    ctx: CanvasRenderingContext2D,
+    camera: DioramaCamera,
+    palette: ResolvedMapPalette,
+    nowSec: number
+  ): void {
+    if (this.harborLandmarks.length === 0 || palette.night <= 0.3) return;
+    const hs = heightScale(camera.zoom);
+    ctx.save();
+    for (const p of this.harborLandmarks) {
+      for (const gl of p.def.glows ?? []) {
+        const g = landmarkPoint(p, gl.at);
+        const c = camera.worldToScreen(g.x, g.y, g.z * hs);
+        const r = Math.max(18, gl.r * hs * camera.zoom);
+        if (c.sx < -r || c.sx > camera.viewportW + r || c.sy < -r || c.sy > camera.viewportH + r) continue;
+        const grad = ctx.createRadialGradient(c.sx, c.sy, 2, c.sx, c.sy, r);
+        grad.addColorStop(0, `rgba(${gl.rgb}, ${(gl.alpha * palette.night).toFixed(3)})`);
+        grad.addColorStop(1, `rgba(${gl.rgb}, 0)`);
+        ctx.fillStyle = grad;
+        ctx.beginPath();
+        ctx.arc(c.sx, c.sy, r, 0, Math.PI * 2);
+        ctx.fill();
+      }
+      for (const b of p.def.beacons ?? []) {
+        const g = landmarkPoint(p, b);
+        if (!flashOn(nowSec, 1.4, 0.45, (g.x * 0.013) % 1)) continue;
+        const c = camera.worldToScreen(g.x, g.y, g.z * hs);
+        ctx.fillStyle = "rgba(255, 60, 50, 0.95)";
+        ctx.beginPath();
+        ctx.arc(c.sx, c.sy - 1, Math.max(1.2, 1.6 * camera.zoom), 0, Math.PI * 2);
+        ctx.fill();
+      }
+    }
+    ctx.restore();
   }
 
   /** True when the scene has a measured cable-stayed bridge on its own baked overhead layer. */
