@@ -185,6 +185,8 @@ export interface RenderedVessel extends VesselRecord {
   y: number;
   heading: number;
   wake: [number, number][];
+  /** Beam drawn when the hull is squeezed into a mapped lock chamber narrower than the ship. */
+  displayBeam?: number;
 }
 
 /**

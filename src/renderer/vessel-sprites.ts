@@ -6,6 +6,7 @@ import type { DioramaCamera } from "../core/camera";
 import type { LocalProjection } from "../core/projection";
 import type { ResolvedMapPalette } from "./palette";
 import type { RenderedVessel, ShipCategory, VesselRecord } from "../types/diorama";
+import { HULL_MODEL, applyLivery, classifyHull, operatorLivery, withFunnelMarks, type HullClass } from "./vessel-liveries";
 
 const DEFAULT_SIZE: Record<ShipCategory, { length: number; beam: number }> = {
   cargo: { length: 135, beam: 22 },
@@ -62,45 +63,67 @@ const DECKHOUSE: Partial<
 const CARGO_HULLS = ["#2b394a", "#1f3a6e", "#8c2f2a", "#1d5c4a", "#30363d", "#c8442e", "#3a6ea5"];
 const TANKER_HULLS = ["#8c322c", "#22262b", "#1f3a6e", "#b3402f"];
 const FISHING_HULLS = ["#1f5f8a", "#2f7d4f", "#f1f1ee", "#c8442e"];
+/** Ro-ro trailers and their boxes: mostly white and grey curtainsiders, a few coloured. */
+const TRAILERS = ["#e8e8e4", "#c9ced3", "#f1f1ee", "#9aa3ab", "#2d6a9f", "#c84b3e", "#dfe3e6"];
 const FUNNELS = ["#1f3a6e", "#c8442e", "#e2b93b", "#1d5c4a", "#f1f1ee", "#22262b", "#d6337f"];
 
-/** 3D model and paint for a vessel, from its AIS ship type and size. */
+/**
+ * 3D model and paint for a vessel: hull class from AIS type, name and size; operator livery
+ * from the name (docs/fidelity/vessel-liveries.md); otherwise a stable generic paint per ship.
+ */
 export function shipModel(
   cat: ShipCategory,
   length: number,
-  seed: number
-): { name: string; colors: Record<string, string> } {
-  const pick = (list: readonly string[], salt: number): string => list[(seed + salt) % list.length];
+  seed: number,
+  name?: string,
+  beam = 0,
+  /** Berth-schedule facts: the line code, and that the call is at a container terminal. */
+  berth?: { carrier?: string; container?: boolean }
+): { name: string; colors: Record<string, string>; cls: HullClass; livery: string } {
+  // Ships of one line share their generic paint (a line's fleet is painted alike).
+  const paint = berth?.carrier ? hashInt(`line:${berth.carrier.toUpperCase()}`) : seed;
+  const pick = (list: readonly string[], salt: number): string => list[(paint + salt) % list.length];
   const funnel = pick(FUNNELS, 3);
-  switch (cat) {
-    case "cargo": {
-      const name =
-        length >= 230
-          ? "ship-container-large"
-          : length >= 120
-            ? seed % 3 === 0
-              ? "ship-bulk"
-              : "ship-container-feeder"
-            : "ship-general-cargo";
-      return { name, colors: { hull: pick(CARGO_HULLS, 0), funnel } };
-    }
+  const cls = classifyHull(cat, name, length, beam || length * 0.15, seed, berth?.container);
+  let colors: Record<string, string>;
+  switch (cls) {
     case "tanker":
-      return { name: "ship-tanker", colors: { hull: pick(TANKER_HULLS, 0), funnel } };
-    case "passenger":
-      return length >= 45
-        ? { name: "ship-ferry", colors: { hull: "#f4f6f8", boot: "#1d4ed8", funnel: pick(FUNNELS, 1) } }
-        : { name: "ship-small", colors: { hull: "#f4f6f8", boot: "#1d4ed8" } };
+      colors = { hull: pick(TANKER_HULLS, 0), funnel };
+      break;
+    case "ferry":
+    case "cruise":
+      colors = { hull: "#f4f6f8", boot: "#1d4ed8", funnel: pick(FUNNELS, 1) };
+      break;
+    case "roro":
+      colors = { hull: pick(CARGO_HULLS, 1), house: "#f1f1ee", funnel, band: "#30363d" };
+      for (let i = 0; i < 6; i++) colors[`c${i}`] = TRAILERS[(seed + i * 3) % TRAILERS.length];
+      break;
+    case "pctc":
+      colors = { hull: pick(CARGO_HULLS, 1), house: pick(["#f1f1ee", "#e4e7ea", "#1f3a6e"], 2), funnel };
+      break;
     case "tug":
-      return { name: "ship-tug", colors: { hull: "#22262b", funnel: pick(FUNNELS, 2), house: "#f3ead2" } };
+      colors = { hull: "#22262b", funnel: pick(FUNNELS, 2), house: "#f3ead2" };
+      break;
     case "fishing":
-      return { name: "ship-fishing", colors: { hull: pick(FISHING_HULLS, 0) } };
-    case "pleasure":
-      return { name: "ship-small", colors: { hull: "#f4f6f8", boot: "#30363d" } };
+      colors = { hull: pick(FISHING_HULLS, 0) };
+      break;
+    case "barge":
+      colors = { hull: pick(["#22262b", "#1f3a6e", "#2b394a", "#30363d"], 0), house: "#f1f1ee", hatch: pick(["#6d7378", "#2d5f3f", "#8c2f2a"], 1) };
+      break;
+    case "small":
+      colors =
+        cat === "pleasure" || cat === "passenger"
+          ? { hull: "#f4f6f8", boot: cat === "pleasure" ? "#30363d" : "#1d4ed8" }
+          : { hull: "#30363d", house: "#e8c545" };
+      break;
     default:
-      return length >= 60
-        ? { name: "ship-general-cargo", colors: { hull: pick(CARGO_HULLS, 2), funnel } }
-        : { name: "ship-small", colors: { hull: "#30363d", house: "#e8c545" } };
+      colors = { hull: pick(CARGO_HULLS, cat === "other" ? 2 : 0), funnel };
   }
+  const livery = operatorLivery(name, cls, berth?.carrier);
+  const generic = cls === "roro" ? TRAILERS : CONTAINER_PALETTE;
+  if (livery) applyLivery(colors, livery, paint, generic);
+  else withFunnelMarks(colors);
+  return { name: HULL_MODEL[cls], colors, cls, livery: livery ? `${livery.id}:${paint % generic.length}` : `${cls}:${paint % 1000}` };
 }
 
 function shipSprite(
@@ -114,7 +137,12 @@ function shipSprite(
 ): SpriteResult | null {
   const sprites = sharedModelSprites();
   const seed = hashInt(String(v.mmsi || v.name || "ship"));
-  const spec = shipModel(cat, length, seed);
+  const fromSchedule = v.source === "berth_schedule";
+  const spec = shipModel(cat, length, seed, v.name, beam, {
+    carrier: v.carrier,
+    // Every call in the official berth schedules is at a container terminal.
+    container: fromSchedule,
+  });
   const model = sprites.library.get(spec.name);
   if (!model) return null;
   const q = (n: number): number => Math.round(n * 20) / 20;
@@ -130,7 +158,7 @@ function shipSprite(
     ppm: quantisePpm(Math.min(6, Math.max(0.35, (lengthPx / length) * 2))),
     scale: [sl, sb, sh],
     colors: spec.colors,
-    livery: String(seed % 1000),
+    livery: spec.livery,
     night,
     lit: true,
   });
@@ -145,18 +173,39 @@ function hashInt(str: string): number {
   return Math.abs(h);
 }
 
-export function getEffectiveDimensions(vessel: Pick<VesselRecord, "shipType" | "length" | "beam">): {
+/** Longest plausible hull per AIS category (m); longer reports are data errors. */
+const MAX_PLAUSIBLE_LENGTH: Record<ShipCategory, number> = {
+  cargo: 400,
+  tanker: 400,
+  passenger: 365,
+  tug: 90,
+  fishing: 150,
+  pleasure: 140,
+  other: 400,
+};
+
+/**
+ * Hull length and beam to draw. AIS dimension fields saturate at 511 m (bow + stern) and 63 m
+ * (port + starboard) when unset, and some transponders report nonsense for their type; those
+ * fall back to the category's typical size.
+ */
+export function getEffectiveDimensions(
+  vessel: Pick<VesselRecord, "shipType" | "length" | "beam"> & { displayBeam?: number }
+): {
   length: number;
   beam: number;
   cat: ShipCategory;
 } {
   const cat = shipCategoryKey(vessel.shipType);
   const def = DEFAULT_SIZE[cat] ?? DEFAULT_SIZE.other;
-  const length = vessel.length && vessel.length >= 12 ? Math.min(400, vessel.length) : def.length;
-  const beam =
-    vessel.beam && vessel.beam >= 4
-      ? Math.min(68, vessel.beam)
-      : Math.max(def.beam, length * 0.17);
+  const rawL = Number(vessel.length) || 0;
+  const rawB = Number(vessel.beam) || 0;
+  const lengthOk = rawL >= 12 && rawL < 460 && rawL <= MAX_PLAUSIBLE_LENGTH[cat];
+  const length = lengthOk ? rawL : def.length;
+  const beamOk = lengthOk && rawB >= 4 && rawB < 63 && rawB <= length * 0.6;
+  let beam = beamOk ? rawB : Math.max(def.beam * (lengthOk ? Math.min(1.6, length / def.length) : 1), length * 0.14);
+  beam = Math.min(beam, 62);
+  if (vessel.displayBeam && vessel.displayBeam < beam) beam = vessel.displayBeam;
   return { length, beam, cat };
 }
 
@@ -216,9 +265,91 @@ export function resolveNonOverlappingLabels(
   return placed;
 }
 
+/** A vessel label candidate with fallback spots, tried in order when the first collides. */
+export interface VesselLabelCandidate extends LabelCandidate {
+  /** Screen point on the hull the leader line points at. */
+  ax: number;
+  ay: number;
+  /** Alternative label centres (the first entry is px, py). */
+  spots: Array<{ px: number; py: number }>;
+}
+
+export interface PlacedVesselLabel extends PlacedLabel {
+  ax: number;
+  ay: number;
+}
+
+/**
+ * Screen-space placement for vessel labels: each label tries its spots in order (above the
+ * hull, then beside, then below) and takes the first that does not collide with a label already
+ * placed. Selected labels always place at their first spot. Priority order as in
+ * resolveNonOverlappingLabels; ties break on id so placement is stable frame to frame.
+ */
+export function placeVesselLabels(
+  candidates: readonly VesselLabelCandidate[],
+  paddingPx = 3,
+  avoid: ReadonlyArray<{ x1: number; y1: number; x2: number; y2: number; id?: string }> = [],
+  /** Kept clear when a spot allows it (crane booms), given up before a label is dropped. */
+  soft: ReadonlyArray<{ x1: number; y1: number; x2: number; y2: number }> = [],
+  /**
+   * Extra preference for a free spot (higher is better): over water, nearer its own hull than
+   * any other. Among free spots the best score wins; ties keep the spot order.
+   */
+  quality?: (cand: VesselLabelCandidate, px: number, py: number) => number
+): PlacedVesselLabel[] {
+  const sorted = [...candidates].sort((a, b) => b.priority - a.priority || (a.id < b.id ? -1 : a.id > b.id ? 1 : 0));
+  const placed: PlacedVesselLabel[] = [];
+  let self = "";
+  const hits = (x1: number, y1: number, x2: number, y2: number): boolean =>
+    placed.some((p) => x1 < p.x2 && x2 > p.x1 && y1 < p.y2 && y2 > p.y1) ||
+    avoid.some((p) => p.id !== self && x1 < p.x2 && x2 > p.x1 && y1 < p.y2 && y2 > p.y1);
+  const onSoft = (x1: number, y1: number, x2: number, y2: number): boolean =>
+    soft.some((p) => x1 < p.x2 && x2 > p.x1 && y1 < p.y2 && y2 > p.y1);
+  for (const cand of sorted) {
+    self = cand.id;
+    const box = (i: number) => {
+      const { px, py } = cand.spots[i];
+      const w = cand.width / 2 + paddingPx;
+      const h = cand.height / 2 + paddingPx;
+      return { px, py, x1: px - w, y1: py - h, x2: px + w, y2: py + h };
+    };
+    let pick = cand.isSelected ? 0 : -1;
+    if (pick < 0) {
+      let best = -Infinity;
+      for (let i = 0; i < cand.spots.length; i++) {
+        const b = box(i);
+        if (hits(b.x1, b.y1, b.x2, b.y2)) continue;
+        // Clear of crane booms counts most, then the caller's preferences.
+        const score = (onSoft(b.x1, b.y1, b.x2, b.y2) ? 0 : 8) + (quality ? quality(cand, b.px, b.py) : 0);
+        if (score > best) {
+          best = score;
+          pick = i;
+        }
+      }
+    }
+    if (pick >= 0) placed.push({ ...cand, ...box(pick) });
+  }
+  return placed;
+}
+
+/** Height of the tallest part above the waterline, as a fraction of hull length (bridge, funnel). */
+const TOP_RATIO: Record<ShipCategory, number> = {
+  cargo: 0.13,
+  tanker: 0.12,
+  passenger: 0.17,
+  tug: 0.3,
+  fishing: 0.3,
+  pleasure: 0.25,
+  other: 0.15,
+};
+
 export class VesselRenderer {
   projection: LocalProjection;
   hitTargets: HitTarget[] = [];
+  /** Labels collected by draw(), painted by drawLabels() after cranes, buildings and weather. */
+  private pendingLabels: VesselLabelCandidate[] = [];
+  /** Screen boxes of the hulls drawn this frame: other ships' labels keep off them. */
+  private hullRects: Array<{ id: string; x1: number; y1: number; x2: number; y2: number }> = [];
 
   constructor(projection: LocalProjection) {
     this.projection = projection;
@@ -280,16 +411,17 @@ export class VesselRenderer {
     }
     ctx.restore();
 
-    // 3. Vessels + collect candidate callout labels
-    const labelCandidates: LabelCandidate[] = [];
-    const labelFont = '600 11px "IBM Plex Sans", "IBM Plex Sans KR", sans-serif';
-    ctx.font = labelFont;
+    // 3. Vessels + collect candidate callout labels (painted later by drawLabels)
+    this.pendingLabels = [];
+    this.hullRects = [];
+    ctx.font = '600 11px "IBM Plex Sans", "IBM Plex Sans KR", sans-serif';
 
     for (const v of vessels) {
       const { sx, sy } = camera.worldToScreen(v.x, v.y);
       const { length, beam, cat } = getEffectiveDimensions(v);
-      const scaleLen = Math.max(15, length * camera.zoom);
-      const scaleBeam = Math.max(6.2, Math.min(scaleLen * 0.44, beam * camera.zoom));
+      // Small craft keep a readable minimum, but not so large that a marina clump of boats overlaps.
+      const scaleLen = Math.max(10, length * camera.zoom);
+      const scaleBeam = Math.max(4.4, Math.min(scaleLen * 0.44, beam * camera.zoom));
       const margin = Math.max(120, scaleLen * 0.8 + 40);
       if (
         sx < -margin ||
@@ -435,6 +567,29 @@ export class VesselRenderer {
       ctx.restore();
       }
 
+      // Screen extent of the hull and its superstructure, in the sprite's (possibly
+      // enlarged) scale: labels sit right on top of their ship and keep off the others.
+      const k = scaleLen / (length * camera.zoom);
+      const hr = ((v.heading || 0) * Math.PI) / 180;
+      const fx = Math.sin(hr);
+      const fy = -Math.cos(hr);
+      const top = length * TOP_RATIO[cat];
+      let minY = 0;
+      let maxY = 0;
+      let minX = 0;
+      let maxX = 0;
+      for (const [a, b] of [[1, 1], [1, -1], [-1, 1], [-1, -1]] as const) {
+        const wx = v.x + (fx * a * length) / 2 - (fy * b * beam) / 2;
+        const wy = v.y + (fy * a * length) / 2 + (fx * b * beam) / 2;
+        const g = camera.worldToScreen(wx, wy, 0);
+        const t = camera.worldToScreen(wx, wy, top * 0.6);
+        minY = Math.min(minY, (t.sy - sy) * k, (g.sy - sy) * k);
+        maxY = Math.max(maxY, (g.sy - sy) * k);
+        minX = Math.min(minX, (g.sx - sx) * k, (t.sx - sx) * k);
+        maxX = Math.max(maxX, (g.sx - sx) * k, (t.sx - sx) * k);
+      }
+      this.hullRects.push({ id: v.id, x1: sx + minX, y1: sy + minY, x2: sx + maxX, y2: sy + maxY });
+
       const showLabel =
         isSelected || isHovered || v.sog > 0.8 || (camera.zoom > 0.26 && length >= 70);
       if (showLabel) {
@@ -448,34 +603,114 @@ export class VesselRenderer {
             : v.sog > 0.8
               ? 400 + v.sog * 10
               : 100 + length * 0.2;
-        labelCandidates.push({
+        const h = 18;
+        const gap = 7;
+        const above = sy + minY - gap - h / 2;
+        const below = sy + maxY + gap + h / 2;
+        const side = tw / 2 + Math.max(10, (maxY - minY) * 0.3);
+        this.pendingLabels.push({
           id: v.id,
           text,
           px: sx,
-          py: sy - Math.max(14, scaleLen * 0.55) - 12,
+          py: above,
           width: tw,
-          height: 18,
+          height: h,
           priority,
           isSelected,
+          ax: sx,
+          ay: sy + minY * 0.55,
+          spots: [
+            { px: sx, py: above },
+            { px: sx + side, py: above + h * 0.4 },
+            { px: sx - side, py: above + h * 0.4 },
+            { px: sx, py: below },
+            { px: sx, py: above - h - 4 },
+            // Further out, for a ship boxed in by cranes or neighbours.
+            { px: sx + side + tw * 0.6, py: above - h * 0.6 },
+            { px: sx - side - tw * 0.6, py: above - h * 0.6 },
+            { px: sx, py: below + h + 6 },
+            { px: sx, py: above - 2 * h - 10 },
+          ],
         });
       }
     }
+  }
 
-    // 4. Render non-overlapping vessel callout labels (verified WCAG contrast)
-    const placedLabels = resolveNonOverlappingLabels(labelCandidates, 4);
+  /**
+   * Vessel name labels: the last thing drawn over the harbour, so quay cranes, sheds and
+   * weather never hide them. A short leader ties each label to its hull.
+   */
+  drawLabels(
+    ctx: CanvasRenderingContext2D,
+    palette: ResolvedMapPalette,
+    avoid: ReadonlyArray<{ x1: number; y1: number; x2: number; y2: number }> = [],
+    view?: { viewportW: number; viewportH: number },
+    panels: ReadonlyArray<{ x1: number; y1: number; x2: number; y2: number }> = [],
+    soft: ReadonlyArray<{ x1: number; y1: number; x2: number; y2: number }> = [],
+    /** True when a screen point lies over water (labels prefer the water to the quay apron). */
+    overWater?: (sx: number, sy: number) => boolean
+  ): void {
+    const labelFont = '600 11px "IBM Plex Sans", "IBM Plex Sans KR", sans-serif';
+    let pending = this.pendingLabels;
+    // HUD panels sit over the canvas: a ship hidden behind one gets no label, and the others'
+    // labels keep out from under them.
+    if (panels.length) {
+      pending = pending.filter((c) => !panels.some((p) => c.ax >= p.x1 && c.ax <= p.x2 && c.ay >= p.y1 && c.ay <= p.y2));
+      avoid = [...avoid, ...panels];
+    }
+    if (view) {
+      // A ship whose hull point is off screen gets no label (it would pin to the edge with no
+      // ship under it). Labels of ships on screen slide in from the edge rather than being cut.
+      const fit = (c: VesselLabelCandidate, p: { px: number; py: number }) => ({
+        px: Math.max(c.width / 2 + 4, Math.min(view.viewportW - c.width / 2 - 4, p.px)),
+        py: Math.max(c.height / 2 + 4, Math.min(view.viewportH - c.height / 2 - 4, p.py)),
+      });
+      pending = pending
+        .filter((c) => c.ax >= 0 && c.ax <= view.viewportW && c.ay >= 0 && c.ay <= view.viewportH)
+        .map((c) => {
+          const spots = c.spots.map((p) => fit(c, p));
+          return { ...c, px: spots[0].px, py: spots[0].py, spots };
+        });
+    }
+    // Hull centres: a label should sit nearer its own ship than any other, so two moored
+    // neighbours' names never swap.
+    const hulls = this.hullRects.map((r) => ({ id: r.id, x: (r.x1 + r.x2) / 2, y: (r.y1 + r.y2) / 2 }));
+    const quality = (c: VesselLabelCandidate, px: number, py: number): number => {
+      const own = Math.hypot(px - c.ax, py - c.ay);
+      let nearestOther = Infinity;
+      for (const hc of hulls) if (hc.id !== c.id) nearestOther = Math.min(nearestOther, Math.hypot(px - hc.x, py - hc.y));
+      return (own < nearestOther ? 4 : 0) + (overWater && overWater(px, py) ? 2 : 0);
+    };
+    const placedLabels = placeVesselLabels(pending, 3, [...avoid, ...this.hullRects], soft, quality);
+    this.pendingLabels = [];
+    const night = palette.night > 0.45;
     ctx.save();
     ctx.textAlign = "center";
     ctx.textBaseline = "middle";
+    ctx.font = labelFont;
+    // Leader lines first, so a label box never sits under another label's line.
+    ctx.lineWidth = 1;
     for (const lbl of placedLabels) {
-      ctx.font = lbl.isSelected
-        ? '600 11px "IBM Plex Sans", "IBM Plex Sans KR", sans-serif'
-        : labelFont;
+      const bx = Math.max(lbl.px - lbl.width / 2 + 4, Math.min(lbl.px + lbl.width / 2 - 4, lbl.ax));
+      const by = lbl.ay < lbl.py ? lbl.py - lbl.height / 2 : lbl.py + lbl.height / 2;
+      if (Math.hypot(bx - lbl.ax, by - lbl.ay) < 3) continue;
+      ctx.strokeStyle = night ? "rgba(230, 239, 248, 0.7)" : "rgba(27, 38, 51, 0.55)";
+      ctx.beginPath();
+      ctx.moveTo(bx, by);
+      ctx.lineTo(lbl.ax, lbl.ay);
+      ctx.stroke();
+      ctx.fillStyle = ctx.strokeStyle;
+      ctx.beginPath();
+      ctx.arc(lbl.ax, lbl.ay, 1.6, 0, Math.PI * 2);
+      ctx.fill();
+    }
+    for (const lbl of placedLabels) {
+      ctx.font = labelFont;
 
       if (lbl.isSelected) {
-        ctx.fillStyle = palette.night > 0.45 ? "#5CC8F0" : "#0B6E87";
+        ctx.fillStyle = night ? "#5CC8F0" : "#0B6E87";
       } else {
-        ctx.fillStyle =
-          palette.night > 0.45 ? "rgba(14, 24, 38, 0.92)" : "rgba(251, 248, 241, 0.94)";
+        ctx.fillStyle = night ? "rgba(14, 24, 38, 0.92)" : "rgba(251, 248, 241, 0.94)";
       }
 
       ctx.beginPath();
@@ -484,19 +719,13 @@ export class VesselRenderer {
 
       ctx.strokeStyle = lbl.isSelected
         ? "transparent"
-        : palette.night > 0.45
+        : night
           ? "rgba(52, 73, 106, 0.9)"
           : "rgba(201, 191, 174, 0.9)";
       ctx.lineWidth = 1;
       ctx.stroke();
 
-      ctx.fillStyle = lbl.isSelected
-        ? palette.night > 0.45
-          ? "#06202C"
-          : "#FFFFFF"
-        : palette.night > 0.45
-          ? "#E6EFF8"
-          : "#1B2633";
+      ctx.fillStyle = lbl.isSelected ? (night ? "#06202C" : "#FFFFFF") : night ? "#E6EFF8" : "#1B2633";
       ctx.fillText(lbl.text, lbl.px, lbl.py + 0.5);
     }
     ctx.restore();

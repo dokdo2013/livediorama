@@ -39,6 +39,7 @@ import {
 } from "./diorama/cable-stayed";
 import { quantisePpm, sharedModelSprites } from "./models/sprites";
 import type { ShadowCast } from "./diorama/sun";
+import { ShoreIndex, solveShipPoses, type ShipInput, type ShipPose } from "./berth-solver";
 import {
   CRANE_NIGHT_LIFT,
   CRANE_SPECS,
@@ -1561,68 +1562,42 @@ export class HarborMapLayer {
     }
   }
 
-  /**
-   * Where a stopped ship should sit: parallel to the nearest quay edge and clear of the wall.
-   * Returns null when no quay is close enough (anchored out in the roads).
-   */
-  berthAlign(
-    x: number,
-    y: number,
-    headingDeg: number,
-    beamM: number
-  ): { x: number; y: number; heading: number } | null {
-    let best = 110 * 110;
-    let edge: { px: number; py: number; ex: number; ey: number } | null = null;
-    const scan = (pts: [number, number][], closed: boolean): void => {
-      const n = pts.length;
-      const last = closed ? n : n - 1;
-      for (let i = 0; i < last; i++) {
-        const a = pts[i];
-        const b = pts[(i + 1) % n];
-        const ex = b[0] - a[0];
-        const ey = b[1] - a[1];
-        const len2 = ex * ex + ey * ey;
-        // Short kinks in the coastline are not berths.
-        if (len2 < 60 * 60) continue;
-        const t = Math.max(0, Math.min(1, ((x - a[0]) * ex + (y - a[1]) * ey) / len2));
-        const px = a[0] + ex * t;
-        const py = a[1] + ey * t;
-        const d2 = (x - px) * (x - px) + (y - py) * (y - py);
-        if (d2 < best) {
-          best = d2;
-          const len = Math.sqrt(len2);
-          edge = { px, py, ex: ex / len, ey: ey / len };
-        }
-      }
-    };
-    for (const c of this.coastlines) scan(c.pts, Boolean(c.closed));
-    for (const lp of this.landPolygons) scan(lp.pts, true);
-    for (const pier of this.piers) scan(pier.pts, Boolean(pier.closed));
-    if (!edge) return null;
-    const e = edge as { px: number; py: number; ex: number; ey: number };
+  private shore: ShoreIndex | null = null;
+  /** Screen rectangles of the place-name labels drawn this frame; ship labels keep clear of them. */
+  landmarkLabelRects: Array<{ x1: number; y1: number; x2: number; y2: number }> = [];
+  /** Screen boxes of the quay-crane girders and booms drawn this frame (ship labels keep off them). */
+  craneLabelRects: Array<{ x1: number; y1: number; x2: number; y2: number }> = [];
 
-    // Heading parallel to the wall, keeping the bow on the side it already points.
-    const rad = (headingDeg * Math.PI) / 180;
-    const hx = Math.sin(rad);
-    const hy = -Math.cos(rad);
-    const sign = hx * e.ex + hy * e.ey >= 0 ? 1 : -1;
-    const heading = ((Math.atan2(sign * e.ex, -sign * e.ey) * 180) / Math.PI + 360) % 360;
-
-    // Keep the hull off the wall: half the beam plus fenders, on the water side.
-    let nx = e.ey;
-    let ny = -e.ex;
-    const probe = 30;
-    const landA = this.isLand(e.px + nx * probe, e.py + ny * probe);
-    const landB = this.isLand(e.px - nx * probe, e.py - ny * probe);
-    if (landA === landB) return { x, y, heading };
-    if (landA) {
-      nx = -nx;
-      ny = -ny;
+  /** The drawn shoreline as a spatial index (built on first use, then reused). */
+  get shoreIndex(): ShoreIndex {
+    if (!this.shore) {
+      const closed = (p: ProjectedPoly): boolean => Boolean(p.closed) && p.pts.length >= 3;
+      this.shore = new ShoreIndex({
+        land: this.landPolygons.map((p) => p.pts),
+        water: this.waterPolygons.map((p) => ({ pts: p.pts, holes: p.holes })),
+        // Closed piers and breakwaters, plus everything standing on the ground: container
+        // stacks and buildings (a yard block or shed drawn over mapped water is still solid).
+        solid: [
+          ...[...this.piers, ...this.breakwaters].filter(closed).map((p) => p.pts),
+          ...this.stackPrisms.map((p) => p.ring),
+          ...this.buildingPrisms.map((p) => p.ring),
+        ],
+        // Open piers and breakwaters are stroked 10 m and 18 m wide in drawStatic.
+        lines: [
+          ...this.piers.filter((p) => !closed(p)).map((p) => ({ pts: p.pts, halfWidth: 5 })),
+          ...this.breakwaters.filter((p) => !closed(p)).map((p) => ({ pts: p.pts, halfWidth: 9 })),
+        ],
+      });
     }
-    const off = (x - e.px) * nx + (y - e.py) * ny;
-    const want = beamM / 2 + 4;
-    if (off >= want) return { x, y, heading };
-    return { x: x + nx * (want - off), y: y + ny * (want - off), heading };
+    return this.shore;
+  }
+
+  /**
+   * Where each ship sits: stopped ships alongside their quay (hull clear of land and of each
+   * other), moving ships at their AIS position unless the hull would cross land.
+   */
+  solveVesselPoses(ships: readonly ShipInput[]): Map<string, ShipPose> {
+    return solveShipPoses(this.shoreIndex, ships);
   }
 
   /** All block shadows as one path and one fill, so overlapping shadows do not double-darken. */
@@ -1680,6 +1655,7 @@ export class HarborMapLayer {
     nowSec = 0,
     windKt = 0
   ): void {
+    this.craneLabelRects = [];
     if (camera.zoom <= 0.1 || this.cranes.length === 0) return;
     const hs = Math.round(Math.min(1.7, heightScale(camera.zoom)) * 10) / 10;
     const cranesActive = windKt < 30;
@@ -1752,6 +1728,17 @@ export class HarborMapLayer {
       ctx.moveTo(p.sx, p.sy);
       ctx.lineTo(q.sx, q.sy);
     };
+    // The girder and boom band, where a ship name would be read against steel.
+    let x1 = Infinity, y1 = Infinity, x2 = -Infinity, y2 = -Infinity;
+    for (const a of [BACK, TIP]) {
+      for (const b of [-8, 8]) {
+        for (const z of [H - 4, H + 6]) {
+          const q = P(a, b, z);
+          x1 = Math.min(x1, q.sx); y1 = Math.min(y1, q.sy); x2 = Math.max(x2, q.sx); y2 = Math.max(y2, q.sy);
+        }
+      }
+    }
+    this.craneLabelRects.push({ x1, y1, x2, y2 });
     const { key, colors } = this.craneColors(cr);
     const d = camera.toScreenGround(cr.dx, cr.dy);
     const baked = sharedModelSprites().get(spec.model, {
@@ -2214,6 +2201,7 @@ export class HarborMapLayer {
     ctx.textAlign = "center";
     ctx.textBaseline = "middle";
     const placedBoxes: Array<[number, number, number, number]> = [];
+    this.landmarkLabelRects = [];
     for (const lm of this.landmarks) {
       const minor = lm.kind === "park" || lm.kind === "station" || lm.kind === "channel";
       if (minor && camera.zoom < 0.14) continue;
@@ -2232,6 +2220,7 @@ export class HarborMapLayer {
       );
       if (overlaps) continue;
       placedBoxes.push(box);
+      this.landmarkLabelRects.push({ x1: box[0], y1: box[1], x2: box[2], y2: box[3] });
 
       ctx.lineWidth = 3.5;
       ctx.strokeStyle = palette.labelHalo;
