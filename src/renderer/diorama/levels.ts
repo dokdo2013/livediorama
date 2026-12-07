@@ -395,7 +395,7 @@ export class StationLevels {
 
     for (const g of [...drawers].reverse()) {
       const dim = this.selectedId && this.selectedId !== g.def.id ? 0.38 : 1;
-      ctx.globalAlpha = t * dim;
+      ctx.globalAlpha = t * dim * (this.preview ? 0.55 : 1);
       const top = g.slab.map((p) => this.place(camera, g, p[0], p[1]));
       const under = g.slab.map((p) => this.place(camera, g, p[0], p[1], -3.5));
       // Slab thickness

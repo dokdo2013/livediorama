@@ -157,7 +157,7 @@ def pointed_profile(half, rise, n, centre_shift=12.0):
 def build_shed():
     m = Model('landmark-ldn-stp-shed', [
         ('brick', '#8e4a3c', 'solid'),     # Midland red brick side walls
-        ('slate', '#5f666b', 'solid'),     # slated lower slopes of the roof
+        ('slate', '#7a838a', 'solid'),     # slated lower slopes of the roof
         ('glass', '#a9c3cf', 'clear'),     # roof glazing: translucent so the trains below show
         ('rib', '#8fb8cf', 'solid'),       # Barlow's sky-blue painted ribs (photographs)
         ('screen', '#5e7f8f', 'glass'),    # glazed north gable screen
@@ -273,7 +273,7 @@ def build_hotel():
     m = Model('landmark-ldn-midland-grand', [
         ('brick', '#a24b39', 'solid'),     # Gripper's Nottingham red brick
         ('stone', '#d7c9ae', 'solid'),     # Ancaster stone bands and dressings
-        ('slate', '#5b6266', 'solid'),     # Westmorland green-grey slate roof
+        ('slate', '#78818a', 'solid'),     # Westmorland green-grey slate roof
         ('glass', '#3d4b55', 'glass'),     # windows (glow at night)
         ('spire', '#4f575c', 'solid'),     # lead / slate spire caps
         ('clock', '#efe9d8', 'light'),     # clock faces
