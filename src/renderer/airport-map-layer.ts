@@ -2,7 +2,9 @@ import { SCENE_LIVERY_PROFILES, standLivery, drawTailPattern, type AirportLivery
 export type { AirportLiveryProfile } from "./diorama/airline-liveries";
 import { LocalProjection } from "../core/projection";
 import type { RenderedAircraft } from "../core/aviation-entities";
-import { aircraftModel } from "./aircraft-sprites";
+import type { Gateboard, GateboardAircraft } from "../adapters/adsb-flights";
+import { gateboardSignature, matchGateAircraft, isHeavyAircraft } from "./diorama/gateboard";
+import { aircraftModel, getAirlineLivery } from "./aircraft-sprites";
 import type { DioramaCamera } from "../core/camera";
 import type { ResolvedMapPalette } from "./palette";
 import type { ShadowCast } from "./diorama/sun";
@@ -409,6 +411,8 @@ interface ExtrudedAirportBuilding {
 }
 
 interface ParkedGateStand {
+  gateRef?: string;
+  aircraft?: GateboardAircraft;
   x: number;
   y: number;
   headingRad: number;
@@ -471,8 +475,10 @@ export class AirportMapLayer {
   private readonly woods: Pt[][];
   private readonly buildings: ExtrudedAirportBuilding[];
   private readonly gates: GateInput[];
-  private readonly parkedStands: ParkedGateStand[];
-  private readonly groundOccupied: Pt[][];
+  private gateboard: Gateboard | null = null;
+  gateboardKey = gateboardSignature(null);
+  private parkedStands: ParkedGateStand[];
+  private groundOccupied: Pt[][];
   private readonly groundObstacles: Pt[][];
   private readonly groundVisibility = new GroundTrafficVisibilityCache();
   /** Every stand, occupied or not (ground markings are painted for all of them). */
@@ -484,9 +490,9 @@ export class AirportMapLayer {
   /** Per bridge: the building it leaves and the outward direction there (decides what it is painted over). */
   private bridgeAnchors: Array<{ b: number; ox: number; oy: number }> | null = null;
   /** Pure, bounded apron geometry planned once, reused by the static render cache. */
-  private readonly standPaint: ApronPaint[];
+  private standPaint: ApronPaint[];
   /** Concrete actually laid under each stand: extended to the taxilane so lead-in paint stays on pavement. */
-  private readonly standSlabs: Pt[][];
+  private standSlabs: Pt[][];
   private readonly gseLoops: GseLoop[];
   private readonly towerPos: Pt;
   private readonly towerHeight: number;
@@ -623,7 +629,7 @@ export class AirportMapLayer {
       const p = projection.lonLatToWorld(g.pt[0], g.pt[1]);
       const dir = Number(g.direction);
       const world = Number.isFinite(dir) ? compassToWorldRad(dir) : undefined;
-      return world === undefined ? ([p.x, p.y] as Pt) : { pt: [p.x, p.y] as Pt, dir: world };
+      return { pt: [p.x, p.y] as Pt, dir: world, ref: g.ref };
     });
 
     this.landmarks = (data.landmarks ?? []).map((lm) => {
@@ -681,6 +687,23 @@ export class AirportMapLayer {
     return diffA <= diffB ? [parts[0], parts[1]] : [parts[1], parts[0]];
   }
 
+  /** Replan only on identity changes; a missing board restores the exact decorative path. */
+  setGateboard(board: Gateboard | null | undefined): void {
+    const next = board && Array.isArray(board.parked) ? board : null;
+    const key = gateboardSignature(next);
+    if (key === this.gateboardKey) return;
+    this.gateboard = next;
+    this.gateboardKey = key;
+    this.stands.length = 0;
+    this.bridgeLines.length = 0;
+    this.fixedLinkLines.clear();
+    this.bridgeAnchors = null;
+    this.parkedStands = this.buildParkedStands();
+    this.groundOccupied = this.parkedStands.flatMap((s) => standFootprints(s));
+    this.standSlabs = this.stands.map((s) => planStandSlab(s, this.taxiways));
+    this.standPaint = this.stands.map((s) => planApronPaint(s, this.taxiways, this.aprons, this.buildings.map((b) => b.pts)));
+  }
+
   private buildParkedStands(): ParkedGateStand[] {
     // Closed rings are real boarding bridges too (Frankfurt maps every
     // jet_bridge footprint closed); their long axis gives the centre line.
@@ -693,6 +716,10 @@ export class AirportMapLayer {
     ];
     const plans = planStands({
       bridges: open,
+      gateHeavy: (ref) => {
+        const ac = matchGateAircraft(ref, this.gateboard?.parked ?? []);
+        return ac?.aircraftType ? isHeavyAircraft(ac.aircraftType) : undefined;
+      },
       gates: this.gates,
       terminals: this.buildings.filter((b) => b.glass).map((b) => b.pts),
       obstacles: [
@@ -707,7 +734,11 @@ export class AirportMapLayer {
     }).filter((p) => !this.footprintOnTaxiway(standFootprints(p)));
 
     const occupied: ParkedGateStand[] = [];
+    const claimed = new Set<GateboardAircraft>();
     for (const p of plans) {
+      const match = matchGateAircraft(p.gateRef, this.gateboard?.parked ?? []);
+      const aircraft = match && !claimed.has(match) ? match : undefined;
+      if (aircraft) { claimed.add(aircraft); p.occupied = true; }
       for (const bridge of p.bridges) {
         // An empty stand's apron-drive tunnel is parked retracted, not reaching into the air.
         const line = p.occupied ? bridge : retractedBridge(bridge);
@@ -715,8 +746,11 @@ export class AirportMapLayer {
         if (p.source === "linked") this.fixedLinkLines.add(line);
       }
       const r = p.seed;
-      const livery = standLivery(this.liveryProfile, r);
+      const actualLivery = aircraft ? getAirlineLivery(aircraft.ident || aircraft.iata || "", aircraft.operator ?? "") : null;
+      const livery: AirlineLivery = actualLivery ? { ...actualLivery, pattern: actualLivery.pattern ?? 0 } : standLivery(this.liveryProfile, r);
       const stand: ParkedGateStand = {
+        gateRef: p.gateRef,
+        aircraft,
         x: p.x,
         y: p.y,
         headingRad: p.headingRad,
@@ -793,9 +827,14 @@ export class AirportMapLayer {
     const library = sharedModelSprites().library;
     // Library readiness can change without telemetry moving. Dimensions, not
     // merely the general parked-model-ready flag, key every ground type.
+    // A board identity is already drawn at its actual gate, not again at an ADS-B offset.
+    const docked = this.parkedStands.flatMap((s) => s.aircraft ? [s.aircraft] : []);
+    flights = flights.filter((ac) => !ac.onGround || !docked.some((d) =>
+      (d.registration && ac.registration && d.registration.toUpperCase() === ac.registration.toUpperCase()) ||
+      d.ident.toUpperCase() === ac.callsign.trim().toUpperCase()));
     const types = new Set(flights.filter((ac) => ac.onGround).map((ac) => ac.aircraftType));
     const models = new Map([...types].map((type) => [type, library.get(aircraftModel(type))]));
-    const modelSignature = JSON.stringify([...models].map(([type, model]) => [type, model?.length, model?.width]));
+    const modelSignature = this.gateboardKey + JSON.stringify([...models].map(([type, model]) => [type, model?.length, model?.width]));
     return this.groundVisibility.filter(flights, modelSignature, (ground) => {
       const accepted: Pt[][] = [];
       const visible = new Set<string>();
@@ -1667,9 +1706,7 @@ export class AirportMapLayer {
   /** True when the 3D models used for parked aircraft are loaded (part of the static cache key). */
   get parkedModelsReady(): boolean {
     const lib = sharedModelSprites().library;
-    const wide = lib.get("aircraft-b77w");
-    const narrow = lib.get("aircraft-a321");
-    return Boolean(wide && narrow);
+    return this.parkedStands.every((s) => Boolean(lib.get(s.aircraft?.aircraftType ? aircraftModel(s.aircraft.aircraftType) : s.heavy ? "aircraft-b77w" : "aircraft-a321")));
   }
 
   /** Part of the static cache key, so the fallback is replaced after async loading. */
@@ -1726,7 +1763,7 @@ export class AirportMapLayer {
       const p = camera.worldToScreen(s.x, s.y);
       if (p.sx < -160 || p.sx > camera.viewportW + 160 || p.sy < -160 || p.sy > camera.viewportH + 160) continue;
       const d = camera.toScreenGround(Math.cos(s.headingRad), Math.sin(s.headingRad));
-      const baked = sprites.get(s.heavy ? "aircraft-b77w" : "aircraft-a321", {
+      const baked = sprites.get(s.aircraft?.aircraftType ? aircraftModel(s.aircraft.aircraftType) : s.heavy ? "aircraft-b77w" : "aircraft-a321", {
         angle: Math.atan2(d.y, d.x),
         pitch: camera.pitch,
         lift: camera.lift,

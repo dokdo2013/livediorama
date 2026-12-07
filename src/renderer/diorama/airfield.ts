@@ -49,6 +49,7 @@ export const AIRFRAME = {
 } as const;
 
 export interface StandPlan {
+  gateRef?: string;
   /** Airframe centre and nose direction (radians, world axes). */
   x: number;
   y: number;
@@ -71,6 +72,7 @@ export interface StandPlan {
 
 /** A mapped `aeroway=gate` node; `dir` is its tagged outward direction (radians) when OSM has one. */
 export interface GateNode {
+  ref?: string;
   pt: Pt;
   dir?: number;
 }
@@ -86,6 +88,8 @@ export interface StandInput {
   /** Every building footprint: an airframe may not touch any of them. */
   obstacles: readonly (readonly Pt[])[];
   maxStands?: number;
+  /** Actual airframe class, when a gateboard identifies this gate. */
+  gateHeavy?: (ref: string | undefined) => boolean | undefined;
 }
 
 const gatePoint = (g: GateInput): Pt => (Array.isArray(g) ? (g as Pt) : (g as GateNode).pt);
@@ -445,6 +449,7 @@ export function planStands(input: StandInput, stats?: StandStats): StandPlan[] {
     distance: number;
     source: Source;
     shared: boolean;
+    gateRef?: string;
     gate?: { foot: Pt; depth: number };
   }[] = [];
   for (const path of oriented) {
@@ -503,13 +508,13 @@ export function planStands(input: StandInput, stats?: StandStats): StandPlan[] {
   // Grouped by physical pier, not by footprint: a pier mapped as two overlapping
   // ways keeps all its gates together, so neither copy is left with too few
   // gates to qualify and neither is skipped as "already handled".
-  const gatesPer = new Map<number, { g: Pt; hit: NearestHit; dir?: number }[]>();
+  const gatesPer = new Map<number, { g: Pt; hit: NearestHit; dir?: number; ref?: string }[]>();
   for (const raw of wallGates) {
     const g = gatePoint(raw);
     const hit = nearestOnPolys(g, terminals)!;
     const pier = pierOf(hit.poly)!;
     if (mapped.has(pier)) continue;
-    gatesPer.set(pier, [...(gatesPer.get(pier) ?? []), { g, hit, dir: gateDirection(raw) }]);
+    gatesPer.set(pier, [...(gatesPer.get(pier) ?? []), { g, hit, dir: gateDirection(raw), ref: Array.isArray(raw) ? undefined : (raw as GateNode).ref }]);
   }
   for (const list of gatesPer.values()) {
     if (list.length < GATE_ONLY_MIN) continue;
@@ -519,7 +524,7 @@ export function planStands(input: StandInput, stats?: StandStats): StandPlan[] {
     for (const { hit } of list) votes.set(hit.poly, (votes.get(hit.poly) ?? 0) + 1);
     const ring = terminals[[...votes.entries()].sort((a, b) => b[1] - a[1])[0][0]];
     const axis = pierAxis(ring);
-    for (const { g, hit, dir } of list) {
+    for (const { g, hit, dir, ref } of list) {
       st.gateOnly++;
       let nx: number, ny: number;
       if (dir !== undefined) {
@@ -581,7 +586,7 @@ export function planStands(input: StandInput, stats?: StandStats): StandPlan[] {
       const door: Pt = [hit.x + nx * depth + ny * side, hit.y + ny * depth - nx * side];
       const path: Pt[] = [[hit.x, hit.y], door];
       if (inside(door) || nonTerminal.some((o) => pathHitsRing(path, o))) { st.doorRange++; continue; }
-      candidates.push({ path, nx, ny, distance: depth, source: "gate", shared: false, gate: { foot: [hit.x, hit.y], depth: gateDepth } });
+      candidates.push({ path, nx, ny, distance: depth, source: "gate", shared: false, gateRef: ref, gate: { foot: [hit.x, hit.y], depth: gateDepth } });
     }
   }
   // Paths mapped to the wall come first; gate-evidenced links never displace
@@ -623,6 +628,11 @@ export function planStands(input: StandInput, stats?: StandStats): StandPlan[] {
   };
   for (const candidate of candidates) {
     const { path, nx, ny, distance, source, shared, gate } = candidate;
+    // Bridge starts are at the terminal gate/rotunda, not at the airframe centre.
+    const nearestGate = gates.map((g) => ({ g, d: Math.hypot(gatePoint(g)[0] - path[0][0], gatePoint(g)[1] - path[0][1]) }))
+      .filter(({ g, d }) => !Array.isArray(g) && (g as GateNode).ref && d <= 35).sort((a, b) => a.d - b.d)[0]?.g;
+    const gateRef = candidate.gateRef ?? (nearestGate && !Array.isArray(nearestGate) ? (nearestGate as GateNode).ref : undefined);
+    const actualHeavy = input.gateHeavy?.(gateRef);
     const linked = source === "linked";
     if (stands.length >= max) { st.capped++; continue; }
     // Reversed duplicates, branched duplicates and crossings share the same check.
@@ -632,7 +642,7 @@ export function planStands(input: StandInput, stats?: StandStats): StandPlan[] {
     // Two apron-drive tunnels from one detached rotunda serve the two forward
     // doors of a wide-body. (Wall-attached branches are duplicates, not doors.)
     // Bare gate nodes at a wide-body concourse take either type.
-    const order = linked && shared ? [true, false] : (distance > 40 || source === "gate") && seed > 0.4 ? [true, false] : [false];
+    const order = actualHeavy !== undefined ? [actualHeavy] : linked && shared ? [true, false] : (distance > 40 || source === "gate") && seed > 0.4 ? [true, false] : [false];
     let reason: "doorPath" | "building" | "standOverlap" | "doorRange" = "doorPath";
     let placed = false;
     for (const heavy of order) {
@@ -666,7 +676,7 @@ export function planStands(input: StandInput, stats?: StandStats): StandPlan[] {
           x: doorX - fx * f.doorF - lx * f.halfW,
           y: doorY - fy * f.doorF - ly * f.halfW,
           headingRad: Math.atan2(fy, fx), heavy, occupied: hash01(seed * 91.7, 3.3) > 0.2,
-          doorX, doorY, bridges: [standPath], seed, source,
+          doorX, doorY, bridges: [standPath], seed, source, gateRef,
         };
         const hulls = standFootprints(s);
         // A bridge must approach the port/front door from outside, never travel

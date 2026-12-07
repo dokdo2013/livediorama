@@ -804,6 +804,7 @@ export class LiveDioramaApp {
     if (!this.isAviationScene()) return;
     const data = await fetchLiveFlights(this.scene.id);
     if (token !== this.sceneLoadToken) return;
+    this.airportMapLayer?.setGateboard(data?.gateboard);
     if (data && data.aircraft.length > 0) {
       const wasLive = this.liveAvailable;
       this.liveAvailable = true;
@@ -2856,6 +2857,7 @@ export class LiveDioramaApp {
           this.camera.headingDeg.toFixed(1),
           this.camera.tiltDeg.toFixed(1),
           airport.parkedModelsReady ? "m" : "f",
+          airport.gateboardKey,
           airport.landmarkModelsReady ? "lm" : "lf",
         ].join("|");
         this.staticLayer.draw(this.ctx, this.camera, this.dpr, staticKey, nowMs, (bakeCtx, bakeCamera) =>

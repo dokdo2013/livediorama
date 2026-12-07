@@ -1,80 +1,87 @@
+import { readFileSync } from "node:fs";
 import { describe, expect, it } from "vitest";
-// @ts-ignore -- Pages Functions are plain JS, without declarations
-import { parkedAtGates, gateboardFromState } from "../functions/api/_gateboard.js";
-// @ts-ignore -- Pages Functions are plain JS, without declarations
-import { normalizeAirportBoard } from "../functions/api/_flightaware.js";
+import type { Gateboard, GateboardAircraft } from "../src/adapters/adsb-flights";
+import { gateboardSignature, matchGateAircraft, normalizeGateRef } from "../src/renderer/diorama/gateboard";
+import { AirportMapLayer, type AirportMapData } from "../src/renderer/airport-map-layer";
+import { LocalProjection } from "../src/core/projection";
+import { AIRLINE_LIVERIES, identifyAirline } from "../src/renderer/diorama/airline-liveries";
 
-const NOW = Date.parse("2026-12-07T12:00:00Z");
-const at = (hours: number) => new Date(NOW + hours * 3600000).toISOString();
-const arrival = (extra: Record<string, unknown> = {}) => ({
-  _boardDirection: "arrival", _ident: "KAL081", flightNumber: "KE81", operator: "KE",
-  registration: "HL8208", aircraftType: "B77W", terminalDestination: "2", gateDestination: "233",
-  actualIn: at(-0.5), status: "Arrived", ...extra,
-});
-const departure = (extra: Record<string, unknown> = {}) => ({
-  _boardDirection: "departure", _ident: "KAL082", flightNumber: "KE82", operator: "KE",
-  registration: "HL8209", aircraftType: "B77W", terminalOrigin: "2", gateOrigin: "234",
-  scheduledOut: at(0.5), status: "Boarding", ...extra,
-});
+const leg = (gate: string, since = "2026-12-07T10:00:00Z", ident = "KAL101"): GateboardAircraft =>
+  ({ gate, since, ident, aircraftType: "B77W", registration: "HL7788", operator: "Korean Air" });
+const board = (parked: GateboardAircraft[]): Gateboard => ({ airport: "RKSI", source: "flightaware", parked });
 
-describe("FlightAware gateboard occupancy", () => {
-  it("parks an arrival only after actual gate-in, not predicted arrival or touchdown", () => {
-    expect(parkedAtGates([arrival()], NOW)).toEqual([{
-      ident: "KAL081", iata: "KE81", operator: "KE", registration: "HL8208", aircraftType: "B77W",
-      terminal: "2", gate: "233", since: at(-0.5), until: at(2.5), status: "Arrived",
-    }]);
-    expect(parkedAtGates([arrival({ actualIn: null, _actualOn: at(-0.1), estimatedIn: at(-0.1) })], NOW)).toEqual([]);
+describe("gateboard gate reference matching", () => {
+  it("normalizes A11 case, whitespace and numeric padding without losing the concourse", () => {
+    expect(normalizeGateRef(" a 011 ")).toBe("A11");
+    expect(matchGateAircraft(" A11 ", [leg("a11")])?.ident).toBe("KAL101");
+    expect(matchGateAircraft("11", [leg("A11")])).toBeNull();
   });
-
-  it("parks departures before gate-out, prioritizes estimates and never retains an actual departure", () => {
-    expect(parkedAtGates([departure()], NOW)[0]).toMatchObject({ gate: "234", since: at(-1.5), until: at(0.5) });
-    expect(parkedAtGates([departure({ scheduledOut: at(-1), estimatedOut: at(1) })], NOW)).toHaveLength(1);
-    expect(parkedAtGates([departure({ actualOut: at(-0.1) }), departure({ _actualOff: at(-0.1) })], NOW)).toEqual([]);
-    expect(parkedAtGates([departure({ scheduledOut: at(0) })], NOW)).toEqual([]);
+  it("prefers exact 508L/508R before unsuffixed 508 and never crosses left/right", () => {
+    const left = leg("508L"), right = leg("508R"), base = leg("508");
+    expect(matchGateAircraft("508L", [right, base, left])).toBe(left);
+    expect(matchGateAircraft("508R", [left, base, right])).toBe(right);
+    expect(matchGateAircraft("508L", [right])).toBeNull();
+    expect(matchGateAircraft("508", [left])).toBe(left);
+    expect(matchGateAircraft("508L", [base])).toBe(base);
   });
-
-  it("chooses the newest occupancy at a duplicate terminal/gate, independently of board order", () => {
-    const old = arrival({ _ident: "OLD001", registration: "OLD", actualIn: at(-2) });
-    expect(parkedAtGates([old, arrival()], NOW).map((entry: { ident: string }) => entry.ident)).toEqual(["KAL081"]);
-    expect(parkedAtGates([arrival(), old], NOW).map((entry: { ident: string }) => entry.ident)).toEqual(["KAL081"]);
-    expect(parkedAtGates([arrival(), arrival({ terminalDestination: "1", _ident: "OTHER1", registration: "OTHER" })], NOW)).toHaveLength(2);
+  it("chooses the latest duplicate leg and respects terminal evidence", () => {
+    const old = leg("A11"), fresh = leg("A11", "2026-12-07T11:00:00Z", "KAL102");
+    expect(matchGateAircraft("A11", [fresh, old])).toBe(fresh);
+    expect(matchGateAircraft("A11", [{ ...fresh, terminal: "2" }], "1")).toBeNull();
   });
-
-  it("excludes past/future legs, missing gates, invalid dates, cancelled and diverted flights", () => {
-    expect(parkedAtGates([
-      arrival({ actualIn: at(-4) }), arrival({ actualIn: at(0.1) }), arrival({ actualIn: "invalid" }),
-      departure({ scheduledOut: at(-0.1) }), departure({ scheduledOut: at(3) }),
-      arrival({ gateDestination: null }), departure({ cancelled: true }), arrival({ diverted: true }), null,
-    ], NOW)).toEqual([]);
-    expect(parkedAtGates(null, NOW)).toEqual([]);
+  it("resolves board IATA flight numbers to the existing actual airline palette", () => {
+    expect(identifyAirline("KE81")).toBe("KE");
+    expect(identifyAirline("B6123")).toBe("B6");
+    expect(identifyAirline("ZZ999")).toBeUndefined();
   });
-
-  it("ends an arrival when its airframe leaves, without joining on a reused callsign", () => {
-    expect(parkedAtGates([arrival(), departure({ registration: "HL-8208", actualOut: at(-0.1) })], NOW)).toEqual([]);
-    expect(parkedAtGates([arrival(), departure({ _ident: "KAL081", actualOut: at(-0.1) })], NOW)).toHaveLength(1);
-    const parked = parkedAtGates([arrival(), departure({ registration: "HL8208" })], NOW);
-    expect(parked).toHaveLength(1);
-    expect(parked[0].until).toBe(at(0.5));
+  it("returns null for missing and unmatched gate references", () => {
+    expect(matchGateAircraft(undefined, [leg("508")])).toBeNull();
+    expect(matchGateAircraft("A12", [leg("A11")])).toBeNull();
   });
-
-  it("limits unique occupied gates to 40", () => {
-    const legs = Array.from({ length: 60 }, (_, i) => departure({ _ident: `TEST${i}`, registration: `REG${i}`, gateOrigin: String(i) }));
-    expect(parkedAtGates(legs, NOW)).toHaveLength(40);
-  });
-
-  it("keeps normalized board direction private and emits a complete public schema", () => {
-    const legs = normalizeAirportBoard({ arrivals: [{ ident: "KAL081", origin: { code_icao: "KJFK" }, destination: { code_icao: "RKSI" },
-      ident_iata: "KE81", operator_iata: "KE", registration: "HL8208", aircraft_type: "B77W", terminal_destination: "2", gate_destination: "233", actual_in: at(-0.5), status: "Arrived" }] });
-    expect(legs[0]._boardDirection).toBe("arrival");
-    expect(gateboardFromState("RKSI", { status: "ok", fetchedAt: NOW - 60000, legs }, NOW)).toEqual({
-      airport: "RKSI", source: "flightaware", boardAgeSec: 60, matches: 1, parked: parkedAtGates([arrival()], NOW),
-    });
-  });
-
-  it("uses pre-migration cached boards and degrades to none on empty or failed boards", () => {
-    expect(gateboardFromState("RKSI", { status: "ok", fetchedAt: NOW, legs: [arrival({ _boardDirection: undefined, destination: { icao: "RKSI" } })] }, NOW).matches).toBe(1);
-    for (const state of [null, { status: "empty", legs: [] }, { status: "http_429", fetchedAt: NOW, legs: [arrival()] }]) {
-      expect(gateboardFromState("RKSI", state, NOW)).toEqual({ airport: "RKSI", source: "none", parked: [] });
+  it("invalidates identity changes but not feed age or board ordering", () => {
+    const a = leg("1"), b = leg("2");
+    expect(gateboardSignature(board([a, b]))).toBe(gateboardSignature({ ...board([b, a]), boardAgeSec: 90 }));
+    for (const changed of [{ registration: "HL9999" }, { gate: "3" }, { aircraftType: "A388" }, { operator: "Asiana" }, { status: "departed" }]) {
+      expect(gateboardSignature(board([a]))).not.toBe(gateboardSignature(board([{ ...a, ...changed }])));
     }
+  });
+});
+
+describe("Incheon gateboard renderer integration", () => {
+  const map = JSON.parse(readFileSync("public/scenes/incheon-airport/data/map-osm.json", "utf8")) as AirportMapData;
+  const create = () => new AirportMapLayer(map, new LocalProjection(map.bbox));
+  // Inspect planned geometry, not canvas pixels. No browser/model loading required.
+  const snapshot = (layer: AirportMapLayer) => JSON.parse(JSON.stringify(layer)) as {
+    stands: Array<{ gateRef?: string; occupied: boolean; x: number; y: number; heavy: boolean; aircraft?: GateboardAircraft; livery: unknown }>;
+    parkedStands: Array<{ gateRef?: string; aircraft?: GateboardAircraft; heavy: boolean; livery: unknown }>;
+    bridgeLines: unknown[]; groundOccupied: unknown[]; standPaint: unknown[];
+  };
+  it("docks a real identity at its mapped gate and restores decorative geometry when the board disappears", () => {
+    const layer = create();
+    const before = snapshot(layer);
+    const stand = before.stands.find((s) => s.gateRef);
+    expect(stand).toBeDefined();
+    const aircraft = { ...leg(stand!.gateRef!), aircraftType: stand!.heavy ? "B77W" : "A321" };
+    layer.setGateboard(board([aircraft]));
+    const docked = snapshot(layer).parkedStands.filter((s) => s.aircraft);
+    expect(docked).toHaveLength(1);
+    expect(docked[0].gateRef).toBe(stand!.gateRef);
+    expect(docked[0].aircraft?.registration).toBe("HL7788");
+    expect(docked[0].livery).toEqual(AIRLINE_LIVERIES.KE);
+    expect(layer.gateboardKey).toBe(gateboardSignature(board([aircraft])));
+    layer.setGateboard(undefined);
+    expect(snapshot(layer)).toEqual(before);
+  });
+  it("keeps decorative stands unchanged for unmatched gates and repeated missing boards", () => {
+    const layer = create();
+    const before = snapshot(layer);
+    layer.setGateboard(board([leg("NOT-A-REAL-GATE")]));
+    const after = snapshot(layer);
+    expect(after.stands).toEqual(before.stands);
+    expect(after.parkedStands).toEqual(before.parkedStands);
+    expect(after.bridgeLines).toEqual(before.bridgeLines);
+    layer.setGateboard(null);
+    layer.setGateboard(null);
+    expect(snapshot(layer)).toEqual(before);
   });
 });

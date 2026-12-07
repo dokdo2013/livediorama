@@ -105,7 +105,28 @@ export interface AircraftRecord {
   runway?: string;
 }
 
+export interface GateboardAircraft {
+  ident: string;
+  iata?: string | null;
+  operator?: string | null;
+  registration?: string | null;
+  aircraftType?: string | null;
+  terminal?: string | null;
+  gate: string | null;
+  since?: string | number | null;
+  until?: string | number | null;
+  status?: string | null;
+}
+export interface Gateboard {
+  airport: string;
+  source: string;
+  boardAgeSec?: number | null;
+  parked: GateboardAircraft[];
+  matches?: unknown;
+}
+
 export interface LiveFlightsPayload {
+  gateboard?: Gateboard | null;
   recordedAt: string;
   sourcesOk?: string[];
   sourcesErr?: Record<string, string>;
