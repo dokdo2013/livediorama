@@ -328,8 +328,27 @@ export class ShoreIndex {
       const s = this.segs[i];
       if (segmentHitsObb(s.ax, s.ay, s.bx, s.by, o, s.half)) return true;
     }
-    // No wall crosses the hull: it is wholly on one surface.
-    return this.isLand(o.cx, o.cy);
+    // No wall crosses the hull, but the hull can still hang over a pier or a quay with its centre
+    // in the water: a long ship berthed hard against a finger pier had half its beam on the deck and
+    // the centre test alone said "clear" (2026-12-07 Hamburg review). Check the outline too.
+    if (this.isLand(o.cx, o.cy)) return true;
+    const vx = -o.uy;
+    const vy = o.ux;
+    for (const [a, b] of [
+      [o.hl, o.hb],
+      [o.hl, -o.hb],
+      [-o.hl, o.hb],
+      [-o.hl, -o.hb],
+      [o.hl, 0],
+      [-o.hl, 0],
+      [0, o.hb],
+      [0, -o.hb],
+    ] as const) {
+      const x = o.cx + o.ux * a + vx * b;
+      const y = o.cy + o.uy * a + vy * b;
+      if (this.isLand(x, y)) return true;
+    }
+    return false;
   }
 
   /**
