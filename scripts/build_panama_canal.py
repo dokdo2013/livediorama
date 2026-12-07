@@ -304,7 +304,12 @@ def terrain_shade(cache):
     shade = np.sin(alt) * np.cos(slope) + np.cos(alt) * np.sin(slope) * np.cos(az - aspect)
     flat = math.sin(alt)
     # 128 = flat ground; darker / lighter than that is relief.
-    g = np.clip(128 + (shade - flat) * 190, 0, 255).astype(np.uint8)
+    # Damped by elevation: the first pass still read as 'mountainous' where forest sits over the east
+    # ridges, because the same contrast was applied to the highest ground. Above 90 m the shade gain
+    # falls off to 0.55, which keeps the ridges legible without modelling a mountain wall on a tropical
+    # basin whose real relief is about 200 m (2026-12-07 Panama review).
+    damp = 1.0 - 0.45 * np.clip((elev - 90) / 60, 0, 1)
+    g = np.clip(128 + (shade - flat) * 190 * damp, 0, 255).astype(np.uint8)
     img = Image.fromarray(g, 'L')
     img = img.resize((max(64, img.width // 2), max(64, img.height // 2)), Image.LANCZOS)
     buf = io.BytesIO()
