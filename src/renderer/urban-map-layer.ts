@@ -1217,26 +1217,7 @@ export class UrbanMapLayer {
   private trackRunsShownAtGround(pts: readonly Pt[]): Pt[][] {
     const runs: Pt[][] = [];
     let run: Pt[] = [];
-    // Only skip a span that is well inside the building, not one that merely clips its footprint.
-    // A vertex test alone cut the Vanderbilt Avenue LIRR lines that run alongside One Vanderbilt
-    // (2026-12-07 review), so the point is nudged toward the building centre before testing.
-    const covered = (p: Pt): boolean => {
-      for (const b of this.buildings) {
-        if (b.overTrack || b.canopy || b.busDeck || b.height < 6) continue;
-        const reach = Math.sqrt(b.area) * 0.75 + 4;
-        if (Math.abs(p[0] - b.cx) > reach || Math.abs(p[1] - b.cy) > reach) continue;
-        if (!pointInPolygon(p[0], p[1], b.pts)) continue;
-        const dx = b.cx - p[0];
-        const dy = b.cy - p[1];
-        const len = Math.hypot(dx, dy);
-        if (len < 1e-6) return true;
-        // 3 m toward the centre: a line grazing the wall keeps its x-ray, a line under the block skips.
-        const tx = p[0] + (dx / len) * 3;
-        const ty = p[1] + (dy / len) * 3;
-        if (pointInPolygon(tx, ty, b.pts)) return true;
-      }
-      return false;
-    };
+    const covered = (p: Pt): boolean => this.underBuilding(p[0], p[1], 6);
     for (let i = 0; i < pts.length; i++) {
       const p = pts[i];
       if (covered(p)) {
@@ -1244,6 +1225,7 @@ export class UrbanMapLayer {
         run = [];
         continue;
       }
+      // Keep the last point of a covered span out, and do not start a run with a lone vertex.
       run.push(p);
     }
     if (run.length >= 2) runs.push(run);
