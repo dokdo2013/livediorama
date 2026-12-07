@@ -600,6 +600,25 @@ export class HarborMapLayer {
    * Classify, merge and align the scene's cranes once (see crane-plan.ts). Map points are matched
    * to the OSM tag survey by position, so the map files never need a crane-type field.
    */
+  /**
+   * True when a mapped area carries a quay crane. A container terminal is usually tagged
+   * `landuse=industrial` rather than `port`, so this is what tells terminal paving apart from the
+   * backland behind it.
+   */
+  private areaHasCrane(ring: readonly Pt[]): boolean {
+    const xs = ring.map((p) => p[0]);
+    const ys = ring.map((p) => p[1]);
+    const x0 = Math.min(...xs);
+    const x1 = Math.max(...xs);
+    const y0 = Math.min(...ys);
+    const y1 = Math.max(...ys);
+    for (const c of this.cranes) {
+      if (c.x < x0 || c.x > x1 || c.y < y0 || c.y > y1) continue;
+      if (pointInPolygon(c.x, c.y, ring)) return true;
+    }
+    return false;
+  }
+
   private planSceneCranes(mapData: OsmMapData, scene: SceneManifest): PlannedCrane[] {
     const projection = this.projection;
     // Each importer reduces a crane way to a different point (centroid, middle node), so a map
@@ -1230,11 +1249,19 @@ export class HarborMapLayer {
       for (const ring of this.landClip) this.traceSubpath(ctx, ring);
       ctx.clip();
     }
+    // A container terminal is mapped as `industrial` far more often than as `port` (Hamburg's
+    // Burchardkai and Tollerort are all industrial), so an industrial area carrying quay cranes takes
+    // the yard slab tone too: otherwise its paving stayed the cream land colour and the terminal had
+    // no paved yard at all (2026-12-07 Hamburg review).
     for (const lu of this.landuse) {
       this.tracePath(ctx, lu.pts, true);
       if (lu.kind === "park" || lu.kind === "grass" || lu.kind === "recreation_ground") {
         ctx.fillStyle = palette.park;
-      } else if (lu.kind === "port" || lu.kind === "harbour") {
+      } else if (
+        lu.kind === "port" ||
+        lu.kind === "harbour" ||
+        (lu.kind === "industrial" && this.areaHasCrane(lu.pts))
+      ) {
         ctx.fillStyle = palette.portYard;
       } else if (lu.kind === "bare_rock") {
         ctx.fillStyle = shade(palette.land, 0.86);

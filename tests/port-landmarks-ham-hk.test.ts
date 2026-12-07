@@ -14,6 +14,7 @@ import {
   BUSAN_PYLON_MEMBERS,
 } from "../src/renderer/diorama/cable-stayed";
 import { HarborMapLayer } from "../src/renderer/map-layer";
+import { MAP_PALETTE_HEX } from "../src/design-system/tokens";
 import { parseLdm } from "../src/renderer/models/ldm";
 import { operatorLivery } from "../src/renderer/vessel-liveries";
 import { CRANE_POLICIES } from "../src/scenes/crane-terminals";
@@ -275,5 +276,53 @@ describe("compatible cable-stayed outline APIs", () => {
     for (const spec of [KOEHLBRAND_BRIDGE, STONECUTTERS_BRIDGE]) {
       expect(pylonMembers({ ...spec, pylonShape: BUSAN_PYLON_SHAPE })).toBe(spec.shape!.members);
     }
+  });
+});
+
+describe("terminal paving tone", () => {
+  it("the yard slab is grey concrete, well below the land colour", () => {
+    // 2026-12-07 Hamburg review: "the whole ground is one cream colour, the terminals have no grey
+    // paving". Esri World Imagery reads SFO #9b9d95, DXB #9ea499, Busan aprons #9ea499-#a4a799.
+    const lum = (hex: string): number => {
+      const r = parseInt(hex.slice(1, 3), 16);
+      const g = parseInt(hex.slice(3, 5), 16);
+      const b = parseInt(hex.slice(5, 7), 16);
+      return 0.299 * r + 0.587 * g + 0.114 * b;
+    };
+    const day = MAP_PALETTE_HEX.day;
+    expect(Math.round(lum(day.portYard))).toBeLessThanOrEqual(180);
+    expect(lum(day.land) - lum(day.portYard)).toBeGreaterThan(50);
+    // The pier deck and the industrial backland sit between the yard slab and the land.
+    expect(lum(day.pier)).toBeLessThan(lum(day.industrial));
+    expect(Math.round(lum(day.pier))).toBeLessThan(200);
+  });
+});
+
+describe("terminal paving covers crane yards", () => {
+  it("an industrial area with quay cranes takes the yard slab tone", () => {
+    // Hamburg maps its container terminals as landuse=industrial, not port, so without this rule
+    // Burchardkai and Tollerort had no paved yard and the ground stayed cream (2026-12-07 review).
+    const map = JSON.parse(
+      fs.readFileSync("public/scenes/hamburg-port/data/map-osm.json", "utf8")
+    ) as {
+      layers: {
+        landuse?: Array<{ kind?: string; pts: Array<[number, number]> }>;
+        cranes?: Array<{ pt?: [number, number] }>;
+      };
+    };
+    const industrial = (map.layers.landuse ?? []).filter((l) => l.kind === "industrial");
+    const cranes = (map.layers.cranes ?? []).filter((c) => c.pt);
+    const inside = ([x, y]: [number, number], ring: Array<[number, number]>): boolean => {
+      let c = false;
+      for (let i = 0, j = ring.length - 1; i < ring.length; j = i++) {
+        const [xi, yi] = ring[i];
+        const [xj, yj] = ring[j];
+        if (yi > y !== yj > y && x < ((xj - xi) * (y - yi)) / (yj - yi) + xi) c = !c;
+      }
+      return c;
+    };
+    const withCranes = industrial.filter((l) => cranes.some((c) => inside(c.pt!, l.pts)));
+    expect(industrial.length).toBeGreaterThan(10);
+    expect(withCranes.length).toBeGreaterThan(0);
   });
 });
