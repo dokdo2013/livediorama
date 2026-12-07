@@ -173,6 +173,16 @@ export function itsFetchErrorTag(err) {
   return `net_${name.replace(/[^0-9A-Za-z_]/g, "").slice(0, 24)}`;
 }
 
+/**
+ * True when the relay was reached and declined for quota reasons (its own monthly pace "budget" or an
+ * ITS resultCode "rc_*"): a direct call would then only burn the shared monthly allowance.
+ * Network errors, timeouts and plain 5xx (relay or tunnel down) return false so the Worker may go direct.
+ */
+export function itsRelayRefused(status) {
+  const s = String(status || "");
+  return /(^|[:=_])budget\b/.test(s) || /(^|[:=])rc_/.test(s);
+}
+
 /** HMAC message the Worker signs for the relay's ITS route (distinct from the ADS-B route). */
 export function itsRelaySignatureMessage(ts, sceneId) {
   return `${ts}\nits\n${sceneId}`;

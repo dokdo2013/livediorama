@@ -276,6 +276,18 @@ describe("Road flow helpers", () => {
     expect(road.itsRelaySignatureMessage("1796600000", "busan-new-port")).toBe("1796600000\nits\nbusan-new-port");
     expect(road.itsRelaySignatureMessage("1", "busan-new-port")).not.toBe(relaySignatureMessage("1", "busan-new-port", "", "", ""));
   });
+
+  it("goes direct to ITS only when the relay is unreachable, never when it refused for quota", () => {
+    expect(road.itsRelayRefused("http_502:its_unavailable:budget")).toBe(true);
+    expect(road.itsRelayRefused("http_502:its_unavailable:rc_-4")).toBe(true);
+    expect(road.itsRelayRefused("rc_22")).toBe(true);
+    expect(road.itsRelayRefused("timeout")).toBe(false);
+    expect(road.itsRelayRefused("net_TypeError")).toBe(false);
+    expect(road.itsRelayRefused("http_530")).toBe(false);
+    expect(road.itsRelayRefused("http_502:its_unavailable:timeout")).toBe(false);
+    expect(road.itsRelayRefused("parse_empty")).toBe(false);
+    expect(road.itsRelayRefused("")).toBe(false);
+  });
 });
 
 /* --- tiny protobuf encoder for GTFS-RT fixtures --- */

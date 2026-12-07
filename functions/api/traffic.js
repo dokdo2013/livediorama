@@ -21,6 +21,7 @@ import {
   describeItsPayload,
   flowFromKoreanSpeeds,
   itsFetchErrorTag,
+  itsRelayRefused,
   itsRelaySignatureMessage,
   parseSeoulTrafficXml,
   validTomTomSegment,
@@ -176,32 +177,37 @@ async function fetchSeoulTopis(cfg, apiKey) {
 /*
  * Korea National ITS trafficInfo (Busan scenes).
  *
- * Quota: the approved key allows 1,000 calls per MONTH, shared by every caller of the key.
- *   Direct (Worker): raw bbox payload cached per scene and edge colo for ITS_RAW_TTL_SEC (90 min):
- *     2 scenes x 16 refreshes/day x 31 days = 992 calls/month for one colo, and only while viewed.
- *   Relay (ops/adsb-relay/relay.py /v1/its, home egress): used only when the direct call fails or a
- *     failure is parked. It caches each scene for 60 min, is demand-driven, and paces itself against a
- *     hard ITS_MONTHLY_CAP of 900 (remaining budget / days left in the KST month), so a Worker outage
- *     can never push the key past the allowance on its own.
- *   After a direct failure the slot is parked for ITS_RETRY_SEC (15 min) without a relay and
- *   ITS_RELAY_PARK_SEC (60 min) when the relay answered, so a broken direct path costs at most
- *   24 attempts/day/scene/colo, each served by the relay (whose calls are capped) instead of nothing.
+ * Quota: the approved key allows 1,000 calls per MONTH, shared by every caller of the key. The edge
+ * cache is per Cloudflare colo, so direct Worker calls cannot be counted in one place: measured
+ * 2026-12-07, the same production deployment answered busan-north-port from a LAX colo with a parked
+ * empty marker (time-of-day) while busan-new-port there was live, and Korean visitors land on other
+ * colos. Each colo refreshing 2 scenes every 90 min is 992 calls/month, so two busy colos alone would
+ * spend the key twice over, after which every path (relay included) gets quota errors.
+ * The single counted path therefore goes first:
+ *   1. Relay (ops/adsb-relay/relay.py /v1/its, home egress, key kept on the relay host): caches each
+ *      scene for 100 min, demand-driven: 2 scenes x 86,400 / 6,000 = 28.8 calls/day x 31 = 893/month,
+ *      under a hard cap ITS_MONTHLY_CAP = 900/month paced per KST day (ceil((900 - calls before
+ *      today) / days left)). Worst case data age: 5 min upstream + 100 min relay + 30 min edge
+ *      = 135 min < ITS_MAX_AGE_MS (150 min). The Worker keeps a relay answer for ITS_RELAY_CACHE_SEC (30 min) per colo; those
+ *      re-asks are served from the relay cache and cost no ITS call.
+ *   2. Direct ITS only when the relay is missing or unreachable (not when it reports its budget or an
+ *      ITS quota code): success cached ITS_RAW_TTL_SEC (90 min), failure parked ITS_RETRY_SEC (15 min).
+ *      This is the remaining ~100 calls/month of headroom, spent only during a relay outage.
+ *   3. Last good payload (its-stale-v1, 2.5 h), then null. A parked empty marker never hides the
+ *      relay or the stale copy any more (before, a parked "{}" in the fresh slot was read as the
+ *      payload and turned the scene into time-of-day for 15 min although a good copy existed).
+ * parseItsTraffic still drops link speeds older than ITS_MAX_AGE_MS, so a stale copy never
+ * masquerades as live.
  *
- * Failure handling: a parked slot or a failed refresh falls back to relay → last good payload
- * (its-stale-v1, 2.5 h) → null. The empty park marker never hides a stale or relay copy any more
- * (2026-12-07: "{}" parked for 15 min turned both Busan scenes into time-of-day while a good copy
- * existed elsewhere). parseItsTraffic still drops link speeds older than ITS_MAX_AGE_MS, so a stale
- * copy never masquerades as live.
- *
- * Every response carries `itsStatus`, e.g. "cache:direct", "direct=ok", "direct=timeout relay=ok",
- * "parked relay=http_502 stale=ok": the reason a scene is (not) live, without key or URL.
+ * Every response carries `itsStatus`, e.g. "cache:relay", "relay=ok", "relay=timeout direct=ok",
+ * "parked relay=http_502:its_unavailable:budget stale=ok": why a scene is (not) live, without key or URL.
  * The ITS endpoint regularly takes 3-13 s, so the direct timeout is 15 s.
  */
 const ITS_RAW_TTL_SEC = 5400;
 const ITS_MAX_AGE_MS = 150 * 60 * 1000;
 const ITS_STALE_TTL_SEC = 9000; // last good payload, used only when a refresh fails
 const ITS_RETRY_SEC = 900;
-const ITS_RELAY_PARK_SEC = 3600;
+const ITS_RELAY_CACHE_SEC = 1800;
 const ITS_DIRECT_TIMEOUT_MS = 15000;
 const ITS_RELAY_TIMEOUT_MS = 20000; // the relay itself waits at most 15 s on ITS
 const ITS_SRC_HEADER = "X-LD-ITS-Src";
@@ -286,7 +292,7 @@ async function fetchKoreaIts(context, sceneId, cfg, env) {
   };
   const steps = [];
 
-  // 1. Edge copy (fresh direct payload, or a parked relay/stale copy after a direct failure)
+  // 1. Edge copy (relay or direct payload). An unusable copy is a parked failure marker.
   let parked = false;
   try {
     const hit = await caches.default.match(rawKey);
@@ -301,8 +307,22 @@ async function fetchKoreaIts(context, sceneId, cfg, env) {
     parked = false;
   }
 
-  // 2. Direct ITS call (not while a failure is parked)
-  if (!parked) {
+  // 2. Relay: the one path whose ITS calls are counted against the monthly allowance
+  // (asked even while a failure is parked: relay re-asks cost no ITS call, the relay backs off itself)
+  let relayRefused = false;
+  if (hasRelay) {
+    const relay = await fetchItsViaRelay(env, sceneId);
+    steps.push(`relay=${relay.status}`);
+    if (relay.text) {
+      put(rawKey, relay.text, ITS_RELAY_CACHE_SEC, "relay");
+      put(staleKey, relay.text, ITS_STALE_TTL_SEC, "relay");
+      return done(relay.text, steps.join(" "));
+    }
+    relayRefused = itsRelayRefused(relay.status);
+  }
+
+  // 3. Direct ITS: only without a relay, or while the relay is unreachable (not over budget)
+  if (!parked && !relayRefused) {
     if (apiKey) {
       const direct = await fetchItsDirect(cfg, apiKey);
       steps.push(`direct=${direct.status}`);
@@ -313,17 +333,6 @@ async function fetchKoreaIts(context, sceneId, cfg, env) {
       }
     } else {
       steps.push("direct=nokey");
-    }
-  }
-
-  // 3. Relay (home egress)
-  if (hasRelay) {
-    const relay = await fetchItsViaRelay(env, sceneId);
-    steps.push(`relay=${relay.status}`);
-    if (relay.text) {
-      put(staleKey, relay.text, ITS_STALE_TTL_SEC, "relay");
-      if (!parked) put(rawKey, relay.text, ITS_RELAY_PARK_SEC, "relay");
-      return done(relay.text, steps.join(" "));
     }
   }
 
@@ -338,8 +347,9 @@ async function fetchKoreaIts(context, sceneId, cfg, env) {
   const staleOk = staleText ? describeItsPayload(staleText, Date.now(), ITS_MAX_AGE_MS).samples.length > 0 : false;
   steps.push(`stale=${staleOk ? "ok" : staleText ? "expired" : "none"}`);
   if (!parked) {
-    // Throttle the direct retry: park the stale copy (or an empty marker) in the fresh slot.
-    put(rawKey, staleOk ? staleText : "{}", ITS_RETRY_SEC, "stale");
+    // Throttle retries for ITS_RETRY_SEC: park an empty marker in the fresh slot. It is only a marker
+    // (step 1 treats it as "parked" and still serves the stale copy below).
+    put(rawKey, "{}", ITS_RETRY_SEC, "parked");
   }
   if (staleOk) return done(staleText, steps.join(" "));
   return { flow: null, status: steps.join(" ") };

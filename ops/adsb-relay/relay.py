@@ -33,7 +33,7 @@ Korea National ITS (2026-12-07): GET /v1/its?scene=<busan scene> returns the raw
 JSON for a fixed bbox table (ITS_SCENES), signed HMAC-SHA256(secret, f"{ts}\nits\n{scene}"). The
 ITS key lives next to the relay secret (ITS_KEY_FILE, default <secret dir>/its_key, 0600) and never
 leaves this host. The key allows 1,000 calls per month in total, so the relay is demand-driven,
-caches each scene for ITS_TTL_SEC (60 min), backs off ITS_FAIL_BACKOFF_SEC after a failure, and
+caches each scene for ITS_TTL_SEC (100 min: 2 scenes x 14.4/day x 31 = 893 calls/month), backs off ITS_FAIL_BACKOFF_SEC after a failure, and
 paces itself against ITS_MONTHLY_CAP (900): on a KST day it may spend at most
 ceil((cap - calls before today) / days left in the month incl. today). When the pace is used up it
 serves the cached copy up to ITS_MAX_SERVE_SEC (150 min, the Worker's freshness limit) old.
@@ -95,7 +95,7 @@ ITS_SCENES = {
     "busan-north-port": ("129.025", "35.090", "129.075", "35.125"),
     "busan-new-port": ("128.780", "35.060", "128.860", "35.110"),
 }
-ITS_TTL_SEC = 3600.0
+ITS_TTL_SEC = 6000.0  # 2 scenes x 86,400 / 6,000 = 28.8 calls/day x 31 = 893/month <= cap
 ITS_MAX_SERVE_SEC = 9000.0
 ITS_FAIL_BACKOFF_SEC = 600.0
 ITS_FETCH_TIMEOUT = 15
@@ -335,7 +335,8 @@ def authorize(scene, q, headers):
 # ---------------------------------------------------------------- Korea National ITS
 
 
-_its_lock = threading.Lock()
+_its_lock = threading.Lock()  # guards _its_budget and the per-scene lock table only
+_its_scene_locks = {s: threading.Lock() for s in ITS_SCENES}  # one ITS call per scene at a time
 _its = {}  # scene -> {"body": bytes|None, "fetched": wall|0, "fail_until": wall, "error": str}
 _its_budget = {"month": "", "count": 0, "day": "", "day_start": 0, "day_count": 0}
 
@@ -414,7 +415,7 @@ def its_body_error(raw):
 
 
 def its_fetch(scene):
-    """One ITS call (caller holds _its_lock). Returns (bytes|None, error|None). Never logs key or URL."""
+    """One ITS call (caller holds the scene lock; the budget is checked and spent here). Returns (bytes|None, error|None). Never logs key or URL."""
     try:
         with open(ITS_KEY_FILE) as f:
             key = f.read().strip()
@@ -427,11 +428,13 @@ def its_fetch(scene):
         "https://openapi.its.go.kr:9443/trafficInfo?apiKey=%s&type=all&minX=%s&maxX=%s&minY=%s&maxY=%s&getType=json"
         % (urllib.parse.quote(key, safe=""), min_x, max_x, min_y, max_y)
     )
-    now = time.time()
-    its_roll(_its_budget, now)
-    _its_budget["count"] += 1
-    _its_budget["day_count"] += 1
-    its_save_state()
+    with _its_lock:
+        if not its_budget_ok(_its_budget, time.time()):
+            return None, "budget"
+        its_roll(_its_budget, time.time())
+        _its_budget["count"] += 1
+        _its_budget["day_count"] += 1
+        its_save_state()
     req = urllib.request.Request(url, headers={"User-Agent": UA, "Accept": "application/json"})
     try:
         with urllib.request.urlopen(req, timeout=ITS_FETCH_TIMEOUT) as res:
@@ -444,16 +447,13 @@ def its_fetch(scene):
 
 def get_its(scene):
     """Returns (status, body_bytes_or_dict, extra_headers)."""
-    with _its_lock:
+    with _its_scene_locks[scene]:
         now = time.time()
         e = _its.setdefault(scene, {"body": None, "fetched": 0.0, "fail_until": 0.0, "error": ""})
         age = now - e["fetched"] if e["body"] is not None else None
         if age is None or age >= ITS_TTL_SEC:
             if now < e["fail_until"]:
                 e_err = e["error"] or "backoff"
-            elif not its_budget_ok(_its_budget, now):
-                e_err = "budget"
-                e["error"] = e_err
             else:
                 raw, err = its_fetch(scene)
                 sys.stderr.write(
@@ -463,7 +463,9 @@ def get_its(scene):
                 if raw is not None:
                     e.update(body=raw, fetched=time.time(), error="", fail_until=0.0)
                     return 200, raw, {"X-ITS-Age": "0"}
-                e.update(error=err, fail_until=time.time() + ITS_FAIL_BACKOFF_SEC)
+                # "budget" is not an ITS failure: no backoff, the pace frees up on its own
+                if err != "budget":
+                    e.update(error=err, fail_until=time.time() + ITS_FAIL_BACKOFF_SEC)
                 e_err = err
             if age is not None and age <= ITS_MAX_SERVE_SEC:
                 return 200, e["body"], {"X-ITS-Age": str(int(age)), "X-ITS-Error": e_err}
