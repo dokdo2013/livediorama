@@ -82,7 +82,7 @@ def build_lhr_tower():
     m = Model('landmark-lhr-tower', [
         ('shaft', '#e8eaec', 'solid'), ('seam', '#9aa2a8', 'dark'),
         ('steel', '#c9cdd1', 'solid'), ('drum', '#e04a2f', 'solid'),
-        ('deck', '#5d6469', 'dark'), ('glass', '#24504e', 'glass'),
+        ('deck', '#7d848b', 'dark'), ('glass', '#24504e', 'glass'),
         ('glass2', '#2e6e6a', 'glass'), ('frame', '#b8bec2', 'dark'),
         ('roof', '#9da3a8', 'solid'), ('slab', '#e8eaeb', 'solid'),
         ('podium', '#3e9c8c', 'glass'), ('band', '#2b5d57', 'glass'),
@@ -252,11 +252,11 @@ def build_hnd_tower():
     # Inverted wedding cake head (0.73-0.87 H), radii scaled to the 27 m satellite ring.
     m.loft('soffit', [_ring(84.3, R, n), _ring(85.3, 11.1, n)], cap_start=False, cap_end=False, smooth=False)
     _tier(m, 'ring', 85.3, 88.8, 11.1, n)                  # ring 3
-    _annulus(m, 'soffit', 88.8, 10.75, 10.7, n)
-    m.loft('louvre', [_ring(88.8, 10.7, n), _ring(91.8, 10.7, n)], cap_start=False, cap_end=False, smooth=False)
+    _annulus(m, 'soffit', 88.8, 10.75, 10.85, n)
+    m.loft('louvre', [_ring(88.8, 10.85, n), _ring(91.8, 10.85, n)], cap_start=False, cap_end=False, smooth=False)
     for k in range(2):
-        _band(m, 'soffit', 89.6 + 1.0 * k, 89.75 + 1.0 * k, 10.7, n, out=1.01)
-    _annulus(m, 'soffit', 91.8, 10.7, 12.2, n)
+        _band(m, 'seam', 89.6 + 1.0 * k, 89.75 + 1.0 * k, 10.85, n, out=1.01)
+    _annulus(m, 'soffit', 91.8, 10.85, 12.2, n)
     _tier(m, 'ring', 91.8, 94.8, 12.2, n)                  # ring 2
     _annulus(m, 'soffit', 94.8, 11.85, 11.7, n)
     m.loft('office', [_ring(94.8, 11.7, n), _ring(97.3, 11.7, n)], cap_start=False, cap_end=False, smooth=False)

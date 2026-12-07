@@ -252,7 +252,7 @@ export const AIRPORT_TOWERS: Readonly<Record<string, { main: AirportTowerModel; 
         { box: [38, 36, 0, 15], colors: { top: "#9da3a8", sideLit: "#3e9c8c", sideDark: "#2f776b" } },
         { box: [5, 5, 15, 65.5], colors: { top: "#e8eaec", sideLit: "#e8eaec", sideDark: "#c2c6c9" } },
         { box: [9, 9, 65.5, 70.2], colors: { top: "#e04a2f", sideLit: "#e04a2f", sideDark: "#b03a24" } },
-        { box: [15.5, 15.5, 70.2, 73.5], colors: { top: "#5d6469", sideLit: "#5d6469", sideDark: "#484e52" } },
+        { box: [15.5, 15.5, 70.2, 73.5], colors: { top: "#7d848b", sideLit: "#7d848b", sideDark: "#62686e" } },
         { box: [15, 15, 73.5, 85], colors: { top: "#9da3a8", sideLit: "#24504e", sideDark: "#1c3e3c" } },
       ],
     },

@@ -59,7 +59,7 @@ the existing static block cache; nothing is rebuilt per frame.
 |---|---|---|---|---|
 | 1 | 5 | 4 | 5 | Cables pierced the podium (anchors moved out, podium corners reduced); HND head rebuilt as 3 rings + louvres + window band; DXB X-bracing to zig-zag, tube ribs to blades |
 | 2 | 6.5 | 5 | 6 | LHR collar plates with vertical edges and cable tips below the sleeve, deep saucer walkway, 3-row cab, pyramid footings; HND collar + shorter cab + bevelled roof, podium runs forward of the shaft; DXB thicker shaft and neck with a cone, chunky members, walkways square to the block |
-| 3 | pending | pending | pending | |
+| 3 | 6.5 | 6 | 6.5 | LHR saucer recoloured mid grey (the crown read as a black slab); HND louvre band less recessed (read as a gap). A suspected flipped-normal on DXB ribs was checked on the LDM: closed volume +415 m³, stored normals agree with winding on 368/368 rib triangles; the dark top-view faces are the workbench light. Remaining asks are size conflicts with satellite/OSM (HND shaft, DXB head) kept as documented |
 
 ## Labels
 
