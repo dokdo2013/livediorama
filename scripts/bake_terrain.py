@@ -257,9 +257,10 @@ def bake(scene_id: str, dem_dir: str, cover_dir: str, out_dir: str, margin_m: fl
         a = alpha + a * (1 - alpha)
 
     # Green is weighted by relief: on a flat, dense old city (Hong Kong's Kowloon and Central) the
-    # 10 m tree-cover class is scattered street trees, and painting those at full alpha read as a
-    # green camouflage pattern over the blocks (2026-12-07 Hong Kong skyline review). Hills stay green.
-    cover_a = 0.24 + 0.55 * relief
+    # 10 m tree-cover class is scattered street trees, and painting those at 0.24 read as a green
+    # camouflage pattern over the blocks (2026-12-07 skyline review). Hills stay green through the
+    # relief term.
+    cover_a = 0.12 + 0.60 * relief
     over(CROP, crop * 0.45)
     over(SCRUB, scrub * cover_a)
     over(FOREST, forest * cover_a)
