@@ -131,6 +131,8 @@ export const en = {
     "Aviation: Live ADS-B (adsb.fi / adsb.lol / airplanes.live) enriched with FlightAware AeroAPI routes, gates, and schedules.",
   aboutRailTrafficCredit:
     "Rail & Road: SBB Open Transport Data, TfL Live Rail & Road, MTA GTFS-RT, Seoul Open Data / TOPIS, Korea ITS, ODPT Tokyo, and TomTom Traffic Flow.",
+  aboutJpRoadCredit:
+    "Japan road volume: 交通量API（国土交通省）機能による交通量(参考値)を加工して作成. このサービスは、交通量API機能を使用していますが、サービスの内容は国土交通省によって保証されたものではありません。",
   aboutWeatherCredit:
     "Weather & Marine: NOAA / Aviation Weather Center METAR fused with Open-Meteo 15-min hyperlocal weather and marine sea state.",
   aboutVtsNote:
@@ -231,6 +233,7 @@ export const en = {
   aboutBusCredit:
     "Bus: MOLIT TAGO express bus arrivals and timetable (data.go.kr), ODPT Toei Bus live positions, and GTFS-JP Kochi Ekimae Kanko highway bus timetable (CC BY 4.0).",
   logLiveTrafficConnected: "Live road flow synced via {provider} ({spd} km/h)",
+  logLiveTrafficVolumeConnected: "Road volume synced via {provider} ({pct}% of typical, observed {ago} min ago)",
   flightsInView: "Aircraft",
   flightsAirborne: "Airborne",
   flightsOnGround: "Taxi / Gate",
@@ -342,6 +345,10 @@ export const en = {
   provTimelapseCorridorDetail: "{n} vehicles: simulated 6h Timelapse pattern",
   provRoadLiveDetail: "Road vehicles: simulated, only speed and density follow {provider}",
   provRoadCurveDetail: "Road vehicles: simulated, typical time-of-day density (no live road feed)",
+  provRoadVolumeDetail:
+    "Road vehicles: simulated, only density follows {provider} vehicle counts ({pct}% of typical, observed {ago} min ago, no speed data)",
+  provRoadMlitNotice:
+    "This service uses the MLIT Traffic Volume API, but its content is not guaranteed by MLIT (counts are reference values)",
   provSourceTerm: "Source",
   provAisValue: "Open Waters AIS",
   provRecordedAisValue: "Recorded AIS {time}",

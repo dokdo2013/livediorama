@@ -133,6 +133,8 @@ export const ko: Record<MessageKey, string> = {
     "항공: 실시간 ADS-B(adsb.fi · adsb.lol · airplanes.live) 및 FlightAware AeroAPI 노선·게이트·운항 정보.",
   aboutRailTrafficCredit:
     "철도·도로: 스위스 SBB, 런던 TfL 철도·도로, 뉴욕 MTA GTFS-RT, 서울 열린데이터광장·TOPIS, 국가교통정보센터 ITS, 도쿄 ODPT, TomTom Traffic Flow.",
+  aboutJpRoadCredit:
+    "일본 도로 교통량: 交通量API（国土交通省）機能による交通量(参考値)を加工して作成. このサービスは、交通量API機能を使用していますが、サービスの内容は国土交通省によって保証されたものではありません。",
   aboutWeatherCredit:
     "기상·해양: NOAA 항공 기상 METAR 및 Open-Meteo 15분 초국지 기상·실시간 해양 파고 융합.",
   aboutVtsNote:
@@ -233,6 +235,7 @@ export const ko: Record<MessageKey, string> = {
   aboutBusCredit:
     "버스: 국토교통부 TAGO 고속버스 도착정보·배차 시간표(공공데이터포털), ODPT 도에이 버스 실시간 위치, GTFS-JP 고치에키마에칸코 고속버스 시간표(CC BY 4.0).",
   logLiveTrafficConnected: "{provider} 실시간 도로 소통 연동됨 ({spd} km/h)",
+  logLiveTrafficVolumeConnected: "{provider} 도로 교통량 연동됨 (평소 대비 {pct}%, {ago}분 전 관측)",
   flightsInView: "항공기",
   flightsAirborne: "비행·이착륙",
   flightsOnGround: "지상·주기",
@@ -344,6 +347,10 @@ export const ko: Record<MessageKey, string> = {
   provTimelapseCorridorDetail: "차량 {n}대: 6시간 타임랩스 시뮬레이션 패턴",
   provRoadLiveDetail: "도로 차량: 시뮬레이션, 속도·밀도만 {provider} 실측 반영",
   provRoadCurveDetail: "도로 차량: 시뮬레이션, 시간대별 일반 밀도 (실시간 도로 피드 없음)",
+  provRoadVolumeDetail:
+    "도로 차량: 시뮬레이션, 밀도만 {provider} 실측 교통량 반영 (평소 대비 {pct}%, {ago}분 전 관측, 속도 데이터 없음)",
+  provRoadMlitNotice:
+    "이 서비스는 일본 국토교통성 교통량 API를 사용하지만 서비스 내용은 국토교통성이 보증하지 않습니다 (교통량은 참고값)",
   provSourceTerm: "출처",
   provAisValue: "Open Waters AIS",
   provRecordedAisValue: "{time} 녹화 AIS",
