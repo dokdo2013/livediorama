@@ -167,6 +167,13 @@ const TEU_COLORS = ["#c84b3e", "#2d6a9f", "#d89228", "#357a5c", "#4b5a72", "#b75
 const TIER_M = 2.9;
 /** From this zoom the yard is drawn bay by bay with container rows on top; below it as blocks. */
 export const YARD_BAY_ZOOM = 0.42;
+
+/**
+ * Lowest camera zoom (pixels per metre) at which extruded building and stack prisms are drawn.
+ * 0.06 keeps a 5 m shed about 0.3 px tall, so the whole overview still reads as a built-up city
+ * rather than empty land; below that the prisms are sub-pixel noise.
+ */
+export const PRISM_MIN_ZOOM = 0.06;
 /** Default machine paint per yard layout (terminals override from imagery). */
 const GANTRY_COLORS: Record<string, string> = { rtg: "#e2b33a", asc: "#e07a30", straddle: "#d9d4c4", stacker: "#e2b33a" };
 /** From this zoom the container rows are painted on each bay. */
@@ -1588,11 +1595,14 @@ export class HarborMapLayer {
 
     }
 
-    // 10. Extruded blocks: buildings and container stacks, shadows first
+    // 10. Extruded blocks: buildings and container stacks, shadows first.
+    // A building prism is worth drawing from the widest default view: the old 0.11 threshold was
+    // above some scenes' own overview zoom (Busan New Port opens at 0.107 on a 1600x1000 window and
+    // 0.080 on a phone), so their overview showed bare land with no building at all.
     const prisms: Prism[] = [];
-    if (camera.zoom > 0.11) prisms.push(...this.buildingPrisms);
-    if (camera.zoom > 0.1) prisms.push(...this.stackPrisms);
-    if (camera.zoom > 0.1 && this.yardBayPrisms.length > 0) {
+    if (camera.zoom > PRISM_MIN_ZOOM) prisms.push(...this.buildingPrisms);
+    if (camera.zoom > PRISM_MIN_ZOOM) prisms.push(...this.stackPrisms);
+    if (camera.zoom > PRISM_MIN_ZOOM && this.yardBayPrisms.length > 0) {
       // Generated yards: only what falls inside the baked area joins the sort and the shadows.
       const yard =
         camera.zoom >= YARD_BAY_ZOOM ? [...this.yardBayPrisms, ...this.yardGantryPrisms] : this.yardBlockPrisms;
@@ -2433,9 +2443,14 @@ export class HarborMapLayer {
       }
 
       const label = pickLocale(lm.en, lm.ko);
+      // Natural places (islands, channels, parks) stay as plain halo text: a pill would make a
+      // headland look as important as a terminal (Busan New Port overview review).
+      const pill = camera.zoom < 0.2 && lm.kind !== "island" && lm.kind !== "channel" && lm.kind !== "park";
       const fontSize = lm.kind === "bridge" || lm.kind === "island" ? 12 : 11;
       ctx.font = `600 ${fontSize}px "IBM Plex Sans", "IBM Plex Sans KR", sans-serif`;
       const tw = ctx.measureText(label).width;
+      // The collision box stays the plain-text size: an inflated box made BNCT drop out entirely
+      // between BCT and HPNT on the south row (Busan New Port overview review).
       const box: [number, number, number, number] = [sx - tw / 2 - 4, sy - 8, sx + tw / 2 + 4, sy + 8];
       const overlaps = placedBoxes.some(
         (b) => box[0] < b[2] && box[2] > b[0] && box[1] < b[3] && box[3] > b[1]
@@ -2449,6 +2464,20 @@ export class HarborMapLayer {
         continue;
       }
 
+      // At the wide overview the container stacks and sheds now draw under these names, and a halo
+      // alone does not separate a terminal name from rows of coloured containers (Busan New Port
+      // overview review). A soft pill behind the text keeps it legible there; close up the map is
+      // calm enough to leave the plain halo.
+      if (pill) {
+        const pad = 4;
+        ctx.save();
+        ctx.globalAlpha = 0.82;
+        ctx.fillStyle = palette.labelHalo;
+        ctx.beginPath();
+        ctx.roundRect(sx - tw / 2 - pad, sy - 9, tw + pad * 2, 18, 4);
+        ctx.fill();
+        ctx.restore();
+      }
       ctx.lineWidth = 3.5;
       ctx.strokeStyle = palette.labelHalo;
       ctx.strokeText(label, sx, sy);
