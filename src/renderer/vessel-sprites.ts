@@ -1,6 +1,7 @@
 import { shipCategoryKey } from "../i18n";
 import { quantisePpm, sharedModelSprites, type SpriteResult } from "./models/sprites";
 import { drawLampAt, lampLevel } from "./diorama/lights";
+import { MIN_SHIP_PX } from "./berth-solver";
 import { SCENE_LIGHTS } from "../design-system/scene-tokens";
 import type { DioramaCamera } from "../core/camera";
 import type { LocalProjection } from "../core/projection";
@@ -420,9 +421,15 @@ export class VesselRenderer {
     for (const v of vessels) {
       const { sx, sy } = camera.worldToScreen(v.x, v.y);
       const { length, beam, cat } = getEffectiveDimensions(v);
-      // Small craft keep a readable minimum, but not so large that a marina clump of boats overlaps.
-      const scaleLen = Math.max(10, length * camera.zoom);
-      const scaleBeam = Math.max(4.4, Math.min(scaleLen * 0.44, beam * camera.zoom));
+      // Small craft keep a readable minimum, but only as far as the hull stays clear of the quay
+      // and its neighbours (drawScale): a marina clump of boats is drawn nearer its real size.
+      const trueLen = length * camera.zoom;
+      const wantLen = Math.max(MIN_SHIP_PX, trueLen);
+      const scaleLen = v.drawScale !== undefined ? Math.min(wantLen, trueLen * Math.max(1, v.drawScale)) : wantLen;
+      const scaleBeam =
+        v.drawScale !== undefined
+          ? Math.max(1.2, Math.min(scaleLen * 0.44, beam * camera.zoom * (scaleLen / Math.max(1e-6, trueLen))))
+          : Math.max(4.4, Math.min(scaleLen * 0.44, beam * camera.zoom));
       const margin = Math.max(120, scaleLen * 0.8 + 40);
       if (
         sx < -margin ||

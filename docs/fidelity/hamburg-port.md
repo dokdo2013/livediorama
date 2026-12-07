@@ -69,7 +69,51 @@ surveyed stack plan.
 
 Speicherstadt brick colours, Landungsbrücken dome building, HADAG ferries, ship-on-land cases
 (BERLIN EXPRESS, ELBE BARGE 14), Eurogate crane classification and label collisions are outside this
-change.
+change. (Speicherstadt and the ship-on-land / overlap cases: see the next section.)
+
+## Ships on land and on each other; Speicherstadt (2026-12-07)
+
+### Small craft drawn over the quay and their neighbours
+
+Cause, measured on the live feed of 2026-12-07 13:26 (`tests/fixtures/live-ais/hamburg-port-4.json`,
+220 ships): the berth solver already keeps every *true* hull clear of land and 15 m apart (the
+existing live-AIS tests pass), but the renderer drew every hull at least 10 px long. At the house
+view (0.21 px/m on a 1600 x 1000 canvas) an 18 m HADAG launch is 3.8 px, so it was drawn 2.6 times
+its size (48 m long, 10 m wide). The Landungsbrücken pontoons, the HafenCity / Sandtorhafen boats
+and the tug berths hold 15-30 m craft a few metres apart, so the enlarged sprites piled onto each
+other and onto the pontoon and quay edges. Without a limit, more than 10 drawn hulls overlap or
+touch land in that snapshot (test `hamburg-port-4: without the limit ...`).
+
+Fix (`drawScaleLimits` in `src/renderer/berth-solver.ts`, used by `app-controller.limitDrawScale`
+and `VesselRenderer`): a hull is enlarged only as far as the drawn rectangle stays clear of the
+drawn land and of every other drawn hull; larger ships choose first. A boat with no room is drawn
+nearer its real size. Recomputed when the poses change or the zoom crosses a 25 % step, using the
+lower zoom of the step. Tests: every recorded live snapshot of every port, at the house view and at
+0.5 px/m, has no drawn hull on land or on another (`small craft drawn at the house view ...`).
+
+### Speicherstadt
+
+`fetch_maritime_scene.py` keeps the 280 largest buildings of the whole port; 3 of the district's
+92 mapped blocks survived, so the warehouse district was a near-empty plot.
+`scripts/patch_hamburg_speicherstadt.py` adds every building whose centre lies in the Speicherstadt
+part of the UNESCO site ([relation 5341494](https://www.openstreetmap.org/relation/5341494), outer
+[way 358797462](https://www.openstreetmap.org/way/358797462)) and replaces the 3: 92 blocks with
+their OSM height and levels (63 carry both).
+
+Colours:
+- OSM tags on the 92: `building:material=brick` on 66, `roof:material=copper` on 33, `roof:colour=grey`
+  or metal / tar-paper roofs on most of the rest.
+- Photos (Wikimedia Commons [Category:Speicherstadt](https://commons.wikimedia.org/wiki/Category:Speicherstadt)):
+  [Weltkulturerbe Speicherstadt Hamburg.jpg](https://commons.wikimedia.org/wiki/File:Weltkulturerbe_Speicherstadt_Hamburg.jpg)
+  sunlit brick median #CB8963 (brick with pale mortar);
+  [HH-20110315-02-Speicherstadt-cor.jpg](https://commons.wikimedia.org/wiki/File:HH-20110315-02-Speicherstadt-cor.jpg)
+  shaded brick #947677; [2010-09-16-Speicherstadt-Hamburg.jpg](https://commons.wikimedia.org/wiki/File:2010-09-16-Speicherstadt-Hamburg.jpg)
+  shaded brick #755D53 and copper roof #95A89E. Patches were picked by a separate image review and
+  checked again crop by crop; crops that showed sky or compression noise were discarded.
+- Used: walls `#A9654A` (between the sunlit and shaded readings, mortar left out; the wall faces are
+  then shaded 0.86 x 0.92-1.08 by orientation), copper roofs `#8FA89A`, other roofs `#5E646B`
+  (estimate: no clean grey-roof patch in the photos). Dimmed at dusk and night like the regional
+  roof tints. Roofs are drawn flat; the gables and turrets are not modelled.
 
 
 ## Attempts audit (2026-12-07)

@@ -720,3 +720,56 @@ export function separateMoving(
     placed.push(o);
   }
 }
+
+/** Smallest on-screen hull length (px): small craft are drawn up to this size when there is room. */
+export const MIN_SHIP_PX = 10;
+
+/**
+ * How much each hull may be enlarged on screen (scale >= 1 on length and beam about its centre).
+ *
+ * Far out a 15 m launch is 3 px long, so small craft are drawn up to `minLenM` metres
+ * (MIN_SHIP_PX / zoom). An enlarged hull must stay clear of the drawn land and of every other
+ * hull as drawn; where a marina pontoon or a ferry pier leaves no room, the boat is drawn closer
+ * to its real size instead of spilling onto the quay or over its neighbours. Larger ships choose
+ * first; ties by id, so the answer does not depend on input order.
+ */
+export function drawScaleLimits(
+  shore: ShoreIndex,
+  ships: readonly { id: string; x: number; y: number; heading: number; length: number; beam: number }[],
+  minLenM: number
+): Map<string, number> {
+  const out = new Map<string, number>();
+  const order = [...ships].sort((a, b) => b.length - a.length || (a.id < b.id ? -1 : a.id > b.id ? 1 : 0));
+  const own = new Map(order.map((s) => [s.id, hullObb(s.x, s.y, s.heading, s.length, s.beam)]));
+  const drawn: Obb[] = [];
+  const pending = new Set(order.map((s) => s.id));
+  for (const s of order) {
+    pending.delete(s.id);
+    const base = own.get(s.id)!;
+    const need = s.length > 0 ? minLenM / s.length : 1;
+    if (need <= 1) {
+      out.set(s.id, 1);
+      drawn.push(base);
+      continue;
+    }
+    // The hulls this one could touch once enlarged (drawn ones and the not yet placed ones).
+    const reach = (s.length * need) / 2 + 80;
+    const near = [
+      ...drawn.filter((o) => Math.abs(o.cx - s.x) < reach + o.hl && Math.abs(o.cy - s.y) < reach + o.hl),
+      ...[...pending]
+        .map((id) => own.get(id)!)
+        .filter((o) => Math.abs(o.cx - s.x) < reach + o.hl && Math.abs(o.cy - s.y) < reach + o.hl),
+    ];
+    let k = 1;
+    for (let t = need; t > 1.02; t = t > 1.25 ? t / 1.18 : 1) {
+      const o: Obb = { ...base, hl: base.hl * t, hb: base.hb * t };
+      if (shore.hullHitsLand(o)) continue;
+      if (near.some((b) => obbsOverlap(o, b, 0.5))) continue;
+      k = t;
+      break;
+    }
+    out.set(s.id, k);
+    drawn.push({ ...base, hl: base.hl * k, hb: base.hb * k });
+  }
+  return out;
+}

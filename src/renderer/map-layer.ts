@@ -127,6 +127,9 @@ interface Prism {
   surveyed?: boolean;
   /** Baked landmark drawn in this prism's sort slot (the extrusion is only the loading fallback). */
   landmark?: { model: string; x: number; y: number; ax: number; ay: number };
+  /** Facade and roof colours carried by the map data (day tones); otherwise the palette's. */
+  wallColour?: string;
+  roofColour?: string;
 }
 
 interface Tree {
@@ -307,6 +310,8 @@ export class HarborMapLayer {
         nameKo: b.nameKo,
         kind: b.kind,
         levels: b.levels,
+        ...(b.wallColour ? { wallColour: b.wallColour } : {}),
+        ...(b.roofColour ? { roofColour: b.roofColour } : {}),
         surveyed: Boolean((b.height && b.height > 1) || (b.levels && b.levels > 0)),
         h: estimateBuildingHeight(
           { height: b.height, levels: b.levels, kind: b.kind },
@@ -1643,8 +1648,14 @@ export class HarborMapLayer {
               ? shade(p.color as string, 0.42)
               : "#36465c"
             : (p.color as string)
-          : regionalRoofColor(this.region, p, palette.building, palette.night);
-        const wall = isStack ? shade(top, 0.72) : palette.buildingShadow;
+          : p.roofColour
+            ? mappedTone(p.roofColour, palette.night)
+            : regionalRoofColor(this.region, p, palette.building, palette.night);
+        const wall = isStack
+          ? shade(top, 0.72)
+          : p.wallColour
+            ? mappedTone(shade(p.wallColour, 0.86), palette.night)
+            : palette.buildingShadow;
         const h = p.h * hs;
         const ox = up.ux * h;
         const oy = up.uy * h;
@@ -3232,4 +3243,9 @@ export function nightWindowGrid(zoom: number): { cellM: number; rowM: number; sh
 /** Stroke width in metres of the shallow-water halo (centred on the coast, so half shows). */
 export function coastHaloWidthM(zoom: number): number {
   return Math.max(8, Math.min(42, 6 / Math.max(0.01, zoom)));
+}
+
+/** A colour read from the map data, dimmed for dusk and night like the regional roof tints. */
+export function mappedTone(color: string, night: number): string {
+  return night > 0.5 ? shade(color, 0.42) : night > 0.2 ? shade(color, 0.7) : color;
 }

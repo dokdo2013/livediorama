@@ -39,7 +39,16 @@ import { AmbientLife } from "../renderer/diorama/ambient";
 import { drawCallout, type CalloutTarget } from "../renderer/diorama/callout";
 import { shadowCast, sunPosition } from "../renderer/diorama/sun";
 import { VesselRenderer, getEffectiveDimensions } from "../renderer/vessel-sprites";
-import { hullObb, isStopped, separateMoving, solveMoving, type ShipInput, type ShipPose } from "../renderer/berth-solver";
+import {
+  MIN_SHIP_PX,
+  drawScaleLimits,
+  hullObb,
+  isStopped,
+  separateMoving,
+  solveMoving,
+  type ShipInput,
+  type ShipPose,
+} from "../renderer/berth-solver";
 import { CorridorSpriteRenderer, hudObstacleRects } from "../renderer/corridor-sprites";
 import { AircraftSpriteRenderer } from "../renderer/aircraft-sprites";
 import { AtmosphereLayer, parseWeatherPhenomena } from "../renderer/atmosphere";
@@ -221,6 +230,8 @@ export class LiveDioramaApp {
   private readonly movingFix = new Map<string, { key: string; dx: number; dy: number; heading: number | null; beam?: number }>();
   /** Moving hulls pushed apart from each other and from berthed ships. */
   private movingGroup: { key: string; extra: Map<string, { dx: number; dy: number }> } | null = null;
+  /** Small-craft enlargement limits for the current poses and zoom step (drawScaleLimits). */
+  private drawScaleGroup: { key: string; scales: Map<string, number> } | null = null;
   private weather: HarborWeather | null = null;
   private liveTraffic: LiveTrafficFlow | null = null;
   /** OSM bus corridors from the scene sample, reused as paths for official bus records */
@@ -539,6 +550,7 @@ export class LiveDioramaApp {
       this.levels = null;
       this.berthGroup = null;
       this.movingGroup = null;
+      this.drawScaleGroup = null;
       this.movingFix.clear();
       const sceneCenter = this.projection.lonLatToWorld(
         this.scene.defaultCenter.lon,
@@ -1416,7 +1428,32 @@ export class LiveDioramaApp {
       if (pose.beam) shown.displayBeam = pose.beam;
       return shown;
     });
-    return this.keepInLockLanes(posed);
+    return this.limitDrawScale(this.keepInLockLanes(posed), sepKey);
+  }
+
+  /**
+   * Small craft are drawn larger than life far out (MIN_SHIP_PX), but only as far as the drawn
+   * hull stays clear of the quay and of its neighbours. Recomputed when the poses change or the
+   * zoom crosses a 25 % step (the lower edge of the step, so the limit holds across it).
+   */
+  private limitDrawScale(vessels: RenderedVessel[], posesKey: string): RenderedVessel[] {
+    const map = this.mapLayer;
+    if (!map || vessels.length === 0) return vessels;
+    const step = Math.floor(Math.log(Math.max(1e-3, this.camera.zoom)) / Math.log(1.25));
+    const zoom = Math.pow(1.25, step);
+    const key = `${posesKey}@${step}`;
+    if (!this.drawScaleGroup || this.drawScaleGroup.key !== key) {
+      const ships = vessels.map((v) => {
+        const d = getEffectiveDimensions(v);
+        return { id: v.id, x: v.x, y: v.y, heading: v.heading || 0, length: d.length, beam: d.beam };
+      });
+      this.drawScaleGroup = { key, scales: drawScaleLimits(map.shoreIndex, ships, MIN_SHIP_PX / zoom) };
+    }
+    const scales = this.drawScaleGroup.scales;
+    return vessels.map((v) => {
+      const k = scales.get(v.id);
+      return k === undefined ? v : { ...v, drawScale: k };
+    });
   }
 
   /**
