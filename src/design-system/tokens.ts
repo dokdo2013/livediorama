@@ -124,10 +124,14 @@ export const MAP_PALETTE_HEX: Record<ThemeName, MapPaletteHex> = {
     seaShallow: "#A8D3DF",
     land: "#EAE2D1",
     landStroke: "#B9AE99",
-    portYard: "#D6D0C3",
-    industrial: "#DED8CB",
+    // Container-terminal paving is grey concrete in imagery, not cream: Esri World Imagery reads
+    // SFO #9b9d95, DXB #9ea499 and the Busan aprons #9ea499-#a4a799, so the yard slab sits well below
+    // the land colour instead of a hair under it (2026-12-07 Hamburg review: "the whole ground is one
+    // cream colour, the terminals have no grey paving").
+    portYard: "#A9ABA3",
+    industrial: "#C0BCB0",
     park: "#BDD1A4",
-    pier: "#CCC6B8",
+    pier: "#B4B2AA",
     breakwater: "#9DA4AA",
     roadMajor: "#F6F0E2",
     roadMinor: "#E4DDD0",

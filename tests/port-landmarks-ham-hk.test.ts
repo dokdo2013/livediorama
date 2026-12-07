@@ -14,6 +14,7 @@ import {
   BUSAN_PYLON_MEMBERS,
 } from "../src/renderer/diorama/cable-stayed";
 import { HarborMapLayer } from "../src/renderer/map-layer";
+import { MAP_PALETTE_HEX } from "../src/design-system/tokens";
 import { parseLdm } from "../src/renderer/models/ldm";
 import { operatorLivery } from "../src/renderer/vessel-liveries";
 import { CRANE_POLICIES } from "../src/scenes/crane-terminals";
@@ -275,5 +276,24 @@ describe("compatible cable-stayed outline APIs", () => {
     for (const spec of [KOEHLBRAND_BRIDGE, STONECUTTERS_BRIDGE]) {
       expect(pylonMembers({ ...spec, pylonShape: BUSAN_PYLON_SHAPE })).toBe(spec.shape!.members);
     }
+  });
+});
+
+describe("terminal paving tone", () => {
+  it("the yard slab is grey concrete, well below the land colour", () => {
+    // 2026-12-07 Hamburg review: "the whole ground is one cream colour, the terminals have no grey
+    // paving". Esri World Imagery reads SFO #9b9d95, DXB #9ea499, Busan aprons #9ea499-#a4a799.
+    const lum = (hex: string): number => {
+      const r = parseInt(hex.slice(1, 3), 16);
+      const g = parseInt(hex.slice(3, 5), 16);
+      const b = parseInt(hex.slice(5, 7), 16);
+      return 0.299 * r + 0.587 * g + 0.114 * b;
+    };
+    const day = MAP_PALETTE_HEX.day;
+    expect(Math.round(lum(day.portYard))).toBeLessThanOrEqual(180);
+    expect(lum(day.land) - lum(day.portYard)).toBeGreaterThan(50);
+    // The pier deck and the industrial backland sit between the yard slab and the land.
+    expect(lum(day.pier)).toBeLessThan(lum(day.industrial));
+    expect(lum(day.pier)).toBeLessThan(200);
   });
 });
