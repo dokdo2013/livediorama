@@ -248,10 +248,11 @@ async function parseBnct() {
   return out;
 }
 
-function selectActiveSlots(calls, nowMs) {
+export function selectActiveSlots(calls, nowMs) {
   const bySlot = new Map();
   for (const item of calls) {
-    const slot = `${item.terminal}:${item.berth}`;
+    // Calls sharing one stretch of quay (Hutchison Gamman 1, 1 A, 1 B) compete for one slot.
+    const slot = `${item.terminal}:${item.slot || item.berth}`;
     const atbMs = Date.parse(item.atb);
     const atdMs = item.atd ? Date.parse(item.atd) : atbMs + 18 * 3600 * 1000;
     if (!Number.isFinite(atbMs)) continue;
@@ -277,7 +278,8 @@ function selectActiveSlots(calls, nowMs) {
 
     const prev = bySlot.get(slot);
     if (!prev || rank < prev.rank || (rank === prev.rank && dist < prev.dist)) {
-      bySlot.set(slot, { rank, dist, item: { ...item, berthStatus } });
+      const { slot: _slot, ...rest } = item;
+      bySlot.set(slot, { rank, dist, item: { ...rest, berthStatus } });
     }
   }
   return [...bySlot.values()]

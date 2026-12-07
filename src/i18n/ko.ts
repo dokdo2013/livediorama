@@ -128,7 +128,7 @@ export const ko: Record<MessageKey, string> = {
   aboutDataTitle: "실시간 데이터 출처 및 라이선스",
   aboutMapCredit: "지도 지형 © OpenStreetMap contributors (ODbL)",
   aboutAisCredit:
-    "해상·항만: Open Waters AIS, 부산신항 공식 선석표(PNIT·PNC·HPNT·BNCT), 시드니 TfNSW 페리 GTFS-RT.",
+    "해상·항만: Open Waters AIS, 부산항 공식 선석표(신항 PNIT·PNC·HPNT·BNCT, 북항 BPT·허치슨), 시드니 TfNSW 페리 GTFS-RT.",
   aboutAviationCredit:
     "항공: 실시간 ADS-B(adsb.fi · adsb.lol · airplanes.live) 및 FlightAware AeroAPI 노선·게이트·운항 정보.",
   aboutRailTrafficCredit:
@@ -317,7 +317,7 @@ export const ko: Record<MessageKey, string> = {
   provRecordedAisDetail: "선박: {time} 녹화 AIS 스냅샷 (실시간 AIS가 비었거나 연결 안 됨)",
   provTimelapseAisDetail: "선박: 녹화 AIS 항적의 6시간 타임랩스",
   provNoAisDetail: "선박: 지금 화면 범위에 실시간 AIS 선박 없음",
-  provBerthDetail: "접안 선박: 터미널 공식 선석배정 (PNIT·PNC·HPNT·BNCT)",
+  provBerthDetail: "접안 선박: 터미널 공식 선석배정 ({src})",
   provLiveAdsbDetail: "항공기: 실시간 ADS-B 위치",
   provSimAircraftDetail: "항공기: 시뮬레이션 활주로 패턴, 편명 없음 (실시간 ADS-B가 비었거나 연결 안 됨)",
   provTimelapseAircraftDetail: "항공기: 6시간 타임랩스용 시뮬레이션 활주로 패턴, 편명 없음",

@@ -951,7 +951,10 @@ export class LiveDioramaApp {
       } else {
         row("none", t(NO_PUBLIC_AIS_COVERAGE.has(this.scene.id) ? "provNoAisCoverageDetail" : "provNoAisDetail"));
       }
-      if (this.vesselStore.berthVessels.length > 0) row("timetable", t("provBerthDetail"));
+      if (this.vesselStore.berthVessels.length > 0) {
+        const terminals = [...new Set(this.vesselStore.berthVessels.map((v) => v.terminal).filter(Boolean))];
+        row("timetable", t("provBerthDetail", { src: terminals.join(", ") }));
+      }
     } else if (this.isAviationScene()) {
       if (timelapse) row("simulated", t("provTimelapseAircraftDetail"));
       else if (this.aviationStore.liveCount > 0) row("live", t("provLiveAdsbDetail"));
