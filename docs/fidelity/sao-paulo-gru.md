@@ -2,7 +2,7 @@
 
 ## Status
 
-- Before: 0/10. There was no actual render, and the URL fell back to Busan North Port. After: **8.5/10** against TinySFO=10 in the PR #32 preview review (round 4). Sub-scores: tower 8.5, terminals/aprons 7.5, liveries 7.5, night 8.0. This is a reviewer estimate from captures, not a finished scene.
+- Before: 0/10. There was no actual render, and the URL fell back to Busan North Port. After: **7.5/10** against TinySFO=10 in the latest PR #32 preview review (round 6, scored independently after rebasing onto #31). Sub-scores: tower 7, terminals/aprons 7, liveries 7, night 6.5. Round 5 scored the near-identical render 8.5, so treat 7.5–8.5 as reviewer variance, not a measured change. These are reviewer estimates from captures, not a finished scene.
 - `?scene=sao-paulo-gru` now resolves to a real `SceneManifest`, `LiveSceneId`, catalog live entry and OSM bundle. The scene uses the new `br-sao-paulo` region pack.
 - It uses the shared AirportMapLayer, static ground/blocks caches, stand planner and `AIRPORT_TOWERS` table. There is no new animation loop. Woodland is drawn once into the static ground layer.
 - Feeds: the shared `/api/flights?scene=sao-paulo-gru` allowlist plus the ADS-B relay scene tuple, SBGR weather and optional AeroAPI airport enrichment.
@@ -90,6 +90,10 @@
 - **Round 4, 8.5/10.** Shaft pixel (135,132,124). Reported: no overlap, clipping, floating or orientation defects.
 - **Round 5, 8.5/10 (after rebasing onto #35).** No regression. Night rose to 8.5 with the shared taxiway lamps and cab glow; tower 8.0, terminals 7.5, liveries 7.5. No confirmed overlap, clipping, floating or orientation defects.
   - Two possible cases were checked against the data. The tower point lies inside no building footprint, so it does not pass through the annex roof. The low shapes inside T2 are OSM kerb canopies (`building=roof`, 1-2 levels) and the people-mover station, not misplaced blocks.
+
+- **Round 6, 7.5/10 (after rebasing onto #31).** #31's tower footprints, stand spatial index and taxiway filter are kept alongside `slenderDrawDepth`. Versus v5: no regression and no new overlap, clipping, floating or orientation defect. A few remote-pier aircraft shifted by a few pixels and touch nothing.
+  - The reviewer called the shaft dark again, but the sampled shaft pixel is (135,132,124) in v4, v5 and v6 alike. The lower score is reviewer variance on the same render.
+  - GRU added to the #31 stand checks: 37 stands, 0 airframe envelope vertices inside a building or tower, 25 ms plan time, density floor 37.
 
 ## Remaining fidelity gaps
 
