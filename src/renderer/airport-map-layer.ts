@@ -918,15 +918,18 @@ export class AirportMapLayer {
       paint: m("#FBF7F0", "#5E6A7E"),
       boxFill: m("#FFEBE0", "#3A3540"),
       boxEdge: m("#F0452E", "#8C3A34"),
-      roof: m("#FCECDC", "#3A5270"),
-      roofBand: m("#E3CFBA", "#31465F"),
-      plainRoof: m("#E6E2DA", "#34485F"),
+      // Terminal roofs are light silver-grey metal in imagery (Esri samples #B0BAB3-#C8CCC5 at
+      // SFO, ICN, HND, LHR, DXB, CDG), not cream or peach.
+      roof: m("#DCDFDC", "#3A5270"),
+      roofBand: m("#C2C6C4", "#31465F"),
+      plainRoof: m("#D7D9D5", "#34485F"),
       plainWall: m("#D8D2C6", "#2A3B52"),
       glassLit: m("#3E96B8", "#2E435E"),
       glassDark: m("#2C6F8C", "#23344A"),
       fascia: m("#EFE2D3", "#3D5573"),
       base: m("#B9AFA2", "#1E2B3D"),
-      panel: m("#444C5C", "#18212E"),
+      // Roof seam panels: a slightly darker metal, not dark solar arrays (every review read them so).
+      panel: m("#B7BDC0", "#18212E"),
       // Roof lights over lit terminal halls read warm at night.
       skylight: m("#97AAB5", "#C7A266"),
       unit: m("#C9CCD0", "#4A5C76"),
