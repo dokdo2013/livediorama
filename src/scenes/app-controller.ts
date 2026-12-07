@@ -2855,6 +2855,7 @@ export class LiveDioramaApp {
           airport.drawStatic(bakeCtx, bakeCamera, palette, cast, "ground")
         );
         airport.drawParkedModels(this.ctx, this.camera, palette);
+        airport.drawGroundVehicles(this.ctx, this.camera, nowSec);
         // Terminals and boarding bridges go over parked aircraft, so stands behind a pier are hidden by it.
         this.blockLayer.draw(this.ctx, this.camera, this.dpr, staticKey, nowMs, (bakeCtx, bakeCamera) =>
           airport.drawStatic(bakeCtx, bakeCamera, palette, cast, "blocks")

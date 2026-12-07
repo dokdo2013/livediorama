@@ -370,10 +370,12 @@ if coast_segs:
         layers["water"].insert(0, {"pts": bay_poly, "closed": True, "name": "San Francisco Bay"})
 
 landmarks = [
-    {"id": "sfo-intl", "lat": 37.6152, "lon": -122.3899, "en": "International Terminal", "ko": "SFO 국제선 터미널", "kind": "terminal"},
-    {"id": "sfo-t1", "lat": 37.6122, "lon": -122.3848, "en": "Harvey Milk Terminal 1", "ko": "제1터미널 (T1)", "kind": "terminal"},
-    {"id": "sfo-t2", "lat": 37.6156, "lon": -122.3822, "en": "Terminal 2", "ko": "제2터미널 (T2)", "kind": "terminal"},
-    {"id": "sfo-t3", "lat": 37.6186, "lon": -122.3852, "en": "Terminal 3 (United Hub)", "ko": "제3터미널 (유나이티드)", "kind": "terminal"},
+    # Terminal labels sit on the area centroid of the mapped OSM terminal building (the earlier
+    # hand-placed points fell on taxiways south of each building).
+    {"id": "sfo-intl", "lat": 37.61563, "lon": -122.38924, "en": "International Terminal", "ko": "SFO 국제선 터미널", "kind": "terminal"},
+    {"id": "sfo-t1", "lat": 37.61365, "lon": -122.38512, "en": "Harvey Milk Terminal 1", "ko": "제1터미널 (T1)", "kind": "terminal"},
+    {"id": "sfo-t2", "lat": 37.61716, "lon": -122.38267, "en": "Terminal 2", "ko": "제2터미널 (T2)", "kind": "terminal"},
+    {"id": "sfo-t3", "lat": 37.61903, "lon": -122.3869, "en": "Terminal 3 (United Hub)", "ko": "제3터미널 (유나이티드)", "kind": "terminal"},
     {"id": "sfo-tower", "lat": 37.6164, "lon": -122.3868, "en": "SFO Control Tower (67m)", "ko": "SFO 관제탑 (67m)", "kind": "station"},
     {"id": "sfo-rwy-28", "lat": 37.6165, "lon": -122.3650, "en": "Runways 28L & 28R (Bay Approach)", "ko": "활주로 28L·28R (만 평행 착륙)", "kind": "runway"},
     {"id": "sfo-rwy-01", "lat": 37.6280, "lon": -122.3735, "en": "Runways 01L & 01R (Departures)", "ko": "활주로 01L·01R (이륙)", "kind": "runway"},

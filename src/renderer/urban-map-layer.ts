@@ -36,6 +36,7 @@ import {
 import { quantisePpm, sharedModelSprites } from "./models/sprites";
 import type { ShadowCast } from "./diorama/sun";
 import { overTrackBuildings } from "./diorama/over-track";
+import { heightAt, planBridgeProfiles, type BridgeProfile } from "./diorama/bridge-profile";
 import { GENERIC_REGION, type RegionStyle } from "../regions";
 import type { InspectTarget } from "./map-layer";
 import type { GeoBBox, LandmarkDef, OsmPolygon } from "../types/diorama";
@@ -217,6 +218,10 @@ export class UrbanMapLayer {
    * Pots, deck edges and piers are fixed; only the camera lift changes per frame.
    */
   readonly seoullo: { planters: SeoulloPlanter[]; edges: Pt[][]; piers: Pt[]; branchEdges: Pt[][] };
+  /** Per-deck height profile, stair/lift cores and piers (static, see bridge-profile.ts). */
+  private bridgeProfiles: BridgeProfile[] = [];
+  /** Seoul Station relation rings by role, read off Esri imagery (see seoulStationRoofRoles). */
+  private stationRoofRole = new Map<ExtrudedUrbanBuilding, "concourse" | "parking">();
   private seoulloPaths: SeoulloPaths | null = null;
   private seoul284DeckPointCache: Pt | null | undefined = undefined;
 
@@ -331,6 +336,18 @@ export class UrbanMapLayer {
       this.buildings.forEach((b, i) => (b.overTrack = flags[i]));
       this.overTrackCount = flags.filter(Boolean).length;
     }
+
+    this.stationRoofRole = seoulStationRoofRoles(this.buildings);
+
+    this.bridgeProfiles = planBridgeProfiles(
+      this.bridges.map((b) => ({
+        pts: b.pts,
+        foot: b.kind === "pedestrian" || b.kind === "footway",
+        height: bridgeDeckHeight(b),
+        // The Seoullo main deck has its own surveyed piers; station passages sit under the roof.
+        skip: isSeoulloName(b.name) || this.isStationPassage(b),
+      }))
+    );
 
     this.signals = (data.layers.signals ?? []).map((s) => {
       const p = projection.lonLatToWorld(s.pt[0], s.pt[1]);
@@ -719,12 +736,6 @@ export class UrbanMapLayer {
       ctx.lineJoin = "round";
       // Seoullo 7017 is a former road viaduct, 16 m up (MVRDV; Seoul lists 17 m at its highest).
       // Its branches leave the deck at deck level toward stairs, lifts and buildings.
-      const deckHeight = (b: ProjectedPoly): number =>
-        isSeoulloName(b.name) || b.seoulloBranch
-          ? SEOULLO.deckHeightM
-          : b.kind === "pedestrian" || b.kind === "footway"
-            ? FOOTBRIDGE_HEIGHT_M
-            : 9;
       const deckWidth = (b: ProjectedPoly): number =>
         isSeoulloName(b.name) ? SEOULLO.widthM : b.kind === "pedestrian" || b.kind === "footway" ? FOOTBRIDGE_WIDTH_M : 10;
       const underRoof = (b: ProjectedPoly): boolean => this.isStationPassage(b);
@@ -753,17 +764,53 @@ export class UrbanMapLayer {
         ctx.stroke();
       }
 
+      // Supports: stair/lift cores at the free ends of footbridges and piers under long decks,
+      // so no deck end hangs in the air (bridge-profile.ts).
+      ctx.lineCap = "butt";
+      for (let i = 0; i < this.bridges.length; i++) {
+        const b = this.bridges[i];
+        const prof = this.bridgeProfiles[i];
+        if (!prof || underRoof(b)) continue;
+        ctx.strokeStyle = shade(palette.bridgeDeck, 0.62);
+        ctx.lineWidth = 1.8;
+        ctx.beginPath();
+        for (const p of prof.piers) {
+          const h = heightAt(b.pts, prof.heights, p);
+          ctx.moveTo(p[0], p[1]);
+          ctx.lineTo(p[0] + up.ux * h, p[1] + up.uy * h);
+        }
+        ctx.stroke();
+        if (prof.cores.length > 0) {
+          const h = prof.heights[0];
+          ctx.lineWidth = 3.4;
+          for (const p of prof.cores) {
+            // Lit side and shaded side of a 3.4 m stair/lift core.
+            ctx.strokeStyle = shade(palette.bridgeDeck, 0.78);
+            ctx.beginPath();
+            ctx.moveTo(p[0], p[1]);
+            ctx.lineTo(p[0] + up.ux * (h + 1.2), p[1] + up.uy * (h + 1.2));
+            ctx.stroke();
+          }
+        }
+      }
+      ctx.lineCap = "round";
+
       // Lifted bridge deck
-      for (const b of this.bridges) {
+      for (let bi = 0; bi < this.bridges.length; bi++) {
+        const b = this.bridges[bi];
         if (underRoof(b)) continue;
         const isSkygarden = b.kind === "pedestrian" || b.kind === "footway";
         const isSeoulloDeck = isSeoulloName(b.name) || Boolean(b.seoulloBranch);
         const w = deckWidth(b);
-        const hgt = deckHeight(b);
+        const heights = this.bridgeProfiles[bi]?.heights;
+        const hgt = bridgeDeckHeight(b);
+        // A road deck coming down to grade ends square on the road, not in a round cap.
+        ctx.lineCap = isSkygarden || isSeoulloDeck ? "round" : "butt";
         ctx.beginPath();
         b.pts.forEach((p, i) => {
-          if (i === 0) ctx.moveTo(p[0] + up.ux * hgt, p[1] + up.uy * hgt);
-          else ctx.lineTo(p[0] + up.ux * hgt, p[1] + up.uy * hgt);
+          const h = heights?.[i] ?? hgt;
+          if (i === 0) ctx.moveTo(p[0] + up.ux * h, p[1] + up.uy * h);
+          else ctx.lineTo(p[0] + up.ux * h, p[1] + up.uy * h);
         });
         // The Seoullo deck darkens a little at night so the pot rings read one by one on it.
         ctx.strokeStyle = isSeoulloDeck ? shade(palette.bridgeDeck, 1 - 0.3 * palette.night) : palette.bridgeDeck;
@@ -778,6 +825,7 @@ export class UrbanMapLayer {
           ctx.stroke();
         }
       }
+      ctx.lineCap = "round";
       if (this.seoullo.planters.length > 0) this.drawSeoulloFurniture(ctx, up, palette);
       // The old station's north wing stands 3 m from the deck edge and rises above the deck. When it
       // is nearer the viewer than the deck, paint the cached mesh sprite again so it hides the deck
@@ -1091,6 +1139,25 @@ export class UrbanMapLayer {
         ctx.closePath();
         ctx.fill();
 
+        // The over-track concourse is a glass curtain wall: mullions every 4.5 m and a floor line,
+        // so it reads as glazing rather than a painted box.
+        if (b.overTrack && len >= 9 && h >= 8) {
+          const cols = Math.min(40, Math.floor(len / 4.5));
+          ctx.strokeStyle = night > 0.45 ? "rgba(120, 170, 190, 0.35)" : "rgba(226, 236, 236, 0.55)";
+          ctx.lineWidth = 0.35;
+          ctx.beginPath();
+          for (let col = 1; col < cols; col++) {
+            const u = col / cols;
+            ctx.moveTo(a[0] + ex * u, a[1] + ey * u);
+            ctx.lineTo(a[0] + ex * u + ux, a[1] + ey * u + uy);
+          }
+          for (const v of [0.48, 0.97]) {
+            ctx.moveTo(a[0] + ux * v, a[1] + uy * v);
+            ctx.lineTo(c[0] + ux * v, c[1] + uy * v);
+          }
+          ctx.stroke();
+        }
+
         // Subtle lit window bands at dusk & night. Open platform canopies have no windows.
         if (night > 0.25 && h >= 10 && len >= 10 && !b.canopy) {
           const floors = Math.min(12, Math.max(2, Math.floor(h / 4.5)));
@@ -1137,7 +1204,12 @@ export class UrbanMapLayer {
         ? shade(roofBase, night > 0.45 ? 1.24 : 1.08)
         : shade(roofBase, 0.92 + b.seed * 0.16);
       const capPts = pts.map((q) => [q[0] + ux, q[1] + uy] as Pt);
-      ctx.fillStyle = b.isLandmark ? baseRoof : regionalRoofColor(this.region, subject, baseRoof, night);
+      const stationRole = this.stationRoofRole.get(b);
+      ctx.fillStyle = stationRole
+        ? stationRoofColor(stationRole, night)
+        : b.isLandmark
+          ? baseRoof
+          : regionalRoofColor(this.region, subject, baseRoof, night);
       if (b.canopy) {
         ctx.globalAlpha = 0.78;
         this.fillPoly(ctx, capPts, capHoles);
@@ -1149,6 +1221,7 @@ export class UrbanMapLayer {
       ctx.lineWidth = 0.8;
       ctx.stroke();
       if (!b.isLandmark && !b.canopy) drawRoofDetails(ctx, camera, this.region, subject, h, night);
+      if (stationRole) this.drawStationRoof(ctx, b, capPts, stationRole, night);
     };
 
     for (const b of sorted) {
@@ -1163,6 +1236,54 @@ export class UrbanMapLayer {
         for (const child of b.children) drawBody(child);
       }
     }
+  }
+
+  /**
+   * Seoul Station roof finish read off Esri imagery: the concourse is a pale grey metal roof with a
+   * lighter rim, the north block a rooftop car park (asphalt, white bay lines along its long axis).
+   */
+  private drawStationRoof(
+    ctx: CanvasRenderingContext2D,
+    b: ExtrudedUrbanBuilding,
+    cap: Pt[],
+    role: "concourse" | "parking",
+    night: number
+  ): void {
+    ctx.save();
+    this.tracePoly(ctx, cap, true);
+    ctx.clip();
+    if (role === "concourse") {
+      ctx.strokeStyle = night > 0.45 ? "rgba(150, 165, 180, 0.6)" : "rgba(214, 214, 210, 0.9)";
+      ctx.lineWidth = 2.4;
+      this.tracePoly(ctx, cap, true);
+      ctx.stroke();
+    } else {
+      // Bay lines 5 m apart across the long axis of the deck.
+      let ax = 1;
+      let ay = 0;
+      let best = 0;
+      for (let i = 0; i < b.pts.length; i++) {
+        const p = b.pts[i];
+        const q = b.pts[(i + 1) % b.pts.length];
+        const l = Math.hypot(q[0] - p[0], q[1] - p[1]);
+        if (l > best) {
+          best = l;
+          ax = (q[0] - p[0]) / l;
+          ay = (q[1] - p[1]) / l;
+        }
+      }
+      const [cx, cy] = centroid(cap);
+      const r = Math.sqrt(b.area) * 1.2 + 20;
+      ctx.strokeStyle = night > 0.45 ? "rgba(170, 180, 190, 0.25)" : "rgba(236, 236, 232, 0.7)";
+      ctx.lineWidth = 0.3;
+      ctx.beginPath();
+      for (let s = -r; s <= r; s += 5) {
+        ctx.moveTo(cx + ax * s - ay * r, cy + ay * s + ax * r);
+        ctx.lineTo(cx + ax * s + ay * r, cy + ay * s - ax * r);
+      }
+      ctx.stroke();
+    }
+    ctx.restore();
   }
 
   /**
@@ -1418,6 +1539,39 @@ export const SEOULLO_LED = {
   edgeAlpha: 0.3,
 } as const;
 /** Generic footbridge deck: no per-bridge width or height in the map data. */
+/** Outer rings of the Seoul Station relation (OSM relation 7307085, see osm_station_buildings.py). */
+const SEOUL_STATION_RELATION = /relation 7307085/;
+
+/**
+ * Roof role of each Seoul Station ring. Esri imagery shows the northernmost ring as a rooftop car
+ * park and the concourse over the tracks as a pale grey roof; the relation carries no roof tags.
+ */
+function seoulStationRoofRoles<T extends { name: string; cy: number }>(
+  buildings: readonly T[]
+): Map<T, "concourse" | "parking"> {
+  const rings = buildings.filter((b) => SEOUL_STATION_RELATION.test(b.name));
+  const roles = new Map<T, "concourse" | "parking">();
+  if (rings.length === 0) return roles;
+  // World y grows southward: the smallest centroid y is the north block.
+  const north = rings.reduce((a, b) => (b.cy < a.cy ? b : a));
+  for (const r of rings) roles.set(r, r === north && rings.length > 1 ? "parking" : "concourse");
+  return roles;
+}
+
+function stationRoofColor(role: "concourse" | "parking", night: number): string {
+  // Esri imagery: concourse roof about #ADADAB, rooftop car park about #8A8A88.
+  if (role === "parking") return night > 0.45 ? "#3a4048" : "#8a8a88";
+  return night > 0.45 ? "#56606c" : "#adadab";
+}
+
+/** Deck height of an elevated way: Seoullo 16 m, footbridges 7 m, road decks 9 m. */
+function bridgeDeckHeight(b: { name: string; kind: string; seoulloBranch?: boolean }): number {
+  // Seoullo 7017 is a former road viaduct, 16 m up (MVRDV; Seoul lists 17 m at its highest).
+  // Its branches leave the deck at deck level toward stairs, lifts and buildings.
+  if (isSeoulloName(b.name) || b.seoulloBranch) return SEOULLO.deckHeightM;
+  return b.kind === "pedestrian" || b.kind === "footway" ? FOOTBRIDGE_HEIGHT_M : 9;
+}
+
 const FOOTBRIDGE_WIDTH_M = 6;
 const FOOTBRIDGE_HEIGHT_M = 7;
 /** Wall height of a roofed station passage (impression; OSM gives no height). */
