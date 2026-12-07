@@ -801,6 +801,8 @@ export class UrbanMapLayer {
         if (!pf.closed || pf.pts.length < 4 || !numbered(pf)) continue;
         // A platform under a train shed (Zurich Gleishalle) has the shed roof, not a canopy of its own.
         if (shed) continue;
+        // Under a glazed baked roof the glass is the canopy: a second one would cover the trains.
+        if (this.underGlazedMesh(pf)) continue;
         const [cx, cy] = centroid(pf.pts);
         const c = camera.worldToScreen(cx, cy);
         if (c.sx < -300 || c.sx > camera.viewportW + 300 || c.sy < -300 || c.sy > camera.viewportH + 300) continue;
@@ -1151,9 +1153,41 @@ export class UrbanMapLayer {
     for (const b of this.buildings) {
       if (!b.mesh || !this.meshReady(b.mesh)) continue;
       // A skyscraper's chip stays near its crown band rather than hundreds of metres up and off screen.
-      if (pointInPolygon(wx, wy, b.pts)) return Math.min(b.mesh.height + 14, 90);
+      if (pointInPolygon(wx, wy, b.pts)) return Math.min(b.mesh.height + (b.mesh.height < 80 ? 40 : 14), 90);
     }
     return 18;
+  }
+
+  /**
+   * Underground tracks painted over the blocks as a thin ghost, for a station whose every track is
+   * underground (Grand Central): the plain x-ray lines are hidden by the buildings above them.
+   */
+  drawSubwayGhost(ctx: CanvasRenderingContext2D, camera: DioramaCamera, palette: ResolvedMapPalette): void {
+    if (this.subwayTracks.length === 0) return;
+    ctx.save();
+    camera.applyGroundTransform(ctx);
+    const invZ = 1 / Math.max(0.08, camera.zoom);
+    ctx.lineCap = "butt";
+    ctx.lineWidth = 2.2 * invZ;
+    ctx.setLineDash([7 * invZ, 6 * invZ]);
+    ctx.globalAlpha = palette.night > 0.45 ? 0.75 : 0.6;
+    for (const tr of this.subwayTracks) {
+      ctx.strokeStyle = lineColor(tr.name) ?? (palette.night > 0.45 ? "#5cc8f0" : "#0b6e87");
+      this.tracePoly(ctx, tr.pts, false);
+      ctx.stroke();
+    }
+    ctx.restore();
+  }
+
+  /** True when the platform lies under a baked landmark whose roof is glazed (see-through). */
+  private underGlazedMesh(pf: ProjectedPoly): boolean {
+    const [cx, cy] = centroid(pf.pts);
+    const ends: Pt[] = [[cx, cy], pf.pts[0], pf.pts[Math.floor(pf.pts.length / 2)]];
+    for (const b of this.buildings) {
+      if (!b.mesh?.seeThrough || !this.meshReady(b.mesh)) continue;
+      if (ends.some((e) => pointInPolygon(e[0], e[1], b.pts))) return true;
+    }
+    return false;
   }
 
   /** Rectangles of the landmark labels drawn by the most recent `drawOverhead`. */
