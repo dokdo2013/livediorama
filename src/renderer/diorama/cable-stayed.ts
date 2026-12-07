@@ -38,23 +38,30 @@ export interface CableStayedSpec {
   anchorBandM: [number, number];
   /** Half spacing of the two cable planes on the shaft. */
   shaftAnchorHalfWidthM: number;
-  /** Stay cable stroke (default: translucent, so dense fans read as a soft haze). */
+  /** Stay cable stroke (defaults to the Busan soft fan). */
   stayStyle?: { day: string; night: string; widthM: number; minPx: number };
   /** Coloured flood glow round the pylons at night (default true). */
   nightGlow?: boolean;
-  /** Pylon outline for the flat fallback and the cast shadow (default: the Busan inverted Y). */
+  /** Fielded outline, including separate twin columns. */
   pylonShape?: PylonShape;
+  /** Arbitrary members override the fielded outline for fallback and shadow geometry. */
+  shape?: PylonMembers;
+  nightColors?: Readonly<Record<string, string>>;
+  fallbackColors?: readonly [string, string];
 }
 
 export interface PylonShape {
   footingTopM: number;
   legBaseHalfSpreadM: number;
-  /** Height where the legs reach `joinHalfSpreadM` (the top for separate twin columns). */
   joinM: number;
   joinHalfSpreadM: number;
   crossbeamM: readonly [number, number];
-  /** Two free-standing columns: no single shaft above the join. */
   twin?: boolean;
+}
+
+/** Straight members [y0, z0, y1, z1, widthM], across the deck / above the water. */
+export interface PylonMembers {
+  members: ReadonlyArray<readonly [number, number, number, number, number]>;
 }
 
 /**
@@ -82,6 +89,113 @@ export const BUSAN_PYLON_SHAPE: PylonShape = {
   joinM: 132,
   joinHalfSpreadM: 3.6,
   crossbeamM: [55, 61] as const,
+};
+
+const busanLegY = (z: number): number =>
+  BUSAN_PYLON_SHAPE.legBaseHalfSpreadM +
+  ((BUSAN_PYLON_SHAPE.joinHalfSpreadM - BUSAN_PYLON_SHAPE.legBaseHalfSpreadM) * (z - BUSAN_PYLON_SHAPE.footingTopM)) /
+    (BUSAN_PYLON_SHAPE.joinM - BUSAN_PYLON_SHAPE.footingTopM);
+
+/** The Busan inverted Y as members: two legs, the under-deck strut and the single upper shaft. */
+export const BUSAN_PYLON_MEMBERS: PylonMembers = {
+  members: [
+    [BUSAN_PYLON_SHAPE.legBaseHalfSpreadM, BUSAN_PYLON_SHAPE.footingTopM, BUSAN_PYLON_SHAPE.joinHalfSpreadM, BUSAN_PYLON_SHAPE.joinM, 9],
+    [-BUSAN_PYLON_SHAPE.legBaseHalfSpreadM, BUSAN_PYLON_SHAPE.footingTopM, -BUSAN_PYLON_SHAPE.joinHalfSpreadM, BUSAN_PYLON_SHAPE.joinM, 9],
+    [busanLegY(BUSAN_PYLON_SHAPE.crossbeamM[0]), BUSAN_PYLON_SHAPE.crossbeamM[0], -busanLegY(BUSAN_PYLON_SHAPE.crossbeamM[0]), BUSAN_PYLON_SHAPE.crossbeamM[0], 6],
+    [0, BUSAN_PYLON_SHAPE.joinM - 8, 0, 190, 10],
+  ],
+};
+
+/** Resolve either outline API to shared fallback / cast-shadow members. */
+export function pylonMembers(spec: CableStayedSpec): PylonMembers["members"] {
+  if (spec.shape) return spec.shape.members;
+  if (!spec.pylonShape) return BUSAN_PYLON_MEMBERS.members;
+  const S = spec.pylonShape;
+  const legY = (z: number): number => S.legBaseHalfSpreadM +
+    (S.joinHalfSpreadM - S.legBaseHalfSpreadM) * (z - S.footingTopM) / (S.joinM - S.footingTopM);
+  const members: Array<readonly [number, number, number, number, number]> = [
+    [S.legBaseHalfSpreadM, S.footingTopM, S.joinHalfSpreadM, S.joinM, 9],
+    [-S.legBaseHalfSpreadM, S.footingTopM, -S.joinHalfSpreadM, S.joinM, 9],
+    [legY(S.crossbeamM[0]), S.crossbeamM[0], -legY(S.crossbeamM[0]), S.crossbeamM[0], 6],
+  ];
+  if (!S.twin) members.push([0, S.joinM - 8, 0, spec.pylonHeightM, 10]);
+  return members;
+}
+
+/** Model base name exported by tools/models/koehlbrand_bridge.py (split `-lower` / `-upper`). */
+export const KOEHLBRAND_BRIDGE_PYLON_MODEL = "landmark-koehlbrand-bridge-pylon";
+
+/**
+ * Köhlbrand pylon outline (tools/models/koehlbrand_bridge.py uses the same numbers): a 37 m
+ * concrete pier (published), then a steel diamond: the legs leave the pier top close together,
+ * spread past the deck edges and join into one spike that tops out at 135 m (published). Leg
+ * spread, the join height and the pier size are photo estimates (docs/fidelity/hamburg-port.md).
+ */
+export const KOEHLBRAND_PYLON_SHAPE = {
+  pierTopM: 37,
+  pierHalfAlongM: 6,
+  pierHalfAcrossM: 9,
+  legBaseHalfSpreadM: 5.5,
+  legWideHalfSpreadM: 12.5,
+  legWideM: 58,
+  joinM: 113,
+  topM: 135,
+};
+
+/**
+ * Köhlbrandbrücke. Published (de.wikipedia, Stahlbau 1975): river spans 97.5 + 325 + 97.5 m,
+ * pylons 135 m above mean high water on 37 m concrete piers, clearance 53 m, 3.52 m steel box,
+ * 17.2 m deck, 88 stays in fans. Deck surface (clearance + box + surfacing), cable planes and
+ * anchorage band are estimates.
+ */
+export const KOEHLBRAND_BRIDGE: CableStayedSpec = {
+  spansM: [97.5, 325, 97.5],
+  pylonHeightM: 135,
+  deckHeightM: 57,
+  deckHalfWidthM: 9.6,
+  // 88 stays = 2 pylons x 2 planes x 2 sides x 11.
+  cablesPerSide: 11,
+  anchorBandM: [114, 132],
+  shaftAnchorHalfWidthM: 0.9,
+  shape: {
+    members: [
+      [0, 0, 0, KOEHLBRAND_PYLON_SHAPE.pierTopM, 2 * KOEHLBRAND_PYLON_SHAPE.pierHalfAcrossM],
+      [KOEHLBRAND_PYLON_SHAPE.legBaseHalfSpreadM, KOEHLBRAND_PYLON_SHAPE.pierTopM, KOEHLBRAND_PYLON_SHAPE.legWideHalfSpreadM, KOEHLBRAND_PYLON_SHAPE.legWideM, 3.4],
+      [-KOEHLBRAND_PYLON_SHAPE.legBaseHalfSpreadM, KOEHLBRAND_PYLON_SHAPE.pierTopM, -KOEHLBRAND_PYLON_SHAPE.legWideHalfSpreadM, KOEHLBRAND_PYLON_SHAPE.legWideM, 3.4],
+      [KOEHLBRAND_PYLON_SHAPE.legWideHalfSpreadM, KOEHLBRAND_PYLON_SHAPE.legWideM, 0, KOEHLBRAND_PYLON_SHAPE.joinM, 3.2],
+      [-KOEHLBRAND_PYLON_SHAPE.legWideHalfSpreadM, KOEHLBRAND_PYLON_SHAPE.legWideM, 0, KOEHLBRAND_PYLON_SHAPE.joinM, 3.2],
+      [0, KOEHLBRAND_PYLON_SHAPE.joinM, 0, KOEHLBRAND_PYLON_SHAPE.topM, 3.6],
+    ],
+  },
+  nightColors: { steel: "#35557f", pier: "#8f8b80" },
+  fallbackColors: ["#3f73b5", "#35557f"],
+};
+
+/** Model base name exported by tools/models/stonecutters_bridge.py (split `-lower` / `-upper`). */
+export const STONECUTTERS_BRIDGE_PYLON_MODEL = "landmark-stonecutters-bridge-pylon";
+
+/**
+ * Stonecutters Bridge (昂船洲大橋). Published (zh.wikipedia, en.wikipedia, Arup): main span
+ * 1,018 m, 1,596 m with the side spans (so 289 m each side), single-pole towers 298 m, 73.5 m
+ * clearance, tower 24 x 18 m at the base tapering to 7 m at the top, concrete to +175 m and
+ * stainless-steel skinned above. Deck surface, cable count and anchorage band are estimates.
+ */
+export const STONECUTTERS_BRIDGE: CableStayedSpec = {
+  spansM: [289, 1018, 289],
+  pylonHeightM: 298,
+  deckHeightM: 77,
+  deckHalfWidthM: 25,
+  cablesPerSide: 28,
+  anchorBandM: [180, 288],
+  shaftAnchorHalfWidthM: 1.6,
+  shape: {
+    members: [
+      [0, 0, 0, 175, 16],
+      [0, 175, 0, 298, 8],
+    ],
+  },
+  nightColors: { concrete: "#5f646b", steel: "#6b727a" },
+  fallbackColors: ["#d3d9dc", "#8d949b"],
 };
 
 export interface XY {

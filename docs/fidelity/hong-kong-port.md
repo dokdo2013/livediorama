@@ -1,0 +1,79 @@
+# Hong Kong port: Kwai Tsing quay cranes, Stonecutters Bridge, Star Ferry
+
+Changes for the 2026-12-07 after1 review (3.5/10): no crane at Kwai Tsing (the two OSM crane nodes
+were dropped), the Stonecutters Bridge was a flat road with its label 2.5 km away in open water.
+
+## Why the cranes went to zero
+
+The scene map has two OSM crane nodes, [n8661317441](https://www.openstreetmap.org/node/8661317441)
+and [n8661317442](https://www.openstreetmap.org/node/8661317442) at 114.1407,22.3273, untagged
+(survey code `u`). They stand by the Cheung Sha Wan waterfront east of the container terminals, not
+on a container quay. PR #24 only turns untagged cranes into quay cranes inside a terminal area, and
+`CRANE_POLICIES["hong-kong-port"]` had no terminals, so both were dropped
+(`untagged-outside-terminal`). They stay dropped. OSM maps no quay crane at Kwai Tsing at all.
+
+## Kwai Tsing quay cranes (imagery)
+
+- Esri World Imagery z18 (~0.55 m/px) mosaic 114.106-114.136 E, 22.316-22.346 N, fetched 2026-12-07.
+- Quay edges: land-polygon edges of the scene map that face water and lie on the OSM terminal areas
+  (relation [10507292](https://www.openstreetmap.org/relation/10507292), rings `r10507292#0/#1`).
+- Every quay south of 22.3425 N was resampled into strips (quay horizontal, water on top,
+  0.4 m/px, 25 m ticks). Two independent visual readings of all 18 strips found the same **73 quay
+  cranes**; positions agree within 9 m for all 73 (the mean is used).
+- Pixel cross-check on the same imagery: a red-frame column profile (15 m water .. 35 m inland) or a
+  white machinery-house profile (60 m water .. 10 m inland) peaks within ±10 m for **40 of 73**,
+  including all 16 red CT9 cranes. The 33 others are dark charcoal or light cranes, which these colour
+  profiles cannot separate from asphalt or containers; they rest on the two agreeing visual readings.
+- Colours per crane row, median of the crane pixels on the imagery: CT9 red (#8a5453 imagery,
+  painted #c23a4e from the review's Commons reference photo `ref-Kwai_Tsing_Container_Terminals.jpg`,
+  see also [Category:Kwai Tsing Container Terminals](https://commons.wikimedia.org/wiki/Category:Kwai_Tsing_Container_Terminals)),
+  Kwai Chung charcoal (#353739-#454949, photo #3A4046 with white trolley and cabin), Kwai Chung light
+  grey/white rows (#dbd6cf-#e2ddd3), one blue-grey row on the north-west quay (#364850).
+- `extraCranes` in `HONG_KONG_PORT_SCENE` (73 points) and 10 quay boxes in
+  `CRANE_POLICIES["hong-kong-port"]` (`osm: null`, one per row, ±60-70 m around the quay edge) that
+  give them the large size and their row colour. The planner snaps them onto the quay edge, booms over
+  the water.
+- Limits: an imagery snapshot of unknown date, not a live equipment list. The Kwai Chung quays north
+  of 22.3425 N are outside the scene. Boom up/down is not modelled. Terminal operator names per row are
+  not asserted (the rows are named by quay, not by CT number, except CT9 on Tsing Yi).
+
+## Stonecutters Bridge
+
+Sources: [zh.wikipedia 昂船洲大橋](https://zh.wikipedia.org/wiki/%E6%98%82%E8%88%B9%E6%B4%B2%E5%A4%A7%E6%A9%8B)
+(main span 1,018 m, 1,596 m with approaches, clearance 73.5 m, towers 298 m),
+[en.wikipedia Stonecutters Bridge](https://en.wikipedia.org/wiki/Stonecutters_Bridge) (Arup: single-pole
+towers 24 x 18 m at the base tapering to 7 m at the top, concrete to +175 m, duplex stainless skin on
+the top 120 m, footings within 10 m of the seawalls, twin deck), OSM outline
+[relation 4045407](https://www.openstreetmap.org/relation/4045407) (outer way 636030220, 1,598 m end to end),
+photo `ref-Stonecutters_Bridge.jpg` (Commons Category:Stonecutters Bridge): pale grey round poles
+(#C9D0D4 lower, #DCE1E4 upper) ending in a needle, two semi-fan cable planes, light grey deck.
+
+- **Range:** the bridge is inside the scene (bbox minLon 114.112; the west end of the outline is
+  114.1124). No bbox change.
+- **Placement:** 289 + 1,018 + 289 m on the outline's centre line, main span centred; the mapped water
+  runs 328-1,274 m along the axis, so the towers stand 36 m behind both seawalls (published: within
+  10 m of the seawall; the map's coastline is a simplification). Imagery at z18 is too oblique at these
+  heights to read the footings precisely (top displacement 100-190 m).
+- **Model:** `tools/models/stonecutters_bridge.py` → `landmark-stonecutters-bridge-pylon-{lower,upper}.ldm`
+  cut at the 77 m deck (73.5 m clearance + girder, estimate). 28 stays per side per plane and the
+  180-288 m anchorage band are estimates.
+- **Label:** `hk-stone` moved from 114.132,22.3152 (open harbour) to the main span 114.1186,22.3258.
+
+## Harbour tunnels
+
+The scene map has no `tunnels` layer: the Cross-Harbour, Western and Eastern tunnels are dropped by
+the importer (PR #22) and nothing is drawn on the water for them (checked in the test).
+
+## Star Ferry
+
+Fleet names from the zh.wikipedia 天星小輪 fleet list (Morning, Night, Twinkling, Golden, World,
+Meridian, Solar, Shining, Day, Silver, Northern, Celestial Star). Photo reading of
+[Night Star, May 2020](https://commons.wikimedia.org/wiki/File:HK_%E5%A4%A9%E6%98%9F%E6%B8%A1%E6%B5%B7%E5%B0%8F%E8%BC%AA_Star_Ferry_%E5%A4%9C%E6%98%9F_Night_Star_ship_view_May_2020_SS2_07.jpg)
+(CC BY-SA 4.0): dark green hull (#1F4A36 paint estimate), near-black boot top (#111614), white
+two-deck superstructure (#F2F2EE). Applied only to ferry and small-craft hull classes, so an unrelated
+cargo ship named "... STAR" keeps its paint. "Polar Star" and other historical names are left out.
+
+## Not done here
+
+Terrain (Victoria Peak, Stonecutters Island), IFC/ICC, the 280-building cap, ship-on-land and
+container overhang cases, and anchorage barges are outside this change.

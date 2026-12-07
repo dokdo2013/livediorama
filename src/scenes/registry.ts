@@ -1,7 +1,15 @@
 import { distanceMeters } from "../core/projection";
-import { BUSAN_HARBOR_BRIDGE, BUSAN_HARBOR_BRIDGE_PYLON_MODEL } from "../renderer/diorama/cable-stayed";
+import {
+  BUSAN_HARBOR_BRIDGE,
+  BUSAN_HARBOR_BRIDGE_PYLON_MODEL,
+  KOEHLBRAND_BRIDGE,
+  KOEHLBRAND_BRIDGE_PYLON_MODEL,
+  STONECUTTERS_BRIDGE,
+  STONECUTTERS_BRIDGE_PYLON_MODEL,
+} from "../renderer/diorama/cable-stayed";
 import type {
   GlobalSceneCatalogEntry,
+  LandmarkBuildingDef,
   LiveSceneId,
   SceneId,
   SceneManifest,
@@ -801,6 +809,24 @@ export const NEW_YORK_JFK_SCENE: SceneManifest = {
   defaultZoneKey: "zoneJfkTerminals",
 };
 
+/**
+ * Elbphilharmonie on OSM way 24981342 (height 110 m, plaza 37 m). The mesh (tools/models/
+ * elbphilharmonie.py) is built in these axes: origin midway between the west and east end
+ * mid-points, +X toward the east end (bearing 101.6 deg). See docs/fidelity/hamburg-port.md.
+ */
+export const ELBPHILHARMONIE: LandmarkBuildingDef = {
+  model: "landmark-elbphilharmonie",
+  osm: "w24981342",
+  anchor: [9.9840855, 53.5413509],
+  axis: { east: 0.97943, south: 0.20176 },
+  footprint: [
+    [9.9832434, 53.5415472], [9.9848669, 53.5416212], [9.9848696, 53.5416015], [9.9848731, 53.5415755],
+    [9.9848749, 53.5415622], [9.9849204, 53.541225], [9.9849674, 53.540877], [9.9832643, 53.5413583],
+    [9.9832477, 53.5415012],
+  ],
+  height: 110,
+};
+
 export const HAMBURG_PORT_SCENE: SceneManifest = {
   id: "hamburg-port",
   region: "de-germany",
@@ -827,6 +853,19 @@ export const HAMBURG_PORT_SCENE: SceneManifest = {
   ],
   // Container yards are generated from OSM terminal areas and imagery: src/scenes/maritime-yards.ts.
   containerYards: [],
+  // Köhlbrandbrücke river section (97.5 + 325 + 97.5 m) on the straight carriageways of OSM ways
+  // 26037500/101506668 (bridge outline way 536703976), the 325 m main span centred on the mapped
+  // Köhlbrand water. Esri imagery puts both pylon footings within 6-13 m of these points.
+  // See docs/fidelity/hamburg-port.md.
+  bridgeSpan: {
+    approachSW: [9.934698, 53.522326],
+    p1: [9.936135, 53.522132],
+    p2: [9.940926, 53.521485],
+    approachNE: [9.942363, 53.521291],
+    cableStayed: KOEHLBRAND_BRIDGE,
+    pylonModel: KOEHLBRAND_BRIDGE_PYLON_MODEL,
+  },
+  landmarkBuildings: [ELBPHILHARMONIE],
   zones: [
     { key: "zoneHamBurchard", lon: 9.934, lat: 53.528, radiusM: 1600 },
     { key: "zoneHamElbe", lon: 9.966, lat: 53.542, radiusM: 1800 },
@@ -892,6 +931,42 @@ export const HONG_KONG_PORT_SCENE: SceneManifest = {
   ],
   // Container yards are generated from OSM terminal areas and imagery: src/scenes/maritime-yards.ts.
   containerYards: [],
+  // Stonecutters Bridge: 289 + 1,018 + 289 m (1,596 m published) on the centre line of the OSM
+  // bridge outline (relation 4045407, 1,598 m end to end), the main span centred on it, so the
+  // towers stand behind both seawalls as published. See docs/fidelity/hong-kong-port.md.
+  bridgeSpan: {
+    approachSW: [114.112579, 22.330349],
+    p1: [114.114745, 22.328686],
+    p2: [114.122374, 22.322831],
+    approachNE: [114.124539, 22.321168],
+    cableStayed: STONECUTTERS_BRIDGE,
+    pylonModel: STONECUTTERS_BRIDGE_PYLON_MODEL,
+  },
+  // Kwai Tsing quay cranes: OSM maps none. 73 crane centres read from Esri World Imagery strips
+  // along every quay in the scene (two independent readings agree on all 73 within 9 m; red-frame
+  // or white machinery-house pixels confirm 40, all 16 red CT9 cranes among them). An imagery
+  // snapshot of unknown date, not a live equipment list: docs/fidelity/hong-kong-port.md.
+  extraCranes: [
+    [114.12250, 22.34079], [114.12271, 22.34014], [114.12290, 22.33958], [114.12311, 22.33898],
+    [114.12319, 22.33873], [114.12481, 22.33856], [114.12650, 22.33906], [114.12725, 22.33928],
+    [114.12762, 22.33939], [114.12810, 22.33953], [114.12859, 22.33968], [114.12884, 22.33944],
+    [114.12912, 22.33858], [114.12928, 22.33813], [114.12948, 22.33751], [114.12949, 22.33704],
+    [114.12904, 22.33691], [114.12837, 22.33671], [114.12716, 22.33636], [114.12605, 22.33603],
+    [114.12550, 22.33587], [114.12491, 22.33570], [114.12440, 22.33521], [114.12467, 22.33442],
+    [114.12475, 22.33418], [114.12488, 22.33380], [114.12501, 22.33341], [114.12519, 22.33288],
+    [114.12540, 22.33224], [114.12570, 22.33136], [114.12597, 22.33056], [114.12605, 22.33031],
+    [114.12638, 22.32931], [114.12780, 22.32869], [114.12876, 22.32897], [114.12907, 22.32906],
+    [114.13013, 22.32937], [114.13041, 22.32946], [114.13080, 22.32957], [114.13298, 22.33021],
+    [114.13338, 22.33033], [114.13532, 22.32759], [114.13504, 22.32751], [114.13472, 22.32741],
+    [114.13348, 22.32705], [114.13268, 22.32681], [114.13172, 22.32653], [114.13097, 22.32631],
+    [114.12896, 22.32572], [114.12829, 22.32553], [114.12801, 22.32544], [114.12555, 22.32472],
+    [114.12505, 22.32457], [114.12465, 22.32446], [114.12438, 22.32438], [114.12411, 22.32430],
+    [114.11575, 22.32884], [114.11600, 22.32912], [114.11618, 22.32932], [114.11676, 22.32997],
+    [114.11696, 22.33020], [114.11735, 22.33195], [114.11727, 22.33218], [114.11612, 22.33557],
+    [114.11603, 22.33582], [114.11581, 22.33649], [114.11564, 22.33700], [114.11555, 22.33725],
+    [114.11546, 22.33752], [114.11533, 22.33789], [114.11525, 22.33814], [114.11472, 22.33969],
+    [114.11446, 22.34048],
+  ],
   zones: [
     { key: "zoneHkVictoria", lon: 114.164, lat: 22.290, radiusM: 1800 },
     { key: "zoneHkKwaiTsing", lon: 114.126, lat: 22.328, radiusM: 2000 },

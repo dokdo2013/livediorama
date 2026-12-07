@@ -26,7 +26,7 @@ import { drawApartmentNumber, drawRoofDetails, regionalRoofColor } from "./diora
 import { getRegionStyle, type RegionStyle } from "../regions";
 import { flashOn } from "./diorama/ambient";
 import {
-  BUSAN_PYLON_SHAPE,
+  pylonMembers,
   cableStayedPiers,
   layoutCableStayed,
   liftCableStayedDeck,
@@ -124,6 +124,8 @@ interface Prism {
   levels?: number;
   /** True when the height comes from map data rather than an estimate. */
   surveyed?: boolean;
+  /** Baked landmark drawn in this prism's sort slot (the extrusion is only the loading fallback). */
+  landmark?: { model: string; x: number; y: number; ax: number; ay: number };
 }
 
 interface Tree {
@@ -312,6 +314,29 @@ export class HarborMapLayer {
         ),
       });
     });
+
+    // Baked landmarks replace the mapped buildings inside their footprint (one prism keeps the
+    // back-to-front slot and the sun shadow).
+    for (const def of scene.landmarkBuildings ?? []) {
+      const ring = openRing(projPts(def.footprint));
+      if (signedArea(ring) < 0) ring.reverse();
+      for (let i = this.buildingPrisms.length - 1; i >= 0; i--) {
+        const b = this.buildingPrisms[i];
+        if (pointInPolygon(b.cx, b.cy, ring)) this.buildingPrisms.splice(i, 1);
+      }
+      const [cx, cy] = centroid(ring);
+      const o = projection.lonLatToWorld(def.anchor[0], def.anchor[1]);
+      this.buildingPrisms.push({
+        ring,
+        cx,
+        cy,
+        area: Math.abs(signedArea(ring)),
+        h: def.height,
+        surveyed: true,
+        kind: "landmark",
+        landmark: { model: def.model, x: o.x, y: o.y, ax: def.axis.east, ay: def.axis.south },
+      });
+    }
 
     this.cranes = this.planSceneCranes(mapData, scene);
 
@@ -1594,6 +1619,7 @@ export class HarborMapLayer {
           if (part !== "ground") this.drawYardGantry(ctx, p, up, hs, palette.night);
           continue;
         }
+        if (p.landmark && tilted && this.drawLandmarkBuilding(ctx, camera, p.landmark, hs, palette.night)) continue;
         const top = isStack
           ? night
             ? p.stripes
@@ -2443,6 +2469,9 @@ export class HarborMapLayer {
     for (const p of this.harborLandmarks) {
       for (const f of landmarkModelFiles(p.def)) if (!lib.get(f)) ready = false;
     }
+    for (const p of this.buildingPrisms) {
+      if (p.landmark && !lib.get(p.landmark.model)) ready = false;
+    }
     const names: string[] = [];
     for (const model of [this.cableStayed?.model, this.suspension?.model]) {
       if (model) names.push(pylonModelPart(model, "lower"), pylonModelPart(model, "upper"));
@@ -2635,6 +2664,39 @@ export class HarborMapLayer {
     ctx.restore();
   }
 
+  /**
+   * Blits a baked landmark building (static layer only, cached sprite). Runs under the ground
+   * transform; returns false until the model has loaded so the extrusion stands in.
+   */
+  private drawLandmarkBuilding(
+    ctx: CanvasRenderingContext2D,
+    camera: DioramaCamera,
+    lm: NonNullable<Prism["landmark"]>,
+    hs: number,
+    night: number
+  ): boolean {
+    const axis = camera.toScreenGround(lm.ax, lm.ay);
+    const baked = sharedModelSprites().get(lm.model, {
+      angle: Math.atan2(axis.y, axis.x),
+      pitch: camera.pitch,
+      lift: camera.lift,
+      ppm: quantisePpm(Math.min(6, Math.max(0.8, camera.zoom * 2))),
+      scale: [1, 1, hs],
+      night: night > 0.35,
+      // Lit concert hall: the glass glows at night.
+      lit: night > 0.35,
+      shadow: false,
+    });
+    if (!baked) return false;
+    ctx.save();
+    ctx.translate(lm.x, lm.y);
+    ctx.rotate(-camera.rotation);
+    ctx.scale(1, 1 / Math.max(0.08, camera.pitch));
+    ctx.drawImage(baked.sprite as CanvasImageSource, -baked.radius, -baked.radius, baked.radius * 2, baked.radius * 2);
+    ctx.restore();
+    return true;
+  }
+
   /** True when the scene has a measured cable-stayed bridge on its own baked overhead layer. */
   get hasCableStayedBridge(): boolean {
     return this.cableStayed !== null || this.suspension !== null;
@@ -2644,7 +2706,6 @@ export class HarborMapLayer {
   private fillPylonShadows(ctx: CanvasRenderingContext2D, hs: number, cast: ShadowCast): void {
     const cs = this.cableStayed;
     if (!cs) return;
-    const S = cs.spec.pylonShape ?? BUSAN_PYLON_SHAPE;
     const { across } = cs.layout;
     const at = (p: WorldPoint, y: number, z: number): [number, number] => [
       p.x + across.x * y + cast.dx * z * hs,
@@ -2653,20 +2714,16 @@ export class HarborMapLayer {
     ctx.save();
     ctx.lineCap = "butt";
     ctx.lineJoin = "round";
-    ctx.lineWidth = 8;
     ctx.strokeStyle = `rgba(8, 18, 28, ${(0.26 * cast.strength).toFixed(3)})`;
-    ctx.beginPath();
-    for (const p of cs.layout.pylons) {
-      for (const side of [1, -1]) {
-        ctx.moveTo(...at(p, side * S.legBaseHalfSpreadM, S.footingTopM));
-        ctx.lineTo(...at(p, side * S.joinHalfSpreadM, S.joinM));
+    for (const [y0, z0, y1, z1, w] of pylonMembers(cs.spec)) {
+      ctx.lineWidth = Math.max(3, w * 0.9);
+      ctx.beginPath();
+      for (const p of cs.layout.pylons) {
+        ctx.moveTo(...at(p, y0, z0));
+        ctx.lineTo(...at(p, y1, z1));
       }
-      if (!S.twin) {
-        ctx.moveTo(...at(p, 0, S.joinM - 8));
-        ctx.lineTo(...at(p, 0, cs.spec.pylonHeightM));
-      }
+      ctx.stroke();
     }
-    ctx.stroke();
     ctx.restore();
   }
 
@@ -2734,7 +2791,7 @@ export class HarborMapLayer {
               // Floodlit at night: the light slots are boosted by the baker, so start lower.
               // Same tone above and below the deck so the cut does not show; the footing is a solid
               // slot (night-tinted by the baker), so it starts lighter to stay above the water tone.
-              colors: night ? { concrete: "#62666f", seam: "#5a5e67", footing: "#aab0b9" } : undefined,
+              colors: night ? cs.spec.nightColors ?? { concrete: "#62666f", seam: "#5a5e67", footing: "#aab0b9" } : undefined,
               livery: night ? "floodlit" : "",
             })
           : null;
@@ -2915,29 +2972,28 @@ export class HarborMapLayer {
   ): void {
     const cs = this.cableStayed;
     if (!cs) return;
-    const S = cs.spec.pylonShape ?? BUSAN_PYLON_SHAPE;
     const deck = cs.spec.deckHeightM;
     const { across } = cs.layout;
     const at = (y: number, z: number) => camera.worldToScreen(p.x + across.x * y, p.y + across.y * y, z * hs);
-    const line = (a: { sx: number; sy: number }, b: { sx: number; sy: number }, w: number): void => {
+    const [lo, hi] = part === "lower" ? [-Infinity, deck] : [deck, Infinity];
+    const [day, dark] = cs.spec.fallbackColors ?? ["#d9d3c5", "#a9a496"];
+    ctx.save();
+    ctx.lineCap = "butt";
+    ctx.strokeStyle = night ? dark : day;
+    for (const [y0, z0, y1, z1, w] of pylonMembers(cs.spec)) {
+      // Clip the member to this piece's height range.
+      const za = Math.max(lo, Math.min(z0, z1));
+      const zb = Math.min(hi, Math.max(z0, z1));
+      if (z0 !== z1 && za >= zb) continue;
+      if (z0 === z1 && (z0 < lo || z0 > hi)) continue;
+      const yAt = (z: number): number => (z1 === z0 ? y0 : y0 + ((y1 - y0) * (z - z0)) / (z1 - z0));
+      const a = z0 === z1 ? at(y0, z0) : at(yAt(za), za);
+      const c = z0 === z1 ? at(y1, z1) : at(yAt(zb), zb);
       ctx.lineWidth = Math.max(1.5, w * camera.zoom);
       ctx.beginPath();
       ctx.moveTo(a.sx, a.sy);
-      ctx.lineTo(b.sx, b.sy);
+      ctx.lineTo(c.sx, c.sy);
       ctx.stroke();
-    };
-    ctx.save();
-    ctx.lineCap = "butt";
-    ctx.strokeStyle = night ? "#a9a496" : "#d9d3c5";
-    const legY = (z: number): number =>
-      S.legBaseHalfSpreadM +
-      ((S.joinHalfSpreadM - S.legBaseHalfSpreadM) * (z - S.footingTopM)) / (S.joinM - S.footingTopM);
-    const [z0, z1] = part === "lower" ? [S.footingTopM, deck] : [deck, S.joinM];
-    for (const side of [1, -1]) line(at(side * legY(z0), z0), at(side * legY(z1), z1), 9);
-    if (part === "lower") {
-      line(at(legY(S.crossbeamM[0]), S.crossbeamM[0]), at(-legY(S.crossbeamM[0]), S.crossbeamM[0]), 6);
-    } else if (!S.twin) {
-      line(at(0, S.joinM - 8), at(0, cs.spec.pylonHeightM), 10);
     }
     ctx.restore();
   }

@@ -158,7 +158,7 @@ MARITIME_CONFIGS = {
         "waterMode": "canal_waterways",
         "landmarks": [
             {"id": "hk-kwai", "lat": 22.3320, "lon": 114.1240, "en": "Kwai Tsing Container Terminals", "ko": "콰이칭 컨테이너 터미널", "kind": "terminal"},
-            {"id": "hk-stone", "lat": 22.3152, "lon": 114.1320, "en": "Stonecutters Bridge", "ko": "스톤커터스 대교", "kind": "bridge"},
+            {"id": "hk-stone", "lat": 22.3258, "lon": 114.1186, "en": "Stonecutters Bridge", "ko": "스톤커터스 대교", "kind": "bridge"},
             {"id": "hk-victoria", "lat": 22.2895, "lon": 114.1650, "en": "Victoria Harbour (Star Ferry)", "ko": "빅토리아 하버 · 스타페리", "kind": "channel"},
             {"id": "hk-central", "lat": 22.2868, "lon": 114.1585, "en": "Central Ferry Piers", "ko": "센트럴 페리 부두", "kind": "pier"},
             {"id": "hk-tst", "lat": 22.2938, "lon": 114.1690, "en": "Tsim Sha Tsui & Ocean Terminal", "ko": "침사추이 · 오션 터미널", "kind": "pier"},

@@ -166,6 +166,51 @@ const YANGSHAN_P4: CraneLivery = {
   source: "Esri World Imagery, Yangshan Phase IV quay (red frames, white machinery houses)",
 };
 
+// Kwai Tsing (Hong Kong). OSM maps no quay crane here; the crane rows and their colours were read
+// from Esri World Imagery strips along each quay (2026-12-07): docs/fidelity/hong-kong-port.md.
+// Imagery is darker than paint, so the red group takes the photo hex (imagery median #8a5453
+// against #c23a4e in the Commons aerial photo); the blue group is its imagery median #364850
+// brightened by the same ratio.
+const HK_RED: CraneLivery = {
+  key: "hk-red",
+  legs: "#c23a4e",
+  boom: "#c23a4e",
+  frame: "#c23a4e",
+  stripe: "#efeee9",
+  house: "#efeee9",
+  source: "Commons Kwai Tsing aerial photo (crimson frames, white houses); Esri imagery, CT9 quay",
+};
+
+const HK_DARK: CraneLivery = {
+  key: "hk-dark",
+  legs: "#3a4046",
+  boom: "#3a4046",
+  frame: "#3a4046",
+  stripe: "#e9e9e4",
+  house: "#e9e9e4",
+  source: "Commons Kwai Tsing aerial photo (charcoal frames, white trolley and cabin); Esri imagery median #3d3f42",
+};
+
+const HK_LIGHT: CraneLivery = {
+  key: "hk-light",
+  legs: "#e2ddd3",
+  boom: "#e2ddd3",
+  frame: "#e2ddd3",
+  stripe: "#e2ddd3",
+  house: "#e2ddd3",
+  source: "Esri imagery median #e2ddd3 (light grey/white cranes, Kwai Chung west quay and basin head)",
+};
+
+const HK_BLUE: CraneLivery = {
+  key: "hk-blue",
+  legs: "#4c6570",
+  boom: "#4c6570",
+  frame: "#4c6570",
+  stripe: "#e9e9e4",
+  house: "#e9e9e4",
+  source: "Esri imagery median #364850 (blue-grey cranes, Kwai Chung west quay north), brightened as above",
+};
+
 export const CRANE_POLICIES: Partial<Record<LiveSceneId, SceneCranePolicy>> = {
   "shanghai-yangshan": {
     sts: true,
@@ -412,7 +457,93 @@ export const CRANE_POLICIES: Partial<Record<LiveSceneId, SceneCranePolicy>> = {
   // crane; Glebe Island and White Bay no longer work container ships.
   "sydney-harbour": { sts: false, defaultSize: "medium", terminals: [] },
   "rotterdam-port": { sts: true, defaultSize: "large", terminals: [] },
-  "hong-kong-port": { sts: true, defaultSize: "large", terminals: [] },
+  // Quay boxes (osm: null) around each imagery-read crane row; the box order decides the corners.
+  "hong-kong-port": {
+    sts: true,
+    defaultSize: "large",
+    terminals: [
+      {
+        key: "kc-nw",
+        name: "Kwai Chung west quay, north (blue cranes)",
+        osm: null,
+        ring: [[114.12176, 22.34085], [114.12263, 22.33828], [114.12383, 22.33863], [114.12296, 22.34121]],
+        size: "large",
+        livery: HK_BLUE,
+      },
+      {
+        key: "kc-basin-head",
+        name: "Kwai Chung basin head (light cranes)",
+        osm: null,
+        ring: [[114.12810, 22.33950], [114.12892, 22.33706], [114.13013, 22.33741], [114.12930, 22.33986]],
+        size: "large",
+        livery: HK_LIGHT,
+      },
+      {
+        key: "kc-basin-n",
+        name: "Kwai Chung basin, north side (dark cranes)",
+        osm: null,
+        ring: [[114.12473, 22.33787], [114.12895, 22.33912], [114.12856, 22.34024], [114.12435, 22.33899]],
+        size: "large",
+        livery: HK_DARK,
+      },
+      {
+        key: "kc-basin-s",
+        name: "Kwai Chung basin, south side (dark cranes)",
+        osm: null,
+        ring: [[114.12943, 22.33768], [114.12442, 22.33622], [114.12480, 22.33510], [114.12980, 22.33656]],
+        size: "large",
+        livery: HK_DARK,
+      },
+      {
+        key: "kc-west",
+        name: "Kwai Chung west quay (light cranes)",
+        osm: null,
+        ring: [[114.12367, 22.33528], [114.12582, 22.32887], [114.12703, 22.32922], [114.12487, 22.33563]],
+        size: "large",
+        livery: HK_LIGHT,
+      },
+      {
+        key: "kc-mid",
+        name: "Kwai Chung middle quay (dark cranes)",
+        osm: null,
+        ring: [[114.12773, 22.32801], [114.13387, 22.32980], [114.13349, 22.33092], [114.12735, 22.32913]],
+        size: "large",
+        livery: HK_DARK,
+      },
+      {
+        key: "kc-south",
+        name: "Kwai Chung south quay (dark cranes)",
+        osm: null,
+        ring: [[114.13519, 22.32821], [114.12363, 22.32482], [114.12401, 22.32370], [114.13557, 22.32709]],
+        size: "large",
+        livery: HK_DARK,
+      },
+      {
+        key: "ct9-s",
+        name: "Container Terminal 9, south face (red cranes)",
+        osm: null,
+        ring: [[114.11610, 22.32825], [114.11767, 22.33000], [114.11670, 22.33076], [114.11513, 22.32900]],
+        size: "large",
+        livery: HK_RED,
+      },
+      {
+        key: "ct9",
+        name: "Container Terminal 9, east quay (red cranes)",
+        osm: null,
+        ring: [[114.11808, 22.33188], [114.11528, 22.34014], [114.11408, 22.33979], [114.11688, 22.33153]],
+        size: "large",
+        livery: HK_RED,
+      },
+      {
+        key: "ct9-n",
+        name: "Container Terminal 9, east quay north end (dark crane)",
+        osm: null,
+        ring: [[114.11519, 22.34041], [114.11502, 22.34093], [114.11381, 22.34057], [114.11399, 22.34006]],
+        size: "large",
+        livery: HK_DARK,
+      },
+    ],
+  },
 };
 
 export const DEFAULT_CRANE_POLICY: SceneCranePolicy = { sts: true, defaultSize: "large", terminals: [] };
