@@ -75,3 +75,65 @@ export const parkingCacheKey = (authority: "merged" | "board", board: Gateboard 
 
 /** Wide-body class from the airframe type the board reports (narrow-body otherwise). */
 export const isHeavyAircraft = (type: string): boolean => /^(B7[4678]|A3[3458])/.test(type.trim().toUpperCase());
+
+function normKey(v: string | null | undefined): string {
+  return String(v ?? "").replace(/[\s-]+/g, "").toUpperCase();
+}
+
+export interface AviationHudFlight {
+  onGround: boolean;
+  callsign?: string | null;
+  registration?: string | null;
+}
+
+export interface AviationHudCounts {
+  total: number;
+  airborne: number;
+  onGround: number;
+  dockedCount: number;
+  adsbGroundOnlyCount: number;
+}
+
+/**
+ * Reconciles live ADS-B aircraft in view with live gateboard-docked aircraft so the HUD
+ * KPI card ("Aircraft / Airborne / On ground & parked") never contradicts the apron count
+ * and never double-counts an aircraft transmitting ADS-B from its docked gate.
+ */
+export function computeAviationHudCounts(
+  flights: readonly AviationHudFlight[],
+  docked: readonly GateboardAircraft[],
+): AviationHudCounts {
+  const dockedIds = new Set<string>();
+  const dockedRegs = new Set<string>();
+  for (const d of docked) {
+    const id = normKey(d.ident);
+    const iata = normKey(d.iata);
+    const reg = normKey(d.registration);
+    if (id) dockedIds.add(id);
+    if (iata) dockedIds.add(iata);
+    if (reg) dockedRegs.add(reg);
+  }
+
+  let airborne = 0;
+  let adsbGroundOnlyCount = 0;
+  for (const f of flights) {
+    if (!f.onGround) {
+      airborne++;
+      continue;
+    }
+    const cs = normKey(f.callsign);
+    const reg = normKey(f.registration);
+    if ((cs && dockedIds.has(cs)) || (reg && dockedRegs.has(reg))) continue;
+    adsbGroundOnlyCount++;
+  }
+
+  const dockedCount = docked.length;
+  const onGround = dockedCount + adsbGroundOnlyCount;
+  return {
+    total: airborne + onGround,
+    airborne,
+    onGround,
+    dockedCount,
+    adsbGroundOnlyCount,
+  };
+}

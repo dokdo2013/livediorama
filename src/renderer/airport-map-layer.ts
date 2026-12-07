@@ -1828,6 +1828,23 @@ export class AirportMapLayer {
     return this.parkedStands.flatMap((s) => s.aircraft ? [s.aircraft] : []);
   }
 
+  /** Docked gateboard stands with world positions for the collection drawer & focus jump. */
+  dockedStands(): Array<{ id: string; gateRef?: string; aircraft: GateboardAircraft; x: number; y: number }> {
+    const out: Array<{ id: string; gateRef?: string; aircraft: GateboardAircraft; x: number; y: number }> = [];
+    for (const s of this.parkedStands) {
+      if (!s.aircraft) continue;
+      const gate = s.gateRef ?? s.aircraft.gate;
+      out.push({
+        id: `docked:${s.aircraft.ident}:${gate}`,
+        gateRef: s.gateRef,
+        aircraft: s.aircraft,
+        x: s.x,
+        y: s.y,
+      });
+    }
+    return out;
+  }
+
   /** Aircraft parked at the gates as real 3D models (screen space, call after the static layer). */
   /**
    * Animated apron GSE vehicles. Painted with the parked aircraft, before the baked building layer,
