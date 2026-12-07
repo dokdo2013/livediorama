@@ -1495,16 +1495,23 @@ export class HarborMapLayer {
       }
     }
 
-    // 9b'. Night: pools under the yard high masts of the generated yards
+    // 9b'. Night: pools under the yard high masts of the generated yards. The mast is 32 m tall and
+    // its floodlight washes about 80 m of ground, so the pool keeps r = 82 m. A flat, wide falloff
+    // turned the yard into an even beige carpet in review; a bright core and a quick falloff leave
+    // dark gaps between lamps so each mast reads as its own pool (Busan North Port night review).
     if (palette.night > 0.3 && this.yardMasts.length > 0) {
       const r = 82;
-      const color = `rgba(255, 214, 150, ${0.34 * palette.night})`;
+      // One pool per mast (seeds inside an existing pool add none, see yardMasts), so overlapping
+      // pools are not what made the quay look like a string of blobs: brightness was.
+      const core = `rgba(255, 214, 150, ${0.32 * palette.night})`;
+      const shoulder = `rgba(255, 214, 150, ${0.13 * palette.night})`;
       for (const m of this.yardMasts) {
         const c = camera.worldToScreen(m[0], m[1]);
         const reach = r * camera.zoom + 20;
         if (c.sx < -reach || c.sx > camera.viewportW + reach || c.sy < -reach || c.sy > camera.viewportH + reach) continue;
         const g = ctx.createRadialGradient(m[0], m[1], 4, m[0], m[1], r);
-        g.addColorStop(0, color);
+        g.addColorStop(0, core);
+        g.addColorStop(0.5, shoulder);
         g.addColorStop(1, "rgba(255, 214, 150, 0)");
         ctx.fillStyle = g;
         ctx.beginPath();
