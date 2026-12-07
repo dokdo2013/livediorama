@@ -53,6 +53,10 @@ export interface HarborLandmark {
    * at `topM` above the ground so it reads above the model instead of through it.
    */
   labelOver?: { readonly ids: readonly string[]; readonly topM: number };
+  /** At night the model's glass glows from lit interiors (buildings), on top of `nightColors`. */
+  lit?: boolean;
+  /** Largest sprite edge in pixels for a long building (default: the shared baker's 1024). */
+  maxPx?: number;
 }
 
 export interface LayoutPt {
@@ -186,7 +190,63 @@ function erasmusStays(): Array<{ top: ModelPt; deck: ModelPt; plane: 1 | -1 }> {
   return out;
 }
 
+// ---------------------------------------------------------------------------------------------
+// Busan Port International Passenger Terminal (부산항 국제여객터미널, 2015). OSM way 368597686 (footprint,
+// 284 x 80 m on bearing 37 deg, level=-1,5); press at completion: 1 basement + 5 storeys, 93,000 m2,
+// "a whale swimming and the dynamism of waves". Silver wave roof with a 46 m louvred prow at the
+// north-east end, about 29-30 m over the middle and the south-west end (heights scaled from Commons
+// photographs). tools/models/busan_passenger_terminal.py, docs/fidelity/busan-north-port.md.
+
+export const BUSAN_PASSENGER_TERMINAL = {
+  osm: "w368597686",
+  /** Mapped building name the model replaces (scene map data). */
+  name: "Busan Port International Passenger Terminal",
+  prowM: 46,
+  lengthM: 283,
+  /** OSM way 368597686 (lon, lat), way order, closing node dropped. */
+  footprint: [
+    [129.0496174, 35.1186912], [129.0496464, 35.1187042], [129.0496837, 35.1186926],
+    [129.0499272, 35.1184592], [129.0501212, 35.1182886], [129.0501755, 35.118202],
+    [129.0497811, 35.1177602], [129.0496921, 35.1176604], [129.0485049, 35.1163302],
+    [129.0484411, 35.1162951], [129.0483687, 35.1163091], [129.0481685, 35.1164933],
+    [129.0479065, 35.1167295], [129.0478823, 35.1167673], [129.0478577, 35.1168233],
+    [129.0482172, 35.1172176], [129.0491528, 35.1181928],
+  ] as ReadonlyArray<readonly [number, number]>,
+} as const;
+
+/** Sun-shadow strokes: the roof line (model +X toward the north-east end) at full and half height, both halves of the width. */
+function bptShadows(): Array<{ pts: ModelPt[]; w: number }> {
+  const roof: Array<[number, number]> = [
+    [133, 27.6], [113, 45], [100, 43], [80, 38], [50, 33], [20, 30], [-20, 29], [-80, 29.2], [-130, 29.5],
+  ];
+  const out: Array<{ pts: ModelPt[]; w: number }> = [];
+  for (const y of [20, -20]) {
+    for (const k of [1, 0.5]) out.push({ pts: roof.map(([x, z]) => [x, y, z * k] as ModelPt), w: 40 });
+  }
+  return out;
+}
+
 export const HARBOR_LANDMARKS: Readonly<Record<string, readonly HarborLandmark[]>> = {
+  "busan-north-port": [
+    {
+      id: "bpt-intl-passenger-terminal",
+      origin: [129.049029, 35.1174991],
+      bearingDeg: 37,
+      pieces: [{ model: "landmark-busan-passenger-terminal", split: false, u: 0 }],
+      replaces: [BUSAN_PASSENGER_TERMINAL.name],
+      labelOver: { ids: ["intl-passenger-terminal"], topM: BUSAN_PASSENGER_TERMINAL.prowM + 8 },
+      // White skin and silver roof stay pale under the quay floodlights; the glass glows from the
+      // lit halls (no night photograph was found, so the lighting is an assumption).
+      lit: true,
+      maxPx: 2048,
+      nightColors: { skin: "#cfd4da", roof: "#a9b0b7", fin: "#dde2e8", louvre: "#b3bbc2" },
+      shadows: bptShadows(),
+      glows: [
+        { at: [10, 40, 14], r: 110, rgb: "255, 214, 160", alpha: 0.12 },
+        { at: [-40, -40, 18], r: 110, rgb: "255, 214, 160", alpha: 0.1 },
+      ],
+    },
+  ],
   "sydney-harbour": [
     {
       id: "syd-harbour-bridge",

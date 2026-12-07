@@ -16,7 +16,7 @@ const mapOf = (id: string) => {
 };
 
 describe("baked harbor landmarks lift their own place names", () => {
-  it.each(["sydney-harbour", "rotterdam-port"])("%s: every landmark that covers a mapped name lifts it", (id) => {
+  it.each(["sydney-harbour", "rotterdam-port", "busan-north-port"])("%s: every landmark that covers a mapped name lifts it", (id) => {
     const names = new Set(mapOf(id).landmarks.map((l) => l.id));
     for (const lm of landmarksOf(id)) {
       if (lm.labelOver) {

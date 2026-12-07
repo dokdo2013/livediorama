@@ -3,6 +3,7 @@ import { describe, expect, it } from "vitest";
 import { LocalProjection, distanceMeters } from "../src/core/projection";
 import { pointInPolygon } from "../src/renderer/diorama/geometry";
 import {
+  BUSAN_PASSENGER_TERMINAL,
   ERASMUS,
   HARBOR_LANDMARKS,
   SYDNEY_BRIDGE,
@@ -16,7 +17,7 @@ import { HarborMapLayer } from "../src/renderer/map-layer";
 import { parseLdm } from "../src/renderer/models/ldm";
 import { operatorLivery } from "../src/renderer/vessel-liveries";
 import { shipModel } from "../src/renderer/vessel-sprites";
-import { ROTTERDAM_PORT_SCENE, SYDNEY_HARBOUR_SCENE } from "../src/scenes/registry";
+import { BUSAN_NORTH_PORT_SCENE, ROTTERDAM_PORT_SCENE, SYDNEY_HARBOUR_SCENE } from "../src/scenes/registry";
 import type { OsmMapData } from "../src/types/diorama";
 
 const loadModel = (name: string) => {
@@ -97,6 +98,73 @@ describe("harbour landmark models", () => {
     expect(upper.min[2]).toBeCloseTo(ERASMUS.deckM, 0);
     const lower = loadModel("landmark-rtm-erasmus-pylon-lower").model;
     expect(lower.max[2]).toBeLessThanOrEqual(ERASMUS.deckM + 0.01);
+  });
+});
+
+describe("Busan Port International Passenger Terminal", () => {
+  const projection = new LocalProjection(BUSAN_NORTH_PORT_SCENE.bbox);
+  const def = HARBOR_LANDMARKS["busan-north-port"].find((l) => l.id === "bpt-intl-passenger-terminal")!;
+  const placed = placeLandmark(def, projection);
+  const ring = BUSAN_PASSENGER_TERMINAL.footprint.map(([lon, lat]) => {
+    const p = projection.lonLatToWorld(lon, lat);
+    return [p.x, p.y] as [number, number];
+  });
+  const { model, size } = loadModel("landmark-busan-passenger-terminal");
+  /** Every vertex of the model in model axes (metres). */
+  const points = (): Array<[number, number, number]> => {
+    const v = new DataView(model.vertices.buffer, model.vertices.byteOffset, model.vertices.byteLength);
+    const out: Array<[number, number, number]> = [];
+    for (let i = 0; i < model.vertexCount; i++) {
+      const q = [0, 1, 2].map((k) => v.getInt16(i * 10 + k * 2, true));
+      out.push(
+        [0, 1, 2].map(
+          (k) => model.min[k] + ((q[k] + 32767) / 65534) * Math.max(model.max[k] - model.min[k], 1e-6)
+        ) as [number, number, number]
+      );
+    }
+    return out;
+  };
+
+  it("bakes a 46 m prow over the 283 m mapped length, under 70 KB", () => {
+    expect(size).toBeLessThan(70 * 1024);
+    expect(model.max[2]).toBeGreaterThan(44);
+    expect(model.max[2]).toBeLessThan(47);
+    expect(model.max[0] - model.min[0]).toBeGreaterThan(278);
+    expect(model.max[0] - model.min[0]).toBeLessThan(BUSAN_PASSENGER_TERMINAL.lengthM + 2);
+    expect(model.slots.find((s) => s.name === "glass")!.kind).toBe("glass");
+    expect(model.slots.map((s) => s.name)).toEqual(expect.arrayContaining(["skin", "roof", "glass", "louvre", "sign"]));
+  });
+
+  it("stands on the quay with every vertex inside OSM way 368597686", () => {
+    expect(Math.abs(model.min[2])).toBeLessThan(0.01);
+    const pts = points();
+    expect(pts.length).toBe(model.vertexCount);
+    for (const [x, y, z] of pts) {
+      expect(z).toBeGreaterThanOrEqual(-0.01);
+      const g = landmarkPoint(placed, [x, y, z]);
+      expect(pointInPolygon(g.x, g.y, ring), `${x.toFixed(1)}, ${y.toFixed(1)}`).toBe(true);
+    }
+  });
+
+  it("uses the mapped outline of the scene's own building", () => {
+    const map = JSON.parse(fs.readFileSync("public/scenes/busan-north-port/data/map-osm.json", "utf8")) as OsmMapData;
+    const b = map.layers.buildings!.find((x) => x.name === BUSAN_PASSENGER_TERMINAL.name)!;
+    expect(b).toBeTruthy();
+    // The scene map keeps 5 decimals; every scene vertex is within 2 m of an OSM vertex.
+    for (const [lon, lat] of b.pts) {
+      const d = Math.min(...BUSAN_PASSENGER_TERMINAL.footprint.map(([a, c]) => distanceMeters(lon, lat, a, c)));
+      expect(d).toBeLessThan(2);
+    }
+  });
+
+  it("replaces the flat mapped block and lifts the terminal's name above the prow", () => {
+    const map = JSON.parse(fs.readFileSync("public/scenes/busan-north-port/data/map-osm.json", "utf8")) as OsmMapData;
+    const layer = new HarborMapLayer(map, projection, BUSAN_NORTH_PORT_SCENE);
+    expect(layer.harborLandmarks.map((p) => p.def.id)).toContain("bpt-intl-passenger-terminal");
+    expect(layer.buildingPrisms.some((p) => p.name === BUSAN_PASSENGER_TERMINAL.name)).toBe(false);
+    expect(def.labelOver!.ids).toContain("intl-passenger-terminal");
+    expect(def.labelOver!.topM).toBeGreaterThan(model.max[2]);
+    expect(def.lit).toBe(true);
   });
 });
 

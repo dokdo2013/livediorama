@@ -40,6 +40,78 @@
 - Final pass: day 7-7.5 (house, close, 90, 180, wide), night 5.5-6. No regressions of the order fixes.
 - Remaining: at night the pylon is flat (the baker's light slots are not face-shaded at night) and about 3x brighter than the scene's near-black night deck; the far leg under the deck ends as a short tab above the footing in the house view; night footing tops read slightly violet; a 1 px line at the deck underside at the closest zoom; stay shadows on the water look busy at 90/180 deg. These are self-review scores, not the ledger's final after-score.
 
+# Busan North Port: International Passenger Terminal model (부산항 국제여객터미널), 2026-12-07
+
+The 2026-12-07 operational review (ferry close-up 4/10) found the terminal drawn as a flat beige
+extrusion of its OSM outline: "the real one is a long curved glass building with a sweeping wave
+roof, and it's the landmark this shot exists for".
+
+## Evidence
+
+- OSM [way 368597686](https://www.openstreetmap.org/way/368597686), read from
+  `api.openstreetmap.org/api/0.6/map.json` on 2026-12-07: `building=yes`, `amenity=ferry_terminal`,
+  `name:en=Busan Port International Passenger Terminal`, `level=-1,5`, `layer=1`; no `height` or `roof:*`
+  tags. In the scene's axes (bearing 37 deg) the outline is 283 x 80 m. The scene map holds the same ring
+  rounded to 5 decimals.
+- Press at completion: [Newsis 2015-01-16](https://www.newsis.com/view/?id=NISX20150116_0013418399)
+  (total floor area about 93,000 m2, terminal building 78,802 m2),
+  [Ajunews 2015-08-24](https://www.ajunews.com/view/20150824125518937) (5-storey terminal building, gangway
+  8,669 m2) and other reports of the opening: 1 basement + 5 storeys above ground, "고래의 힘찬 유영과 파도의
+  역동성" (a whale swimming and the dynamism of waves) as the form. No published height was found.
+- Photographs: Wikimedia Commons
+  [Category:Busan International Passenger Terminal](https://commons.wikimedia.org/wiki/Category:Busan_International_Passenger_Terminal),
+  mainly [Busan Port International Passenger Terminal 2.jpg](https://commons.wikimedia.org/wiki/File:Busan_Port_International_Passenger_Terminal_2.jpg)
+  (land side, head-on), [... in 2018.jpg](https://commons.wikimedia.org/wiki/File:Busan_Port_International_Passenger_Terminal_in_2018.jpg)
+  (land side, whole building), [Busan International Passenger Terminal 100.JPG](https://commons.wikimedia.org/wiki/File:Busan_International_Passenger_Terminal_100.JPG)
+  (south-west end), [Busan International Passenger Terminal.jpg](https://commons.wikimedia.org/wiki/File:Busan_International_Passenger_Terminal.jpg)
+  and [... 101.JPG](https://commons.wikimedia.org/wiki/File:Busan_International_Passenger_Terminal_101.JPG)
+  (sea side), [New Busan International Passenger Terminal.JPG](https://commons.wikimedia.org/wiki/File:New_Busan_International_Passenger_Terminal.JPG)
+  (from the sea). Read by an image-reading reviewer (read-only). No night photograph was found.
+
+## Model (`tools/models/busan_passenger_terminal.py` -> `landmark-busan-passenger-terminal.ldm`)
+
+- 2,106 triangles, 62.5 KB (64,012 bytes), 282.8 x 79.3 x 45.4 m. Every vertex is inside the OSM ring
+  (at least 0.55 m in) and the model stands on z = 0; `tests/harbor-landmarks.test.ts` checks both by
+  decoding all vertices.
+- Positions are fractions f of the length from the north-east end. Roof: silver metal (#BCC2C7) with a
+  white fascia; 46 m at the prow tip (f 0.10), a concave fall to about 29.5 m at f 0.5 and nearly level
+  (29-30 m) to the south-west, rolling over the south-west end down to 22 m; the north-east third falls
+  up to 4 m toward the sea. The prow is a forward-leaning louvre face (#9AA3AA, white lines) from the
+  27.6 m low north-east block (f 0-0.12) up to the tip; nothing overhangs the outline.
+- Land side: white "barcode" fins over dark glass (#2F4D57) at f 0.02-0.30, a lens-shaped teal glass wall
+  (#4D7C86) from a point at f 0.30 to a rounded end at f 0.80 (top about 24 m), a white band sweeping up
+  from the drop-off deck toward the south-west with ground-floor glass below it, blue name lettering
+  (#1F50A8) at f 0.35-0.45 and the slogan at f 0.82-0.97. South-west end: a three-storey glass box,
+  white canopy slab, clerestory glass. Sea side: ground glass, an upper glass band under the roof edge
+  with a white tongue at f 0.58-0.74, the white name panel with strip windows and the name at
+  f 0.25-0.47, a white ribbon from the quay at f 0.55 to the south-west end and open parking floors at
+  f 0.75-1.0.
+- Estimates (about +-20 %): every height is scaled from the photographs against the 283 m mapped length
+  (the prow about 1.5x the trough, the low block about 0.6x the prow); facade positions are +-0.05 L.
+  The quay canopy, the orange boarding wing and the boarding bridges are separate mapped buildings and
+  are not part of this model.
+
+## Runtime
+
+- `HARBOR_LANDMARKS["busan-north-port"]` (`src/renderer/diorama/harbor-landmarks.ts`), origin
+  129.049029, 35.1174991 (centre of the outline's extent in model axes), bearing 37 deg. It replaces the
+  mapped block by name, lifts the "Int'l Passenger Terminal" label to 54 m, casts roof-line sun-shadow
+  strokes and is baked into the static overhead layer like the other harbour landmarks (no per-frame
+  geometry). New optional fields: `lit` (glass glows at night, as the Elbphilharmonie) and `maxPx: 2048`
+  so the 283 m sprite keeps its facade at close zoom.
+- Night: skin and roof kept pale (`nightColors`), lit glass, two warm glow pools on the long faces. The
+  night appearance is an assumption.
+
+## Orthographic review (Blender, slot materials, 7 views; image-reading reviewer against the photos)
+
+- v1 (first pass) gave the roof the wrong profile; v2 6/10; v3 6/10; v4 7/10; v5 6/10 (a fresh reviewer
+  run on the final mesh; v4 to v5 only moved the prow lean, the barcode start, the signs and the sea-side
+  upper band, so the spread is reviewer variance).
+- Remaining (v5): the sea face north-east of the name panel reads as white wall with strips, where the
+  photos show a large glazed lens; the two white sweeps on the sea side meet at an angle instead of a
+  smooth U; the sea-side white tongue is shorter than the photos; the glass is darker than the sky-lit
+  glass in the photos; the slogan is a single blue bar (real: navy with an orange middle).
+
 # Busan North Port: official berth schedules, 2026-12-07
 
 ## Sources (public pages, no login, parsed in `functions/api/_berths_north.js`)
