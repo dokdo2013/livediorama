@@ -187,6 +187,46 @@ const YARD_MAST_M = 32;
 /** The baked terrain overlay covers the scene bbox grown by this fraction per side (scripts/bake_terrain.py). */
 export const TERRAIN_MARGIN_FRAC = 0.2;
 
+/**
+ * Facade tone for a building whose wall has no mapped colour. Deriving it from the roof alone moved
+ * nothing on screen: the regional roof tints are two colours and only cover part of the buildings, so
+ * most walls stayed the same tan (2026-12-07 Busan review of PR #134, "the buildings look the same").
+ * The wall gets its own texture instead: a per-building value shift around the roof tone, so concrete,
+ * render, tile and brick read as different materials under one light.
+ */
+function shadeWallFrom(roof: string, cx: number, cy: number, night: number): string {
+  const v = hash01(cx * 2.7, cy * 3.9);
+  // 0.66-0.96 of the roof tone by day: enough spread to separate neighbours without going dark.
+  const mix = night > 0.5 ? 0.48 + v * 0.3 : 0.6 + v * 0.4;
+  const base = shade(roof, mix);
+  // A quarter of the walls take a warm or cool cast, which is what actually breaks a tan skyline
+  // (Korean port cities are concrete grey, brick, and painted render side by side). The average is
+  // kept warm: an even cool shift made the facades fight the cream ground and the light ones lost
+  // contrast against it (2026-12-07 Busan review of this change).
+  const cast = hash01(cx * 0.4, cy * 5.1);
+  if (cast < 0.2) return tintTowards(base, "#d3b389", 0.3);
+  if (cast < 0.3) return tintTowards(base, "#8fa2b6", 0.16);
+  if (cast < 0.36) return tintTowards(base, "#efe6d6", 0.24);
+  return base;
+}
+
+function tintTowards(hex: string, toward: string, k: number): string {
+  const a = rgbOf(hex);
+  const b = rgbOf(toward);
+  const r = Math.round(a[0] + (b[0] - a[0]) * k);
+  const g = Math.round(a[1] + (b[1] - a[1]) * k);
+  const bl = Math.round(a[2] + (b[2] - a[2]) * k);
+  return `rgb(${r}, ${g}, ${bl})`;
+}
+
+function rgbOf(hex: string): [number, number, number] {
+  const h = hex.replace("#", "");
+  const full = h.length === 3 ? h.split("").map((c) => c + c).join("") : h;
+  return [parseInt(full.slice(0, 2), 16), parseInt(full.slice(2, 4), 16), parseInt(full.slice(4, 6), 16)];
+}
+
+
+
 export class HarborMapLayer {
   readonly projection: LocalProjection;
   readonly landmarks: ProjectedLandmark[];
@@ -1695,11 +1735,15 @@ export class HarborMapLayer {
           : p.roofColour
             ? mappedTone(p.roofColour, palette.night)
             : regionalRoofColor(this.region, p, palette.building, palette.night);
+        // Every wall used to be the single `palette.buildingShadow` tone unless OSM carried a facade
+        // colour (35 of 562 Busan buildings do), so the whole skyline read as identical tan boxes
+        // (2026-12-07 Busan North Port review). A wall is derived from its own roof tone instead, so
+        // buildings differ as their roofs do, and mapped facades still win.
         const wall = isStack
           ? shade(top, 0.72)
           : p.wallColour
             ? mappedTone(shade(p.wallColour, 0.86), palette.night)
-            : palette.buildingShadow;
+            : shadeWallFrom(top, p.cx, p.cy, palette.night);
         const h = p.h * hs;
         const ox = up.ux * h;
         const oy = up.uy * h;
