@@ -188,6 +188,8 @@ export const en = {
   busClassPremium: "Premium Gold",
   busClassHonors: "Honors (28-seat)",
   busClassGeneral: "Standard Express",
+  busClassCity: "City bus",
+  busClassCoach: "Highway coach",
   statusBoarding: "Boarding / Dwell",
   statusApproaching: "Approaching",
   statusRunning: "In Service",

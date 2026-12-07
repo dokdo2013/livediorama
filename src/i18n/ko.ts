@@ -190,6 +190,8 @@ export const ko: Record<MessageKey, string> = {
   busClassPremium: "프리미엄 골드",
   busClassHonors: "우등고속",
   busClassGeneral: "일반고속",
+  busClassCity: "시내버스",
+  busClassCoach: "고속버스",
   statusBoarding: "승하차 정차 중",
   statusApproaching: "진입 중",
   statusRunning: "정상 운행 중",

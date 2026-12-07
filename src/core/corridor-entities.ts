@@ -23,7 +23,7 @@ export interface CorridorVehicleSeed {
   operatorKo?: string;
   routeName?: string;
   routeNameKo?: string;
-  busClass?: "premium" | "honors" | "general";
+  busClass?: "premium" | "honors" | "general" | "city" | "coach";
   bay?: string;
   bayKo?: string;
   destination?: string;
