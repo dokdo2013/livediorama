@@ -2813,9 +2813,12 @@ export class LiveDioramaApp {
           append: true,
           labelsOnly: true,
           // A below-ground train is an x-ray under the city, so its chip belongs to the levels
-          // view. Drawing it here (with no `only` filter) floated "Boarding" chips over buildings
-          // for trains that are not visible on the surface at all.
-          only: (v) => pulled || !isBelow(v) || v.id === this.selectedId || v.id === this.hoveredId,
+          // view. A surface vehicle hidden behind a wall or a roof is not visible either, so its
+          // chip would point at a building; both are dropped unless it is the selected one.
+          only: (v) =>
+            v.id === this.selectedId ||
+            v.id === this.hoveredId ||
+            (pulled ? true : !isBelow(v) && !urban.labelHiddenByBuildings(this.camera, v.x, v.y)),
           avoid: urban.lastLandmarkLabelRects,
           // Labels are canvas pixels in CSS units, so the HUD rects are used as-is and a
           // chip is nudged out from behind the side panels and the bottom bar.

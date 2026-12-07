@@ -876,12 +876,21 @@ export class UrbanMapLayer {
    * space; a building is only considered when it is nearer to the viewer than the point and tall
    * enough to reach its screen line.
    */
-  occludedByBuilding(camera: DioramaCamera, wx: number, wy: number, wz = 2): boolean {
+  occludedByBuilding(
+    camera: DioramaCamera,
+    wx: number,
+    wy: number,
+    wz = 2,
+    includeRoofed = false
+  ): boolean {
     const target = camera.worldToScreen(wx, wy, wz);
     const depth = camera.depthOf(wx, wy);
     const up = camera.upVector();
     for (const b of this.buildings) {
-      if (b.overTrack || b.canopy) continue;
+      // Over-track halls are painted after the trains on purpose, so they never hide a body. They
+      // do hide it for labelling purposes: a chip over a hall roof would point at nothing.
+      if (b.canopy) continue;
+      if (b.overTrack && !includeRoofed) continue;
       if (b.height < 6) continue;
       // Only a building nearer to the viewer than the point can stand in front of it.
       if (camera.depthOf(b.cx, b.cy) <= depth) continue;
@@ -918,6 +927,18 @@ export class UrbanMapLayer {
    */
   hiddenByBuildings(camera: DioramaCamera, wx: number, wy: number): boolean {
     return this.underBuilding(wx, wy) || this.occludedByBuilding(camera, wx, wy);
+  }
+
+  /**
+   * True when the vehicle's chip would point at a wall or a roof instead of a visible vehicle.
+   *
+   * A vehicle hidden behind a building is still drawn in the early pass, so its body is covered;
+   * its chip, however, is painted last and would float over the roof that hides it. Over-track
+   * halls count here as well: they are painted after the trains, so a train under a shed roof is
+   * not visible either.
+   */
+  labelHiddenByBuildings(camera: DioramaCamera, wx: number, wy: number): boolean {
+    return this.underBuilding(wx, wy) || this.occludedByBuilding(camera, wx, wy, 2, true);
   }
 
   /** What map feature (platform, bus stop, building) is under a screen point. */

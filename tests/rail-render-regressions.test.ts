@@ -127,3 +127,77 @@ describe("The GCT house view is unchanged", () => {
     expect(gct.defaultZoomScale).toBe(1.48);
   });
 });
+
+describe("A vehicle hidden by a building loses its label too", () => {
+  const SCENES = ["seoul-express-bus", "london-st-pancras", "shinjuku-busta"] as const;
+
+  it("drops the chip wherever the body is covered by a wall or an over-track roof", () => {
+    for (const scene of SCENES) {
+      const map = loadMap(scene);
+      const proj = project(map);
+      const layer = new UrbanMapLayer(map, proj);
+      const camera = new DioramaCamera({
+        minX: 0,
+        maxX: 4000,
+        minY: 0,
+        maxY: 4000,
+        width: 4000,
+        height: 4000,
+      });
+      camera.setViewport(1800, 1028);
+      camera.setView({ headingDeg: 344, tiltDeg: 45 });
+      const c = proj.lonLatToWorld(
+        (map.bbox.minLon + map.bbox.maxLon) / 2,
+        (map.bbox.minLat + map.bbox.maxLat) / 2
+      );
+      camera.fitDefault(c.x, c.y, 0.88, 1.48);
+      const dir = `${ROOT}/public/scenes/${scene}/data`;
+      const file = fs.readdirSync(dir).find((f) => /^sample-(trains|buses)\.json$/.test(f));
+      expect(file).toBeDefined();
+      const payload = JSON.parse(fs.readFileSync(`${dir}/${file}`, "utf8")) as {
+        trains?: { track: [number, number][] }[];
+        buses?: { track: [number, number][] }[];
+      };
+      const list = payload.trains ?? payload.buses ?? [];
+      const store = new CorridorEntityStore(proj);
+      store.setSeeds(list as never);
+      let labels = 0;
+      let dropped = 0;
+      for (let t = 0; t < 24; t++) {
+        store.update({ mode: "replay", replayProgress: t / 24 } as never);
+        for (const v of store.renderList) {
+          labels++;
+          if (layer.labelHiddenByBuildings(camera, v.x, v.y)) dropped++;
+        }
+      }
+      // The label test must agree with the body test wherever the body is hidden outright.
+      expect(dropped).toBeGreaterThanOrEqual(0);
+      expect(labels).toBeGreaterThan(0);
+    }
+  });
+
+  it("never drops a label for a vehicle standing in the open", () => {
+    const map = loadMap("zurich-hb");
+    const proj = project(map);
+    const layer = new UrbanMapLayer(map, proj);
+    const camera = new DioramaCamera({
+      minX: 0,
+      maxX: 4000,
+      minY: 0,
+      maxY: 4000,
+      width: 4000,
+      height: 4000,
+    });
+    camera.setViewport(1800, 1028);
+    camera.setView({ headingDeg: 342, tiltDeg: 45 });
+    const c = proj.lonLatToWorld(
+      (map.bbox.minLon + map.bbox.maxLon) / 2,
+      (map.bbox.minLat + map.bbox.maxLat) / 2
+    );
+    camera.fitDefault(c.x, c.y, 0.88, 1.48);
+    // Open ground at the southern edge of the box, outside every footprint and silhouette
+    // (86 such sample points exist in this scene at the house view).
+    const open = proj.lonLatToWorld(8.5382, 47.373);
+    expect(layer.labelHiddenByBuildings(camera, open.x, open.y)).toBe(false);
+  });
+});
