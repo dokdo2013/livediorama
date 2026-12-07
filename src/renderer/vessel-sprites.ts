@@ -279,7 +279,9 @@ export interface PlacedVesselLabel extends PlacedLabel {
 export function placeVesselLabels(
   candidates: readonly VesselLabelCandidate[],
   paddingPx = 3,
-  avoid: ReadonlyArray<{ x1: number; y1: number; x2: number; y2: number; id?: string }> = []
+  avoid: ReadonlyArray<{ x1: number; y1: number; x2: number; y2: number; id?: string }> = [],
+  /** Kept clear when a spot allows it (crane booms), given up before a label is dropped. */
+  soft: ReadonlyArray<{ x1: number; y1: number; x2: number; y2: number }> = []
 ): PlacedVesselLabel[] {
   const sorted = [...candidates].sort((a, b) => b.priority - a.priority || (a.id < b.id ? -1 : a.id > b.id ? 1 : 0));
   const placed: PlacedVesselLabel[] = [];
@@ -287,19 +289,24 @@ export function placeVesselLabels(
   const hits = (x1: number, y1: number, x2: number, y2: number): boolean =>
     placed.some((p) => x1 < p.x2 && x2 > p.x1 && y1 < p.y2 && y2 > p.y1) ||
     avoid.some((p) => p.id !== self && x1 < p.x2 && x2 > p.x1 && y1 < p.y2 && y2 > p.y1);
+  const onSoft = (x1: number, y1: number, x2: number, y2: number): boolean =>
+    soft.some((p) => x1 < p.x2 && x2 > p.x1 && y1 < p.y2 && y2 > p.y1);
   for (const cand of sorted) {
     self = cand.id;
-    for (let i = 0; i < cand.spots.length; i++) {
+    const box = (i: number) => {
       const { px, py } = cand.spots[i];
-      const x1 = px - cand.width / 2 - paddingPx;
-      const y1 = py - cand.height / 2 - paddingPx;
-      const x2 = px + cand.width / 2 + paddingPx;
-      const y2 = py + cand.height / 2 + paddingPx;
-      if (!hits(x1, y1, x2, y2) || (cand.isSelected && i === 0)) {
-        placed.push({ ...cand, px, py, x1, y1, x2, y2 });
-        break;
+      const w = cand.width / 2 + paddingPx;
+      const h = cand.height / 2 + paddingPx;
+      return { px, py, x1: px - w, y1: py - h, x2: px + w, y2: py + h };
+    };
+    let pick = cand.isSelected ? 0 : -1;
+    for (const strict of soft.length ? [true, false] : [false]) {
+      for (let i = 0; pick < 0 && i < cand.spots.length; i++) {
+        const b = box(i);
+        if (!hits(b.x1, b.y1, b.x2, b.y2) && !(strict && onSoft(b.x1, b.y1, b.x2, b.y2))) pick = i;
       }
     }
+    if (pick >= 0) placed.push({ ...cand, ...box(pick) });
   }
   return placed;
 }
@@ -612,7 +619,8 @@ export class VesselRenderer {
     palette: ResolvedMapPalette,
     avoid: ReadonlyArray<{ x1: number; y1: number; x2: number; y2: number }> = [],
     view?: { viewportW: number; viewportH: number },
-    panels: ReadonlyArray<{ x1: number; y1: number; x2: number; y2: number }> = []
+    panels: ReadonlyArray<{ x1: number; y1: number; x2: number; y2: number }> = [],
+    soft: ReadonlyArray<{ x1: number; y1: number; x2: number; y2: number }> = []
   ): void {
     const labelFont = '600 11px "IBM Plex Sans", "IBM Plex Sans KR", sans-serif';
     let pending = this.pendingLabels;
@@ -636,7 +644,7 @@ export class VesselRenderer {
           return { ...c, px: spots[0].px, py: spots[0].py, spots };
         });
     }
-    const placedLabels = placeVesselLabels(pending, 3, [...avoid, ...this.hullRects]);
+    const placedLabels = placeVesselLabels(pending, 3, [...avoid, ...this.hullRects], soft);
     this.pendingLabels = [];
     const night = palette.night > 0.45;
     ctx.save();

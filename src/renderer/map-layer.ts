@@ -1565,6 +1565,8 @@ export class HarborMapLayer {
   private shore: ShoreIndex | null = null;
   /** Screen rectangles of the place-name labels drawn this frame; ship labels keep clear of them. */
   landmarkLabelRects: Array<{ x1: number; y1: number; x2: number; y2: number }> = [];
+  /** Screen boxes of the quay-crane girders and booms drawn this frame (ship labels keep off them). */
+  craneLabelRects: Array<{ x1: number; y1: number; x2: number; y2: number }> = [];
 
   /** The drawn shoreline as a spatial index (built on first use, then reused). */
   get shoreIndex(): ShoreIndex {
@@ -1653,6 +1655,7 @@ export class HarborMapLayer {
     nowSec = 0,
     windKt = 0
   ): void {
+    this.craneLabelRects = [];
     if (camera.zoom <= 0.1 || this.cranes.length === 0) return;
     const hs = Math.round(Math.min(1.7, heightScale(camera.zoom)) * 10) / 10;
     const cranesActive = windKt < 30;
@@ -1725,6 +1728,17 @@ export class HarborMapLayer {
       ctx.moveTo(p.sx, p.sy);
       ctx.lineTo(q.sx, q.sy);
     };
+    // The girder and boom band, where a ship name would be read against steel.
+    let x1 = Infinity, y1 = Infinity, x2 = -Infinity, y2 = -Infinity;
+    for (const a of [BACK, TIP]) {
+      for (const b of [-8, 8]) {
+        for (const z of [H - 4, H + 6]) {
+          const q = P(a, b, z);
+          x1 = Math.min(x1, q.sx); y1 = Math.min(y1, q.sy); x2 = Math.max(x2, q.sx); y2 = Math.max(y2, q.sy);
+        }
+      }
+    }
+    this.craneLabelRects.push({ x1, y1, x2, y2 });
     const { key, colors } = this.craneColors(cr);
     const d = camera.toScreenGround(cr.dx, cr.dy);
     const baked = sharedModelSprites().get(spec.model, {

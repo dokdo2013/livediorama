@@ -3085,7 +3085,8 @@ export class LiveDioramaApp {
           [this.hudTopLeft, this.hudTopRight, this.hudBottomCenter, this.hudBottomRight],
           cam.viewportW,
           cam.viewportH
-        ).map((r) => ({ x1: r.left, y1: r.top, x2: r.right, y2: r.bottom }))
+        ).map((r) => ({ x1: r.left, y1: r.top, x2: r.right, y2: r.bottom })),
+        mapLayer.craneLabelRects
       );
       if (this.inspect) {
         if (nowMs > this.inspectUntilMs) this.inspect = null;
