@@ -8,7 +8,7 @@ import {
   type CorridorVehicleSeed,
   type RenderedCorridorVehicle,
 } from "../core/corridor-entities";
-import { formatUtc9Clock } from "../core/bus-seeds";
+import { busStatusKey, formatUtc9Clock } from "../core/bus-seeds";
 import { AviationEntityStore, type RenderedAircraft } from "../core/aviation-entities";
 import { describeFlightRoute, type FlightRouteRowId } from "../core/flight-route";
 import { NO_PUBLIC_AIS_COVERAGE, OpenWatersAisAdapter } from "../adapters/openwaters-ais";
@@ -213,6 +213,10 @@ export class LiveDioramaApp {
   /** OSM bus corridors from the scene sample, reused as paths for official bus records */
   private busTemplates: CorridorVehicleSeed[] = [];
   private busFeedAnnounced = "";
+  /** The "simulated buses" log line was shown for the current fallback period. */
+  private busSimLogged = false;
+  private busRetryTimer: number | null = null;
+  private busRetryCount = 0;
   private trafficClockSec = performance.now() / 1000;
 
   private selectedId: string | null = null;
@@ -635,6 +639,12 @@ export class LiveDioramaApp {
         this.corridorStore.setLiveCoverage(LIVE_RAIL_COVERAGE[this.scene.id] ?? []);
         this.busTemplates = this.scene.domain === "transit" ? seeds : [];
         this.busFeedAnnounced = "";
+        this.busSimLogged = false;
+        this.busRetryCount = 0;
+        if (this.busRetryTimer != null) {
+          window.clearTimeout(this.busRetryTimer);
+          this.busRetryTimer = null;
+        }
         if (corridorPayload?.recordedAt) {
           this.timeEngine.setRecordedAt(corridorPayload.recordedAt);
         }
@@ -645,7 +655,10 @@ export class LiveDioramaApp {
         if (announce) {
           this.feed.pushSystem("logSceneSwitched", { scene: this.getSceneName() });
         }
-        this.feed.pushSystem(this.scene.domain === "transit" ? "logCorridorReadyBus" : "logCorridorReady", { n: seeds.length });
+        // Scenes with an official bus feed log the simulation only if that feed does not answer (pollLiveBuses).
+        if (!LIVE_BUS_SCENES.has(this.scene.id)) {
+          this.feed.pushSystem(this.scene.domain === "transit" ? "logCorridorReadyBus" : "logCorridorReady", { n: seeds.length });
+        }
       }
     } catch (err) {
       console.error("[LiveDiorama] Scene load error:", err);
@@ -834,8 +847,21 @@ export class LiveDioramaApp {
         this.busFeedAnnounced = "";
         this.renderDynamicHud(true);
       }
+      if (!this.busSimLogged) {
+        this.busSimLogged = true;
+        this.feed.pushSystem("logBusFeedFallback", { n: this.busTemplates.length });
+      }
+      // Until the feed first answers, retry sooner than the 20 s poll (4 s, 8 s, 12 s).
+      if (this.busRetryCount < 3 && this.busRetryTimer == null) {
+        this.busRetryCount += 1;
+        this.busRetryTimer = window.setTimeout(() => {
+          this.busRetryTimer = null;
+          if (token === this.sceneLoadToken && !this.corridorStore.busFeedActive) void this.pollLiveBuses(token);
+        }, 4000 * this.busRetryCount);
+      }
       return;
     }
+    this.busSimLogged = false;
     const live = this.corridorStore.setLiveBuses(data.buses, this.busTemplates, data.provider);
     const timetable = data.buses.length - live;
     this.liveAvailable = live > 0;
@@ -1647,6 +1673,9 @@ export class LiveDioramaApp {
       this.followingId === v.id,
       v.speedKmh,
       v.status,
+      v.anchorMs != null
+        ? busStatusKey({ nowMs: Date.now(), atMs: v.anchorMs, kind: v.anchorKind ?? "departure", boardMs: v.boardMs ?? 0, unloadMs: v.unloadMs ?? 0 })
+        : "",
     ].join("|");
     if (!force && key === this.lastVesselCardRenderKey) return;
     this.lastVesselCardRenderKey = key;
@@ -1673,7 +1702,7 @@ export class LiveDioramaApp {
             { term: t("railCars"), value: `${v.cars ?? 8} ${t("carsUnit")}`, icon: "ruler", mono: true },
             { term: t("vesselDestination"), value: pickLocale(v.nextStation ?? "", v.nextStationKo ?? v.nextStation ?? ""), icon: "destination" },
             { term: t("railPlatform"), value: v.platform ?? "L0", icon: "harbor" },
-            { term: t("vesselStatus"), value: statusText, icon: "live" },
+            { term: t("railStatus"), value: statusText, icon: "live" },
             {
               term: t("provSourceTerm"),
               value:
@@ -1705,6 +1734,19 @@ export class LiveDioramaApp {
       return;
     }
 
+    const busStatusText =
+      v.anchorMs != null
+        ? t(
+            busStatusKey({
+              nowMs: Date.now(),
+              atMs: v.anchorMs,
+              kind: v.anchorKind ?? "departure",
+              boardMs: v.boardMs ?? 0,
+              unloadMs: v.unloadMs ?? 0,
+            })
+          )
+        : statusText;
+
     const classLabel =
       v.busClass === "premium"
         ? t("busClassPremium")
@@ -1734,7 +1776,7 @@ export class LiveDioramaApp {
       });
     }
     if (v.locationKo) busFields.push({ term: t("busLocation"), value: v.locationKo, icon: "track" });
-    busFields.push({ term: t("vesselStatus"), value: statusText, icon: "live" });
+    busFields.push({ term: t("busStatus"), value: busStatusText, icon: "live" });
     busFields.push({ term: t("provSourceTerm"), value: sourceText, icon: "id" });
 
     this.hudBottomRight.appendChild(
@@ -2099,15 +2141,27 @@ export class LiveDioramaApp {
             id: c.id,
             name: pickLocale(c.name, c.nameKo ?? c.name),
             category: "other",
-            categoryLabel: c.lineCode ?? c.operator ?? "",
-            flag: c.platform ?? c.bay ?? "",
+            categoryLabel: c.lineCode ?? pickLocale(c.operator ?? "", c.operatorKo ?? c.operator ?? ""),
+            flag: c.platform ?? pickLocale(c.bay ?? "", c.bayKo ?? c.bay ?? ""),
             lengthM: 0,
             maxSog: c.speedKmh,
             icon: isRail ? "rail" : "bus",
             metaText: [
               c.lineCode ?? pickLocale(c.operator ?? "", c.operatorKo ?? c.operator ?? ""),
-              c.platform ?? c.bay ?? "",
-              c.status === "boarding" ? t("statusBoarding") : `${c.speedKmh} ${t("kmh")}`,
+              c.platform ?? pickLocale(c.bay ?? "", c.bayKo ?? c.bay ?? ""),
+              c.anchorMs != null
+                ? t(
+                    busStatusKey({
+                      nowMs: Date.now(),
+                      atMs: c.anchorMs,
+                      kind: c.anchorKind ?? "departure",
+                      boardMs: c.boardMs ?? 0,
+                      unloadMs: c.unloadMs ?? 0,
+                    })
+                  )
+                : c.status === "boarding"
+                  ? t("statusBoarding")
+                  : `${c.speedKmh} ${t("kmh")}`,
             ]
               .filter(Boolean)
               .join(" · "),

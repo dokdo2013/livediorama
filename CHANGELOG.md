@@ -10,12 +10,15 @@ Notable changes to LiveDiorama are recorded here. Entries summarize the reposito
 - Aircraft inspector card rows for route (ICN → JFK with cities), departure/arrival local times, gates and terminals, flight status, and type/registration. Rows without data are hidden. A Storybook `AircraftCardRoute` story was added.
 - Korean road flow: Seoul TOPIS link speeds (Seoul Open Data Plaza TrafficInfo) for Seoul Station and the Express Bus Terminal, and Korea National ITS trafficInfo bbox speeds for Busan North Port and Busan New Port. Stale upstream samples are rejected.
 - Transport for NSW Sydney Ferries GTFS-RT vehicle positions merged into the Sydney Harbour AIS feed (`tfnsw-<vehicle id>`, no synthetic MMSI, AIS duplicates removed).
+- Seoul city bus arrivals (Seoul TOPIS via data.go.kr 15000314) at the Express Bus Terminal median-lane stop, merged into `/api/buses` for `seoul-express-bus` as live records.
 - Unit tests for FlightAware normalization and matching, TomTom validity, Seoul/ITS parsing, the GTFS-RT VehiclePosition decoder, ferry dedupe, Seoul subway ETA correction, and route formatting.
 
 ### Changed
 
 - TomTom flow now discards invalid segments (free-flow ≤ 0, implausible current speed) and averages nearby arterial probes, which fixes the Port of Los Angeles 0/0 reading. Scenes without TomTom coverage (Korea, Japan, Panama) skip the call.
 - The GTFS-RT protobuf reader moved to a shared `functions/api/_gtfsrt.js` module.
+- Busta Shinjuku no longer opens on the sample simulation: the Toei route index is served stale-while-revalidate with a bundled ODPT snapshot for cold edges, ODPT 429/5xx are retried once, the last good live positions cover short outages, and the client retries after 4/8/12 s before the 20 s poll.
+- Bus cards use bus-specific status labels from the official time (due, at the stop, boarding, departed) and label TAGO locations as the last reported location; the collection list shows bay names in Korean; the "simulated buses ready" log appears only when the official bus feed does not answer.
 - Seoul subway arrivals correct `barvlDt = 0` using `arvlMsg2`, `arvlCd`, and the time elapsed since `recptnDt`.
 
 ## v0.3.0

@@ -122,13 +122,20 @@ Why each line has the class it has:
 
 | Scene | live | synthetic (labelled) |
 | --- | --- | --- |
-| seoul-express-bus | MOLIT TAGO ExpBusArrInfo arrival predictions (12 origins into Seoul Gyeongbu / Honam), TAGO ExpBusInfo official departure timetable | 16 sample coaches only while /api/buses is unreachable; road vehicles |
+| seoul-express-bus | MOLIT TAGO ExpBusArrInfo arrival predictions (12 origins into Seoul Gyeongbu / Honam), TAGO ExpBusInfo official departure timetable, Seoul TOPIS city bus arrivals at the Express Bus Terminal median-lane stop 22020 (data.go.kr 15000314 getLowArrInfoByStId, up to 8 buses) | 16 sample coaches only while /api/buses is unreachable; road vehicles |
 | shinjuku-busta | ODPT public odpt:Bus Toei Bus positions on routes ending/starting at Shinjuku Sta. West Exit; GTFS-JP Kochi Ekimae Kanko highway bus timetable (CC BY 4.0, the only open feed with a Busta Shinjuku stop) | 8 sample coaches only while /api/buses is unreachable; road vehicles (time-of-day curve) |
 
 Official bus records carry the absolute time of their terminal event (predicted arrival or scheduled
 departure); the coach is placed on an OSM road (TAGO, GTFS-JP) or the official ODPT route line around
 that time. Keio, JR Bus Kanto, Willer and the other Busta operators publish no open timetable or
 realtime data (gtfs-data.jp catalogue checked 2026-12-07), so their coaches are not shown.
+
+A TAGO arrival prediction's location (`curLocNm`) is the last position the feed reported, so the card labels
+it "Last Reported Location" and shows the bus as due until the predicted time; after it the bus is shown at
+the stop. The ODPT keyless API allows 60 calls/min per client IP, which Cloudflare's shared egress IPs can
+hit; the Shinjuku route index is therefore served from the last good copy or a bundled snapshot
+(`functions/api/_toei_shinjuku_snapshot.js`) while it refreshes, and live positions fall back to the last
+good copy (up to 3 min old) before the sample simulation is used.
 
 Removed identifiers: 85 invented flight callsigns with airlines and routes, train numbers
 (KTX #101, Nozomi 21, Yamanote 1102G, LNER #1S10, ...) and coach numbers (#101 ...).

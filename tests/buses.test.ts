@@ -2,9 +2,13 @@ import { describe, expect, it } from "vitest";
 // Pages Functions are plain JS (no .d.ts); imports are typed `any` on purpose.
 // @ts-ignore -- JS module without declarations
 import * as bus from "../functions/api/_buses.js";
+// @ts-ignore -- JS module without declarations
+import { TOEI_SHINJUKU_SNAPSHOT } from "../functions/api/_toei_shinjuku_snapshot.js";
 import {
   anchoredProgress,
   busRecordsToSeeds,
+  busStatusKey,
+  dwellWindowMs,
   formatUtc9Clock,
   pickTemplates,
 } from "../src/core/bus-seeds";
@@ -22,6 +26,7 @@ describe("TAGO time and envelope helpers", () => {
     expect(bus.parseKstStamp("2026-12-07 09:25")).toBe(Date.parse("2026-12-07T00:25:00Z"));
     expect(bus.parseKstStamp(202612070640)).toBe(Date.parse("2026-12-06T21:40:00Z"));
     expect(bus.parseKstStamp("도착완료")).toBeNull();
+    expect(bus.parseKstStamp("2026-12-07 09:52:24.0")).toBe(Date.parse("2026-12-07T00:52:24Z"));
     expect(bus.kstDateKey(Date.parse("2026-12-06T15:30:00Z"))).toBe("20261207");
   });
 
@@ -256,5 +261,98 @@ describe("official records to corridor seeds", () => {
 
   it("formats UTC+9 clock times", () => {
     expect(formatUtc9Clock(Date.parse("2026-12-07T12:45:00Z"))).toBe("21:45");
+  });
+});
+
+describe("Seoul TOPIS city bus arrivals at the Express Bus Terminal stop", () => {
+  const item = (over: Record<string, unknown>) => ({
+    rtNm: "143",
+    busRouteId: "100100022",
+    mkTm: "2026-12-07 09:09:30.0",
+    traTime1: "267",
+    traTime2: "0",
+    arrmsg1: "4분27초후[0번째 전]",
+    arrmsg2: "출발대기",
+    vehId1: "111033115",
+    vehId2: "",
+    stationNm1: "고속터미널",
+    stationNm2: "",
+    ...over,
+  });
+
+  it("reads the ws.bus.go.kr envelope", () => {
+    expect(bus.seoulBusItems({ msgHeader: { headerCd: "0" }, msgBody: { itemList: [{ a: 1 }] } })).toHaveLength(1);
+    expect(bus.seoulBusItems({ msgHeader: { headerCd: "0" }, msgBody: { itemList: null } })).toEqual([]);
+    expect(bus.seoulBusItems({ msgHeader: { headerCd: "7" } })).toBeNull();
+  });
+
+  it("turns arrival predictions into live records anchored to the stop and skips idle buses", () => {
+    const recs = bus.parseSeoulCityArrivals(
+      [
+        item({}),
+        item({ rtNm: "M6458인천", busRouteId: "164000007", traTime1: "0", arrmsg1: "출발대기" }),
+        item({ rtNm: "4318", busRouteId: "100100237", traTime1: "1104", traTime2: "2500", vehId2: "x2", stationNm1: "이수역" }),
+        item({ rtNm: "8541", busRouteId: "100100383", traTime1: "0", arrmsg1: "운행종료" }),
+      ],
+      NOW
+    );
+    // mkTm 09:09:30 + 267 s = 09:13:57 KST; 4318 second bus is 41+ min out (outside the window)
+    expect(recs.map((r: LiveBusRecord) => r.id)).toEqual(["seoul-city-100100022-111033115", "seoul-city-100100237-111033115"]);
+    expect(recs[0]).toMatchObject({
+      kind: "arrival",
+      terminal: "seoul-city",
+      source: "live",
+      atMs: Date.parse("2026-12-07T00:13:57Z"),
+      routeNameKo: "143번",
+      bayKo: "고속터미널(중앙차로) 정류소 22020",
+      locationKo: "고속터미널",
+    });
+    expect(recs[1].locationKo).toBe("이수역");
+  });
+
+  it("gives city buses a short stop at the median lane", () => {
+    expect(dwellWindowMs({ terminal: "seoul-city", kind: "arrival" })).toEqual({ boardMs: 40_000, unloadMs: 40_000 });
+  });
+});
+
+describe("Shinjuku route index snapshot (cold-colo fallback)", () => {
+  const box = { minLat: 35.6835, minLon: 139.6925, maxLat: 35.6955, maxLon: 139.709 };
+
+  it("builds a usable West Exit index from the bundled ODPT snapshot", () => {
+    const snap = TOEI_SHINJUKU_SNAPSHOT;
+    expect(snap.routes.length).toBeGreaterThan(0);
+    const index = bus.buildToeiPatternIndex(snap.poles, snap.patterns, box);
+    const pats = Object.values(index) as { kind: string; track: [number, number][]; stopRatio: number }[];
+    expect(pats.length).toBeGreaterThanOrEqual(20);
+    expect(pats.some((p) => p.kind === "arrival")).toBe(true);
+    expect(pats.some((p) => p.kind === "departure")).toBe(true);
+    for (const p of pats) {
+      expect(p.track.length).toBeGreaterThanOrEqual(2);
+      expect(p.stopRatio).toBeGreaterThanOrEqual(0);
+      expect(p.stopRatio).toBeLessThanOrEqual(1);
+    }
+    // every pattern belongs to a route the live odpt:Bus query asks for
+    for (const pid of Object.keys(index)) {
+      const route = `odpt.Busroute:${pid.split(":")[1].split(".").slice(0, 2).join(".")}`;
+      expect(snap.routes).toContain(route);
+    }
+  });
+});
+
+describe("bus card status from the official time", () => {
+  const at = NOW;
+  const arr = (nowMs: number) => busStatusKey({ nowMs, atMs: at, kind: "arrival", boardMs: 15 * 60_000, unloadMs: 5 * 60_000 });
+  const dep = (nowMs: number) => busStatusKey({ nowMs, atMs: at, kind: "departure", boardMs: 15 * 60_000, unloadMs: 5 * 60_000 });
+
+  it("keeps an arrival 'due' until its predicted time, then at the stop, then leaving", () => {
+    expect(arr(at - 60_000)).toBe("busStatusInbound");
+    expect(arr(at + 60_000)).toBe("busStatusArrived");
+    expect(arr(at + 6 * 60_000)).toBe("busStatusLeaving");
+  });
+
+  it("shows a departure pulling in, boarding until the scheduled time, then departed", () => {
+    expect(dep(at - 20 * 60_000)).toBe("busStatusToBay");
+    expect(dep(at - 5 * 60_000)).toBe("busStatusBoarding");
+    expect(dep(at + 1000)).toBe("busStatusDeparted");
   });
 });

@@ -31,6 +31,12 @@ export interface LiveBusSource {
   label: string;
   count: number;
   ok?: boolean;
+  /** Live feed failed; these are the last good positions from the edge (<= 3 min old) */
+  stale?: boolean;
+  /** Upstream failure code, e.g. odpt_429 */
+  error?: string;
+  /** Route index served from "last-good" copy or bundled "snapshot" while it refreshes */
+  index?: string;
 }
 
 export interface LiveBusPayload {
@@ -39,6 +45,8 @@ export interface LiveBusPayload {
   provider: string;
   sources: LiveBusSource[];
   buses: LiveBusRecord[];
+  /** The live part of the feed is down (timetable only or last good copy) */
+  degraded?: boolean;
 }
 
 export const LIVE_BUS_SCENES = new Set(["seoul-express-bus", "shinjuku-busta"]);

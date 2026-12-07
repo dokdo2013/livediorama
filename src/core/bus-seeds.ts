@@ -12,6 +12,10 @@ export function dwellWindowMs(rec: Pick<LiveBusRecord, "terminal" | "kind">): { 
     // Toei city buses: short layover at the West Exit stop
     return { boardMs: 2 * 60_000, unloadMs: 60_000 };
   }
+  if (rec.terminal === "seoul-city") {
+    // Seoul city buses passing the Express Bus Terminal median stop: board and alight, then drive on
+    return { boardMs: 40_000, unloadMs: 40_000 };
+  }
   // Express / highway coaches: boarding opens ~15 min before departure, unloading ~5 min
   return { boardMs: 15 * 60_000, unloadMs: 5 * 60_000 };
 }
@@ -150,6 +154,35 @@ export function busRecordsToSeeds(
     });
   }
   return out;
+}
+
+export type BusStatusKey =
+  | "busStatusInbound"
+  | "busStatusArrived"
+  | "busStatusLeaving"
+  | "busStatusToBay"
+  | "busStatusBoarding"
+  | "busStatusDeparted";
+
+/**
+ * Card status for an anchored official bus, from the official time only (never claims more than the feed says).
+ * Arrival: before the predicted time it is still due (its reported location is the last one the feed sent);
+ * after it the bus is shown at the stop for unloadMs, then leaving. Departure: pulling in, boarding until the
+ * scheduled time, then departed.
+ */
+export function busStatusKey(p: {
+  nowMs: number;
+  atMs: number;
+  kind: "arrival" | "departure";
+  boardMs: number;
+  unloadMs: number;
+}): BusStatusKey {
+  if (p.kind === "arrival") {
+    if (p.nowMs < p.atMs) return "busStatusInbound";
+    return p.nowMs <= p.atMs + p.unloadMs ? "busStatusArrived" : "busStatusLeaving";
+  }
+  if (p.nowMs < p.atMs - p.boardMs) return "busStatusToBay";
+  return p.nowMs <= p.atMs ? "busStatusBoarding" : "busStatusDeparted";
 }
 
 /** "HH:MM" in UTC+9 (Korea and Japan, the two bus scenes; neither observes DST). */
