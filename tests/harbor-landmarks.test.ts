@@ -273,3 +273,29 @@ describe("night floodlight lift", () => {
     }
   });
 });
+
+describe("landmark night lights", () => {
+  it("the Chrysler crown windows sit on a 'light' slot so they glow after dark", () => {
+    // 2026-12-07 review: the Chrysler crown was unlit at night, while in reality its chevron windows
+    // are lit every night and are the signature image of that block. The model puts them on a
+    // 'light' slot; this reads the shipped .ldm header so a rebake cannot silently move them back
+    // onto the plain 'glass' slot.
+    const buf = fs.readFileSync("public/models/landmark-nyc-chrysler.ldm");
+    const len = buf.readUInt32LE(4);
+    const header = JSON.parse(buf.subarray(8, 8 + len).toString("utf8")) as {
+      slots: Array<{ name: string; kind: string }>;
+      vertexCount: number;
+    };
+    const slots = header.slots;
+    const idx = slots.findIndex((s) => s.name === "crownWin");
+    expect(idx, "crownWin slot").toBeGreaterThanOrEqual(0);
+    expect(slots[idx].kind).toBe("light");
+    // And it has faces: a slot with no faces would glow nowhere.
+    const off = 8 + len;
+    let faces = 0;
+    for (let i = 0; i < header.vertexCount; i++) {
+      if (buf[off + i * 10 + 9] === idx) faces++;
+    }
+    expect(faces / 3).toBeGreaterThan(20);
+  });
+});
