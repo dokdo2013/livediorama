@@ -13,6 +13,7 @@ import datetime
 import json
 import os
 import math
+import os
 import sys
 import time
 import urllib.error
@@ -24,6 +25,44 @@ UA = "LiveDiorama/0.8 (https://diorama24.live; open-source)"
 ROOT_DIR = Path(__file__).resolve().parent.parent
 
 AIRPORT_CONFIGS = {
+    "istanbul-airport": {
+        "bbox": (41.240, 28.690, 41.310, 28.815),
+        "tiles": (3, 3),
+        "liveryProfile": "ist",
+        # OSM way 572703385 footprint centre; height=90 matches the iGA press release (90 m, 17 floors).
+        "tower": {"lon": 28.71763, "lat": 41.2840563, "height": 90},
+        "airportLonRange": (28.695, 28.810),
+        "airportLatRange": (41.245, 41.305),
+        "landmarks": [
+            {"id": "ist-terminal", "lat": 41.2632, "lon": 28.7426, "en": "Istanbul Airport Terminal", "ko": "이스탄불 공항 터미널", "kind": "terminal"},
+            {"id": "ist-tower", "lat": 41.2840563, "lon": 28.71763, "en": "Tulip ATC Tower (90m)", "ko": "튤립 관제탑 (90m)", "kind": "station"},
+        ],
+        # Concourse labels from the mapped aeroway=gate refs (A, B, D, F, G), not hand-placed points.
+        "pierLandmarks": {"prefix": "ist-pier-", "letters": "ABDFG", "minGates": 4,
+                          "en": "Pier {L}", "ko": "{L} 탑승동",
+                          "notes": {"G": ("Pier G (domestic)", "G 탑승동 (국내선)")}},
+        "runwayLandmarks": "ist-rwy-",
+        # The tower model replaces its OSM footprint (way 572703385, 90 m). Way 596215848 is tagged
+        # aeroway=tower without a height: keep its footprint as an ordinary low building instead of
+        # the renderer's 98 m generic tower lift, because its height is unknown.
+        "excludeWayIds": ["572703385"],
+        # The terminal outline (way 687768729) is also mapped as building:part pieces (piers 27 m /
+        # 3 levels, elevated gate-front parts min_height 10 m). Drawn as separate blocks they double the
+        # terminal and wall off every gate; fold them into the outline and keep their height.
+        "foldTerminalParts": True,
+        # Gate nodes sit on small notches of the outline, so the local wall facet often points along
+        # the pier. OSM also maps each stand as aeroway=parking_position with the gate's ref: its centre
+        # line is the parked airframe's axis, so the gate faces from its near end to its far end.
+        "gateDirectionFromStands": True,
+        # IST gate nodes mark hold-room doors up to ~70 m inside the wide piers. A directed gate is moved
+        # along its stand line to where that line leaves the terminal outline (the facade the bridge
+        # serves); the mapped node stays in "osmPt".
+        "gateFootOnFacade": 75,
+        "retagWayIds": {"596215848": "yes"},
+        # No invented schedule: the scene uses the common live ADS-B feed only.
+        "ops": [], "taxis": [],
+        "liveOnly": True,
+    },
     "singapore-changi": {
         "bbox": (1.308, 103.966, 1.405, 104.048),
         "tiles": (3, 3),
@@ -533,11 +572,45 @@ def compile_airport(scene_id: str):
     lon_min, lon_max = cfg["airportLonRange"]
     lat_min, lat_max = cfg["airportLatRange"]
 
+    stand_lines = {}
+    if cfg.get("gateDirectionFromStands"):
+        for wid, (nds, tags) in ways.items():
+            if tags.get("aeroway") == "parking_position" and tags.get("ref"):
+                pts = [list(nodes[n][:2]) for n in nds if n in nodes]
+                if len(pts) >= 2:
+                    stand_lines.setdefault(tags["ref"].strip().upper(), []).append(pts)
+        coslat = math.cos(math.radians((S + N) / 2))
+        def dist_m(a, b):
+            return math.hypot((a[0] - b[0]) * 111320 * coslat, (a[1] - b[1]) * 110540)
+        matched = 0
+        for gate in layers["gates"]:
+            ref = (gate.get("ref") or "").strip().upper()
+            if not ref or "direction" in gate:
+                continue
+            cands = stand_lines.get(ref) or [pts for r, lst in stand_lines.items()
+                                             if r.startswith(ref) and r[len(ref):] in ("L", "R", "C") for pts in lst]
+            best = None
+            for pts in cands:
+                near, far = (pts[0], pts[-1]) if dist_m(pts[0], gate["pt"]) <= dist_m(pts[-1], gate["pt"]) else (pts[-1], pts[0])
+                d = dist_m(near, gate["pt"])
+                if d <= 120 and dist_m(near, far) >= 10 and (best is None or d < best[0]):
+                    best = (d, near, far)
+            if best:
+                _, near, far = best
+                bearing = math.degrees(math.atan2((far[0] - near[0]) * coslat, far[1] - near[1])) % 360
+                gate["direction"] = round(bearing, 1)
+                gate["directionSource"] = "parking_position"
+                matched += 1
+        print(f"[{scene_id}] Gate directions from mapped stand lines: {matched}/{len(layers['gates'])}")
+
     exclude_ways = set(cfg.get("excludeWayIds", []))
     max_bridge_m = cfg.get("maxJetBridgeM")
     for wid_key, (nds, tags) in ways.items():
         if not tags or wid_key in exclude_ways:
             continue
+        if wid_key in cfg.get("retagWayIds", {}):
+            tags = {k: v for k, v in tags.items() if k not in ("aeroway", "man_made", "height")}
+            tags["building"] = cfg["retagWayIds"][wid_key]
         if tags.get("natural") == "coastline":
             pts = resolve_pts(nds, 0.000035)
             if pts:
@@ -607,10 +680,69 @@ def compile_airport(scene_id: str):
                     kind = aw if aw in ("terminal", "hangar", "tower") else tags.get("building", "yes")
                     b = {"pts": pts, "closed": True, "kind": kind, "_prio": 0 if in_airport else 1, "_span": span}
                     b.update(extract_hl(tags))
+                    if tags.get("building:part"):
+                        b["_part"] = True
                     if tags.get("name:en") or tags.get("name"):
                         b["name"] = tags.get("name:en") or tags.get("name")
                     layers["buildings"].append(b)
 
+    if cfg.get("foldTerminalParts"):
+        def point_in(pt, ring):
+            x, y = pt
+            inside = False
+            for i in range(len(ring)):
+                x1, y1 = ring[i]; x2, y2 = ring[i - 1]
+                if (y1 > y) != (y2 > y) and x < (x2 - x1) * (y - y1) / (y2 - y1) + x1:
+                    inside = not inside
+            return inside
+        terminals = [b for b in layers["buildings"] if b["kind"] == "terminal" and not b.get("_part")]
+        kept = []
+        for b in layers["buildings"]:
+            if b.get("_part"):
+                # Gate-front parts straddle the outline wall: any vertex inside makes it part of that terminal.
+                c = (sum(q[0] for q in b["pts"]) / len(b["pts"]), sum(q[1] for q in b["pts"]) / len(b["pts"]))
+                host = next((tb for tb in terminals
+                             if point_in(c, tb["pts"]) or any(point_in(q, tb["pts"]) for q in b["pts"])), None)
+                if host is not None:
+                    if b.get("height") and b["height"] > host.get("height", 0):
+                        host["height"] = b["height"]
+                    continue
+            kept.append(b)
+        print(f"[{scene_id}] Folded {len(layers['buildings']) - len(kept)} terminal building:part shapes into their outline")
+        layers["buildings"] = kept
+    for b in layers["buildings"]:
+        b.pop("_part", None)
+    facade_max = cfg.get("gateFootOnFacade")
+    if facade_max:
+        def in_ring(pt, ring):
+            x, y = pt
+            hit = False
+            for i in range(len(ring)):
+                x1, y1 = ring[i]; x2, y2 = ring[i - 1]
+                if (y1 > y) != (y2 > y) and x < (x2 - x1) * (y - y1) / (y2 - y1) + x1:
+                    hit = not hit
+            return hit
+        rings = [b["pts"] for b in layers["buildings"] if b["kind"] == "terminal"]
+        coslat = math.cos(math.radians((S + N) / 2))
+        moved = 0
+        for gate in layers["gates"]:
+            if "direction" not in gate:
+                continue
+            ring = next((r for r in rings if in_ring(gate["pt"], r)), None)
+            if ring is None:
+                continue
+            b = math.radians(gate["direction"])
+            de, dn = math.sin(b), math.cos(b)  # metres east / north per metre along the bearing
+            for step in range(1, int(facade_max * 2) + 1):
+                s = step * 0.5
+                q = [gate["pt"][0] + de * s / (111320 * coslat), gate["pt"][1] + dn * s / 110540]
+                if not in_ring(q, ring):
+                    s += 0.5
+                    gate["osmPt"] = gate["pt"]
+                    gate["pt"] = [round(gate["pt"][0] + de * s / (111320 * coslat), 6), round(gate["pt"][1] + dn * s / 110540, 6)]
+                    moved += 1
+                    break
+        print(f"[{scene_id}] Gates projected to the facade along their stand line: {moved}")
     layers["buildings"].sort(key=lambda b: (b.get("_prio", 0), -b.get("_span", 1.0)))
     layers["buildings"] = layers["buildings"][:380]
     for b in layers["buildings"]:
@@ -668,6 +800,25 @@ def compile_airport(scene_id: str):
             cfg["landmarks"].append({"id": prefix + r["ref"].split("/")[0].lower(),
                 "lon": round((a[0] + b[0]) / 2, 5), "lat": round((a[1] + b[1]) / 2, 5),
                 "en": "Runway " + r["ref"], "ko": "활주로 " + r["ref"], "kind": "runway"})
+    landmarks = list(cfg["landmarks"])
+    piers = cfg.get("pierLandmarks")
+    if piers:
+        for letter in piers["letters"]:
+            pts = [g["pt"] for g in layers["gates"]
+                   if g["ref"][:1].upper() == letter and g["ref"][1:2].isdigit()]
+            if len(pts) < piers.get("minGates", 1):
+                continue
+            en, ko = piers.get("notes", {}).get(letter, (piers["en"].replace("{L}", letter), piers["ko"].replace("{L}", letter)))
+            landmarks.append({"id": piers["prefix"] + letter.lower(),
+                              "lon": round(sum(p[0] for p in pts) / len(pts), 5),
+                              "lat": round(sum(p[1] for p in pts) / len(pts), 5),
+                              "en": en, "ko": ko, "kind": "concourse"})
+    if cfg.get("runwayLandmarks"):
+        for r in layers["runways"]:
+            a, b = r["pts"]
+            landmarks.append({"id": cfg["runwayLandmarks"] + r["ref"].split("/")[0].lower(),
+                              "lon": round((a[0] + b[0]) / 2, 5), "lat": round((a[1] + b[1]) / 2, 5),
+                              "en": "Runway " + r["ref"], "ko": "활주로 " + r["ref"], "kind": "runway"})
 
     out_dir = ROOT_DIR / f"public/scenes/{scene_id}/data"
     out_dir.mkdir(parents=True, exist_ok=True)
@@ -678,7 +829,7 @@ def compile_airport(scene_id: str):
         "tower": cfg["tower"],
         "bbox": {"minLat": S, "minLon": W, "maxLat": N, "maxLon": E},
         "attribution": "Map data © OpenStreetMap contributors",
-        "landmarks": cfg["landmarks"],
+        "landmarks": landmarks,
         "layers": layers,
     }
     map_path = out_dir / "map-osm.json"

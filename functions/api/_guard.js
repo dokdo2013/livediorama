@@ -39,6 +39,7 @@ export const SCENE_ALLOWLIST = {
   "singapore-changi": { domain: "aviation", lat: 1.3598, lon: 103.9915, dist: 24, weather: "WSSS", faAirport: "WSSS" },
   "dubai-airport": { domain: "aviation", lat: 25.253, lon: 55.366, dist: 24, weather: "OMDB", faAirport: "OMDB" },
   "sao-paulo-gru": { domain: "aviation", lat: -23.4300, lon: -46.4745, dist: 24, weather: "SBGR", faAirport: "SBGR" },
+  "istanbul-airport": { domain: "aviation", lat: 41.2753, lon: 28.7519, dist: 24, weather: "LTFM", faAirport: "LTFM" },
   "singapore-strait": { domain: "maritime", lat: 1.262, lon: 103.815, aisBbox: "1.225,103.745,1.300,103.875", weather: "WSSS" },
   "port-of-los-angeles": { domain: "maritime", lat: 33.736, lon: -118.248, aisBbox: "33.700,-118.305,33.775,-118.175", weather: "KLGB", trafficProbes: [[33.7598, -118.2563], [33.7563, -118.2848], [33.7700, -118.2650]] },
   "panama-canal": { domain: "maritime", lat: 8.996, lon: -79.591, aisBbox: "8.940,-79.640,9.045,-79.545", weather: "MPTO", tomtom: false },

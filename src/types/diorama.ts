@@ -32,9 +32,10 @@ export type LiveSceneId =
   | "london-st-pancras"
   | "shanghai-yangshan"
   | "singapore-changi"
-  | "sao-paulo-gru";
-export type BlueprintSceneId =
+  | "sao-paulo-gru"
   | "istanbul-airport";
+/** Every catalogued scene now renders; kept for future blueprint entries. */
+export type BlueprintSceneId = never;
 export type SceneId = LiveSceneId;
 export type CatalogSceneId = LiveSceneId | BlueprintSceneId;
 export type ReplaySpeed = 60 | 180 | 360;

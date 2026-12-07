@@ -52,6 +52,7 @@ SCENES = {
     "singapore-changi": (1.3598, 103.9915, 24),
     "dubai-airport": (25.253, 55.366, 24),
     "sao-paulo-gru": (-23.4300, -46.4745, 24),
+    "istanbul-airport": (41.2753, 28.7519, 24),
     "tokyo-haneda": (35.548, 139.784, 24),
     "paris-cdg": (49.009, 2.560, 24),
     "frankfurt-airport": (50.038, 8.560, 24),

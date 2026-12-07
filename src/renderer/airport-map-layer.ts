@@ -35,6 +35,7 @@ import {
   retractedBridge,
   type GateInput,
   type RoofCell,
+  compassToWorldRad,
 } from "./diorama/airfield";
 import { resolveNonOverlappingLabels, type LabelCandidate } from "./vessel-sprites";
 import type { GeoBBox, LandmarkDef, OsmPolygon } from "../types/diorama";
@@ -124,6 +125,20 @@ export interface AirportExtraTower extends AirportTowerModel {
  * extra towers they show. Scenes not listed keep the generic shaft, cab and rotating beacon.
  */
 export const AIRPORT_TOWERS: Readonly<Record<string, { main: AirportTowerModel; extra?: readonly AirportExtraTower[] }>> = {
+  "istanbul-airport": {
+    // OSM way 572703385 (height=90) and iGA press release: 90m, 17 floors, Pininfarina + AECOM tulip.
+    // Petal count, widths and twist are photo estimates. docs/fidelity/istanbul-airport.md
+    main: {
+      model: "landmark-ist-tower", height: 90, shadowWidth: 15,
+      detail: ["90m · Tulip tower, GFRC petals (Pininfarina + AECOM)", "90m · 튤립 관제탑, GFRC 꽃잎 외장 (피닌파리나 + AECOM)"],
+      nightColors: { glass: "#4f86b8" },
+      fallback: [
+        { box: [6, 6, 0, 30], colors: { top: "#eeede9", sideLit: "#eeede9", sideDark: "#c9c7c2" } },
+        { box: [17, 17, 30, 72], colors: { top: "#f7f6f3", sideLit: "#f7f6f3", sideDark: "#cfcdc8" } },
+        { box: [13.4, 13.4, 72, 87], colors: { top: "#f4f3f0", sideLit: "#2d4866", sideDark: "#233a52" } },
+      ],
+    },
+  },
   "singapore-changi": {
     main: {
       model: "landmark-changi-tower", height: 78, shadowWidth: 12, cabZ: 74,
@@ -501,7 +516,7 @@ export class AirportMapLayer {
     this.gates = (data.layers.gates ?? []).map((g) => {
       const p = projection.lonLatToWorld(g.pt[0], g.pt[1]);
       const dir = Number(g.direction);
-      const world = Number.isFinite(dir) ? (dir * Math.PI) / 180 : undefined;
+      const world = Number.isFinite(dir) ? compassToWorldRad(dir) : undefined;
       return world === undefined ? ([p.x, p.y] as Pt) : { pt: [p.x, p.y] as Pt, dir: world };
     });
 

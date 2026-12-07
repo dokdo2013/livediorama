@@ -511,6 +511,7 @@ describe("Multi-domain live scenes & CorridorEntityStore", () => {
       "hong-kong-port",
       "london-st-pancras",
       "shanghai-yangshan",
+      "istanbul-airport",
     ]);
     expect(SEOUL_STATION_SCENE.domain).toBe("rail");
     expect(SEOUL_EXPRESS_BUS_SCENE.domain).toBe("transit");

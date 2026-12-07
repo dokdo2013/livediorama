@@ -14,6 +14,7 @@ import {
   type StandInput,
   type StandPlan,
   type StandStats,
+  compassToWorldRad,
 } from "../src/renderer/diorama/airfield";
 import { openRing, pointInPolygon, type Pt } from "../src/renderer/diorama/geometry";
 
@@ -55,7 +56,7 @@ function rendererInput(scene: string, withClosedRings = true): StandInput {
     ],
     gates: (data.layers.gates ?? []).map((g) => {
       const pt = world([g.pt])[0];
-      return g.direction === undefined ? pt : { pt, dir: (g.direction * Math.PI) / 180 };
+      return g.direction === undefined ? pt : { pt, dir: compassToWorldRad(g.direction) };
     }),
     terminals: buildings.filter((b) => b.glass).map((b) => b.pts),
     obstacles: buildings.map((b) => b.pts),
@@ -325,7 +326,7 @@ describe("SFO stand regression with renderer inputs", () => {
 describe("Gate-only fallback and closed ring bridges across the bundled airport scenes", () => {
   const scenes = [
     "incheon-airport", "san-francisco-airport", "frankfurt-airport",
-    "london-heathrow", "paris-cdg", "dubai-airport", "new-york-jfk", "tokyo-haneda", "singapore-changi", "sao-paulo-gru",
+    "london-heathrow", "paris-cdg", "dubai-airport", "new-york-jfk", "tokyo-haneda", "singapore-changi", "sao-paulo-gru", "istanbul-airport",
   ];
 
   it("never loses stands when closed footprints are added as centre lines", () => {
@@ -358,6 +359,14 @@ describe("Gate-only fallback and closed ring bridges across the bundled airport 
     planStands(rendererInput("san-francisco-airport"), sfo);
     expect(sfo.gateOnly).toBe(0);
     expect(sfo.gateStands).toBe(0);
+  });
+
+  it("parks Istanbul's stands from its mapped gate nodes, which carry the pier letters", () => {
+    // OSM maps 89 IST gate nodes (A, B, C, D, E, F, G) but only one short bridge way.
+    const ist = emptyStats();
+    const stands = planStands(rendererInput("istanbul-airport"), ist);
+    console.log(`istanbul-airport: stands ${stands.length}, gateStands ${ist.gateStands}, bridges ${ist.bridges}`);
+    expect(ist.gateStands).toBeGreaterThan(40);
   });
 
   it("reaches Frankfurt's terminals from its closed bridge footprints", () => {

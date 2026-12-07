@@ -90,6 +90,14 @@ export interface StandInput {
 
 const gatePoint = (g: GateInput): Pt => (Array.isArray(g) ? (g as Pt) : (g as GateNode).pt);
 
+/**
+ * OSM `direction` (compass degrees, 0 = north, clockwise) to the planner's world angle.
+ * World axes are x east, y south (LocalProjection), so north is -y: bearing 0 -> (0, -1), 90 -> (1, 0).
+ */
+export function compassToWorldRad(bearingDeg: number): number {
+  return ((bearingDeg - 90) * Math.PI) / 180;
+}
+
 /** Tagged outward direction of a gate node, or undefined when OSM carries none. */
 const gateDirection = (g: GateInput): number | undefined =>
   Array.isArray(g) ? undefined : (g as GateNode).dir;

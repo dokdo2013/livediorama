@@ -186,7 +186,19 @@ void main() {
           ink = k < 1.0 ? vec3(.12,.71,.85) : k < 2.0 ? vec3(.09,.66,.55) : k < 3.0 ? vec3(.42,.75,.29)
               : k < 4.0 ? vec3(.95,.83,.11) : k < 5.0 ? vec3(.95,.54,.12) : vec3(.82,.19,.49);
       }
-    } // Unknown future ids keep the plain tail colour rather than borrowing another airline's mark.
+    } else if (uPattern > 17.5 && uPattern < 18.5) { // Turkish Airlines: white disc, red wild-goose cue
+      if (d < 1.0) ink = vec3(1.0);
+      if (d < .82 && abs(q.y - .55*q.x - .05) < .16 && q.x > -.7 && q.x < .6) ink = uTailBase;
+      if (d < .82 && length(q - vec2(.42,.36)) < .14) ink = uTailBase;
+    } else if (uPattern > 18.5 && uPattern < 19.5) { // Pegasus yellow-orange fin sweeping to red
+      float t = uv.y*.85 + uv.x*.25;
+      if (t < .55) ink = vec3(.94,.49,.0);
+      if (t < .30) ink = uTailAccent;
+    } else if (uPattern > 19.5 && uPattern < 20.5) { // AJet bright blue "A" mark on navy
+      float ax = abs(uv.x - .52);
+      if (uv.y > .2 && uv.y < .82 && abs(ax - (uv.y-.2)*.36) < .07) ink = uTailAccent;
+      if (abs(uv.y - .42) < .05 && ax < (uv.y-.2)*.36) ink = uTailAccent;
+    } // Unassigned ids keep the plain tail colour rather than borrowing another airline's mark.
     float shade = uNight > .5 ? .45 : .88;
     c = ink * shade;
   }

@@ -118,7 +118,10 @@ describe("São Paulo GRU actual scene, not North Port fallback", () => {
     const expected: Record<number, RegExp> = { 13: /Singapore/, 14: /Scoot/, 15: /LATAM/, 16: /GOL/, 17: /Azul/ };
     for (const [p, re] of Object.entries(expected)) expect(branches[branchOf(Number(p))]?.label, `pattern ${p}`).toMatch(re);
     expect(new Set([12, 13, 14, 15, 16, 17].map(branchOf)).size).toBe(6);
-    expect(branchOf(18)).toBe(-1); // a future id must not borrow Azul's mosaic
+    // 18 is Istanbul's Turkish Airlines (PR #34): its own branch, not Azul's mosaic. Unassigned ids paint plain.
+    expect(branches[branchOf(18)]?.label).toMatch(/Turkish/);
+    expect(branchOf(18)).not.toBe(branchOf(17));
+    expect(branchOf(99)).toBe(-1);
 
     // Canvas fallback: record what each pattern draws; all five must differ.
     const draw = (pattern: number) => {

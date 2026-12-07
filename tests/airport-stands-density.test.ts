@@ -9,6 +9,7 @@ import {
   standFootprints,
   type StandInput,
   type StandStats,
+  compassToWorldRad,
 } from "../src/renderer/diorama/airfield";
 import { openRing, pointInPolygon, type Pt } from "../src/renderer/diorama/geometry";
 
@@ -83,7 +84,7 @@ function rendererInput(scene: string, opts: { towers?: boolean; closedRings?: bo
     ],
     gates: (data.layers.gates ?? []).map((g) => {
       const pt = world([g.pt])[0];
-      return g.direction === undefined ? pt : { pt, dir: (g.direction * Math.PI) / 180 };
+      return g.direction === undefined ? pt : { pt, dir: compassToWorldRad(g.direction) };
     }),
     terminals: buildings.filter((b) => b.glass).map((b) => b.pts),
     obstacles: [...buildings.map((b) => b.pts), ...towerRings],
@@ -100,6 +101,7 @@ const AIRPORTS = [
   "incheon-airport", "san-francisco-airport", "london-heathrow", "dubai-airport",
   "tokyo-haneda", "paris-cdg", "frankfurt-airport", "new-york-jfk", "singapore-changi",
   "sao-paulo-gru",
+  "istanbul-airport",
 ];
 
 describe("Airport stands: towers, building clearance and density floor", () => {
@@ -135,7 +137,7 @@ describe("Airport stands: towers, building clearance and density floor", () => {
     expect(without.length - withTowers.length).toBe(1);
   }, 60_000);
 
-  it("holds the density floor for all ten airports", () => {
+  it("holds the density floor for every bundled airport", () => {
     // Main-frame baselines measured on origin/main with the same inputs, plus
     // the one stand Frankfurt gives up to its tower.
     const floor: Record<string, number> = {
@@ -151,6 +153,8 @@ describe("Airport stands: towers, building clearance and density floor", () => {
       "singapore-changi": 39,
       // Measured after rebasing PR #32 onto #31; T3 east pier still loses bridges to doorPath.
       "sao-paulo-gru": 37,
+      // Gate-mounted stands from mapped parking_position lines (PR #34).
+      "istanbul-airport": 60,
     };
     for (const [scene, want] of Object.entries(floor)) {
       const stands = planStands(rendererInput(scene), emptyStats());
@@ -168,6 +172,7 @@ describe("Airport stands: towers, building clearance and density floor", () => {
       "dubai-airport": 1000, "tokyo-haneda": 600, "paris-cdg": 1300,
       "frankfurt-airport": 800, "new-york-jfk": 900, "singapore-changi": 600,
       "sao-paulo-gru": 600,
+      "istanbul-airport": 900,
     };
     for (const [scene, limit] of Object.entries(budget)) {
       const input = rendererInput(scene);
