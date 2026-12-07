@@ -273,8 +273,8 @@ export const HARBOR_LANDMARKS: Readonly<Record<string, readonly HarborLandmark[]
       // 'the arch vanishes and the label floats over nothing'). Floodlight colour is still not verified
       // from a source, so this stays neutral steel: it is simply lifted clear of the water tone.
       nightColors: {
-        steel: "#c9d2dc",
-        steelLight: "#e0e7ef",
+        steel: "#b4bfcb",
+        steelLight: "#ccd6e2",
         granite: "#d8d2c4",
         graniteDark: "#b0a99b",
         deck: "#8d939b",
