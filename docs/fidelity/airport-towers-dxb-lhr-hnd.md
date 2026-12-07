@@ -117,12 +117,20 @@ runways labelled. Its tower scores are lower than final2 because it judged unzoo
 Checked and fine in final2 for all three: no floating, no penetration, correct draw order against
 terminals, bridges and aircraft, night cab glow on the cab.
 
+Final tower-crop review (1000 x 1000 crops of the `167cd17` captures): no road or pier passes
+through a tower body; the HND ramp road and LHR taxiway overlaps are objects behind the tower seen
+from the tilted camera. The HND shaft read charcoal and the DXB ribs dark grey: the light cladding
+used the shared `solid` material kind, whose sun-facing floor darkens faces turned away from the
+light. LHR/HND shafts, HND rings and podium, DXB ribs and ties now use the flat `dark` kind, as the
+GRU tower does (PR #32).
+
 ## Remaining gaps
 
 - DXB: ribs read straight and widest at the base (photos: bowed, widest about a third up, with
   X-bracing); the gold wrap does not show at preview zoom; shaft unlit at night (the real tower is
   floodlit); the connector between Concourses B and C reads as open apron with walkways.
-- LHR: podium reads about 23 m against ~45 m in photos, cab ~10 m against ~17 m, cable anchors look
+- LHR: a grey OSM link building runs from the podium into the Terminal 3 pier and meets both
+  walls; podium reads about 23 m against ~45 m in photos, cab ~10 m against ~17 m, cable anchors look
   close to the podium edge; a blank grey link wall runs from the podium into the pier.
 - HND: shaft shades mid grey although the material is near white; fins and ring gaps do not read at
   preview zoom; podium reads ~22 x 28 m (model 38 x 26 m); bus park and loop road missing.

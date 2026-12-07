@@ -10,6 +10,9 @@ import math
 from ldm import Model
 
 
+# Light cladding (LHR/HND shaft, HND rings and podium, DXB ribs) uses the flat 'dark' kind as GRU
+# does: the shared 'solid' light floors faces turned from the sun at 0.50, so near-white shafts
+# read charcoal in the preview (final review: HND shaft mid/dark grey, DXB ribs dark).
 def build():
     build_lhr_tower()
     build_hnd_tower()
@@ -80,7 +83,7 @@ LHR_ARMS = ((314.0, 32.0), (52.0, 34.0), (176.0, 30.0))
 
 def build_lhr_tower():
     m = Model('landmark-lhr-tower', [
-        ('shaft', '#e8eaec', 'solid'), ('seam', '#9aa2a8', 'dark'),
+        ('shaft', '#e8eaec', 'dark'), ('seam', '#9aa2a8', 'dark'),
         ('steel', '#c9cdd1', 'solid'), ('drum', '#e04a2f', 'solid'),
         ('deck', '#7d848b', 'dark'), ('glass', '#24504e', 'glass'),
         ('glass2', '#2e6e6a', 'glass'), ('frame', '#b8bec2', 'dark'),
@@ -210,11 +213,11 @@ def _annulus(m, slot, z, r0, r1, n):
 
 def build_hnd_tower():
     m = Model('landmark-hnd-tower', [
-        ('shaft', '#e4e6e8', 'solid'), ('seam', '#b4b9be', 'dark'),
-        ('ring', '#eef0f1', 'solid'), ('soffit', '#6e7276', 'dark'),
+        ('shaft', '#e4e6e8', 'dark'), ('seam', '#b4b9be', 'dark'),
+        ('ring', '#eef0f1', 'dark'), ('soffit', '#6e7276', 'dark'),
         ('louvre', '#a7acb0', 'dark'), ('office', '#4e7a7c', 'glass'),
         ('glass', '#1e282c', 'glass'), ('frame', '#e8eaec', 'dark'),
-        ('podium', '#e4e5e6', 'solid'), ('plant', '#a9adb0', 'dark'),
+        ('podium', '#e4e5e6', 'dark'), ('plant', '#a9adb0', 'dark'),
         ('mast', '#8f959b', 'dark')])
     R = 8.0
     n = 28
@@ -320,7 +323,7 @@ def _rib_r(z):
 def build_dxb_tower():
     m = Model('landmark-dxb-tower', [
         ('shaft', '#24325a', 'solid'), ('gold', '#c9a54a', 'solid'),
-        ('rib', '#dfe2e4', 'solid'), ('tie', '#c9cdd1', 'solid'),
+        ('rib', '#dfe2e4', 'dark'), ('tie', '#c9cdd1', 'dark'),
         ('deck', '#e6e8e8', 'solid'), ('glass', '#2f4a48', 'glass'),
         ('glass2', '#4f7f84', 'glass'), ('frame', '#d6d9db', 'dark'),
         ('drum', '#d0d3d5', 'solid'), ('band', '#4a4f55', 'dark'),
