@@ -35,7 +35,12 @@ export const SCENE_ALLOWLIST = {
   "seoul-express-bus": { domain: "transit", lat: 37.5049, lon: 127.0049, weather: "RKSS", tomtom: false, busFeed: "tago-seoul", seoulLinks: ["1210026400", "1210026500", "1210026800", "1210026900"], krFreeFlowKmh: 50 },
   "incheon-airport": { domain: "aviation", lat: 37.460, lon: 126.442, dist: 24, weather: "RKSI", faAirport: "RKSI" },
   "rotterdam-port": { domain: "maritime", lat: 51.904, lon: 4.462, aisBbox: "51.880,4.405,51.922,4.510", weather: "EHRD" },
-  "tokyo-station": { domain: "rail", lat: 35.6812, lon: 139.7671, weather: "RJTT", railFeed: "tokyo-odpt", tomtom: false },
+  "tokyo-station": {
+    domain: "rail", lat: 35.6812, lon: 139.7671, weather: "RJTT", railFeed: "tokyo-odpt", tomtom: false,
+    // MLIT Traffic Volume API stations with valid counts on 2026-11-30..12-06 (CCTV 3810360 / 3810050,
+    // closer to the station, reported nothing all week). [code, km from scene centre]
+    jartic: { cctv: [[3810210, 2.1], [3810060, 5.3]], loop: [[3310770, 6.0]] },
+  },
   "san-francisco-airport": { domain: "aviation", lat: 37.618, lon: -122.376, dist: 24, weather: "KSFO", faAirport: "KSFO" },
   "london-heathrow": { domain: "aviation", lat: 51.471, lon: -0.461, dist: 24, weather: "EGLL", faAirport: "EGLL" },
   "singapore-changi": { domain: "aviation", lat: 1.3598, lon: 103.9915, dist: 24, weather: "WSSS", faAirport: "WSSS" },
@@ -47,7 +52,12 @@ export const SCENE_ALLOWLIST = {
   "panama-canal": { domain: "maritime", lat: 8.996, lon: -79.591, aisBbox: "8.940,-79.640,9.045,-79.545", weather: "MPTO", tomtom: false },
   "zurich-hb": { domain: "rail", lat: 47.3779, lon: 8.5402, weather: "LSZH", railFeed: "sbb-zurich" },
   "new-york-gct": { domain: "rail", lat: 40.7527, lon: -73.9772, weather: "KLGA", railFeed: "mta-gct" },
-  "shinjuku-busta": { domain: "transit", lat: 35.6885, lon: 139.7007, weather: "RJTT", tomtom: false, busFeed: "odpt-shinjuku", busBox: { minLat: 35.6835, minLon: 139.6925, maxLat: 35.6955, maxLon: 139.7090 } },
+  "shinjuku-busta": {
+    domain: "transit", lat: 35.6885, lon: 139.7007, weather: "RJTT", tomtom: false, busFeed: "odpt-shinjuku",
+    busBox: { minLat: 35.6835, minLon: 139.6925, maxLat: 35.6955, maxLon: 139.7090 },
+    // Nearest MLIT counters with valid data (CCTV 3810950 at 3.7 km reported nothing 2026-11-30..12-06).
+    jartic: { loop: [[3310920, 6.7], [3310840, 7.6], [3310930, 7.9]] },
+  },
   "tokyo-haneda": { domain: "aviation", lat: 35.548, lon: 139.784, dist: 24, weather: "RJTT", faAirport: "RJTT" },
   "paris-cdg": { domain: "aviation", lat: 49.009, lon: 2.560, dist: 24, weather: "LFPG", faAirport: "LFPG" },
   "frankfurt-airport": { domain: "aviation", lat: 50.038, lon: 8.560, dist: 24, weather: "EDDF", faAirport: "EDDF" },

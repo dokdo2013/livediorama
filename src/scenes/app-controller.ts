@@ -18,7 +18,12 @@ import { fetchBerthSchedule } from "../adapters/berth-schedule";
 import { fetchLiveFlights, type SampleFlightsPayload } from "../adapters/adsb-flights";
 import { fetchLiveRail, LIVE_RAIL_COVERAGE, LIVE_RAIL_SCENES } from "../adapters/live-rail";
 import { fetchLiveBuses, LIVE_BUS_SCENES } from "../adapters/live-buses";
-import { fetchLiveTraffic, type LiveTrafficFlow } from "../adapters/live-traffic";
+import {
+  fetchLiveTraffic,
+  isVolumeOnlyTraffic,
+  trafficObservedAgoMin,
+  type LiveTrafficFlow,
+} from "../adapters/live-traffic";
 import { resolvePalette } from "../renderer/palette";
 import { HarborMapLayer } from "../renderer/map-layer";
 import { UrbanMapLayer, type UrbanMapData } from "../renderer/urban-map-layer";
@@ -910,6 +915,13 @@ export class LiveDioramaApp {
         spd: data.currentSpeedKmh,
       });
       this.renderDynamicHud(true);
+    } else if (!wasLive && isVolumeOnlyTraffic(data) && typeof data.volumeRatio === "number") {
+      this.feed.pushSystem("logLiveTrafficVolumeConnected", {
+        provider: data.provider,
+        pct: Math.round(data.volumeRatio * 100),
+        ago: trafficObservedAgoMin(data, Date.now()) ?? "--",
+      });
+      this.renderDynamicHud(true);
     }
   }
 
@@ -1036,10 +1048,22 @@ export class LiveDioramaApp {
     }
     if (this.traffic) {
       const lt = this.liveTraffic;
-      row(
-        "simulated",
-        lt?.live ? t("provRoadLiveDetail", { provider: lt.provider }) : t("provRoadCurveDetail")
-      );
+      if (isVolumeOnlyTraffic(lt) && lt) {
+        // MLIT terms art. 5(1): the "not guaranteed by MLIT" notice must be visible wherever the data is used.
+        row(
+          "simulated",
+          `${t("provRoadVolumeDetail", {
+            provider: lt.provider,
+            pct: typeof lt.volumeRatio === "number" ? Math.round(lt.volumeRatio * 100) : "--",
+            ago: trafficObservedAgoMin(lt, Date.now()) ?? "--",
+          })}. ${t("provRoadMlitNotice")}`
+        );
+      } else {
+        row(
+          "simulated",
+          lt?.live ? t("provRoadLiveDetail", { provider: lt.provider }) : t("provRoadCurveDetail")
+        );
+      }
     }
     return rows;
   }
@@ -2125,6 +2149,7 @@ export class LiveDioramaApp {
             t("aboutAviationCredit"),
             t("aboutRailTrafficCredit"),
             t("aboutBusCredit"),
+            t("aboutJpRoadCredit"),
             t("aboutWeatherCredit"),
           ],
           vtsNote: t("aboutVtsNote"),

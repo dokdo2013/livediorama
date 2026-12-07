@@ -9,8 +9,11 @@
  *    seoul-station / seoul-express-bus, and Korea National ITS trafficInfo (env.ITS_API_KEY,
  *    bbox mean speed) for the Busan scenes (also a Seoul fallback).
  * 3. Transport for London (TfL Road API, keyless official live road status for london-st-pancras)
- * 4. Honest non-fabricated fallback (live: false, provider "time-of-day", neutral speedFactor: 1).
- *    Japan has no free official real-time road-speed API wired here, so it stays on this fallback.
+ * 4. Japan: MLIT Traffic Volume API (国土交通省 交通量API, JARTIC; keyless) for tokyo-station and
+ *    shinjuku-busta. Vehicle COUNTS only (no speed), about 20 minutes behind real time: the payload
+ *    keeps currentSpeedKmh null / speedFactor 1 and only densityBoost follows the measured volume
+ *    relative to the same stations' typical volume for that hour (see _jartic.js).
+ * 5. Honest non-fabricated fallback (live: false, provider "time-of-day", neutral speedFactor: 1).
  */
 import { edgeCachedJson, getAllowedScene, jsonError } from "./_guard.js";
 import {
@@ -20,6 +23,106 @@ import {
   parseSeoulTrafficXml,
   validTomTomSegment,
 } from "./_roadflow.js";
+import {
+  JARTIC_LAYERS,
+  flowFromJarticVolumes,
+  jarticCql,
+  jarticUrl,
+  jstMidnightCode,
+  jstTimeCode,
+  latestStationRates,
+  parseJarticRecords,
+  timeCodeToMs,
+} from "./_jartic.js";
+
+/*
+ * MLIT Traffic Volume API (JARTIC) call budget, per Cloudflare colo:
+ * - current 5-min counts: one WFS query per (scene, counter kind) every JARTIC_CUR_TTL_SEC (240 s);
+ *   tokyo-station uses 2 kinds (CCTV + loop), shinjuku-busta 1 → 3 x 86,400 / 240 = 1,080 calls/day.
+ *   Upstream publishes a new 5-min slot every 5 minutes with ~20 min lag, so 240 s never misses one.
+ * - typical-volume baseline: previous 7 JST days of hourly counts, one query per (scene, kind) per
+ *   JARTIC_BASE_TTL_SEC (6 h), keyed by JST date → 3 x 4 = 12 calls/day (~0.3-0.5 MB each).
+ * Failures park an empty marker for JARTIC_RETRY_SEC so an outage costs at most 1 call/2 min/kind.
+ * The terms (art. 6) forbid bulk access that burdens the service; ~1.1k small calls/day is far below.
+ */
+const JARTIC_CUR_TTL_SEC = 240;
+const JARTIC_BASE_TTL_SEC = 21600;
+const JARTIC_RETRY_SEC = 120;
+
+async function cachedUpstreamText(context, keyUrl, ttlSec, url, validate) {
+  const key = new Request(keyUrl, { method: "GET" });
+  try {
+    const hit = await caches.default.match(key);
+    if (hit) return await hit.text();
+  } catch {
+    // cache miss path below
+  }
+  let text = null;
+  try {
+    const res = await fetch(url, { headers: { Accept: "application/json" }, signal: AbortSignal.timeout(8000) });
+    if (res.ok) text = await res.text();
+  } catch {
+    text = null;
+  }
+  const ok = text != null && validate(text);
+  const body = ok ? text : "{}";
+  context.waitUntil(
+    caches.default
+      .put(
+        key,
+        new Response(body, {
+          headers: { "Content-Type": "application/json", "Cache-Control": `public, max-age=${ok ? ttlSec : JARTIC_RETRY_SEC}` },
+        })
+      )
+      .catch(() => {})
+  );
+  return body;
+}
+
+async function fetchJarticFlow(context, sceneId, cfg) {
+  const groups = cfg.jartic && typeof cfg.jartic === "object" ? cfg.jartic : null;
+  if (!groups) return null;
+  const nowMs = Date.now();
+  const todayCode = jstMidnightCode(nowMs, 0);
+  const baseFrom = jstMidnightCode(nowMs, -7);
+  const baseTo = jstTimeCode(timeCodeToMs(todayCode) - 3600 * 1000);
+  const curFrom = jstTimeCode(nowMs - 60 * 60 * 1000);
+  const curTo = jstTimeCode(nowMs);
+  const isGeoJson = (t) => t.includes('"FeatureCollection"');
+  const meta = {};
+  const current = [];
+  const hourly = [];
+  await Promise.all(
+    Object.entries(groups).map(async ([kind, list]) => {
+      const layers = JARTIC_LAYERS[kind];
+      if (!layers || !Array.isArray(list) || list.length === 0) return;
+      const codes = list.slice(0, 4).map(([code, km]) => {
+        meta[code] = { distanceKm: km };
+        return code;
+      });
+      const id = `${encodeURIComponent(sceneId)}/${kind}`;
+      const [curText, baseText] = await Promise.all([
+        cachedUpstreamText(
+          context,
+          `https://livediorama.internal/jartic-cur-v1/${id}`,
+          JARTIC_CUR_TTL_SEC,
+          jarticUrl(layers.live, jarticCql(codes, curFrom, curTo)),
+          isGeoJson
+        ),
+        cachedUpstreamText(
+          context,
+          `https://livediorama.internal/jartic-base-v1/${id}/${todayCode}`,
+          JARTIC_BASE_TTL_SEC,
+          jarticUrl(layers.hourly, jarticCql(codes, baseFrom, baseTo)),
+          isGeoJson
+        ),
+      ]);
+      current.push(...parseJarticRecords(curText, kind));
+      hourly.push(...parseJarticRecords(baseText, kind));
+    })
+  );
+  return flowFromJarticVolumes(latestStationRates(current, nowMs), hourly, meta);
+}
 
 async function fetchTomTomSegment(lat, lon, apiKey) {
   const url =
@@ -184,7 +287,11 @@ export async function onRequestGet(context) {
   const useTomTom = Boolean(env.TOMTOM_API_KEY) && cfg.tomtom !== false;
   const hasSeoul = Boolean(env.SEOUL_OPENAPI_KEY) && Array.isArray(cfg.seoulLinks);
   const hasIts = Boolean(env.ITS_API_KEY) && Boolean(cfg.itsBbox);
-  const variant = [useTomTom ? "tt" : "", hasSeoul ? "seoul" : "", hasIts ? "its" : ""].filter(Boolean).join("-") || "free";
+  const hasJartic = Boolean(cfg.jartic);
+  const variant =
+    [useTomTom ? "tt" : "", hasSeoul ? "seoul" : "", hasIts ? "its" : "", hasJartic ? "jartic" : ""]
+      .filter(Boolean)
+      .join("-") || "free";
   const cacheKeyUrl = `https://livediorama.internal/traffic-v2/${encodeURIComponent(sceneId)}/${variant}`;
 
   try {
@@ -204,6 +311,15 @@ export async function onRequestGet(context) {
       if (hasIts) {
         const its = await fetchKoreaIts(context, sceneId, cfg, env.ITS_API_KEY);
         if (its) return { ...stamp(), ...its };
+      }
+
+      if (hasJartic) {
+        try {
+          const jp = await fetchJarticFlow(context, sceneId, cfg);
+          if (jp) return { ...stamp(), ...jp };
+        } catch {
+          // fall through to neutral fallback
+        }
       }
 
       if (sceneId === "london-st-pancras") {
