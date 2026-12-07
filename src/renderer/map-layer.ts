@@ -1309,9 +1309,12 @@ export class HarborMapLayer {
         // Mapped jungle: a canopy texture in world metres; scrub and wetland as flat tones.
         ctx.fillStyle = lu.kind === "forest" ? canopyPattern(ctx, coverTone("forest", palette.night)) : coverTone(lu.kind, palette.night);
       } else if (lu.kind === "scrub" || lu.kind === "wood") {
-        // A light tint over the ground: OSM scrub outlines are coarse and straight-edged.
+        // A light tint over the ground: OSM scrub outlines are coarse and straight-edged, so at 0.4 a
+        // single coarse polygon read as a translucent green rectangle lying on the terrain (2026-12-07
+        // Panama review, next to the top-right buildings). A quarter of that still tints without
+        // showing the polygon's edges as a plane.
         ctx.fillStyle = shade(palette.park, 0.9);
-        ctx.globalAlpha = 0.4;
+        ctx.globalAlpha = 0.16;
         ctx.fill();
         ctx.globalAlpha = 1;
         continue;
