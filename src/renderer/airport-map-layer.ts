@@ -2233,8 +2233,10 @@ export class AirportMapLayer {
 
     ctx.save();
 
-    // 2. Warm apron floodlight pools along terminal stands
-    for (let i = 0; i < this.parkedStands.length; i += 2) {
+    // 2. Warm apron floodlight pools along terminal stands. Every stand gets one: an apron is lit all
+    // night at every gate, and a pool every second stand read as "no apron lighting at all" at
+    // overview zoom (2026-12-07 Istanbul and Dubai night reviews).
+    for (let i = 0; i < this.parkedStands.length; i++) {
       const s = this.parkedStands[i];
       const p = camera.worldToScreen(s.x, s.y, 0);
       if (p.sx < -80 || p.sx > camera.viewportW + 80 || p.sy < -80 || p.sy > camera.viewportH + 80) {
