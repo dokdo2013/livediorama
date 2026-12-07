@@ -3,6 +3,8 @@ import { describe, expect, it } from "vitest";
 // Pages Functions are plain JS (no .d.ts); imports are typed `any` on purpose.
 // @ts-ignore -- JS module without declarations
 import * as north from "../functions/api/_berths_north.js";
+// @ts-ignore -- JS module without declarations
+import { selectActiveSlots } from "../functions/api/berths.js";
 
 // Excerpts of the official pages read on 2026-12-07 (EUC-KR, re-saved as UTF-8).
 const fixture = (name: string): string => readFileSync(`tests/fixtures/berths-north/${name}`, "utf8");
@@ -100,5 +102,16 @@ describe("Busan North Port berth schedules", () => {
   it("decodes EUC-KR or falls back to bytes without losing ASCII fields", () => {
     const bytes = new Uint8Array([0xb0, 0xa8, 0xb8, 0xb8, 0x31, 0x20, 0x41]); // "감만1 A"
     expect(north.hbctBerthKey(north.decodeKr(bytes))).toBe("G1A");
+  });
+
+  it("shows one call per Gamman 1 stretch (1, 1 A, 1 B share the quay)", () => {
+    const calls = north.parseHbctSchedule(fixture("hbct.html"));
+    const now = Date.parse("2026-12-07T09:30:00+09:00");
+    const active = selectActiveSlots(calls, now);
+    const gamman = active.filter((c: { berth: string }) => c.berth.startsWith("G"));
+    expect(gamman.map((c: { name: string }) => c.name)).toEqual(["EASLINE KWANGYANG"]);
+    expect(gamman[0].berthStatus).toBe("berthed");
+    for (const c of active) expect(c).not.toHaveProperty("slot");
+    expect(active.map((c: { berth: string }) => c.berth).sort()).toEqual(["1", "2", "3", "G1"]);
   });
 });

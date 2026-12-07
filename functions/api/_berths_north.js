@@ -230,6 +230,8 @@ export function parseHbctSchedule(html) {
       id: `berth-HBCT-${berth}-${slug(name)}`,
       terminal: "HBCT",
       berth,
+      // Gamman 1 and its A/B halves are one quay stretch: only one call is shown there.
+      slot: berth.startsWith("G") ? "G1" : berth,
       side,
       name,
       carrier,

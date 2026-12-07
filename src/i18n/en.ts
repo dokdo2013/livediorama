@@ -126,7 +126,7 @@ export const en = {
   aboutDataTitle: "Live Data Sources & Attribution",
   aboutMapCredit: "Map geometry © OpenStreetMap contributors (ODbL)",
   aboutAisCredit:
-    "Maritime: Open Waters AIS, official Busan terminal berth schedules (PNIT/PNC/HPNT/BNCT), and TfNSW Sydney Ferries GTFS-RT.",
+    "Maritime: Open Waters AIS, official Busan terminal berth schedules (New Port PNIT/PNC/HPNT/BNCT, North Port BPT/Hutchison), and TfNSW Sydney Ferries GTFS-RT.",
   aboutAviationCredit:
     "Aviation: Live ADS-B (adsb.fi / adsb.lol / airplanes.live) enriched with FlightAware AeroAPI routes, gates, and schedules.",
   aboutRailTrafficCredit:
@@ -315,7 +315,7 @@ export const en = {
   provRecordedAisDetail: "Vessels: recorded AIS snapshot from {time}, live AIS is empty or unreachable",
   provTimelapseAisDetail: "Vessels: 6h Timelapse of recorded AIS tracks",
   provNoAisDetail: "Vessels: no live AIS vessels in view right now",
-  provBerthDetail: "Berthed ships: official terminal berth schedules (PNIT, PNC, HPNT, BNCT)",
+  provBerthDetail: "Berthed ships: official terminal berth schedules ({src})",
   provLiveAdsbDetail: "Aircraft: live ADS-B positions",
   provSimAircraftDetail: "Aircraft: simulated runway pattern, no callsigns (live ADS-B is empty or unreachable)",
   provTimelapseAircraftDetail: "Aircraft: simulated runway pattern for the 6h Timelapse, no callsigns",
