@@ -128,16 +128,20 @@ describe("FlightAware AeroAPI enrichment", () => {
       (c) => c.faAirport
     );
     expect(fa.FA_AIRPORTS).toBe(faScenes.length);
-    expect(fa.FA_AIRPORTS).toBe(9);
     expect(fa.BOARD_TTL_SEC).toBe(7200);
-    expect(fa.BOARD_DAILY_CAP).toBe(12);
-    expect(fa.DAILY_LOOKUP_CAP).toBe(148);
+    expect(fa.DAILY_LOOKUP_CAP).toBe(180);
     expect(fa.LOOKUPS_PER_REQUEST).toBe(3);
-    // 9 × 12 × 31 × $0.02 = $66.96, 148 × 31 × $0.005 = $22.94
-    expect(fa.worstCaseMonthlyUsd()).toBe(89.9);
+    expect(fa.BOARD_DAILY_CAP).toBe(fa.boardDailyCapFor(faScenes.length));
+    expect(fa.BOARD_DAILY_CAP).toBeGreaterThanOrEqual(6);
     expect(fa.worstCaseMonthlyUsd()).toBeLessThanOrEqual(90);
-    // the old 190/day lookup cap no longer fits once a 9th airport board exists
-    expect(fa.worstCaseMonthlyUsd(9, 12, 190)).toBeGreaterThan(90);
+    // 10 airports: 10 × 10 × 31 × $0.02 = $62.00 + 180 × 31 × $0.005 = $27.90
+    expect(fa.boardDailyCapFor(10)).toBe(10);
+    expect(fa.worstCaseMonthlyUsd(10, 10, 180)).toBe(89.9);
+    // an 11th airport lowers the board cap instead of breaking the budget
+    expect(fa.boardDailyCapFor(11)).toBe(9);
+    expect(fa.worstCaseMonthlyUsd(11, 9, 180)).toBe(89.28);
+    // the old 2 h board TTL + 190/day lookups no longer fits 10 airports
+    expect(fa.worstCaseMonthlyUsd(10, 12, 190)).toBeGreaterThan(90);
   });
 
   it("releases daily caps gradually over the UTC day", () => {

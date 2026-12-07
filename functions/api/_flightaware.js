@@ -24,21 +24,26 @@
  * one result set = up to 15 records, max_pages=1 bills exactly one set):
  *   GET /airports/{id}/flights  $0.020 / result set
  *   GET /flights/{ident}        $0.005 / result set
- * Worst case: all 9 airport scenes open 24 h/day for a 31-day month.
- *   Boards:   9 airports × 12/day cap × 31 days = 3,348 sets × $0.020 = $66.96
- *   Lookups:  148/day cap × 31 days             = 4,588 sets × $0.005 = $22.94
- *   Total worst case                                                  = $89.90  (≤ $90 target)
+ * Worst case: every FlightAware airport scene open 24 h/day for a 31-day month. The lookup cap is
+ * fixed; the per-airport board cap is derived from the number of `faAirport` scenes in the allowlist
+ * so that adding an airport lowers it instead of breaking the budget (boardDailyCapFor):
+ *   Lookups:  180/day cap × 31 days               = 5,580 sets × $0.005 = $27.90
+ *   Boards:   10 airports × 10/day cap × 31 days  = 3,100 sets × $0.020 = $62.00
+ *   Total worst case (10 airports, 2026-12-07)                          = $89.90  (≤ $90 target)
+ *   (11 airports → 9 boards/day each → $89.28)
  * Caveat: caches.default is per Cloudflare data centre. The arithmetic above holds per colo; a
  * strictly global ceiling needs a shared store (KV / Durable Object), which this project does not
  * bind yet. The per-colo daily caps below still prevent runaway spend in any single colo.
  * ---------------------------------------------------------------------------------------------
  */
 
+import { SCENE_ALLOWLIST } from "./_guard.js";
+
 export const AEROAPI_BASE = "https://aeroapi.flightaware.com/aeroapi";
-export const FA_AIRPORTS = 9;
+export const MONTHLY_BUDGET_USD = 90;
+export const FA_AIRPORTS = Object.values(SCENE_ALLOWLIST).filter((c) => c && c.faAirport).length;
 export const BOARD_TTL_SEC = 7200;
 export const BOARD_MIN_REFRESH_SEC = 1800;
-export const BOARD_DAILY_CAP = 12;
 export const BOARD_BURST = 2;
 export const BOARD_FAIL_BACKOFF_SEC = 900;
 export const BOARD_STORE_SEC = 6 * 3600;
@@ -47,12 +52,21 @@ export const LOW_COVERAGE_MIN_AIRLINE = 4;
 export const LOOKUP_TTL_SEC = 7200;
 export const NEGATIVE_TTL_SEC = 1800;
 export const LOOKUPS_PER_REQUEST = 3;
-export const DAILY_LOOKUP_CAP = 148;
+export const DAILY_LOOKUP_CAP = 180;
 export const LOOKUP_BURST = 12;
 export const FA_TIMEOUT_MS = 4000;
 
 export const FA_PRICE_BOARD_USD = 0.02;
 export const FA_PRICE_LOOKUP_USD = 0.005;
+
+/** Largest per-airport daily board cap that keeps the 31-day worst case within the budget. */
+export function boardDailyCapFor(airports, dailyLookupCap = DAILY_LOOKUP_CAP, budgetUsd = MONTHLY_BUDGET_USD) {
+  const left = budgetUsd - dailyLookupCap * 31 * FA_PRICE_LOOKUP_USD;
+  if (airports <= 0) return 0;
+  return Math.max(0, Math.floor(left / (airports * 31 * FA_PRICE_BOARD_USD) + 1e-9));
+}
+
+export const BOARD_DAILY_CAP = boardDailyCapFor(FA_AIRPORTS);
 
 /** Worst-case monthly spend for the constants above (kept here so tests pin the budget). */
 export function worstCaseMonthlyUsd(
