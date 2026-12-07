@@ -295,12 +295,16 @@ def terrain_shade(cache):
     gy, gx = np.gradient(elev, px)
     # Light from the north-west, 45 degrees up (the usual map convention).
     az, alt = math.radians(315), math.radians(45)
-    slope = np.arctan(np.hypot(gx, gy) * 1.6)
+    # 1.6 and 260 exaggerated a low tropical basin into crumpled mountains: review read the relief as
+    # 'lumpy, over-exaggerated terrain … like crumpled clay' with mountain walls beside a 100 px lake,
+    # where the real hills are around 200 m (Cerro Ancon). Slope gain 1.0 and contrast 190 keep the
+    # ridges readable without turning the canal into a valley (2026-12-07 Panama review).
+    slope = np.arctan(np.hypot(gx, gy))
     aspect = np.arctan2(-gx, gy)
     shade = np.sin(alt) * np.cos(slope) + np.cos(alt) * np.sin(slope) * np.cos(az - aspect)
     flat = math.sin(alt)
     # 128 = flat ground; darker / lighter than that is relief.
-    g = np.clip(128 + (shade - flat) * 260, 0, 255).astype(np.uint8)
+    g = np.clip(128 + (shade - flat) * 190, 0, 255).astype(np.uint8)
     img = Image.fromarray(g, 'L')
     img = img.resize((max(64, img.width // 2), max(64, img.height // 2)), Image.LANCZOS)
     buf = io.BytesIO()
