@@ -175,10 +175,13 @@ describe("River water is in the bundle and drawn", () => {
     expect(internals.water.length).toBeGreaterThan(0);
   });
 
-  // The Han at Seoul Station and the Tokyo scene have no mapped river inside their boxes; nothing
-  // is invented for them, so only the scenes whose data carries water are checked.
+  // The express bus terminal box has no mapped river; nothing is invented for it. Tokyo carries the
+  // Imperial Palace moats read from OSM natural=water (scripts/rail_landmarks_b.py), each with its source.
   it("keeps the water list empty where OSM has no river in the box", () => {
-    for (const scene of ["tokyo-station", "seoul-express-bus"]) {
+    for (const w of loadMap("tokyo-station").layers.water ?? []) {
+      expect((w as { source?: string }).source).toMatch(/^(way|relation)\/\d+$/);
+    }
+    for (const scene of ["seoul-express-bus"]) {
       expect((loadMap(scene).layers.water ?? []).length).toBe(0);
     }
   });
