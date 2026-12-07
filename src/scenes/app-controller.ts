@@ -1163,14 +1163,23 @@ export class LiveDioramaApp {
       if (parking && parking.authority === "board" && this.gateboardPolled) {
         const board = this.airportMapLayer?.currentGateboard;
         if (parking.docked.length > 0) {
-          const src = board?.source;
-          const key =
-            src === "flightaware+incheon"
-              ? "provGateboardIncheonMergedDetail"
-              : src === "incheon"
-                ? "provGateboardIncheonDetail"
-                : "provGateboardParkedDetail";
-          row("live", t(key, { n: parking.docked.length }));
+          const src = String(board?.source || "");
+          const offKey = src.replace(/^flightaware\+/, "");
+          const isMerged = src.startsWith("flightaware+");
+          const OFFICIAL_NAMES: Record<string, { en: string; ko: string }> = {
+            incheon: { en: "Incheon Airport (IIAC)", ko: "인천공항공사 공식 운항" },
+            haneda: { en: "Tokyo Haneda Airport", ko: "도쿄 하네다 공항 공식 운항" },
+            heathrow: { en: "London Heathrow Airport", ko: "런던 히드로 공항 공식 운항" },
+            frankfurt: { en: "Frankfurt Airport (Fraport)", ko: "프랑크푸르트 공항 공식 운항" },
+            dubai: { en: "Dubai Airports (DXB)", ko: "두바이 공항 공식 운항" },
+          };
+          const off = OFFICIAL_NAMES[offKey];
+          if (off) {
+            const provider = pickLocale(off.en, off.ko);
+            row("live", t(isMerged ? "provGateboardOfficialMergedDetail" : "provGateboardOfficialDetail", { n: parking.docked.length, provider }));
+          } else {
+            row("live", t("provGateboardParkedDetail", { n: parking.docked.length }));
+          }
         }
         else if (board && board.parked.length > 0) row("none", t("provGateboardUnmatchedDetail", { n: board.parked.length }));
         else row("none", t("provGateboardNoneDetail"));

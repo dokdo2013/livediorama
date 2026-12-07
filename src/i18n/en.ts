@@ -340,6 +340,8 @@ export const en = {
   provGateboardParkedDetail: "Gates: {n} airframes from the cached FlightAware gate board, drawn with its gate, terminal, type and registration",
   provGateboardIncheonDetail: "Gates: {n} airframes from the official Incheon Airport (IIAC) passenger flight board",
   provGateboardIncheonMergedDetail: "Gates: {n} airframes from the official Incheon Airport (IIAC) & FlightAware gate boards",
+  provGateboardOfficialDetail: "Gates: {n} airframes from the official {provider} flight board",
+  provGateboardOfficialMergedDetail: "Gates: {n} airframes from the official {provider} & FlightAware gate boards",
   provScheduleTaxiDetail: "Taxiing: {n} aircraft along OSM taxiways estimated from real departure/arrival times",
   provScheduleTaxiValue: "Official out/on times · OSM taxiway path",
   provGateboardNoneDetail: "Gates: no gate board cached, apron left empty rather than filled with decorative aircraft",
