@@ -104,6 +104,8 @@ interface Prism {
    * edge `b` across it (one stripe per colour).
    */
   stripes?: { o: Pt; a: Pt; b: Pt; colors: string[] };
+  /** Yard gantry or straddle carrier: drawn as a frame, sorted with the stacks, no block shadow. */
+  gantry?: { ux: number; uy: number; span: number; base: number; color: string };
   name?: string;
   nameKo?: string;
   kind?: string;
@@ -150,6 +152,8 @@ const TEU_COLORS = ["#c84b3e", "#2d6a9f", "#d89228", "#357a5c", "#4b5a72", "#b75
 const TIER_M = 2.9;
 /** From this zoom the yard is drawn bay by bay with container rows on top; below it as blocks. */
 export const YARD_BAY_ZOOM = 0.42;
+/** Default machine paint per yard layout (terminals override from imagery). */
+const GANTRY_COLORS: Record<string, string> = { rtg: "#e2b33a", asc: "#e07a30", straddle: "#d9d4c4", stacker: "#e2b33a" };
 /** From this zoom the container rows are painted on each bay. */
 const YARD_STRIPE_ZOOM = 0.5;
 /** Yard high-mast height (m): 30-35 m masts are usual for container yards. */
@@ -176,6 +180,8 @@ export class HarborMapLayer {
   /** Generated container yard bays (close zoom) and whole blocks (far zoom). */
   readonly yardBayPrisms: Prism[] = [];
   readonly yardBlockPrisms: Prism[] = [];
+  /** RTG / ASC gantries and straddle carriers over the generated blocks (close zoom only). */
+  readonly yardGantryPrisms: Prism[] = [];
   /** High-mast yard lights of the generated yards. */
   readonly yardMasts: Pt[] = [];
   /** Per part: bays and blocks kept, time spent (tests and docs). */
@@ -591,13 +597,14 @@ export class HarborMapLayer {
             const ax = -iy;
             const ay = ix;
             const at = (along: number, side: number): Pt => [c.x + ix * along + ax * side, c.y + iy * along + ay * side];
-            return [at(-8, -16), at(60, -16), at(60, 16), at(-8, 16)];
+            return [at(-8, -18), at(70, -18), at(70, 18), at(-8, 18)];
           }),
       ],
       lines: [
-        ...this.roads.map((r) => ({ pts: r.pts, half: ROAD_WIDTH_M(r.kind) / 2 + 3 })),
-        ...this.bridges.map((r) => ({ pts: r.pts, half: ROAD_WIDTH_M(r.kind) / 2 + 3 })),
-        ...this.railways.map((r) => ({ pts: r.pts, half: 3.5 })),
+        // Clearance: the carriageway plus a 6 m verge, the track plus 6 m.
+        ...this.roads.map((r) => ({ pts: r.pts, half: ROAD_WIDTH_M(r.kind) / 2 + 6 })),
+        ...this.bridges.map((r) => ({ pts: r.pts, half: ROAD_WIDTH_M(r.kind) / 2 + 6 })),
+        ...this.railways.map((r) => ({ pts: r.pts, half: 6 })),
       ],
     };
     const now = (): number => (typeof performance !== "undefined" ? performance.now() : Date.now());
@@ -646,6 +653,22 @@ export class HarborMapLayer {
           stripes: { o, a: [bay.ux * bay.len, bay.uy * bay.len], b: [vx * bay.wid, vy * bay.wid], colors: bay.rowColors },
         });
       }
+      const gantryColor = part.gantryColor ?? GANTRY_COLORS[part.layout];
+      for (const g of res.gantries) {
+        const vx = -g.uy;
+        const vy = g.ux;
+        const at = (u: number, w: number): Pt => [g.x + g.ux * u + vx * w, g.y + g.uy * u + vy * w];
+        const ring: Pt[] = [at(-g.base / 2, -g.span / 2), at(g.base / 2, -g.span / 2), at(g.base / 2, g.span / 2), at(-g.base / 2, g.span / 2)];
+        if (signedArea(ring) < 0) ring.reverse();
+        this.yardGantryPrisms.push({
+          ring,
+          cx: g.x,
+          cy: g.y,
+          area: g.span * g.base,
+          h: g.h,
+          gantry: { ux: g.ux, uy: g.uy, span: g.span, base: g.base, color: gantryColor },
+        });
+      }
       this.yardMasts.push(...res.masts);
       this.yardStats.push({
         key: part.key,
@@ -655,6 +678,74 @@ export class HarborMapLayer {
         ms: res.stats.ms,
       });
     }
+  }
+
+  /** A yard gantry (two leg frames, sill beams, top girders, machinery house) in the static layer. */
+  private drawYardGantry(
+    ctx: CanvasRenderingContext2D,
+    p: Prism,
+    up: { ux: number; uy: number },
+    hs: number,
+    night: number
+  ): void {
+    const g = p.gantry!;
+    const vx = -g.uy;
+    const vy = g.ux;
+    const h = p.h * hs;
+    const ox = up.ux * h;
+    const oy = up.uy * h;
+    const at = (u: number, w: number, z = 0): Pt => [
+      p.cx + g.ux * u + vx * w + up.ux * z,
+      p.cy + g.uy * u + vy * w + up.uy * z,
+    ];
+    const hb = g.base / 2;
+    const hw = g.span / 2;
+    const color = night > 0.5 ? shade(g.color, 0.45) : g.color;
+    ctx.save();
+    ctx.lineCap = "butt";
+    ctx.strokeStyle = shade(color, 0.78);
+    ctx.lineWidth = 0.9;
+    ctx.beginPath();
+    for (const w of [-hw, hw]) {
+      for (const u of [-hb, hb]) {
+        const a = at(u, w);
+        ctx.moveTo(a[0], a[1]);
+        ctx.lineTo(a[0] + ox, a[1] + oy);
+      }
+      // Sill beam along the travel direction.
+      const s0 = at(-hb, w, 1.2 * hs);
+      const s1 = at(hb, w, 1.2 * hs);
+      ctx.moveTo(s0[0], s0[1]);
+      ctx.lineTo(s1[0], s1[1]);
+    }
+    ctx.stroke();
+    // Top girders across the block.
+    ctx.fillStyle = color;
+    ctx.beginPath();
+    const g0 = at(-hb, -hw - 0.6);
+    const g1 = at(-hb, hw + 0.6);
+    const g2 = at(hb, hw + 0.6);
+    const g3 = at(hb, -hw - 0.6);
+    ctx.moveTo(g0[0] + ox, g0[1] + oy);
+    ctx.lineTo(g1[0] + ox, g1[1] + oy);
+    ctx.lineTo(g2[0] + ox, g2[1] + oy);
+    ctx.lineTo(g3[0] + ox, g3[1] + oy);
+    ctx.closePath();
+    ctx.fill();
+    ctx.strokeStyle = shade(color, 0.6);
+    ctx.lineWidth = 0.4;
+    ctx.stroke();
+    // Machinery house and trolley over the middle.
+    if (g.span > 8) {
+      const hx = Math.min(3, hb);
+      const k = [at(-hx, -2.5), at(-hx, 2.5), at(hx, 2.5), at(hx, -2.5)];
+      ctx.fillStyle = night > 0.5 ? "#3a3f46" : "#f2f0ea";
+      ctx.beginPath();
+      k.forEach((q, i) => (i ? ctx.lineTo(q[0] + ox * 1.06, q[1] + oy * 1.06) : ctx.moveTo(q[0] + ox * 1.06, q[1] + oy * 1.06)));
+      ctx.closePath();
+      ctx.fill();
+    }
+    ctx.restore();
   }
 
   /** Container rows on the top face of a yard bay, with the 40 ft box joint across each row. */
@@ -1300,7 +1391,8 @@ export class HarborMapLayer {
     if (camera.zoom > 0.1) prisms.push(...this.stackPrisms);
     if (camera.zoom > 0.1 && this.yardBayPrisms.length > 0) {
       // Generated yards: only what falls inside the baked area joins the sort and the shadows.
-      const yard = camera.zoom >= YARD_BAY_ZOOM ? this.yardBayPrisms : this.yardBlockPrisms;
+      const yard =
+        camera.zoom >= YARD_BAY_ZOOM ? [...this.yardBayPrisms, ...this.yardGantryPrisms] : this.yardBlockPrisms;
       const slackW = camera.viewportW * 0.1 + 60;
       const slackH = camera.viewportH * 0.1 + 80;
       for (const p of yard) {
@@ -1312,7 +1404,7 @@ export class HarborMapLayer {
 
     if (prisms.length > 0) {
       if (tilted) {
-        if (part !== "blocks") this.fillPrismShadows(ctx, camera, prisms, hs, palette, cast);
+        if (part !== "blocks") this.fillPrismShadows(ctx, camera, prisms.filter((p) => !p.gantry), hs, palette, cast);
         prisms.sort((a, b) => camera.depthOf(a.cx, a.cy) - camera.depthOf(b.cx, b.cy));
       }
       const viewer = camera.towardViewer();
@@ -1331,6 +1423,10 @@ export class HarborMapLayer {
           c.sy < -slack ||
           c.sy > camera.viewportH + slack
         ) {
+          continue;
+        }
+        if (p.gantry) {
+          if (part !== "ground") this.drawYardGantry(ctx, p, up, hs, palette.night);
           continue;
         }
         const top = isStack

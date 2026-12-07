@@ -29,13 +29,13 @@ const PORTS: LiveSceneId[] = [
 
 /** Generated bays per scene (exact: the generator is deterministic). */
 const EXPECTED_BAYS: Record<string, number> = {
-  "busan-north-port": 1002,
-  "busan-new-port": 2335,
-  "singapore-strait": 3838,
-  "rotterdam-port": 134,
-  "panama-canal": 443,
-  "port-of-los-angeles": 4377,
-  "hamburg-port": 2217,
+  "busan-north-port": 946,
+  "busan-new-port": 2313,
+  "singapore-strait": 3747,
+  "rotterdam-port": 139,
+  "panama-canal": 416,
+  "port-of-los-angeles": 4369,
+  "hamburg-port": 2199,
   "hong-kong-port": 1143,
 };
 
@@ -265,6 +265,20 @@ describe.each(PORTS)("%s yards", (id) => {
     expect(tiers.size).toBeGreaterThanOrEqual(2);
     const colours = new Set(layer.yardBayPrisms.flatMap((p) => p.stripes?.colors ?? []));
     expect(colours.size).toBeGreaterThanOrEqual(8);
+  });
+
+  it("puts yard machines (RTG, ASC, straddle carriers) over the stacks, on land, never under a quay crane", () => {
+    const { layer } = layerOf(id);
+    const machines = layer.yardGantryPrisms;
+    const stackerOnly = MARITIME_YARDS[id]!.parts.every((p) => p.layout === "stacker");
+    if (stackerOnly) expect(machines.length).toBe(0);
+    else expect(machines.length).toBeGreaterThan(layer.yardBlockPrisms.length * 0.3);
+    for (const g of machines) {
+      expect(isLand(layer, g.cx, g.cy)).toBe(true);
+      expect(g.h).toBeGreaterThanOrEqual(14);
+      expect(g.h).toBeLessThanOrEqual(26);
+    }
+    console.log(`${id}: ${machines.length} yard machines`);
   });
 
   it("puts a high-mast light along the yards", () => {

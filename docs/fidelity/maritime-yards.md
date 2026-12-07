@@ -100,8 +100,8 @@ blocks are reefer blocks (mostly white).
 
 ## Counts and cost (tests/maritime-yards.test.ts)
 
-Bays per scene (deterministic): Busan North 1,002; Busan New 2,335; Singapore 3,838; Rotterdam
-134; Panama 443; Los Angeles 4,377; Hamburg 2,217; Hong Kong 1,143. Generation on the CI runner:
+Bays per scene (deterministic): Busan North 946; Busan New 2,313; Singapore 3,747; Rotterdam 139;
+Panama 416; Los Angeles 4,369; Hamburg 2,199; Hong Kong 1,143. Generation on the CI runner:
 Singapore about 280 ms (Pasir Panjang about 210 ms in quay mode), others under 100 ms. The test
 caps generation at 2.5 s per scene and a block-layer bake at 60,000 draw calls and 1.5 s of script
 time (Singapore at zoom 0.8: about 28,400 calls). No bay corner is on the water, none touches a
@@ -135,7 +135,22 @@ raster; a test checks the footprint on all eight scenes.
 
 - Keppel north-east yard (45% full on imagery) is left out with the rest of Keppel.
 - Yang Ming rests on the overview crop only (35%, sparse).
-- Gantry cranes (RTG/ASC) and straddle carriers themselves are not drawn.
 - Vessel name labels are drawn with the vessels, under the static block layer, so a label that
   falls over a yard is hidden behind the stacks (Busan New close-up). The fix belongs to the vessel
   renderer (labels after the block layer) and is left to the berth/vessel work.
+
+## Review round 3 (PR #39 preview, d1321d7)
+
+Yard item: Busan North 7.0, Busan New 7.0, Singapore 7.2. No stack on water, through a crane,
+building or ship. Follow-ups done in the same PR:
+
+- Yard machines: RTG (23.5 m class span over the stack and truck lane, 18 m), ASC (10-row span,
+  24 m) and straddle carriers (one row, 14.5 m) stand over the stacked part of each block, 1-3
+  per block, drawn as frames in the static block layer from zoom 0.42. Paint from the imagery
+  crops: Busan North Port red (Sinseondae), Busan New Port North Quay yellow, South ASC pink, DGT
+  orange, PSA green, Kwai Tsing red, Balboa and the LA/Long Beach ASC white; otherwise yellow
+  (RTG), orange (ASC), light grey (straddle). Rotterdam's reach-stacker depot gets none.
+- Straight cross aisles: fill share and the filled end are chosen per block column, so
+  neighbouring lanes end together.
+- Clearance: roads and bridges carriageway + 6 m, railways 6 m; quay crane keep-out widened to
+  8 m seaward - 70 m inland, 36 m along the quay.

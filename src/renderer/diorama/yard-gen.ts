@@ -137,9 +137,32 @@ export interface YardBlock {
   color: string;
 }
 
+/** A yard gantry (RTG, ASC) or straddle carrier standing over a block. */
+export interface YardGantry {
+  x: number;
+  y: number;
+  /** Unit vector along the block (the machine travels this way). */
+  ux: number;
+  uy: number;
+  /** Span across the block between the leg pairs, wheelbase along it, height (m). */
+  span: number;
+  base: number;
+  h: number;
+}
+
+/** Machine sizes per layout: RTG 23.5 m span over 6 rows and a truck lane, about 18 m high
+ *  (1-over-5); ASC 10-row span, about 24 m; straddle carrier one row, 14-15 m (1-over-3). */
+const GANTRY: Record<YardLayout, { extra: number; base: number; h: number; per: number; max: number } | null> = {
+  rtg: { extra: 7.5, base: 7, h: 18, per: 110, max: 3 },
+  asc: { extra: 4, base: 10, h: 24, per: 140, max: 2 },
+  straddle: { extra: 0, base: 6, h: 14.5, per: 70, max: 3 },
+  stacker: null,
+};
+
 export interface YardResult {
   bays: YardBay[];
   blocks: YardBlock[];
+  gantries: YardGantry[];
   masts: Pt[];
   /** Raster cells, candidate bays and the time spent (ms). */
   stats: { cells: number; candidates: number; kept: number; ms: number };
@@ -278,7 +301,7 @@ function pickColor(mix: readonly CarrierShare[], total: number, h: number, reefe
 export function generateYardPart(part: YardPartInput, env: YardEnv, nowMs: () => number = () => 0): YardResult {
   const t0 = nowMs();
   const spec: YardLayoutSpec = { ...YARD_LAYOUTS[part.layout], ...part.spec };
-  const empty: YardResult = { bays: [], blocks: [], masts: [], stats: { cells: 0, candidates: 0, kept: 0, ms: 0 } };
+  const empty: YardResult = { bays: [], blocks: [], gantries: [], masts: [], stats: { cells: 0, candidates: 0, kept: 0, ms: 0 } };
   if (part.rings.length === 0 || part.mix.length === 0) return empty;
 
   // Raster over the tightest ring bounds, padded so the water next to the yard is seen.
@@ -395,6 +418,8 @@ export function generateYardPart(part: YardPartInput, env: YardEnv, nowMs: () =>
   const halfW = spec.stackW / 2;
   const bays: YardBay[] = [];
   const blocks: YardBlock[] = [];
+  const gantries: YardGantry[] = [];
+  const machine = GANTRY[part.layout];
   const mastCandidates: Pt[] = [];
   let candidates = 0;
   const period = spec.blockLen + spec.aisle;
@@ -477,9 +502,11 @@ export function generateYardPart(part: YardPartInput, env: YardEnv, nowMs: () =>
           // Blocks are stacked solid from one end; the empty slots of a block gather at the
           // other end, so a block reads as one stack and not as scattered boxes.
           const count = last - first + 1;
-          const share = Math.max(0, Math.min(1, spec.fill + (hash01(tseed + k * 1.7, j * 2.9 + 5) - 0.5) * 0.3));
+          // Share and filled end are per block column (j), so neighbouring lanes end together and
+          // the cross aisles stay straight, as on the imagery.
+          const share = Math.max(0, Math.min(1, spec.fill + (hash01(tseed + j * 1.7, 5) - 0.5) * 0.16));
           const keep = Math.max(Math.min(count, spec.minBays), Math.round(count * share));
-          const fromStart = hash01(tseed + j * 4.1, k * 0.9 + 3) < 0.5;
+          const fromStart = hash01(tseed + j * 4.1, 3) < 0.5;
           const qa = fromStart ? first : last - keep + 1;
           const qb = fromStart ? first + keep - 1 : last;
           for (let q = qa; q <= qb; q++) {
@@ -518,6 +545,25 @@ export function generateYardPart(part: YardPartInput, env: YardEnv, nowMs: () =>
             corner(u0 + 0.4, halfW),
           ];
           const cu = (u0 + u1) / 2;
+          if (machine) {
+            // Machines over the stacked part of the block, at stable positions.
+            const su0 = s + qa * spec.bay;
+            const su1 = s + (qb + 1) * spec.bay;
+            const n = Math.max(1, Math.min(machine.max, Math.round((su1 - su0) / machine.per)));
+            for (let g = 0; g < n; g++) {
+              const t = (g + 0.25 + 0.5 * hash01(tseed + k * 2.3 + g, j * 1.3 + 7)) / n;
+              const gu = su0 + (su1 - su0) * t;
+              let gv = v;
+              let span = spec.stackW + machine.extra;
+              if (part.layout === "rtg") gv = v + machine.extra / 2; // truck lane on one side
+              if (part.layout === "straddle") {
+                const row = Math.floor(hash01(tseed + g * 5.1, k * 3.3 + j) * spec.rows);
+                gv = v - halfW + ((row + 0.5) * spec.stackW) / spec.rows;
+                span = spec.stackW / spec.rows + 1.2;
+              }
+              gantries.push({ x: gu * ux + gv * vx, y: gu * uy + gv * vy, ux, uy, span, base: machine.base, h: machine.h });
+            }
+          }
           blocks.push({
             ring,
             cx: cu * ux + v * vx,
@@ -611,5 +657,5 @@ export function generateYardPart(part: YardPartInput, env: YardEnv, nowMs: () =>
     masts.push(m);
   }
 
-  return { bays, blocks, masts, stats: { cells, candidates, kept: bays.length, ms: nowMs() - t0 } };
+  return { bays, blocks, gantries, masts, stats: { cells, candidates, kept: bays.length, ms: nowMs() - t0 } };
 }

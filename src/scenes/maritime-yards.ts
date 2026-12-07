@@ -68,6 +68,8 @@ export interface YardPartDef {
   /** "Quay" mode: the bearings read from imagery; each tile snaps to the nearest one. */
   snapDeg?: number[];
   spec?: Partial<YardLayoutSpec>;
+  /** Paint of the yard gantries / straddle carriers where imagery shows it. */
+  gantryColor?: string;
   /** Added weight for the terminal's home lines (operator or tenant). */
   carriers?: Partial<Record<CarrierKey, number>>;
   /** Imagery reading this part is built from. */
@@ -90,11 +92,11 @@ export const MARITIME_YARDS: Partial<Record<LiveSceneId, SceneYards>> = {
         source: "crop 129.080,35.106: RTG, 6 rows, blocks E-W parallel to the south quay, 75-80% full" },
       { key: "singamman", name: "Sin-gamman Pier", osm: "w1138758188", layout: "rtg", bearing: 127,
         source: "crop 129.080,35.106 (west part): blocks and quay both 125-130 deg" },
-      { key: "sinseondae-n", name: "Sinseondae Terminal (north)", osm: "w380212262",
+      { key: "sinseondae-n", gantryColor: "#c8403a", name: "Sinseondae Terminal (north)", osm: "w380212262",
         clip: [129.0905, 35.0975, 129.1010, 35.1095], layout: "rtg", bearing: 176,
         spec: { rows: 10, stackW: 30, pitch: 42, blockLen: 260 },
         source: "crops 129.097,35.101 and 129.097,35.0955: wide rail gantries parallel to the 176 deg west quay, 80-85% full in the north" },
-      { key: "sinseondae-s", name: "Sinseondae Terminal (south)", osm: "w380212262",
+      { key: "sinseondae-s", gantryColor: "#c8403a", name: "Sinseondae Terminal (south)", osm: "w380212262",
         clip: [129.0905, 35.0930, 129.1010, 35.0975], layout: "rtg", bearing: 176,
         spec: { rows: 10, stackW: 30, pitch: 42, blockLen: 260, fill: 0.4 },
         source: "crop 129.097,35.0955: same blocks, south part and east lanes mostly empty slots (35-40%)" },
@@ -106,7 +108,7 @@ export const MARITIME_YARDS: Partial<Record<LiveSceneId, SceneYards>> = {
       { key: "north-quay", name: "PNIT, PNC, HJNC (North Container Terminal)", osm: "w415867508", layout: "rtg", bearing: 90,
         spec: { stackW: 17, pitch: 50, blockLen: 320, aisle: 26 },
         source: "crops 128.791/128.808/128.826,35.0805: RTG, 6 rows + truck lane, 50-52 m lane repeat, 300-330 m blocks, parallel to the E-W quay" },
-      { key: "south-asc", name: "South Container Terminal (west, automated)", osm: "w415867529",
+      { key: "south-asc", gantryColor: "#d0607a", name: "South Container Terminal (west, automated)", osm: "w415867529",
         clip: [128.8083, 35.0600, 128.8193, 35.0760], layout: "asc", bearing: 170,
         spec: { stackW: 26, pitch: 32, blockLen: 320 },
         source: "crops 128.808,35.0665 and 128.818,35.0685: 9-10 row blocks at right angles to the 79 deg quay, transfer zones at both ends" },
@@ -117,7 +119,7 @@ export const MARITIME_YARDS: Partial<Record<LiveSceneId, SceneYards>> = {
         clip: [128.8203, 35.0600, 128.8345, 35.0760], layout: "rtg", bearing: 79,
         spec: { pitch: 42, blockLen: 340 },
         source: "crops 128.818,35.0685 and 128.830,35.0705: RTG, 6 rows, 40-45 m lanes, parallel to the 78 deg quay" },
-      { key: "dgt", name: "Dongwon Global Terminal", osm: "w864163962",
+      { key: "dgt", gantryColor: "#e07a30", name: "Dongwon Global Terminal", osm: "w864163962",
         clip: [128.7694, 35.0716, 128.7745, 35.0818], layout: "asc", bearing: 90,
         spec: { stackW: 30, pitch: 42, blockLen: 300 },
         source: "crops 128.774,35.075 and 128.772,35.0835: 9-10 row blocks E-W at right angles to the N-S quay, end transfer zones; the rest of the OSM area is reclamation" },
@@ -125,11 +127,11 @@ export const MARITIME_YARDS: Partial<Record<LiveSceneId, SceneYards>> = {
   },
   "singapore-strait": {
     parts: [
-      { key: "ppt", name: "Pasir Panjang Container Terminal", osm: "r15401088", layout: "rtg", bearing: "quay", fallbackDeg: 120, snapDeg: [120, 28],
+      { key: "ppt", gantryColor: "#6e9b72", name: "Pasir Panjang Container Terminal", osm: "r15401088", layout: "rtg", bearing: "quay", fallbackDeg: 120, snapDeg: [120, 28],
         source: "crops 103.762,1.281 / 103.775,1.276 / 103.784,1.267: RTG blocks parallel to the nearest quay (120 deg along the coast, 25-30 deg on the finger wharves and the peninsula)" },
-      { key: "brani-w", name: "Brani Terminal (west yard)", osm: "w428878457", clip: [103.8240, 1.2550, 103.8300, 1.2650],
+      { key: "brani-w", gantryColor: "#6e9b72", name: "Brani Terminal (west yard)", osm: "w428878457", clip: [103.8240, 1.2550, 103.8300, 1.2650],
         layout: "rtg", bearing: 65, source: "crop 103.834,1.260: west yard blocks at 65 deg" },
-      { key: "brani-e", name: "Brani Terminal (main yard)", osm: "w428878457", clip: [103.8300, 1.2550, 103.8430, 1.2650],
+      { key: "brani-e", gantryColor: "#6e9b72", name: "Brani Terminal (main yard)", osm: "w428878457", clip: [103.8300, 1.2550, 103.8430, 1.2650],
         layout: "rtg", bearing: 135, source: "crop 103.834,1.260: RTG, blocks 135 deg parallel to the east quay, 80-85% full" },
     ],
   },
@@ -154,7 +156,7 @@ export const MARITIME_YARDS: Partial<Record<LiveSceneId, SceneYards>> = {
         source: "crop -118.282,33.753: RTG blocks 155-160 deg in the east half next to the quay" },
       { key: "yang-ming", name: "Yang Ming Terminal", osm: "w667288015", layout: "rtg", bearing: 65, spec: { fill: 0.35 },
         carriers: { yangming: 25 }, source: "overview crop: sparse container rows parallel to the south quay (about 35%)" },
-      { key: "trapac-asc", name: "TraPac (automated yard)", osm: "w667288516", clip: [-118.2810, 33.7550, -118.2640, 33.7637],
+      { key: "trapac-asc", gantryColor: "#ebe9e3", name: "TraPac (automated yard)", osm: "w667288516", clip: [-118.2810, 33.7550, -118.2640, 33.7637],
         layout: "asc", bearing: 17, carriers: { one: 15 },
         source: "crop -118.272,33.763: 9-10 row blocks with end transfer zones, gantries on the blocks, no truck lanes" },
       { key: "trapac-n", name: "TraPac (north yard)", osm: "w667288516", clip: [-118.2810, 33.7637, -118.2640, 33.7710],
@@ -162,7 +164,7 @@ export const MARITIME_YARDS: Partial<Record<LiveSceneId, SceneYards>> = {
         source: "crop -118.272,33.763: upper yard lanes at 100-105 deg" },
       { key: "pier-t", name: "Pier T (TTI)", osm: "r14285492", layout: "rtg", bearing: 70, spec: { rows: 8, stackW: 22, pitch: 38, blockLen: 320 },
         source: "crop -118.236,33.7565: blocks 20-28 m wide parallel to the 68 deg quay, 70-80% full" },
-      { key: "lbct", name: "Long Beach Container Terminal (Middle Harbor)", osm: null, clip: [-118.2140, 33.7586, -118.2090, 33.7654],
+      { key: "lbct", gantryColor: "#ebe9e3", name: "Long Beach Container Terminal (Middle Harbor)", osm: null, clip: [-118.2140, 33.7586, -118.2090, 33.7654],
         layout: "asc", bearing: 90, source: "crop -118.212,33.7625 (OSM has no terminal area): automated blocks at right angles to the N-S slip, end transfer zones" },
       { key: "pier-g", name: "Pier G (ITS)", osm: null, clip: [-118.2037, 33.7450, -118.1975, 33.7520],
         layout: "rtg", bearing: 90, spec: { fill: 0.3 }, source: "crop -118.205,33.7485: E-W blocks, 25-30% full, chassis mixed" },
@@ -173,7 +175,7 @@ export const MARITIME_YARDS: Partial<Record<LiveSceneId, SceneYards>> = {
   },
   "panama-canal": {
     parts: [
-      { key: "balboa", name: "Port of Balboa", osm: "w330811048", clip: [-79.5710, 8.9540, -79.5551, 8.9640],
+      { key: "balboa", gantryColor: "#e8e6df", name: "Port of Balboa", osm: "w330811048", clip: [-79.5710, 8.9540, -79.5551, 8.9640],
         layout: "rtg", bearing: "quay", fallbackDeg: 140, snapDeg: [140, 39],
         source: "crops -79.565,8.958 and -79.563,8.9525: RTG blocks parallel to the 140 deg main quay and to the 38-40 deg south quay; drydock, cruise pier and sheds south of 8.954 left out" },
     ],
@@ -195,13 +197,13 @@ export const MARITIME_YARDS: Partial<Record<LiveSceneId, SceneYards>> = {
   "hong-kong-port": {
     carriers: { cosco: 6, evergreen: 2 },
     parts: [
-      { key: "kwai-chung-w", name: "Kwai Chung terminals (west lanes)", osm: "r10507292#0", clip: [114.1100, 22.3150, 114.1320, 22.3400],
+      { key: "kwai-chung-w", gantryColor: "#c4473a", name: "Kwai Chung terminals (west lanes)", osm: "r10507292#0", clip: [114.1100, 22.3150, 114.1320, 22.3400],
         layout: "rtg", bearing: 76, spec: { blockLen: 280 },
         source: "crops 114.128,22.335 and 114.127,22.3255: RTG, 6 rows, blocks 72-78 deg" },
-      { key: "kwai-chung-e", name: "Kwai Chung terminals (east lanes)", osm: "r10507292#0", clip: [114.1320, 22.3150, 114.1400, 22.3400],
+      { key: "kwai-chung-e", gantryColor: "#c4473a", name: "Kwai Chung terminals (east lanes)", osm: "r10507292#0", clip: [114.1320, 22.3150, 114.1400, 22.3400],
         layout: "rtg", bearing: 167, spec: { blockLen: 160 },
         source: "crop 114.128,22.335: separate yard at the east edge, blocks 165-170 deg" },
-      { key: "ct9", name: "Container Terminal 9 (Tsing Yi)", osm: "r10507292#1", layout: "rtg", bearing: 165, spec: { blockLen: 170 },
+      { key: "ct9", gantryColor: "#c4473a", name: "Container Terminal 9 (Tsing Yi)", osm: "r10507292#1", layout: "rtg", bearing: 165, spec: { blockLen: 170 },
         source: "crop 114.113,22.336: RTG, 6 rows + truck lane, parallel to the 164 deg quay, cross roads every 150-200 m" },
     ],
   },
