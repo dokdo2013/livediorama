@@ -162,7 +162,7 @@ export const ko: Record<MessageKey, string> = {
   aisSource: "실시간 AIS",
   vesselSource: "데이터 출처",
   vesselBerth: "터미널 / 선석",
-  logBerthSynced: "공식 터미널 선석배정(PNIT·PNC·HPNT·BNCT) {n}척 동기화됨",
+  logBerthSynced: "공식 터미널 선석배정 {n}척 동기화됨",
 
   // Atlas UX
   atlasRegionAria: "권역 바로가기",

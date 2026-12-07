@@ -26,6 +26,9 @@ export const BUSAN_NORTH_PORT_SCENE: SceneManifest = {
   weatherStation: "RKPK",
   mapUrl: "/scenes/busan-north-port/data/map-osm.json",
   sampleReplayUrl: "/scenes/busan-north-port/data/sample-replay.json",
+  // Official BPT (Sinseondae/Gamman) and Hutchison Ports Busan berth schedules; no bundled sample,
+  // so nothing is shown when the live schedule is unavailable.
+  liveBerthsApiUrl: "/api/berths?scene=busan-north-port",
   channelCoords: [
     [129.118, 35.072],
     [129.101, 35.084],
@@ -1095,9 +1098,9 @@ export const GLOBAL_SCENE_CATALOG: readonly GlobalSceneCatalogEntry[] = [
     shortEn: "North Port",
     shortKo: "북항",
     coords: { lon: 129.069, lat: 35.102 },
-    summaryEn: "Live AIS ferries, cargo ships, Busan Harbor Bridge night LEDs, and 6h timelapse.",
-    summaryKo: "실시간 AIS 여객선·화물선, 부산항대교 야경 조명, 6시간 타임랩스.",
-    feeds: ["Open Waters AIS", "NOAA METAR (RKPK)", "OpenStreetMap"],
+    summaryEn: "Live AIS ferries and cargo ships, official BPT/Hutchison berth schedules, Busan Harbor Bridge night LEDs, and 6h timelapse.",
+    summaryKo: "실시간 AIS 여객선·화물선, BPT·허치슨 공식 선석배정, 부산항대교 야경 조명, 6시간 타임랩스.",
+    feeds: ["BPT/Hutchison Berth Schedules", "Open Waters AIS", "NOAA METAR (RKPK)", "OpenStreetMap"],
     verticalLayers: ["Sea Surface (0m)", "Bridge Overhead Span"],
   },
   {
