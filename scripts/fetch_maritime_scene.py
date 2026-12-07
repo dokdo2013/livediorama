@@ -174,6 +174,12 @@ MARITIME_CONFIGS = {
             {"id": "hk-victoria", "lat": 22.2895, "lon": 114.1650, "en": "Victoria Harbour (Star Ferry)", "ko": "빅토리아 하버 · 스타페리", "kind": "channel"},
             {"id": "hk-central", "lat": 22.2868, "lon": 114.1585, "en": "Central Ferry Piers", "ko": "센트럴 페리 부두", "kind": "pier"},
             {"id": "hk-tst", "lat": 22.2938, "lon": 114.1690, "en": "Tsim Sha Tsui & Ocean Terminal", "ko": "침사추이 · 오션 터미널", "kind": "pier"},
+            # The four towers that give Victoria Harbour its silhouette, named so the skyline reads.
+            # Positions are the centroids of their OSM footprints; heights are on the buildings.
+            {"id": "hk-icc", "lat": 22.30336, "lon": 114.16023, "en": "International Commerce Centre", "ko": "국제상업센터 (ICC)", "kind": "tower"},
+            {"id": "hk-ifc2", "lat": 22.28529, "lon": 114.15928, "en": "Two International Finance Centre", "ko": "국제금융센터 2 (IFC)", "kind": "tower"},
+            {"id": "hk-boc", "lat": 22.27933, "lon": 114.16153, "en": "Bank of China Tower", "ko": "중국은행 타워", "kind": "tower"},
+            {"id": "hk-centralplaza", "lat": 22.27995, "lon": 114.17364, "en": "Central Plaza", "ko": "센트럴 플라자", "kind": "tower"},
         ],
     },
 }

@@ -31,6 +31,20 @@ describe("Hong Kong skyline carries surveyed heights", () => {
     expect(withLevels).toBeGreaterThan(700);
   });
 
+  it("names the four silhouette towers as scene landmarks, anchored on their OSM footprints", () => {
+    for (const t of TOWERS.filter((x) => x.name !== "The Center")) {
+      const lm = (map.landmarks ?? []).find((l) => l.en === t.name);
+      expect(lm, `${t.name} is not a scene landmark`).toBeTruthy();
+      const mapped = map.layers.buildings.find((b) => b.name === t.name)!;
+      const ring = mapped.pts.slice(0, -1);
+      const lon = ring.reduce((a, p) => a + p[0], 0) / ring.length;
+      const lat = ring.reduce((a, p) => a + p[1], 0) / ring.length;
+      // The label anchor sits on the mapped footprint, not in the water next to it.
+      expect(distanceMeters(lm!.lon, lm!.lat, lon, lat)).toBeLessThan(40);
+      expect(lm!.ko.length).toBeGreaterThan(0);
+    }
+  });
+
   it("keeps the mapped tower of every Victoria Harbour landmark, with its published height", () => {
     for (const t of TOWERS) {
       const mapped = map.layers.buildings.find((b) => b.name === t.name);
