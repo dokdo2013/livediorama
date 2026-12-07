@@ -105,6 +105,9 @@ export interface AirportTowerModel {
   cabZ?: number;
   /** Radius (m) of the warm glow the lit building throws on the ground at night. */
   nightHalo?: number;
+  /** Ground radius (m) kept clear of parked aircraft, when the model's base reaches past the shaft
+   * (Heathrow's cable anchors, Haneda's podium). Defaults to 0.6 x shadowWidth, at least 9 m. */
+  clearance?: number;
   /** Plan semi-axes (m): other labels are moved off the model's screen box. */
   footprint?: readonly [number, number];
   /** Low-detail stand-in while the model loads or without WebGL: [width, depth, z0, z1] boxes. */
@@ -231,6 +234,65 @@ export const AIRPORT_TOWERS: Readonly<Record<string, { main: AirportTowerModel; 
         { box: [13, 13, 0, 89.5], colors: { top: "#d4d2cb", sideLit: "#d4d2cb", sideDark: "#aeaca5" } },
         { box: [34, 22, 73.5, 86], colors: { top: "#e4e4e0", sideLit: "#2a3644", sideDark: "#222c38" } },
         { box: [12, 12, 89.5, 95.1], colors: { top: "#c9c9c5", sideLit: "#2a3644", sideDark: "#222c38" } },
+      ],
+    },
+  },
+  "london-heathrow": {
+    // OSM node 12886892988, 87 m (285 ft) NATS tower, 2007. Three cable pairs to ground anchors
+    // 25-34 m out (satellite). docs/fidelity/airport-towers-dxb-lhr-hnd.md
+    main: {
+      model: "landmark-lhr-tower",
+      height: 87,
+      detail: ["87m · Cable-stayed white shaft, red drum, teal cab (photo-derived)", "87m · 케이블로 지지한 흰 기둥, 붉은 드럼, 청록 관제실 (사진 기반 근사)"],
+      shadowWidth: 8,
+      clearance: 37,
+      lit: true,
+      cabZ: 79,
+      fallback: [
+        { box: [38, 36, 0, 15], colors: { top: "#9da3a8", sideLit: "#3e9c8c", sideDark: "#2f776b" } },
+        { box: [5, 5, 15, 65.5], colors: { top: "#e8eaec", sideLit: "#e8eaec", sideDark: "#c2c6c9" } },
+        { box: [9, 9, 65.5, 70.2], colors: { top: "#e04a2f", sideLit: "#e04a2f", sideDark: "#b03a24" } },
+        { box: [15.5, 15.5, 70.2, 73.5], colors: { top: "#5d6469", sideLit: "#5d6469", sideDark: "#484e52" } },
+        { box: [15, 15, 73.5, 85], colors: { top: "#9da3a8", sideLit: "#24504e", sideDark: "#1c3e3c" } },
+      ],
+    },
+  },
+  "tokyo-haneda": {
+    // OSM way 319515856 (13.4 m shaft), 115.7 m per MLIT. Podium 38 x 24 m (satellite).
+    // docs/fidelity/airport-towers-dxb-lhr-hnd.md
+    main: {
+      model: "landmark-hnd-tower",
+      height: 115.7,
+      detail: ["115.7m (MLIT) · White cylinder, stepped three-ring head, dark cab", "115.7m (국토교통성) · 흰 원통, 3단 계단형 머리, 짙은 관제실"],
+      shadowWidth: 16,
+      clearance: 27,
+      lit: true,
+      cabZ: 106,
+      fallback: [
+        { box: [38, 26, 0, 12], colors: { top: "#d7d8d9", sideLit: "#e4e5e6", sideDark: "#bfc1c3" } },
+        { box: [16, 16, 12, 83.5], colors: { top: "#e4e6e8", sideLit: "#e4e6e8", sideDark: "#bec2c6" } },
+        { box: [27, 27, 83.5, 99.8], colors: { top: "#eef0f1", sideLit: "#eef0f1", sideDark: "#c9ccce" } },
+        { box: [18, 18, 99.8, 108.5], colors: { top: "#eef0f1", sideLit: "#1e282c", sideDark: "#161e21" } },
+        { box: [21, 21, 108.5, 111.7], colors: { top: "#eef0f1", sideLit: "#eef0f1", sideDark: "#c9ccce" } },
+      ],
+    },
+  },
+  "dubai-airport": {
+    // OSM node 4481230343 on the Concourse B-C connector, 87 m (Wikipedia, Bechtel) taken to the
+    // mast tip. docs/fidelity/airport-towers-dxb-lhr-hnd.md
+    main: {
+      model: "landmark-dxb-tower",
+      height: 87,
+      detail: ["87m · Navy shaft in a cage of four silver ribs, two-level cab (photo-derived)", "87m · 은색 갈비대 4개 속 남색 기둥, 2단 관제실 (사진 기반 근사)"],
+      shadowWidth: 20,
+      clearance: 16,
+      lit: true,
+      cabZ: 70.5,
+      fallback: [
+        { box: [30, 27, 0, 9.6], colors: { top: "#e2e4e4", sideLit: "#2c6e86", sideDark: "#22566a" } },
+        { box: [11.4, 11.4, 9.6, 61], colors: { top: "#24325a", sideLit: "#24325a", sideDark: "#1b2645" } },
+        { box: [15, 15, 61, 72.6], colors: { top: "#e6e8e8", sideLit: "#2f4a48", sideDark: "#243a38" } },
+        { box: [16.2, 16.2, 72.6, 75.5], colors: { top: "#d0d3d5", sideLit: "#d0d3d5", sideDark: "#a8abad" } },
       ],
     },
   },
@@ -709,7 +771,7 @@ export class AirportMapLayer {
       }
       return pts;
     };
-    const mainR = Math.max(9, (this.towerModel?.shadowWidth ?? 21) * 0.6);
+    const mainR = this.towerModel?.clearance ?? Math.max(9, (this.towerModel?.shadowWidth ?? 21) * 0.6);
     out.push(ring(this.towerPos[0], this.towerPos[1], mainR));
     for (const t of this.extraTowers) out.push(ring(t.x, t.y, Math.max(9, (t.shadowWidth ?? 16) * 0.6)));
     // A scene can name a tower in its landmark table without listing it in

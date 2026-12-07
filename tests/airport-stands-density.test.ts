@@ -54,13 +54,13 @@ function rendererInput(scene: string, opts: { towers?: boolean; closedRings?: bo
   };
   const towerRings: Pt[][] = [];
   if (towers) {
-    const table = (AIRPORT_TOWERS as Record<string, { main?: { shadowWidth?: number }; extra?: { lon: number; lat: number; shadowWidth?: number }[] }>)[scene];
+    const table = (AIRPORT_TOWERS as Record<string, { main?: { shadowWidth?: number; clearance?: number }; extra?: { lon: number; lat: number; shadowWidth?: number }[] }>)[scene];
     const station = (data.landmarks ?? []).find((l) => l.kind === "station");
     const mainLonLat = data.tower ?? station;
     let mainPos: Pt | null = null;
     if (mainLonLat) {
       mainPos = world([[mainLonLat.lon, mainLonLat.lat]])[0];
-      towerRings.push(disc(mainPos[0], mainPos[1], Math.max(9, (table?.main?.shadowWidth ?? 21) * 0.6)));
+      towerRings.push(disc(mainPos[0], mainPos[1], table?.main?.clearance ?? Math.max(9, (table?.main?.shadowWidth ?? 21) * 0.6)));
     }
     for (const extra of table?.extra ?? []) {
       const p = world([[extra.lon, extra.lat]])[0];

@@ -1,0 +1,96 @@
+# Control towers and labels: Dubai, Heathrow, Haneda (2026-12-07)
+
+The three scenes drew a generic shaft-and-saucer tower at hand-typed points 95-285 m from the
+real towers, and several runway and terminal labels sat hundreds of metres off. This change puts
+each tower on its OpenStreetMap aircraft-control feature, bakes a photo-derived Blender model
+for it, and moves the labels onto the mapped runways and terminals.
+
+## Positions and heights
+
+| Scene | Before | Now (OSM) | Offset fixed | Height used | Height source |
+|---|---|---|---|---|---|
+| dubai-airport | 55.3568, 25.2529 | [node 4481230343](https://www.openstreetmap.org/node/4481230343) 55.3576175, 25.2507036 | 258 m | 87 m to the mast tip | [Wikipedia, Control tower](https://en.wikipedia.org/wiki/Dubai_International_Airport#Control_tower) citing Bechtel (87 m, phase two). Roof vs mast tip is not published |
+| london-heathrow | -0.4614, 51.4718 | [node 12886892988](https://www.openstreetmap.org/node/12886892988) -0.4655094, 51.4717604 | 285 m | 87 m overall | Wikipedia "Heathrow Terminal 5" / "History of Heathrow Airport" (87 m, 285 ft, in service April 2007); OSM `height=86.87` |
+| tokyo-haneda | 139.7848, 35.5512 | [way 319515856](https://www.openstreetmap.org/way/319515856) centre 139.783969, 35.5517247 | 95 m | 115.7 m overall | [MLIT press material](https://www.mlit.go.jp/common/000056292.pdf) ("新管制塔＝115.7m", in service 2010-01-12). OSM `height=140` is not used |
+
+`map-osm.json` was patched in place (only `tower` and `landmarks`; layers are byte-identical) and
+`scripts/fetch_airport_scene.py` carries the same values, so a refetch reproduces them.
+
+## Models (`tools/models/towers_a.py`, `blender -b -P tools/models/build_all.py -- towers_a`)
+
+Shapes were read from photographs by an image reviewer working read-only in an empty folder
+(Commons category [London Heathrow airport tower](https://commons.wikimedia.org/wiki/Category:London_Heathrow_airport_tower),
+Commons category [Airport tower of Tokyo International Airport](https://commons.wikimedia.org/wiki/Category:Airport_tower_of_Tokyo_International_Airport),
+for Dubai the Commons photos are tiny so Flickr CC photos were added:
+[148868231](https://www.flickr.com/photos/25554176@N00/148868231),
+[45430963](https://www.flickr.com/photos/37815397@N00/45430963),
+[52060264803](https://www.flickr.com/photos/39551170@N02/52060264803) (2022, navy wrap),
+[Commons AN2075671](https://commons.wikimedia.org/wiki/File:Airbus_A330-243,_Emirates_AN2075671.jpg)).
+Plan sizes and bearings were then measured on Esri z19 satellite tiles (0.09-0.14 m/px).
+Model axes +X east, +Y north; the published height is taken as the overall top including masts
+(the table rule: baked mesh top == `AIRPORT_TOWERS` height). Each LDM is under 65 KB.
+
+| Model | Tris / bytes | What it shows |
+|---|---|---|
+| `landmark-lhr-tower` | 2,054 / 62,960 | Rounded-triangle teal-glass podium (OSM way 1392144236, ~38 m) on dark pilotis with white floor slabs and a set-back top floor; 5 m white ringed shaft with a line of portholes and a pipe; grey sleeve with three flat plates; orange-red drum; dark saucer walkway; three-row teal cab flaring to 17.7 m (satellite); three cable pairs to concrete pyramid footings at bearings 314°, 52°, 176° and 30-34 m (satellite) |
+| `landmark-hnd-tower` | 2,076 / 63,268 | 38 x 26 m white podium (satellite, long axis 151°) with entrance canopy, parapet and AC boxes; 16 m white untapered shaft; three wedge fins on the entrance face; inverted wedding-cake head of three bevelled rings (ring 1 = 27 m, satellite) with recessed louvres and a pale window band; light collar; outward-leaning dark cab; flared roof disc with rail masts and antenna cluster |
+| `landmark-dxb-tower` | 2,106 / 64,376 | Connector block with blue-green glazing and walkway stubs toward Concourses C and B; navy shaft with a gold crossing-helix wrap and logo panel (the look since ~2022); four curved silver blade ribs with chunky ties and one zig-zag per bay; two teal glazed levels on white decks with railings; flared roof fascia; tripod lattice mast |
+
+These are **photo-derived approximations**, not survey models. Known conflicts:
+
+- HND shaft: OSM 13.4 m and satellite ~14.5 m vs photo proportions ~21 m. The model uses 16 m
+  with the satellite 27 m ring 1.
+- DXB head: satellite roof 12.8 ± 1.5 m vs photo proportions ~17 m; the model uses ~16 m roof,
+  ~13-14 m glass. Whether 87 m is to the roof or the mast tip is unknown (mast tip chosen).
+  The navy/gold wrap is from 2022 and 2024 photos; earlier photos show a silver shaft.
+- DXB rib bearings: satellite read ribs on the north/south sides (± 20°); the model uses
+  0/90/180/270.
+- LHR south anchor: satellite 20-25 m and least certain; the model puts it at 30 m so the
+  cables clear the podium.
+
+Renderer: `AIRPORT_TOWERS` gains the three entries (lit cab, red roof lamp, fallback boxes) and an
+optional `clearance` radius for parked aircraft where the model base reaches past the shaft
+(Heathrow cable anchors 37 m, Haneda podium 27 m, Dubai connector 16 m). The tower is baked into
+the existing static block cache; nothing is rebuilt per frame.
+
+## Render vs photo reviews (Blender workbench renders, read-only image reviewer)
+
+| Round | LHR | HND | DXB | Main fixes after the round |
+|---|---|---|---|---|
+| 1 | 5 | 4 | 5 | Cables pierced the podium (anchors moved out, podium corners reduced); HND head rebuilt as 3 rings + louvres + window band; DXB X-bracing to zig-zag, tube ribs to blades |
+| 2 | 6.5 | 5 | 6 | LHR collar plates with vertical edges and cable tips below the sleeve, deep saucer walkway, 3-row cab, pyramid footings; HND collar + shorter cab + bevelled roof, podium runs forward of the shaft; DXB thicker shaft and neck with a cone, chunky members, walkways square to the block |
+| 3 | pending | pending | pending | |
+
+## Labels
+
+Runway labels sit on the stitched OSM centre line 450 m in from the first designator's
+threshold (as Incheon, PR #20). Terminal labels sit on the pole of inaccessibility of their OSM
+outline. `tests/towers-dxb-lhr-hnd.test.ts` checks < 5 m from the centre line and > 40 m inside the
+outline.
+
+| Label | Before → after | Anchor |
+|---|---|---|
+| DXB Runway 12L / 30R | 549 m off → on centre line | 12L end + 450 m |
+| DXB Runway 12R / 30L | off → on centre line | 12R end + 450 m |
+| DXB Terminal 3 & Concourse B | between Concourse C and B → Concourse B | 50 m inside |
+| DXB Concourse A (new) | — | 50 m inside |
+| DXB Terminal 1 & Concourse D | ~1.3 km → OSM Terminal 1 | 60 m inside |
+| DXB Terminal 2 | north of the building → inside | 47 m inside |
+| HND Runway C (16L / 34R) | 85 m → on centre line | 16L end + 450 m |
+| HND Offshore Runway D (05 / 23) | 876 m (over water) → on centre line | 05 end + 450 m |
+| HND Runway A, Runway B (new) | — | 16R / 04 end + 450 m |
+| HND Terminals 1-3 | inside bbox → pole of outline | 48-75 m inside |
+| LHR runways, T2-T5 | 8-9 m → on centre line / pole of outline | 73-98 m inside |
+
+## Stands
+
+The tower moves change no stand: `planStands` with the old point (generic 12.6 m disc), the OSM
+site with the new clearance, and no tower at all all give DXB 73, LHR 66, HND 45. The density
+floor in `tests/airport-stands-density.test.ts` is unchanged; that test's renderer mirror now reads
+`clearance` too.
+
+## Remaining gaps
+
+- Terminal roofs, apron colour, landside fill, airline livery mix and night taxiway lights are
+  outside this change (see the ledger rows).
+- No measured cab facet counts or construction drawings; DXB height reference and wrap are open.
