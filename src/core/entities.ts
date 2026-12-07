@@ -1,5 +1,6 @@
-import { bearingDegrees, distanceMeters, lerpAngleDeg, type LocalProjection } from "./projection";
+import { bearingDegrees, distanceMeters, type LocalProjection } from "./projection";
 import { berthCallToVessel, normalizeVesselName } from "../adapters/berth-schedule";
+import { compileSmoothPath, sampleSmoothPath, stepHeadingTowards } from "./path-kinematics";
 import type { TimeEngine } from "./time-engine";
 import type {
   BerthCallRecord,
@@ -48,15 +49,28 @@ export function sampleTrackAt(
   const b = track[idx + 1];
   const lon = a[0] + (b[0] - a[0]) * localT;
   const lat = a[1] + (b[1] - a[1]) * localT;
-  const hdg = bearingDegrees(a[0], a[1], b[0], b[1]);
+  // Compute C1-smooth local channel tangent in tangent-plane meters to prevent bow snaps at track vertices
+  const refLat = lat;
+  const cosLat = Math.max(0.15, Math.cos((refLat * Math.PI) / 180));
+  const mPerDegLat = 111320;
+  const mPerDegLon = 111320 * cosLat;
+  const worldTrack: [number, number][] = track.map(([lo, la]) => [
+    (lo - track[0][0]) * mPerDegLon,
+    -(la - track[0][1]) * mPerDegLat,
+  ]);
+  const smooth = compileSmoothPath(worldTrack, 42, 5);
+  const sampled = sampleSmoothPath(smooth, clampedT * smooth.totalLenM, 36);
+  const smoothLon = track[0][0] + sampled.x / mPerDegLon;
+  const smoothLat = track[0][1] - sampled.y / mPerDegLat;
+  const hdg = smooth.totalLenM > 5 ? sampled.headingDeg : (bearingDegrees(a[0], a[1], b[0], b[1]) ?? 0);
 
   const avgMps = total / (6 * 3600);
   const estKnots = Math.min(22, Math.max(0.8, (avgMps / KNOT_TO_MPS) * 2.4));
 
   return {
-    lon,
-    lat,
-    heading: hdg ?? 0,
+    lon: smooth.totalLenM > 5 ? smoothLon : lon,
+    lat: smooth.totalLenM > 5 ? smoothLat : lat,
+    heading: hdg,
     sog: total > 120 ? Math.round(estKnots * 10) / 10 : 0,
   };
 }
@@ -239,7 +253,9 @@ export class VesselStore {
       }
     } else if (timeEngine.mode === "live") {
       const now = Date.now();
-      const ease = 1 - Math.exp(-Math.min(dtSec, 0.1) * 3.0);
+      const clampedDt = Math.min(dtSec, 0.15);
+      // Smooth velocity-matched pursuit over 20s AIS poll intervals (eliminates poll-time lurch)
+      const ease = 1 - Math.exp(-clampedDt * 1.45);
       for (const [id, v] of this.liveVessels.entries()) {
         const ageMs = now - v.updatedAt;
         if (ageMs > 15 * 60 * 1000) {
@@ -248,13 +264,15 @@ export class VesselStore {
         }
         if (v.sog > 0.5 && ageMs < 90 * 1000) {
           const rad = ((v.cog ?? v.heading ?? 0) * Math.PI) / 180;
-          const stepMeters = v.sog * KNOT_TO_MPS * dtSec;
+          const stepMeters = v.sog * KNOT_TO_MPS * clampedDt;
           v.targetX += Math.sin(rad) * stepMeters;
           v.targetY -= Math.cos(rad) * stepMeters;
         }
         v.x += (v.targetX - v.x) * ease;
         v.y += (v.targetY - v.y) * ease;
-        v.heading = lerpAngleDeg(v.heading, v.targetHeading, ease);
+        // Length-scaled bounded angular turn rate (large ships turn gently, ferries/tugs nimbler)
+        const maxTurnDegPerSec = Math.max(6, Math.min(26, 2200 / Math.max(30, v.length || 90)));
+        v.heading = stepHeadingTowards(v.heading, v.targetHeading, maxTurnDegPerSec * clampedDt);
         const geo = this.projection.worldToLonLat(v.x, v.y);
         v.lon = geo.lon;
         v.lat = geo.lat;

@@ -56,7 +56,8 @@ export type DataSourceOrigin =
   | "schedule"
   | "simulated"
   | "bus_live"
-  | "bus_timetable";
+  | "bus_timetable"
+  | "schedule_taxi";
 
 /** The four provenance classes the UI tells apart (docs/data-provenance.md). */
 export type Provenance = "live" | "timetable" | "recorded" | "simulated";
@@ -67,6 +68,7 @@ export function provenanceOf(source: DataSourceOrigin | undefined): Provenance {
     case "adsb":
     case "gtfs_rt":
     case "bus_live":
+    case "schedule_taxi":
       return "live";
     case "berth_schedule":
     case "bus_timetable":

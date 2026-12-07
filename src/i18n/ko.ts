@@ -342,6 +342,8 @@ export const ko: Record<MessageKey, string> = {
   provGateboardParkedDetail: "주기장: 캐시된 FlightAware 게이트보드 {n}대, 게이트·터미널·기종·등록번호 그대로",
   provGateboardIncheonDetail: "주기장: 인천국제공항공사 공식 운항 게이트보드 {n}대 (실제 게이트·터미널·상태)",
   provGateboardIncheonMergedDetail: "주기장: 인천공항공사 공식 운항 + FlightAware 게이트보드 {n}대 (실제 게이트·기종·도장)",
+  provScheduleTaxiDetail: "유도로 이동: 실제 출·도착 시각 기반 OSM 유도로 경로 추정 {n}대",
+  provScheduleTaxiValue: "공식 출·도착 시각 · OSM 유도로 경로",
   provGateboardNoneDetail: "주기장: 게이트보드 없음, 장식 항공기 없이 빈 주기장",
   provGateboardUnmatchedDetail: "주기장: 게이트보드 {n}대 중 OSM 게이트와 맞는 것만 주기, 나머지 스탠드는 빈 상태",
   provLiveRailDetail: "열차 {n}편: {provider} 실시간 도착 정보, 선로 위 위치는 도착 예정 시각으로 추정",

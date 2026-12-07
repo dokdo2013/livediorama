@@ -1,8 +1,15 @@
-import { LocalProjection, bearingDegrees, distanceMeters } from "./projection";
+import { LocalProjection, distanceMeters } from "./projection";
 import type { TimeEngine } from "./time-engine";
 import type { LiveRailRecord } from "../adapters/live-rail";
 import type { LiveBusRecord } from "../adapters/live-buses";
 import { anchoredProgress, busRecordsToSeeds } from "./bus-seeds";
+import {
+  compileSmoothPath,
+  sampleSmoothPath,
+  trapezoidalApproachProfile,
+  trapezoidalDepartProfile,
+  type SmoothPath,
+} from "./path-kinematics";
 
 export interface CorridorVehicleSeed {
   domain: "rail" | "transit";
@@ -83,8 +90,7 @@ interface CompiledTrack {
   seed: CorridorVehicleSeed;
   /** Wall-clock ms of the last live record assigned to this track (0 = none). */
   liveAt: number;
-  worldPts: [number, number][];
-  cumDist: number[];
+  smooth: SmoothPath;
   totalLenM: number;
   cycleSec: number;
 }
@@ -158,24 +164,23 @@ export class CorridorEntityStore {
         const w = this.projection.lonLatToWorld(lon, lat);
         return [w.x, w.y];
       });
-      const cumDist: number[] = [0];
+      const cornerR = seed.domain === "rail" ? 36 : 16;
+      const smooth = compileSmoothPath(worldPts, cornerR, 6);
+      let rawLen = 0;
       for (let i = 0; i < seed.track.length - 1; i++) {
-        const d = distanceMeters(
-          seed.track[i][0],
-          seed.track[i][1],
-          seed.track[i + 1][0],
-          seed.track[i + 1][1]
+        rawLen += Math.max(
+          0.5,
+          distanceMeters(seed.track[i][0], seed.track[i][1], seed.track[i + 1][0], seed.track[i + 1][1])
         );
-        cumDist.push(cumDist[i] + Math.max(0.5, d));
       }
-      const totalLenM = cumDist[cumDist.length - 1] || 100;
+      const totalLenM = smooth.totalLenM > 1 ? smooth.totalLenM : rawLen || 100;
       const effSpeed = Math.max(4, seed.speedMps);
       // Include a 22% dwell pause at the station/bay in the cycle duration
       const travelSec = totalLenM / effSpeed;
       const cycleSec = Math.max(45, travelSec * 1.32);
       // Official bus records keep their own provenance; everything else is a labelled simulation.
       const base: CorridorVehicleSeed = seed.anchorMs != null ? { ...seed } : { ...seed, source: "simulated" };
-      this.compiled.push({ base, seed: base, liveAt: 0, worldPts, cumDist, totalLenM, cycleSec });
+      this.compiled.push({ base, seed: base, liveAt: 0, smooth, totalLenM, cycleSec });
     }
   }
 
@@ -369,32 +374,10 @@ export class CorridorEntityStore {
     ct: CompiledTrack,
     distM: number
   ): { x: number; y: number; lon: number; lat: number; heading: number } {
-    const clamped = Math.max(0, Math.min(ct.totalLenM, distM));
-    const cum = ct.cumDist;
-    let seg = 0;
-    for (let i = 0; i < cum.length - 1; i++) {
-      if (clamped <= cum[i + 1]) {
-        seg = i;
-        break;
-      }
-      seg = i;
-    }
-    const d0 = cum[seg];
-    const d1 = cum[seg + 1] ?? d0 + 1;
-    const f = d1 > d0 ? (clamped - d0) / (d1 - d0) : 0;
-
-    const w0 = ct.worldPts[seg];
-    const w1 = ct.worldPts[seg + 1] ?? w0;
-    const x = w0[0] + (w1[0] - w0[0]) * f;
-    const y = w0[1] + (w1[1] - w0[1]) * f;
-
-    const g0 = ct.seed.track[seg];
-    const g1 = ct.seed.track[seg + 1] ?? g0;
-    const lon = g0[0] + (g1[0] - g0[0]) * f;
-    const lat = g0[1] + (g1[1] - g0[1]) * f;
-    const heading = bearingDegrees(g0[0], g0[1], g1[0], g1[1]) ?? 0;
-
-    return { x, y, lon, lat, heading };
+    const span = ct.base.domain === "rail" ? 18 : 10;
+    const s = sampleSmoothPath(ct.smooth, distM, span);
+    const geo = this.projection.worldToLonLat(s.x, s.y);
+    return { x: s.x, y: s.y, lon: geo.lon, lat: geo.lat, heading: s.headingDeg };
   }
 
   update(timeEngine: TimeEngine): RenderedCorridorVehicle[] {
@@ -461,10 +444,10 @@ export class CorridorEntityStore {
 
       if (rawPhase < stopStart) {
         const u = stopStart > 0 ? rawPhase / stopStart : 1;
-        // Smooth ease-out braking into station/bay
-        const eased = u < 0.72 ? u : 0.72 + (1 - Math.pow(1 - (u - 0.72) / 0.28, 2)) * 0.28;
-        trackFrac = eased * stopR;
-        speedFactor = u > 0.75 ? Math.max(0.12, 1 - (u - 0.75) / 0.25) : 1;
+        // True C1-continuous smooth braking into station/bay (zero speed jump at braking onset)
+        const prof = trapezoidalApproachProfile(u, 0.30);
+        trackFrac = prof.pos * stopR;
+        speedFactor = prof.speedFactor;
         status = u > 0.65 ? "approaching" : "running";
       } else if (rawPhase <= stopEnd) {
         trackFrac = stopR;
@@ -472,10 +455,10 @@ export class CorridorEntityStore {
         status = "boarding";
       } else {
         const u = (rawPhase - stopEnd) / Math.max(0.01, 1 - stopEnd);
-        // Smooth ease-in acceleration departing station/bay
-        const eased = u < 0.28 ? Math.pow(u / 0.28, 2) * 0.28 : u;
-        trackFrac = stopR + eased * (1 - stopR);
-        speedFactor = u < 0.25 ? Math.max(0.12, u / 0.25) : 1;
+        // True C1-continuous smooth acceleration departing station/bay
+        const prof = trapezoidalDepartProfile(u, 0.30);
+        trackFrac = stopR + prof.pos * (1 - stopR);
+        speedFactor = prof.speedFactor;
         status = "running";
       }
 

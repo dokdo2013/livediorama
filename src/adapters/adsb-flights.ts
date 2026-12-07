@@ -96,8 +96,8 @@ export interface AircraftRecord {
   heading: number;
   verticalRateFpm: number;
   onGround: boolean;
-  /** "adsb" = live position; "simulated" = runway-pattern aircraft drawn only without a live feed. */
-  source: "adsb" | "simulated";
+  /** "adsb" = live position; "schedule_taxi" = OSM taxiway path from real out/on times; "simulated" = fallback/replay. */
+  source: "adsb" | "schedule_taxi" | "simulated";
   /** Route context for live aircraft (null when unmatched); see FlightRouteInfo.routeSource */
   route?: FlightRouteInfo | null;
   /** Simulated movement kind (runway pattern fallback only) */
@@ -124,13 +124,30 @@ export interface GateboardAircraft {
   source?: string | null;
 }
 
-/** `gateboard` on /api/flights: cached board occupancy, never an extra API request. */
+export interface GateboardTaxiFlight {
+  ident: string;
+  iata: string | null;
+  operator: string | null;
+  registration: string | null;
+  aircraftType: string | null;
+  terminal: string | null;
+  gate: string;
+  direction: "outbound" | "inbound";
+  since: string;
+  until: string;
+  status: string | null;
+  source?: string | null;
+}
+
+/** `gateboard` on /api/flights: cached board occupancy & active taxiing legs, never an extra API request. */
 export interface Gateboard {
   airport: string;
-  /** "flightaware" when a cached board was read, "none" when nothing is cached. */
+  /** "flightaware" | "incheon" | "flightaware+incheon" | "none" */
   source: string;
   boardAgeSec?: number;
   parked: GateboardAircraft[];
+  /** Flights actively taxiing between gate and runway (derived from real out/on times). */
+  taxiing?: GateboardTaxiFlight[];
   /** Parked legs before the per-airframe and per-gate dedupe. */
   matches?: number;
 }
