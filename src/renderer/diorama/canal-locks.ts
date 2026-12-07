@@ -235,6 +235,37 @@ export class CanalLocks {
     return nearestOnTracks(this.allTracks, x, y, maxD) !== null;
   }
 
+  /**
+   * Approach and guide walls over the water, as solid bands for the ship solver: a hull is kept
+   * off them like off a quay, so a ship next to a lock entrance does not overlap the wall.
+   */
+  get approachWalls(): Pt[][] {
+    const out: Pt[][] = [];
+    for (const t of this.tracks) {
+      for (let i = 0; i + 1 < t.length; i++) {
+        const [x0, y0] = t[i];
+        const [x1, y1] = t[i + 1];
+        const dx = x1 - x0;
+        const dy = y1 - y0;
+        const l = Math.hypot(dx, dy) || 1;
+        const nx = (-dy / l) * 4.5;
+        const ny = (dx / l) * 4.5;
+        out.push([
+          [x0 + nx, y0 + ny],
+          [x1 + nx, y1 + ny],
+          [x1 - nx, y1 - ny],
+          [x0 - nx, y0 - ny],
+        ]);
+      }
+    }
+    return out;
+  }
+
+  /** Lock wall slabs (solid, for the ship solver). */
+  get wallRings(): Pt[][] {
+    return this.walls;
+  }
+
   /** Model files this layer draws (the static key waits for them). */
   get models(): string[] {
     const names = new Set<string>([...this.gates, ...this.mules].map((p) => p.model));
@@ -310,6 +341,20 @@ export class CanalLocks {
         ctx.arc(x, y, 30, 0, Math.PI * 2);
         ctx.fill();
       }
+      // Wall-top glow line: keeps the flight the brightest thing in the scene when zoomed out.
+      ctx.strokeStyle = `rgba(255, 216, 150, ${(0.5 * night).toFixed(3)})`;
+      ctx.lineWidth = Math.max(1.4, 2.2 * camera.zoom);
+      ctx.beginPath();
+      for (const ring of this.walls) {
+        ring.forEach(([x, y], i) => {
+          const px = x + up.ux * lift;
+          const py = y + up.uy * lift;
+          if (i === 0) ctx.moveTo(px, py);
+          else ctx.lineTo(px, py);
+        });
+        ctx.closePath();
+      }
+      ctx.stroke();
       const pole = (CANAL_WALL_TOP_M + 16) * hs;
       ctx.fillStyle = `rgba(255, 232, 180, ${(0.95 * night).toFixed(3)})`;
       ctx.beginPath();
@@ -386,14 +431,30 @@ export class CanalLocks {
    * wider than the chamber, one hull per stretch of lane (a second ship takes the other lane or
    * lines up behind). Ships outside every flight are not returned.
    */
-  snapShips(ships: readonly LockShip[]): Map<string, LockPose> {
+  /** A ship keeps the lane it entered: a lock chamber has no room to change lanes. */
+  private readonly laneOf = new Map<string, LaneGeom>();
+  private lastSnap = 0;
+
+  snapShips(ships: readonly LockShip[], nowMs = 0): Map<string, LockPose> {
     const out = new Map<string, LockPose>();
     if (this.lanes.length === 0) return out;
+    // Forget ships that have not been seen for ten minutes of scene time.
+    if (nowMs - this.lastSnap > 600000) this.laneOf.clear();
+    this.lastSnap = nowMs;
     const taken: Array<{ lane: LaneGeom; lo: number; hi: number }> = [];
     const order = [...ships].sort((p, q) => q.length - p.length || (p.id < q.id ? -1 : p.id > q.id ? 1 : 0));
     for (const s of order) {
+      const pinned = this.laneOf.get(s.id);
       let best: { lane: LaneGeom; s: number; t: number } | null = null;
-      for (const l of this.lanes) {
+      if (pinned) {
+        const rx = s.x - pinned.ox;
+        const ry = s.y - pinned.oy;
+        const along = rx * pinned.ax + ry * pinned.ay;
+        if (along > pinned.s0 - 60 && along < pinned.s1 + 60) {
+          best = { lane: pinned, s: along, t: rx * pinned.nx + ry * pinned.ny };
+        }
+      }
+      for (const l of pinned ? [] : this.lanes) {
         const rx = s.x - l.ox;
         const ry = s.y - l.oy;
         const along = rx * l.ax + ry * l.ay;
@@ -402,6 +463,7 @@ export class CanalLocks {
         if (!best || Math.abs(t) < Math.abs(best.t)) best = { lane: l, s: along, t };
       }
       if (!best) continue;
+      this.laneOf.set(s.id, best.lane);
       const half = s.length / 2 + 6;
       const free = (l: LaneGeom, at: number): boolean =>
         !taken.some((k) => k.lane === l && at - half < k.hi && at + half > k.lo);
