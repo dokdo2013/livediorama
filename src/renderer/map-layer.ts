@@ -254,12 +254,19 @@ export class HarborMapLayer {
   private crosswalks: Crosswalk[] = [];
   /** Land rings wound the same way, so one nonzero clip path is their union. */
   private readonly landClip: [number, number][][];
+  /** How far `landReachM` draws land past the bbox, in world metres (x east, y south). */
+  private readonly landReachPx: { x: number; y: number };
   /** Baked hill tint, hillshade and contours (Copernicus GLO-30), drawn once into the static layer. */
   private terrainImage: HTMLImageElement | null = null;
   private terrainSettled = true;
 
   constructor(mapData: OsmMapData, projection: LocalProjection, scene: SceneManifest) {
     this.projection = projection;
+    const reach = scene.landReachM ?? {};
+    this.landReachPx = {
+      x: Math.max(reach.e ?? 0, reach.w ?? 0),
+      y: Math.max(reach.n ?? 0, reach.s ?? 0),
+    };
     this.region = getRegionStyle(scene.region);
     this.harborLandmarks = (HARBOR_LANDMARKS[scene.id] ?? []).map((d) => placeLandmark(d, projection));
     this.landmarks = (mapData.landmarks ?? []).map((lm) => ({
@@ -1253,8 +1260,13 @@ export class HarborMapLayer {
     // 4b. Terrain relief: one drawImage of the baked overlay, still clipped to the land.
     if (this.terrainImage) {
       const wb = this.projection.worldBounds;
-      const mx = wb.width * TERRAIN_MARGIN_FRAC;
-      const my = wb.height * TERRAIN_MARGIN_FRAC;
+      // `landReachM` pushes a scene's fetch-box edge off-screen, which draws land past the bbox. The
+      // relief has to reach at least as far, or it ends in a straight diagonal where the land does
+      // not (seen in the Hong Kong east corner). The overlay is stretched, so the extra band is a
+      // soft ramp of the edge pixels rather than a hard cut.
+      const reach = this.landReachPx;
+      const mx = Math.max(wb.width * TERRAIN_MARGIN_FRAC, reach.x);
+      const my = Math.max(wb.height * TERRAIN_MARGIN_FRAC, reach.y);
       ctx.imageSmoothingEnabled = true;
       // By day the cover and hillshade sit over the land colour; at night they only darken it
       // (multiply), so sunlit slopes never glow brighter than the lit city.
