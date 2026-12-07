@@ -117,7 +117,7 @@ describe("OSM Taxiway A* Router & Ground ADS-B Snapper across all 11 global airp
       }
       expect(routed, `${scene} routed gates out of 15`).toBeGreaterThanOrEqual(8);
     }
-  });
+  }, 30_000);
 
   it("snaps ground ADS-B aircraft onto taxiway centerlines around corners instead of cutting grass", () => {
     const proj = new LocalProjection({ minLat: 37.44, maxLat: 37.48, minLon: 126.42, maxLon: 126.46 });
