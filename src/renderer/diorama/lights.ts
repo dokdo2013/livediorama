@@ -83,7 +83,11 @@ export function drawGlow(
 ): void {
   const s = glowSprite(hex);
   if (!s || alpha <= 0.01) return;
-  const r = radiusPx * 2.6; // the sprite's bright core is ~40% of its radius
+  // The sprite's bright core is ~40% of its radius, so 2.6 drew a halo 6.5x the requested radius.
+  // Overlapping quay lamps then compounded under `lighter` into the soft yellow blobs that read as fog
+  // or fire across a terminal at night (2026-12-07 Singapore Strait review). 1.9 keeps the same core
+  // and shortens the halo, so lamps stay separate points instead of merging into a carpet.
+  const r = radiusPx * 1.9;
   const prevOp = ctx.globalCompositeOperation;
   const prevA = ctx.globalAlpha;
   ctx.globalCompositeOperation = "lighter";
