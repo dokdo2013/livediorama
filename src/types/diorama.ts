@@ -486,6 +486,12 @@ export interface SceneManifest {
    * shows the box edge as a straight fake shore with open sea behind it.
    */
   landReachM?: Partial<Record<"n" | "s" | "e" | "w", number>>;
+  /**
+   * Metres of relief baked beyond the 20 % bbox margin (`scripts/bake_terrain.py --margin-m`), for a
+   * scene whose `landReachM` draws land further out than the default overlay reaches. Set together
+   * with the wider `terrainUrl`; the renderer never stretches the overlay.
+   */
+  terrainMarginM?: number;
   sampleReplayUrl: string;
   sampleCorridorUrl?: string;
   sampleFlightsUrl?: string;

@@ -254,12 +254,15 @@ export class HarborMapLayer {
   private crosswalks: Crosswalk[] = [];
   /** Land rings wound the same way, so one nonzero clip path is their union. */
   private readonly landClip: [number, number][][];
+  /** How far past the 20 % bbox margin the baked relief reaches, in metres (both axes). */
+  private readonly terrainMarginM: number;
   /** Baked hill tint, hillshade and contours (Copernicus GLO-30), drawn once into the static layer. */
   private terrainImage: HTMLImageElement | null = null;
   private terrainSettled = true;
 
   constructor(mapData: OsmMapData, projection: LocalProjection, scene: SceneManifest) {
     this.projection = projection;
+    this.terrainMarginM = scene.terrainMarginM ?? 0;
     this.region = getRegionStyle(scene.region);
     this.harborLandmarks = (HARBOR_LANDMARKS[scene.id] ?? []).map((d) => placeLandmark(d, projection));
     this.landmarks = (mapData.landmarks ?? []).map((lm) => ({
@@ -1250,11 +1253,15 @@ export class HarborMapLayer {
       }
       ctx.fill();
     }
-    // 4b. Terrain relief: one drawImage of the baked overlay, still clipped to the land.
+    // 4b. Terrain relief: one drawImage of the baked overlay, still clipped to the land. A scene that
+    // bakes the overlay wider (`terrainMarginM`, made with scripts/bake_terrain.py --margin-m) draws
+    // it that much further, so land pushed off-screen by `landReachM` keeps its relief instead of
+    // ending on a straight diagonal. The overlay is never stretched: that moved Hong Kong's hills off
+    // their ridges (2026-12-07).
     if (this.terrainImage) {
       const wb = this.projection.worldBounds;
-      const mx = wb.width * TERRAIN_MARGIN_FRAC;
-      const my = wb.height * TERRAIN_MARGIN_FRAC;
+      const mx = wb.width * TERRAIN_MARGIN_FRAC + this.terrainMarginM;
+      const my = wb.height * TERRAIN_MARGIN_FRAC + this.terrainMarginM;
       ctx.imageSmoothingEnabled = true;
       // By day the cover and hillshade sit over the land colour; at night they only darken it
       // (multiply), so sunlit slopes never glow brighter than the lit city.

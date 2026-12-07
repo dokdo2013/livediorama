@@ -948,9 +948,11 @@ export const HONG_KONG_PORT_SCENE: SceneManifest = {
   // The OSM fetch closes its land ring along its own clip box; that edge crossed the
   // default view (and the phone view) as a ruler-straight fake coastline. 4 km clears both.
   landReachM: { n: 4000, s: 4000, e: 4000, w: 4000 },
-  // Copernicus GLO-30 relief of Hong Kong Island and Kowloon (Victoria Peak, Stonecutters),
-  // baked once: scripts/bake_terrain.py. See docs/fidelity/hong-kong-port.md.
+  // Copernicus GLO-30 relief of Hong Kong Island and Kowloon (Victoria Peak, Stonecutters), baked
+  // once: scripts/bake_terrain.py. The 4 km band matches the land push below, so the relief reaches
+  // where the pushed land does instead of ending in a straight diagonal.
   terrainUrl: "/scenes/hong-kong-port/data/terrain.webp",
+  terrainMarginM: 4000,
   sampleReplayUrl: "/scenes/hong-kong-port/data/sample-replay.json",
   channelCoords: [
     [114.122, 22.332],
