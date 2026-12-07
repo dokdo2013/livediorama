@@ -45,3 +45,24 @@ describe("baked harbor landmarks lift their own place names", () => {
     expect(painted).toBeGreaterThan(blit);
   });
 });
+
+describe("named towers", () => {
+  it("a tower landmark lifts its label to the surveyed building height", () => {
+    // Hong Kong review: ICC / Bank of China / Central Plaza names sat on the ground while the 300-480 m
+    // towers rose above them. The lift now comes from the building prism under the label point.
+    const map = JSON.parse(fs.readFileSync("public/scenes/hong-kong-port/data/map-osm.json", "utf8")) as {
+      landmarks: Array<{ id: string; en: string; kind: string; lon: number; lat: number }>;
+      layers: { buildings: Array<{ pts: [number, number][]; height?: number; name?: string }> };
+    };
+    const towers = map.landmarks.filter((l) => l.kind === "tower");
+    expect(towers.map((t) => t.en)).toEqual(
+      expect.arrayContaining([
+        "International Commerce Centre",
+        "Bank of China Tower",
+        "Central Plaza",
+      ])
+    );
+    const tallest = map.layers.buildings.reduce((a, b) => ((b.height ?? 0) > (a.height ?? 0) ? b : a));
+    expect(tallest.height).toBeGreaterThan(400);
+  });
+});
