@@ -99,6 +99,7 @@ const emptyStats = (): StandStats => ({
 const AIRPORTS = [
   "incheon-airport", "san-francisco-airport", "london-heathrow", "dubai-airport",
   "tokyo-haneda", "paris-cdg", "frankfurt-airport", "new-york-jfk", "singapore-changi",
+  "sao-paulo-gru",
 ];
 
 describe("Airport stands: towers, building clearance and density floor", () => {
@@ -134,7 +135,7 @@ describe("Airport stands: towers, building clearance and density floor", () => {
     expect(without.length - withTowers.length).toBe(1);
   }, 60_000);
 
-  it("holds the density floor for all nine airports", () => {
+  it("holds the density floor for all ten airports", () => {
     // Main-frame baselines measured on origin/main with the same inputs, plus
     // the one stand Frankfurt gives up to its tower.
     const floor: Record<string, number> = {
@@ -148,6 +149,8 @@ describe("Airport stands: towers, building clearance and density floor", () => {
       "new-york-jfk": 67,
       // PR #35 dropped eight unevidenced 60 m+ OSM bridges from the Changi data (87 -> 79).
       "singapore-changi": 39,
+      // Measured after rebasing PR #32 onto #31; T3 east pier still loses bridges to doorPath.
+      "sao-paulo-gru": 37,
     };
     for (const [scene, want] of Object.entries(floor)) {
       const stands = planStands(rendererInput(scene), emptyStats());
@@ -164,6 +167,7 @@ describe("Airport stands: towers, building clearance and density floor", () => {
       "incheon-airport": 800, "san-francisco-airport": 900, "london-heathrow": 1200,
       "dubai-airport": 1000, "tokyo-haneda": 600, "paris-cdg": 1300,
       "frankfurt-airport": 800, "new-york-jfk": 900, "singapore-changi": 600,
+      "sao-paulo-gru": 600,
     };
     for (const [scene, limit] of Object.entries(budget)) {
       const input = rendererInput(scene);

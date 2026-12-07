@@ -325,7 +325,7 @@ describe("SFO stand regression with renderer inputs", () => {
 describe("Gate-only fallback and closed ring bridges across the bundled airport scenes", () => {
   const scenes = [
     "incheon-airport", "san-francisco-airport", "frankfurt-airport",
-    "london-heathrow", "paris-cdg", "dubai-airport", "new-york-jfk", "tokyo-haneda", "singapore-changi",
+    "london-heathrow", "paris-cdg", "dubai-airport", "new-york-jfk", "tokyo-haneda", "singapore-changi", "sao-paulo-gru",
   ];
 
   it("never loses stands when closed footprints are added as centre lines", () => {

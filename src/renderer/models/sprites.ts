@@ -166,13 +166,27 @@ void main() {
       if (uv.x > .52 && uv.y > .42) ink = vec3(.08,.28,.55);
     } else if (uPattern < 12.5) { // United globe grid
       if (d < 1.0 && (abs(mod(q.x*4.0,1.0)-.5)<.12 || abs(mod(q.y*4.0,1.0)-.5)<.12)) ink = uTailAccent;
-    }
-    else if (uPattern < 13.5) { // Singapore golden bird cue (not exact logo)
+    } else if (uPattern < 13.5) { // Singapore golden bird cue (not exact logo)
       if (abs(uv.y - (.22 + uv.x*.64)) < .10 && uv.x > .18 && uv.x < .8) ink = uTailAccent;
       if (uv.y > .55 && uv.y < .72 && uv.x > .4 && uv.x < .72) ink = uTailAccent;
-    } else { // Scoot slanted black wordmark cue
+    } else if (uPattern < 14.5) { // Scoot slanted black wordmark cue
       if (abs(uv.y - (.42 + uv.x*.16)) < .08 && uv.x > .12 && uv.x < .85) ink = uTailAccent;
-    }
+    } else if (uPattern < 15.5) { // LATAM: two coral bands rising aft on indigo
+      float t = uv.y + .14*uv.x;
+      if ((t > .80 && t < .93) || (t > .42 && t < .56)) ink = uTailAccent;
+    } else if (uPattern < 16.5) { // GOL: curved grey wedge along the leading edge
+      if (uv.y > .10 && uv.y < .78 && uv.x < .36*(1.0-pow((uv.y-.10)/.68,1.6))) ink = uTailAccent;
+      if (uv.y > .10 && uv.y < .78 && uv.x < .18*(1.0-(uv.y-.10)/.68)) ink = vec3(.91);
+    } else if (uPattern < 17.5) { // Azul: pixel mosaic of cyan/green/yellow/orange/magenta tiles
+      vec2 cell = floor(uv / .07);
+      vec2 c0 = uv / .07 - cell;
+      if (uv.x > .45 && uv.x < .86 && uv.y > .29 && uv.y < .56 && c0.x < .82 && c0.y < .82) {
+        float k = mod(cell.x*3.0 + cell.y*5.0, 6.0);
+        if (mod(cell.x + cell.y*2.0, 3.0) < 2.0)
+          ink = k < 1.0 ? vec3(.12,.71,.85) : k < 2.0 ? vec3(.09,.66,.55) : k < 3.0 ? vec3(.42,.75,.29)
+              : k < 4.0 ? vec3(.95,.83,.11) : k < 5.0 ? vec3(.95,.54,.12) : vec3(.82,.19,.49);
+      }
+    } // Unknown future ids keep the plain tail colour rather than borrowing another airline's mark.
     float shade = uNight > .5 ? .45 : .88;
     c = ink * shade;
   }

@@ -31,10 +31,10 @@ export type LiveSceneId =
   | "hong-kong-port"
   | "london-st-pancras"
   | "shanghai-yangshan"
-  | "singapore-changi";
-export type BlueprintSceneId =
-  | "istanbul-airport"
+  | "singapore-changi"
   | "sao-paulo-gru";
+export type BlueprintSceneId =
+  | "istanbul-airport";
 export type SceneId = LiveSceneId;
 export type CatalogSceneId = LiveSceneId | BlueprintSceneId;
 export type ReplaySpeed = 60 | 180 | 360;

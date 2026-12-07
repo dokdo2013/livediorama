@@ -57,6 +57,34 @@ AIRPORT_CONFIGS = {
         # walkway plus bridge. See docs/fidelity/singapore-changi.md.
         "maxJetBridgeM": 60,
     },
+    "sao-paulo-gru": {
+        "bbox": (-23.452, -46.512, -23.412, -46.438),
+        "tiles": (3, 2),
+        "liveryProfile": "gru",
+        # OSM has no aircraft_control tower at GRU. Node 2591652102 was added in 2013 as
+        # "Airport Tower" (v1-v5) and later re-tagged tower:type=observation from Bing; it sits on
+        # the 6x6m way 777586119 between T2 and T3, where Commons photos show the ATC tower.
+        # Height ~48m is a photo estimate (range 43-56m), not a survey. See docs/fidelity/sao-paulo-gru.md.
+        "tower": {"lon": -46.4777344, "lat": -23.425565, "height": 48},
+        "airportLonRange": (-46.505, -46.440),
+        "airportLatRange": (-23.448, -23.415),
+        # Terminal labels sit on the widest interior point of each OSM footprint (the bbox centres
+        # of T2/T3 fall on apron).
+        "landmarks": [
+            {"id": "gru-t1", "lat": -23.4296756, "lon": -46.4892939, "en": "Terminal 1 (Azul domestic)", "ko": "제1터미널 (아줄 국내선)", "kind": "terminal"},
+            {"id": "gru-t2", "lat": -23.4261, "lon": -46.48184, "en": "Terminal 2 (GOL / LATAM domestic)", "ko": "제2터미널 (골·LATAM 국내선)", "kind": "terminal"},
+            {"id": "gru-t3", "lat": -23.42427, "lon": -46.47586, "en": "Terminal 3 (international)", "ko": "제3터미널 (국제선)", "kind": "terminal"},
+            {"id": "gru-cargo", "lat": -23.4258284, "lon": -46.4872142, "en": "GRU Cargo Terminal", "ko": "화물 터미널", "kind": "concourse"},
+            {"id": "gru-tower", "lat": -23.425565, "lon": -46.4777344, "en": "GRU Control Tower (~48m)", "ko": "과룰류스 관제탑 (약 48m)", "kind": "station"},
+        ],
+        # No invented schedule: the scene uses the common live ADS-B feed only.
+        "ops": [], "taxis": [],
+        "runwayLandmarkPrefix": "gru-rwy-",
+        # The OSM tower footprint would extrude as a plain box under the Blender model.
+        "dropBuildingsNearTowerM": 10,
+        # Woodland and scrub between the airfield and the Baquirivu-Guaçu valley.
+        "naturalParks": ("wood", "scrub"),
+    },
     "london-heathrow": {
         "bbox": (51.454, -0.496, 51.486, -0.418),
         "tiles": (3, 2),
@@ -560,12 +588,13 @@ def compile_airport(scene_id: str):
             if pts:
                 layers["roads"].append({"pts": pts, "kind": tags["highway"]})
             continue
-        if tags.get("leisure") == "park" or tags.get("landuse") in ("grass", "forest", "meadow"):
+        if (tags.get("leisure") == "park" or tags.get("landuse") in ("grass", "forest", "meadow")
+                or tags.get("natural") in cfg.get("naturalParks", ())):
             pts = resolve_pts(nds, 0.00005)
             if len(pts) >= 4 and pts[0] == pts[-1]:
                 lons = [p[0] for p in pts]; lats = [p[1] for p in pts]
                 if max(max(lons) - min(lons), max(lats) - min(lats)) >= 0.0012:
-                    layers["parks"].append({"pts": pts, "closed": True, "kind": tags.get("leisure") or tags.get("landuse")})
+                    layers["parks"].append({"pts": pts, "closed": True, "kind": tags.get("leisure") or tags.get("landuse") or tags.get("natural")})
             continue
         if (tags.get("building") and tags.get("building") != "no") or aw in ("terminal", "hangar", "tower"):
             pts = resolve_pts(nds, 0.000024)
@@ -620,6 +649,25 @@ def compile_airport(scene_id: str):
             cfg["landmarks"].append({"id":"sin-rwy-" + r["ref"].split("/")[0].lower(),
                 "lon":(a[0]+b[0])/2,"lat":(a[1]+b[1])/2,
                 "en":"Runway " + r["ref"],"ko":"활주로 " + r["ref"],"kind":"runway"})
+
+    near_m = cfg.get("dropBuildingsNearTowerM")
+    if near_m:
+        tlon, tlat = cfg["tower"]["lon"], cfg["tower"]["lat"]
+        kx = 111320 * math.cos(math.radians(tlat))
+
+        def tower_stub(b):
+            lons = [p[0] for p in b["pts"]]; lats = [p[1] for p in b["pts"]]
+            cx, cy = sum(lons) / len(lons), sum(lats) / len(lats)
+            span = max((max(lons) - min(lons)) * kx, (max(lats) - min(lats)) * 110574)
+            return math.hypot((cx - tlon) * kx, (cy - tlat) * 110574) <= near_m and span < 20
+        layers["buildings"] = [b for b in layers["buildings"] if not tower_stub(b)]
+    prefix = cfg.get("runwayLandmarkPrefix")
+    if prefix:
+        for r in layers["runways"]:
+            a, b = r["pts"]
+            cfg["landmarks"].append({"id": prefix + r["ref"].split("/")[0].lower(),
+                "lon": round((a[0] + b[0]) / 2, 5), "lat": round((a[1] + b[1]) / 2, 5),
+                "en": "Runway " + r["ref"], "ko": "활주로 " + r["ref"], "kind": "runway"})
 
     out_dir = ROOT_DIR / f"public/scenes/{scene_id}/data"
     out_dir.mkdir(parents=True, exist_ok=True)
@@ -699,7 +747,8 @@ def compile_airport(scene_id: str):
         "scene": scene_id,
         "domain": "aviation",
         "recordedAt": datetime.datetime.now(datetime.timezone.utc).isoformat(),
-        "attribution": ("No synthetic flights. Positions use the shared live ADS-B endpoint." if scene_id == "singapore-changi" else "Airfield geometry © OpenStreetMap contributors; live ADS-B + runway schedule hybrid"),
+        "attribution": ("No synthetic flights. Positions use the shared live ADS-B endpoint." if not flights
+                        else "Airfield geometry © OpenStreetMap contributors; live ADS-B + runway schedule hybrid"),
         "flights": flights,
     }, separators=(",", ":"), ensure_ascii=False), encoding="utf-8")
     print(f"[{scene_id}] Wrote {fl_path} ({len(flights)} flights)")

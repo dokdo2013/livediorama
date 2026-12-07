@@ -9,6 +9,7 @@ these Blender Python scripts from published real-world dimensions, exported to `
 - `landmarks.py` / `seoul284.py` / `busan_bridge.py` / `changi.py` (Changi tower, Jewel dome): baked architectural landmarks that replace one
   mapped feature in a scene (SFO control tower, Culture Station Seoul 284, Busan Harbor Bridge pylon). Evidence and approximation limits for each
   are in `docs/fidelity/`.
+- `gru.py`: São Paulo/Guarulhos ATC tower (photo-derived, ~48 m estimate). See `docs/fidelity/sao-paulo-gru.md`.
 - `ldm.py`: mesh helpers (boxes, cylinders, lofts, body shells with paint bands) and the exporter.
 - Axes: +X forward, +Y left, +Z up, meters; z = 0 is the ground or waterline.
 - Faces belong to named material slots (`body`, `stripe`, `hull`, `tail`, ...). The runtime

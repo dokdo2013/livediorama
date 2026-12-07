@@ -156,6 +156,26 @@ export const AIRPORT_TOWERS: Readonly<Record<string, { main: AirportTowerModel; 
       },
     ],
   },
+  "sao-paulo-gru": {
+    // OSM node 2591652102 / 6x6 m way 777586119 between T2 and T3. No published height:
+    // ~48m to the radome top is a photo-scale estimate (43-56m). docs/fidelity/sao-paulo-gru.md
+    main: {
+      model: "landmark-gru-tower",
+      height: 48,
+      detail: ["~48m (photo estimate) · Concrete shaft, faceted cab, radome", "약 48m (사진 추정) · 콘크리트 기둥, 다각형 관제실, 레이돔"],
+      shadowWidth: 7,
+      // Staffed cab glazing 38-42 m: warm glow and the shared red obstruction lamp at night.
+      lit: true,
+      cabZ: 40,
+      fallback: [
+        { box: [6, 6, 0, 35], colors: { top: "#d4cec2", sideLit: "#c9c3b7", sideDark: "#a8a296" } },
+        { box: [13.5, 12.5, 35, 38], colors: { top: "#cac4b8", sideLit: "#cac4b8", sideDark: "#7a756d" } },
+        { box: [12.4, 11.4, 38, 42], colors: { top: "#b5b0a6", sideLit: "#1e2a2e", sideDark: "#161f22" } },
+        { box: [13.9, 12.9, 42, 43], colors: { top: "#d2cdc3", sideLit: "#d2cdc3", sideDark: "#a29d93" } },
+        { box: [5.4, 5.4, 43.4, 48], colors: { top: "#f1eee6", sideLit: "#f1eee6", sideDark: "#cfc8b6" } },
+      ],
+    },
+  },
   "san-francisco-airport": {
     main: {
       model: "landmark-sfo-tower",
@@ -203,6 +223,36 @@ export const AIRPORT_TOWERS: Readonly<Record<string, { main: AirportTowerModel; 
     ],
   },
 };
+
+function segmentsCross(a: Pt, b: Pt, c: Pt, d: Pt): boolean {
+  const o = (p: Pt, q: Pt, r: Pt) => (q[0] - p[0]) * (r[1] - p[1]) - (q[1] - p[1]) * (r[0] - p[0]);
+  return o(a, b, c) * o(a, b, d) < 0 && o(c, d, a) * o(c, d, b) < 0;
+}
+
+/**
+ * Draw depth for a slender tower standing among extruded footprints. Footprints sort by
+ * centroid, so a long pier whose centroid lies nearer the viewer than the tower base was
+ * painted over the whole tower (GRU: tower beside the T2–T3 connector). A footprint the tower
+ * stands in, or one a ray from its base away from the viewer crosses, is behind the tower, so
+ * the tower is drawn after it. Footprints in front keep their usual order.
+ */
+export function slenderDrawDepth(
+  x: number,
+  y: number,
+  rings: ReadonlyArray<{ pts: readonly Pt[]; depth: number }>,
+  view: { vx: number; vy: number },
+  baseDepth: number,
+  reach: number
+): number {
+  const back: Pt = [x - view.vx * reach, y - view.vy * reach];
+  let depth = baseDepth;
+  for (const r of rings) {
+    if (r.pts.length < 3 || r.depth + 1e-3 <= depth) continue;
+    const crosses = r.pts.some((p, i) => segmentsCross([x, y], back, p, r.pts[(i + 1) % r.pts.length]));
+    if (crosses || pointInPolygon(x, y, r.pts as Pt[])) depth = r.depth + 1e-3;
+  }
+  return depth;
+}
 
 /** Only control towers are lifted to tower height: hotels and offices named "... Tower" are not. */
 export function isControlTowerBuilding(kind: string, name: string): boolean {
@@ -296,6 +346,8 @@ export class AirportMapLayer {
   private readonly roads: Pt[][];
   private readonly parking: Pt[][];
   private readonly parks: Pt[][];
+  /** Woodland / scrub canopy (OSM natural=wood|scrub): darker than mown airfield grass. */
+  private readonly woods: Pt[][];
   private readonly buildings: ExtrudedAirportBuilding[];
   private readonly gates: GateInput[];
   private readonly parkedStands: ParkedGateStand[];
@@ -378,8 +430,13 @@ export class AirportMapLayer {
       .filter((p) => p.pts && p.pts.length >= 4)
       .map((p) => toWorld(p.pts));
 
+    // Only natural=wood|scrub (opted in per airport by the fetch script); landuse=forest keeps the grass tone elsewhere.
+    const isWood = (k?: string) => k === "wood" || k === "scrub";
     this.parks = (data.layers.parks ?? [])
-      .filter((p) => p.pts && p.pts.length >= 4)
+      .filter((p) => p.pts && p.pts.length >= 4 && !isWood(p.kind))
+      .map((p) => toWorld(p.pts));
+    this.woods = (data.layers.parks ?? [])
+      .filter((p) => p.pts && p.pts.length >= 4 && isWood(p.kind))
       .map((p) => toWorld(p.pts));
 
     this.buildings = (data.layers.buildings ?? [])
@@ -788,6 +845,14 @@ export class AirportMapLayer {
       for (const p of this.parks) {
         this.tracePoly(ctx, p, true);
         ctx.fill();
+      }
+      // Woodland canopy, drawn once into the static ground layer.
+      if (this.woods.length > 0) {
+        ctx.fillStyle = shade(t.grass, 0.74);
+        for (const p of this.woods) {
+          this.tracePoly(ctx, p, true);
+          ctx.fill();
+        }
       }
 
       // 3. Car parks (asphalt)
@@ -2003,13 +2068,18 @@ export class AirportMapLayer {
           }),
       });
     }
+    const rings = this.buildings.map((b) => ({ pts: b.pts, depth: camera.depthOf(b.cx, b.cy) }));
+    // Only footprints the tower can actually overlap on screen (within its projected height) are considered.
+    const upLen = Math.hypot(up.ux, up.uy);
+    const towerDepth = (x: number, y: number, h: number) =>
+      slenderDrawDepth(x, y, rings, view, camera.depthOf(x, y), h * upLen + 20);
     items.push({
-      depth: camera.depthOf(this.towerPos[0], this.towerPos[1]),
+      depth: towerDepth(this.towerPos[0], this.towerPos[1], this.towerModel?.height ?? this.towerHeight),
       draw: () => this.drawSignatureControlTower(ctx, camera, palette, cast, "body"),
     });
     for (const tower of this.extraTowers) {
       items.push({
-        depth: camera.depthOf(tower.x, tower.y),
+        depth: towerDepth(tower.x, tower.y, tower.height),
         draw: () => this.drawTowerModel(ctx, camera, palette, cast, tower, tower.x, tower.y),
       });
     }
