@@ -93,10 +93,9 @@ MARITIME_CONFIGS = {
         "weatherStation": "WSSS",
         "waterMode": "coastline_south",  # Strait is south of Singapore mainland/Sentosa
         "landmarks": [
-            {"id": "sg-pasir", "lat": 1.2735, "lon": 103.7760, "en": "Pasir Panjang Terminal", "ko": "파시르판장 컨테이너 터미널", "kind": "terminal"},
-            {"id": "sg-keppel", "lat": 1.2645, "lon": 103.8355, "en": "Keppel & Brani Terminals", "ko": "케펠 · 브라니 부두", "kind": "terminal"},
+            {"id": "sg-pasir", "lat": 1.2790, "lon": 103.7720, "en": "Pasir Panjang Terminal", "ko": "파시르판장 컨테이너 터미널", "kind": "terminal"},
+            {"id": "sg-keppel", "lat": 1.2680, "lon": 103.8360, "en": "Keppel & Brani Terminals", "ko": "케펠 · 브라니 부두", "kind": "terminal"},
             {"id": "sg-sentosa", "lat": 1.2510, "lon": 103.8240, "en": "Sentosa Island", "ko": "센토사 섬", "kind": "island"},
-            {"id": "sg-strait", "lat": 1.2490, "lon": 103.7900, "en": "Singapore Strait TSS", "ko": "싱가포르 해협 주항로", "kind": "channel"},
             {"id": "sg-cruise", "lat": 1.2655, "lon": 103.8210, "en": "HarbourFront Cruise Centre", "ko": "하버프론트 크루즈 터미널", "kind": "pier"},
         ],
     },

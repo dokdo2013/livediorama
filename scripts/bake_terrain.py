@@ -1,0 +1,297 @@
+#!/usr/bin/env python3
+"""Bake a static terrain relief overlay (hill tint, hillshade, contours) for a port scene.
+
+Source: Copernicus GLO-30 DEM (30 m, public on AWS: s3://copernicus-dem-30m), the 1x1 degree
+COG tiles covering the scene bbox. The overlay is a transparent RGBA WebP that covers the scene
+bbox (grown by MARGIN_FRAC) (north up, equirectangular like LocalProjection), so the renderer draws it with one
+drawImage into the static cache, clipped to the land polygons. Nothing is computed per frame.
+
+GLO-30 is a surface model: buildings, trees, cranes and container stacks are in it. A grey
+opening (min then max filter over ~210 m) removes objects narrower than that, then a light blur;
+relief below ~12 m (quays, reclaimed yards, the flat city) gets no tint at all, so only the real
+hills (Bongnaesan, Hwangnyeongsan, Gadeokdo, Mount Faber, Sentosa...) show up.
+
+Land cover: ESA WorldCover 10 m 2021 v200 (CC BY 4.0, s3://esa-worldcover), the 3x3 degree map
+tiles. Tree cover and mangroves are painted forest green, shrub/grass a lighter green, cropland a
+pale olive; built-up, bare ground and water get nothing. Hillshade is laid over the cover.
+
+The overlay covers the scene bbox grown by MARGIN_FRAC on every side (the renderer uses the same
+fraction, src/renderer/map-layer.ts TERRAIN_MARGIN_FRAC), so land drawn past the bbox edge does not
+end in a seam.
+
+Usage (needs numpy, Pillow, tifffile, imagecodecs):
+  python3 scripts/bake_terrain.py busan-north-port --dem-dir /tmp/dem --cover-dir /tmp/worldcover
+Tiles: Copernicus_DSM_COG_10_N35_00_E129_00_DEM.tif style names, or the short N35_00_E129_00.tif.
+"""
+from __future__ import annotations
+
+import argparse
+import json
+import math
+import os
+import sys
+
+import numpy as np
+from PIL import Image
+import tifffile
+
+ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
+EARTH_R = 6378137.0
+PX_M = 10.0  # output pixel size in metres
+MARGIN_FRAC = 0.2  # keep in step with TERRAIN_MARGIN_FRAC in src/renderer/map-layer.ts
+
+# Colours (sRGB) chosen to sit on the existing land palette: hills read as forested green,
+# shade as a cool green-grey, sunlit slopes as a warm cream.
+TINT = np.array([86, 122, 78], dtype=np.float32)
+FOREST = np.array([78, 116, 70], dtype=np.float32)
+SCRUB = np.array([128, 156, 102], dtype=np.float32)
+CROP = np.array([176, 182, 128], dtype=np.float32)
+SHADE = np.array([34, 52, 46], dtype=np.float32)
+LIGHT = np.array([255, 247, 226], dtype=np.float32)
+CONTOUR = np.array([52, 74, 56], dtype=np.float32)
+
+
+def tile_name(lat: int, lon: int) -> str:
+    ns = "N" if lat >= 0 else "S"
+    ew = "E" if lon >= 0 else "W"
+    return f"{ns}{abs(lat):02d}_00_{ew}{abs(lon):03d}_00"
+
+
+def load_tile(dem_dir: str, lat: int, lon: int) -> np.ndarray:
+    name = tile_name(lat, lon)
+    for cand in (f"Copernicus_DSM_COG_10_{name}_DEM.tif", f"{name}.tif"):
+        path = os.path.join(dem_dir, cand)
+        if os.path.exists(path):
+            with tifffile.TiffFile(path) as tf:
+                a = tf.pages[0].asarray().astype(np.float32)
+            if a.shape != (3600, 3600):
+                raise SystemExit(f"{path}: expected 3600x3600 (GLO-30 below 50 deg), got {a.shape}")
+            return a
+    raise SystemExit(f"missing DEM tile {name} in {dem_dir}")
+
+
+def sample_dem(dem_dir: str, lats: np.ndarray, lons: np.ndarray) -> np.ndarray:
+    """Bilinear sample at pixel centres; GLO-30 tile (lat0, lon0) spans [lat0, lat0+1] x [lon0, lon0+1]
+    with row 0 at the north edge, 1 arc-second spacing (pixel-is-area)."""
+    out = np.zeros(lats.shape, dtype=np.float32)
+    cache: dict[tuple[int, int], np.ndarray] = {}
+    tlat = np.floor(lats).astype(int)
+    tlon = np.floor(lons).astype(int)
+    for key in sorted(set(zip(tlat.ravel().tolist(), tlon.ravel().tolist()))):
+        if key not in cache:
+            cache[key] = load_tile(dem_dir, *key)
+        tile = cache[key]
+        m = (tlat == key[0]) & (tlon == key[1])
+        r = (key[0] + 1 - lats[m]) * 3600 - 0.5
+        c = (lons[m] - key[1]) * 3600 - 0.5
+        r0 = np.clip(np.floor(r).astype(int), 0, 3598)
+        c0 = np.clip(np.floor(c).astype(int), 0, 3598)
+        fr = np.clip(r - r0, 0, 1)
+        fc = np.clip(c - c0, 0, 1)
+        v = (
+            tile[r0, c0] * (1 - fr) * (1 - fc)
+            + tile[r0, c0 + 1] * (1 - fr) * fc
+            + tile[r0 + 1, c0] * fr * (1 - fc)
+            + tile[r0 + 1, c0 + 1] * fr * fc
+        )
+        out[m] = v
+    return out
+
+
+def sample_cover(cover_dir: str, lats: np.ndarray, lons: np.ndarray) -> np.ndarray:
+    """Nearest-neighbour ESA WorldCover class at each point, reading only the 1024 px tiles needed."""
+    out = np.zeros(lats.shape, dtype=np.uint8)
+    t_lat = (np.floor(lats / 3) * 3).astype(int)
+    t_lon = (np.floor(lons / 3) * 3).astype(int)
+    for key in sorted(set(zip(t_lat.ravel().tolist(), t_lon.ravel().tolist()))):
+        ns = "N" if key[0] >= 0 else "S"
+        ew = "E" if key[1] >= 0 else "W"
+        name = f"ESA_WorldCover_10m_2021_v200_{ns}{abs(key[0]):02d}{ew}{abs(key[1]):03d}_Map.tif"
+        path = os.path.join(cover_dir, name)
+        if not os.path.exists(path):
+            raise SystemExit(f"missing WorldCover tile {name} in {cover_dir}")
+        m = (t_lat == key[0]) & (t_lon == key[1])
+        with tifffile.TiffFile(path) as tf:
+            page = tf.pages[0]
+            n = page.shape[0]  # 36000: 1/12000 degree pixels, row 0 at the north edge
+            rows = np.clip(((key[0] + 3 - lats[m]) * 12000).astype(int), 0, n - 1)
+            cols = np.clip(((lons[m] - key[1]) * 12000).astype(int), 0, n - 1)
+            tw, th = page.tilewidth, page.tilelength
+            per_row = (n + tw - 1) // tw
+            vals = np.zeros(rows.shape, dtype=np.uint8)
+            tid = (rows // th) * per_row + (cols // tw)
+            fh = tf.filehandle
+            for t in np.unique(tid).tolist():
+                fh.seek(page.dataoffsets[t])
+                data = fh.read(page.databytecounts[t])
+                seg, _, _ = page.decode(data, t)
+                seg = np.asarray(seg).reshape(th, tw)
+                sel = tid == t
+                vals[sel] = seg[rows[sel] % th, cols[sel] % tw]
+            out[m] = vals
+    return out
+
+
+def _filter(a: np.ndarray, radius: int, op) -> np.ndarray:
+    """Separable square min/max filter with edge padding."""
+    for axis in (0, 1):
+        pad = [(0, 0), (0, 0)]
+        pad[axis] = (radius, radius)
+        p = np.pad(a, pad, mode="edge")
+        n = a.shape[axis]
+        acc = None
+        for k in range(2 * radius + 1):
+            sl = [slice(None), slice(None)]
+            sl[axis] = slice(k, k + n)
+            acc = p[tuple(sl)] if acc is None else op(acc, p[tuple(sl)])
+        a = acc
+    return a
+
+
+def _blur(a: np.ndarray, sigma: float) -> np.ndarray:
+    r = max(1, int(math.ceil(sigma * 3)))
+    x = np.arange(-r, r + 1, dtype=np.float32)
+    k = np.exp(-(x * x) / (2 * sigma * sigma))
+    k /= k.sum()
+    for axis in (0, 1):
+        pad = [(0, 0), (0, 0)]
+        pad[axis] = (r, r)
+        p = np.pad(a, pad, mode="edge")
+        n = a.shape[axis]
+        acc = np.zeros_like(a)
+        for i, w in enumerate(k):
+            sl = [slice(None), slice(None)]
+            sl[axis] = slice(i, i + n)
+            acc += w * p[tuple(sl)]
+        a = acc
+    return a
+
+
+def smoothstep(e0: float, e1: float, x: np.ndarray) -> np.ndarray:
+    t = np.clip((x - e0) / (e1 - e0), 0, 1)
+    return t * t * (3 - 2 * t)
+
+
+def bake(scene_id: str, dem_dir: str, cover_dir: str, out_dir: str) -> dict:
+    map_path = os.path.join(ROOT, "public", "scenes", scene_id, "data", "map-osm.json")
+    with open(map_path, encoding="utf-8") as f:
+        bbox = json.load(f)["bbox"]
+    min_lat, max_lat, min_lon, max_lon = bbox["minLat"], bbox["maxLat"], bbox["minLon"], bbox["maxLon"]
+    d_lat, d_lon = (max_lat - min_lat) * MARGIN_FRAC, (max_lon - min_lon) * MARGIN_FRAC
+    min_lat, max_lat, min_lon, max_lon = min_lat - d_lat, max_lat + d_lat, min_lon - d_lon, max_lon + d_lon
+    lat0 = (min_lat + max_lat) / 2
+    m_per_deg_lat = EARTH_R * math.pi / 180
+    m_per_deg_lon = m_per_deg_lat * math.cos(math.radians(lat0))
+    width_m = (max_lon - min_lon) * m_per_deg_lon
+    height_m = (max_lat - min_lat) * m_per_deg_lat
+
+    # 1. Analysis grid at the DEM's own ~30 m spacing: opening + blur remove surface objects.
+    gw, gh = int(round(width_m / 30)), int(round(height_m / 30))
+    glon = min_lon + (np.arange(gw) + 0.5) / gw * (max_lon - min_lon)
+    glat = max_lat - (np.arange(gh) + 0.5) / gh * (max_lat - min_lat)
+    LON, LAT = np.meshgrid(glon, glat)
+    dem = sample_dem(dem_dir, LAT, LON)
+    dem = np.maximum(dem, 0)
+    opened = _filter(_filter(dem, 3, np.minimum), 3, np.maximum)
+    ground = _blur(opened, 1.2)
+
+    # 2. Output grid at PX_M: bilinear upsample of the cleaned surface.
+    ow, oh = int(round(width_m / PX_M)), int(round(height_m / PX_M))
+    gx = (np.arange(ow) + 0.5) / ow * gw - 0.5
+    gy = (np.arange(oh) + 0.5) / oh * gh - 0.5
+    x0 = np.clip(np.floor(gx).astype(int), 0, gw - 2)
+    y0 = np.clip(np.floor(gy).astype(int), 0, gh - 2)
+    fx = np.clip(gx - x0, 0, 1)[None, :]
+    fy = np.clip(gy - y0, 0, 1)[:, None]
+    g = ground
+    h = (
+        g[y0][:, x0] * (1 - fy) * (1 - fx)
+        + g[y0][:, x0 + 1] * (1 - fy) * fx
+        + g[y0 + 1][:, x0] * fy * (1 - fx)
+        + g[y0 + 1][:, x0 + 1] * fy * fx
+    ).astype(np.float32)
+    h = _blur(h, 1.5)
+
+    # 3. Hillshade, light from the north-west at 40 deg (cartographic convention).
+    dzdx = np.gradient(h, PX_M, axis=1)
+    dzdy = -np.gradient(h, PX_M, axis=0)  # rows run south
+    az, alt = math.radians(315), math.radians(40)
+    lx, ly, lz = math.sin(az) * math.cos(alt), math.cos(az) * math.cos(alt), math.sin(alt)
+    norm = np.sqrt(dzdx * dzdx + dzdy * dzdy + 1)
+    illum = (-dzdx * lx - dzdy * ly + lz) / norm
+    shade = illum - lz  # 0 on flat ground
+
+    relief = smoothstep(10, 45, h)  # flat quays, yards and the city get no relief tint
+    slope = np.degrees(np.arctan(np.sqrt(dzdx * dzdx + dzdy * dzdy)))
+
+    # Land cover on the output grid (pixel centres), lightly feathered so 10 m class edges do not
+    # read as pixel stairs at close zoom.
+    olon = min_lon + (np.arange(ow) + 0.5) / ow * (max_lon - min_lon)
+    olat = max_lat - (np.arange(oh) + 0.5) / oh * (max_lat - min_lat)
+    OLON, OLAT = np.meshgrid(olon, olat)
+    cover = sample_cover(cover_dir, OLAT, OLON)
+    forest = _blur(np.isin(cover, (10, 95)).astype(np.float32), 0.8)
+    scrub = _blur(np.isin(cover, (20, 30, 90)).astype(np.float32), 0.8)
+    crop = _blur((cover == 40).astype(np.float32), 0.8)
+
+    # Premultiplied "over" compositing: cover, then a hill tint where the cover is not green, then
+    # hillshade over everything that has relief, then sparse index contours.
+    rgb = np.zeros((oh, ow, 3), dtype=np.float32)
+    a = np.zeros((oh, ow), dtype=np.float32)
+
+    def over(color: np.ndarray, alpha: np.ndarray) -> None:
+        nonlocal a
+        alpha = np.clip(alpha, 0, 1)
+        rgb[:] = color[None, None, :] * alpha[..., None] + rgb * (1 - alpha[..., None])
+        a = alpha + a * (1 - alpha)
+
+    over(CROP, crop * 0.45)
+    over(SCRUB, scrub * 0.6)
+    over(FOREST, forest * (0.72 + 0.16 * relief))
+    green = np.clip(forest + scrub, 0, 1)
+    over(TINT, relief * (0.18 + 0.22 * smoothstep(40, 260, h)) * (1 - green))
+    steep = relief * smoothstep(2, 10, slope)
+    over(SHADE, np.clip(-shade, 0, None) * 2.6 * steep)
+    over(LIGHT, np.clip(shade, 0, None) * 1.1 * steep)
+
+    # Index contours every 100 m on the hills only, faint: they mark height without banding.
+    band = np.floor(h / 100.0)
+    edge = np.zeros_like(h, dtype=bool)
+    edge[:, 1:] |= band[:, 1:] != band[:, :-1]
+    edge[1:, :] |= band[1:, :] != band[:-1, :]
+    over(CONTOUR, edge * 0.22 * smoothstep(60, 110, h))
+
+    out = np.zeros((oh, ow, 4), dtype=np.uint8)
+    safe = np.where(a > 1e-4, a, 1)
+    out[..., :3] = np.clip(rgb / safe[..., None], 0, 255).astype(np.uint8)
+    out[..., 3] = np.clip(a * 255, 0, 255).astype(np.uint8)
+    os.makedirs(out_dir, exist_ok=True)
+    # Lossy WebP with alpha: a quarter of the PNG size, and the overlay is soft colour anyway.
+    path = os.path.join(out_dir, "terrain.webp")
+    Image.fromarray(out, "RGBA").save(path, "WEBP", quality=85, alpha_quality=90, method=6)
+    stats = {
+        "scene": scene_id,
+        "size": [ow, oh],
+        "pxMeters": PX_M,
+        "maxGroundM": round(float(h.max()), 1),
+        "reliefShare": round(float((relief > 0.5).mean()), 3),
+        "forestShare": round(float((forest > 0.5).mean()), 3),
+        "bounds": [round(min_lon, 6), round(min_lat, 6), round(max_lon, 6), round(max_lat, 6)],
+        "bytes": os.path.getsize(path),
+    }
+    return stats
+
+
+def main() -> None:
+    ap = argparse.ArgumentParser()
+    ap.add_argument("scenes", nargs="+")
+    ap.add_argument("--dem-dir", required=True)
+    ap.add_argument("--cover-dir", required=True)
+    args = ap.parse_args()
+    for sid in args.scenes:
+        out_dir = os.path.join(ROOT, "public", "scenes", sid, "data")
+        print(json.dumps(bake(sid, args.dem_dir, args.cover_dir, out_dir)))
+
+
+if __name__ == "__main__":
+    sys.exit(main())

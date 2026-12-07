@@ -274,12 +274,11 @@ for ch in stitch_chains(raw_coast):
 
 landmarks = [
     {"id": "busan-harbor-bridge", "lat": 35.1056, "lon": 129.0642, "en": "Busan Harbor Bridge", "ko": "부산항대교", "kind": "bridge"},
-    {"id": "intl-passenger-terminal", "lat": 35.1157, "lon": 129.0488, "en": "Int'l Passenger Terminal", "ko": "부산항 국제여객터미널", "kind": "terminal"},
+    {"id": "intl-passenger-terminal", "lat": 35.1174, "lon": 129.0490, "en": "Int'l Passenger Terminal", "ko": "부산항 국제여객터미널", "kind": "terminal"},
     {"id": "bukhang-waterfront", "lat": 35.1108, "lon": 129.0422, "en": "North Port Waterfront Park", "ko": "북항 친수공원", "kind": "park"},
-    {"id": "jaseongdae-pier", "lat": 35.1172, "lon": 129.0672, "en": "Jaseongdae Pier", "ko": "자성대부두", "kind": "pier"},
-    {"id": "sinseondae-pier", "lat": 35.1030, "lon": 129.0928, "en": "Sinseondae Container Terminal", "ko": "신선대부두", "kind": "pier"},
+    {"id": "jaseongdae-pier", "lat": 35.1240, "lon": 129.0595, "en": "Jaseongdae Pier (former terminal)", "ko": "자성대부두 (옛 컨테이너부두)", "kind": "pier"},
+    {"id": "sinseondae-pier", "lat": 35.0990, "lon": 129.0965, "en": "Sinseondae Container Terminal", "ko": "신선대부두", "kind": "pier"},
     {"id": "gamman-pier", "lat": 35.1068, "lon": 129.0788, "en": "Gamman Pier", "ko": "감만부두", "kind": "pier"},
-    {"id": "uam-pier", "lat": 35.1178, "lon": 129.0772, "en": "Uam Pier", "ko": "우암부두", "kind": "pier"},
     {"id": "yeongdo", "lat": 35.0865, "lon": 129.0555, "en": "Yeongdo Island", "ko": "영도", "kind": "island"},
     {"id": "jodo-kmou", "lat": 35.0765, "lon": 129.0890, "en": "Jodo (KMOU)", "ko": "조도 (한국해양대)", "kind": "island"},
     {"id": "yeongdo-bridge", "lat": 35.0954, "lon": 129.0367, "en": "Yeongdodaegyo Bridge", "ko": "영도대교", "kind": "bridge"},

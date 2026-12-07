@@ -440,6 +440,14 @@ export interface SceneManifest {
   view?: { headingDeg: number; tiltDeg: number };
   weatherStation: string;
   mapUrl: string;
+  /** Baked terrain relief overlay (RGBA WebP covering `bbox` grown by TERRAIN_MARGIN_FRAC, north up): scripts/bake_terrain.py. */
+  terrainUrl?: string;
+  /**
+   * Metres to push land-polygon vertices that lie on an edge (n/s/e/w) of the fetched OSM box outward. The
+   * extractor closes coastline land along that box, so a scene whose default view reaches past it
+   * shows the box edge as a straight fake shore with open sea behind it.
+   */
+  landReachM?: Partial<Record<"n" | "s" | "e" | "w", number>>;
   sampleReplayUrl: string;
   sampleCorridorUrl?: string;
   sampleFlightsUrl?: string;

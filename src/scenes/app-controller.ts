@@ -3123,7 +3123,11 @@ export class LiveDioramaApp {
       const windKt = this.weather?.windKt ?? null;
       const traffic = reducedMotion ? null : this.traffic;
       const ambient = reducedMotion ? null : this.ambient;
-      ambient?.drawCloudShadows(this.ctx, cam, palette, nowSec, windDir, windKt);
+      // Cloud shadows only when there are clouds to cast them (wx=CLR/SKC/CAVOK or a METAR with no cover).
+      const clearSky = this.wxOverride
+        ? /^(CLR|SKC|CAVOK|NSC)/.test(this.wxOverride)
+        : this.weather?.cloudCover === 0;
+      if (!clearSky) ambient?.drawCloudShadows(this.ctx, cam, palette, nowSec, windDir, windKt);
       traffic?.draw(this.ctx, cam, palette, this.trafficClockSec, "ground", this.currentDemand());
       this.vesselRenderer.draw(this.ctx, cam, vessels, palette, {
         selectedId: this.selectedId,
