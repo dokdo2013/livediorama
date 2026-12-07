@@ -1,6 +1,6 @@
 import { viewportApiFetch } from "./api-client";
 
-/** Airport reference from FlightAware AeroAPI (missing values are null). */
+/** Airport reference from FlightAware AeroAPI or the route database (missing values are null). */
 export interface FlightAirportInfo {
   icao: string | null;
   iata: string | null;
@@ -10,7 +10,10 @@ export interface FlightAirportInfo {
   timezone?: string | null;
 }
 
-/** Schedule/route context attached by /api/flights when FlightAware AeroAPI is configured. */
+/**
+ * Route context attached by /api/flights: origin/destination from FlightAware AeroAPI or, failing
+ * that, the community VRS standing-data route table (then every gate/time/status field is null).
+ */
 export interface FlightRouteInfo {
   origin: FlightAirportInfo | null;
   destination: FlightAirportInfo | null;
@@ -32,12 +35,35 @@ export interface FlightRouteInfo {
   operator: string | null;
   cancelled?: boolean;
   diverted?: boolean;
+  /**
+   * Where the route came from: "flightaware", "flightaware+vrs-standing-data" (FlightAware times,
+   * airports from the route table) or "vrs-standing-data" (community route table, airports only).
+   */
+  routeSource?: string | null;
 }
 
 export interface FlightEnrichmentSummary {
   provider: string;
+  /** FlightAware matches (kept for older clients; same as faMatched) */
   matched: number;
   total: number;
+  /** Aircraft with an origin or destination from any source */
+  routeMatched?: number;
+  /** Aircraft with FlightAware gates/times/status */
+  faMatched?: number;
+  routeSources?: Record<string, number>;
+  routeDb?: {
+    source: string;
+    airline: number;
+    cached: number;
+    fetched: number;
+    unknown: number;
+    failed: number;
+    deferred: number;
+    plausible: number;
+    rejected: Record<string, number>;
+    error?: string;
+  } | null;
   /** Key-free diagnostics (server side, 2026-12-07) */
   error?: string;
   airline?: number;
@@ -72,7 +98,7 @@ export interface AircraftRecord {
   onGround: boolean;
   /** "adsb" = live position; "simulated" = runway-pattern aircraft drawn only without a live feed. */
   source: "adsb" | "simulated";
-  /** FlightAware route context for live aircraft (null when unmatched or not configured) */
+  /** Route context for live aircraft (null when unmatched); see FlightRouteInfo.routeSource */
   route?: FlightRouteInfo | null;
   /** Simulated movement kind (runway pattern fallback only) */
   simMode?: "arrival" | "departure" | "taxi";

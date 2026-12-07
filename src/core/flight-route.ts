@@ -7,6 +7,7 @@ import type { FlightAirportInfo, FlightRouteInfo } from "../adapters/adsb-flight
 
 export type FlightRouteRowId =
   | "route"
+  | "routeSource"
   | "originGate"
   | "destinationGate"
   | "status"
@@ -25,6 +26,14 @@ export interface FlightRouteLabels {
   scheduled: string;
   estimated: string;
   actual: string;
+  /** Shown under the route when it comes from the community route table instead of FlightAware */
+  communityRouteSource?: string;
+}
+
+/** True when origin/destination come from the community route table (not FlightAware). */
+export function isCommunityRoute(route: FlightRouteInfo | null | undefined): boolean {
+  const src = route?.routeSource ?? null;
+  return Boolean(src && src.includes("vrs-standing-data"));
 }
 
 export function airportCode(a: FlightAirportInfo | null | undefined): string | null {
@@ -111,6 +120,7 @@ export function describeFlightRoute(
     if (value) rows.push({ id, value });
   };
   push("route", formatRouteLine(route));
+  if (isCommunityRoute(route)) push("routeSource", labels.communityRouteSource ?? null);
   push("departure", formatTimesLine(
     route.scheduledOut,
     route.estimatedOut,
