@@ -142,6 +142,16 @@ describe("FlightAware AeroAPI enrichment", () => {
     expect(fa.worstCaseMonthlyUsd(11, 9, 180)).toBe(89.28);
     // the old 2 h board TTL + 190/day lookups no longer fits 10 airports
     expect(fa.worstCaseMonthlyUsd(10, 12, 190)).toBeGreaterThan(90);
+    // 12 airports (Istanbul and one more): 8 boards/day each → $59.52 + $27.90 = $87.42
+    expect(fa.boardDailyCapFor(12)).toBe(8);
+    expect(fa.worstCaseMonthlyUsd(12, 8, 180)).toBe(87.42);
+    // the derived cap never exceeds the budget and keeps >= 6 boards/day up to 16 airports
+    for (let n = 1; n <= 16; n++) {
+      const cap = fa.boardDailyCapFor(n);
+      expect(fa.worstCaseMonthlyUsd(n, cap, 180)).toBeLessThanOrEqual(90);
+      expect(fa.worstCaseMonthlyUsd(n, cap + 1, 180)).toBeGreaterThan(90);
+      expect(cap).toBeGreaterThanOrEqual(6);
+    }
   });
 
   it("releases daily caps gradually over the UTC day", () => {
