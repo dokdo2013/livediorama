@@ -1679,6 +1679,8 @@ export class HarborMapLayer {
   private shore: ShoreIndex | null = null;
   /** Screen rectangles of the place-name labels drawn this frame; ship labels keep clear of them. */
   landmarkLabelRects: Array<{ x1: number; y1: number; x2: number; y2: number }> = [];
+  /** Names lifted above a baked landmark, painted by drawLiftedLandmarkLabels after it. */
+  private liftedLabels: Array<{ text: string; sx: number; sy: number; fontSize: number }> = [];
   /** Screen boxes of the quay-crane girders and booms drawn this frame (ship labels keep off them). */
   craneLabelRects: Array<{ x1: number; y1: number; x2: number; y2: number }> = [];
 
@@ -2317,10 +2319,16 @@ export class HarborMapLayer {
     ctx.textBaseline = "middle";
     const placedBoxes: Array<[number, number, number, number]> = [];
     this.landmarkLabelRects = [];
+    this.liftedLabels = [];
+    // A baked landmark covers its own place name; lift that name above the model so it reads.
+    const liftM = new Map<string, number>();
+    for (const p of this.harborLandmarks) for (const id of p.def.labelOver?.ids ?? []) liftM.set(id, p.def.labelOver!.topM);
+    const hsLabel = heightScale(camera.zoom);
     for (const lm of this.landmarks) {
       const minor = lm.kind === "park" || lm.kind === "station" || lm.kind === "channel";
       if (minor && camera.zoom < 0.14) continue;
-      const { sx, sy } = camera.worldToScreen(lm.x, lm.y);
+      const lift = (liftM.get(lm.id) ?? 0) * hsLabel;
+      const { sx, sy } = camera.worldToScreen(lm.x, lm.y, lift);
       if (sx < -140 || sx > camera.viewportW + 140 || sy < -40 || sy > camera.viewportH + 40) {
         continue;
       }
@@ -2336,12 +2344,35 @@ export class HarborMapLayer {
       if (overlaps) continue;
       placedBoxes.push(box);
       this.landmarkLabelRects.push({ x1: box[0], y1: box[1], x2: box[2], y2: box[3] });
+      if (lift > 0) {
+        // Painted after the baked landmark, or the model would cover its own name.
+        this.liftedLabels.push({ text: label, sx, sy, fontSize });
+        continue;
+      }
 
       ctx.lineWidth = 3.5;
       ctx.strokeStyle = palette.labelHalo;
       ctx.strokeText(label, sx, sy);
       ctx.fillStyle = palette.labelText;
       ctx.fillText(label, sx, sy);
+    }
+    ctx.restore();
+  }
+
+  /** Place names that sit above a baked landmark; drawn after the landmark's own overhead blit. */
+  drawLiftedLandmarkLabels(ctx: CanvasRenderingContext2D, palette: ResolvedMapPalette): void {
+    if (this.liftedLabels.length === 0) return;
+    ctx.save();
+    ctx.textAlign = "center";
+    ctx.textBaseline = "middle";
+    ctx.lineJoin = "round";
+    ctx.lineWidth = 3.5;
+    ctx.strokeStyle = palette.labelHalo;
+    ctx.fillStyle = palette.labelText;
+    for (const l of this.liftedLabels) {
+      ctx.font = `600 ${l.fontSize}px "IBM Plex Sans", "IBM Plex Sans KR", sans-serif`;
+      ctx.strokeText(l.text, l.sx, l.sy);
+      ctx.fillText(l.text, l.sx, l.sy);
     }
     ctx.restore();
   }
