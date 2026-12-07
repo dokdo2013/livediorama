@@ -36,8 +36,8 @@ STEPS_X = -52.0          # the monumental steps rise from the south edge to here
 STEPS_Y = (-39.4, 16.0)  # east of the Bennelong corner
 
 SLOTS = [
-    ("tile", "#f2efe6", "light"),
-    ("tileShade", "#e3dfd3", "light"),
+    ("tile", "#f7f5f0", "solid"),
+    ("tileShade", "#e9e6dd", "solid"),
     ("glass", "#4a3a2e", "glass"),
     ("granite", "#c2a48a", "solid"),
     ("graniteDark", "#a88b72", "solid"),

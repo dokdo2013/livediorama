@@ -3122,6 +3122,8 @@ export class LiveDioramaApp {
         });
         mapLayer.drawCableStayedLights(this.ctx, cam, palette, nowSec);
         mapLayer.drawHarborLandmarkLights(this.ctx, cam, palette, nowSec);
+        // A landmark's own place name goes above its model, never through it.
+        mapLayer.drawLiftedLandmarkLabels(this.ctx, palette);
       }
       mapLayer.drawBeacons(this.ctx, cam, palette, nowSec);
       ambient?.drawGulls(this.ctx, cam, palette, nowSec);

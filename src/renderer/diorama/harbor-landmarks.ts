@@ -48,6 +48,11 @@ export interface HarborLandmark {
   glows?: ReadonlyArray<{ at: ModelPt; r: number; rgb: string; alpha: number }>;
   /** Red obstruction lamps (model axes). */
   beacons?: readonly ModelPt[];
+  /**
+   * Mapped landmark ids (scene map data) whose place name this model covers: that name is drawn
+   * at `topM` above the ground so it reads above the model instead of through it.
+   */
+  labelOver?: { readonly ids: readonly string[]; readonly topM: number };
 }
 
 export interface LayoutPt {
@@ -200,6 +205,7 @@ export const HARBOR_LANDMARKS: Readonly<Record<string, readonly HarborLandmark[]
         deck: "#5d6268",
       },
       shadows: sydBridgeShadows(),
+      labelOver: { ids: ["syd-bridge"], topM: SYDNEY_BRIDGE.summitM + 8 },
       // The bridge is floodlit at night (arch and pylons); colour programme not verified, kept neutral.
       glows: [
         { at: [0, 0, 110], r: 150, rgb: "214, 226, 255", alpha: 0.1 },
@@ -212,6 +218,7 @@ export const HARBOR_LANDMARKS: Readonly<Record<string, readonly HarborLandmark[]
       origin: [151.2151246, -33.8571045],
       bearingDeg: 13,
       pieces: [{ model: "landmark-syd-opera-house", split: false, u: 0 }],
+      labelOver: { ids: ["syd-opera"], topM: 67 + 8 },
       // Shells floodlit cool white from the podium (photographs, OSM uplight mast); glass lit warm inside.
       nightColors: { tile: "#e9edf3", tileShade: "#d6dce6", granite: "#8f7a66", graniteDark: "#7b6857", rib: "#cfd5de" },
       shadows: [
@@ -233,6 +240,7 @@ export const HARBOR_LANDMARKS: Readonly<Record<string, readonly HarborLandmark[]
       pieces: [{ model: "landmark-rtm-erasmus-pylon", split: true, u: 0 }],
       deckM: ERASMUS.deckM,
       deck: { from: -250, to: 465, corridorM: 24 },
+      labelOver: { ids: ["rtm-erasmus"], topM: ERASMUS.heightM + 8 },
       nightColors: { steel: "#e8eef5", steelShade: "#d3dce6", anchor: "#c9d3de", concrete: "#6f716e" },
       stays: erasmusStays(),
       shadows: [
