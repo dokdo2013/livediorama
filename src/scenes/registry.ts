@@ -7,6 +7,8 @@ import type {
   SceneManifest,
 } from "../types/diorama";
 import { YANGSHAN_YARD_SEEDS } from "./yangshan-yards";
+import { LB_GATEWAY_SPAN, VINCENT_THOMAS } from "./la-bridges";
+import { PANAMA_LOCK_SITES, PANAMA_MULE_TRACKS, PANAMA_TERRAIN } from "./panama-locks";
 
 export const BUSAN_NORTH_PORT_SCENE: SceneManifest = {
   id: "busan-north-port",
@@ -507,6 +509,10 @@ export const PORT_OF_LA_SCENE: SceneManifest = {
   ],
   // Container yards are generated from OSM terminal areas and imagery: src/scenes/maritime-yards.ts.
   containerYards: [],
+  // Long Beach International Gateway (cable-stayed) and Vincent Thomas Bridge (suspension):
+  // src/scenes/la-bridges.ts, docs/fidelity/port-of-los-angeles.md.
+  bridgeSpan: LB_GATEWAY_SPAN,
+  suspensionBridge: VINCENT_THOMAS,
   zones: [
     { key: "zoneLaPier400", lon: -118.258, lat: 33.735, radiusM: 2200 },
     { key: "zoneLbHarbor", lon: -118.210, lat: 33.744, radiusM: 2200 },
@@ -541,6 +547,10 @@ export const PANAMA_CANAL_SCENE: SceneManifest = {
     [-79.615, 9.020],
   ],
   containerYards: [],
+  // Lock walls, gates and mule tracks from OSM; jungle and hill shade: docs/fidelity/panama-canal.md.
+  canalLocks: { sites: PANAMA_LOCK_SITES, muleTracks: PANAMA_MULE_TRACKS },
+  terrainShade: PANAMA_TERRAIN,
+  groundCover: "tropical",
   zones: [
     { key: "zonePanamaMiraflores", lon: -79.595, lat: 8.992, radiusM: 1400 },
     { key: "zonePanamaLake", lon: -79.606, lat: 9.012, radiusM: 1600 },

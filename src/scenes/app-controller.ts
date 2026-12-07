@@ -1378,7 +1378,7 @@ export class LiveDioramaApp {
       this.movingGroup = { key: sepKey, extra };
     }
     const extra = this.movingGroup.extra;
-    return vessels.map((v) => {
+    const posed = vessels.map((v) => {
       const input = inputs.get(v.id)!;
       const pose = isStopped(input) ? poses.get(v.id) : movingPoses.get(v.id);
       const push = extra.get(v.id);
@@ -1391,6 +1391,30 @@ export class LiveDioramaApp {
       };
       if (pose.beam) shown.displayBeam = pose.beam;
       return shown;
+    });
+    return this.keepInLockLanes(posed);
+  }
+
+  /**
+   * Canal scenes: ships inside a lock flight sit on their lane's axis, one hull per stretch of
+   * lane (a few dot products per ship, no geometry built).
+   */
+  private keepInLockLanes(vessels: RenderedVessel[]): RenderedVessel[] {
+    const locks = this.mapLayer?.canalLocks;
+    if (!locks) return vessels;
+    const fixes = locks.snapShips(
+      vessels.map((v) => {
+        const d = getEffectiveDimensions(v);
+        return { id: v.id, x: v.x, y: v.y, heading: v.heading || 0, length: d.length, beam: v.displayBeam ?? d.beam };
+      })
+    );
+    if (fixes.size === 0) return vessels;
+    return vessels.map((v) => {
+      const f = fixes.get(v.id);
+      if (!f) return v;
+      const out: RenderedVessel = { ...v, x: f.x, y: f.y, heading: f.heading };
+      if (f.beam) out.displayBeam = f.beam;
+      return out;
     });
   }
 

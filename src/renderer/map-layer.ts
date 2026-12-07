@@ -46,6 +46,9 @@ import {
   type PlacedLandmark,
 } from "./diorama/harbor-landmarks";
 import { quantisePpm, sharedModelSprites } from "./models/sprites";
+import { CanalLocks } from "./diorama/canal-locks";
+import { TerrainShade, canopyPattern, coverTone, type GroundCover } from "./diorama/terrain";
+import { cablePolyline, layoutSuspension, suspenders, type SuspensionLayout, type SuspensionSpec } from "./diorama/suspension";
 import type { ShadowCast } from "./diorama/sun";
 import { ShoreIndex, solveShipPoses, type ShipInput, type ShipPose } from "./berth-solver";
 import {
@@ -219,6 +222,14 @@ export class HarborMapLayer {
   } | null;
   /** Baked landmarks of this scene (src/renderer/diorama/harbor-landmarks.ts), placed on their sites. */
   readonly harborLandmarks: PlacedLandmark[];
+  /** Canal lock flights (walls, gates, towing locomotives) when the scene records them. */
+  readonly canalLocks: CanalLocks | null;
+  /** Measured suspension bridge (towers, main cables) when the scene records one. */
+  readonly suspension: { spec: SuspensionSpec; layout: SuspensionLayout; model: string | null } | null;
+  private readonly terrain: TerrainShade | null;
+  /** Rail segments over mapped water, drawn on a concrete deck with piers. */
+  private railDecks: Pt[][] = [];
+  private readonly groundCover: GroundCover | null;
   readonly containerStacks: ContainerStack[];
   readonly channelPts: [number, number][];
 
@@ -329,6 +340,18 @@ export class HarborMapLayer {
       this.cableStayed = null;
     }
 
+    this.canalLocks = scene.canalLocks ? new CanalLocks(scene.canalLocks, projection) : null;
+    this.terrain = scene.terrainShade ? new TerrainShade(scene.terrainShade, projection) : null;
+    this.groundCover = scene.groundCover ?? null;
+    const sus = scene.suspensionBridge;
+    if (sus) {
+      const t0 = projection.lonLatToWorld(...sus.towers[0]);
+      const t1 = projection.lonLatToWorld(...sus.towers[1]);
+      this.suspension = { spec: sus.spec, layout: layoutSuspension(t0, t1, sus.spec), model: sus.towerModel ?? null };
+    } else {
+      this.suspension = null;
+    }
+
     this.containerStacks = [];
     this.stackPrisms = [];
     // One floodlight pool per yard area: seeds that sit inside an existing pool add none, so a
@@ -407,8 +430,28 @@ export class HarborMapLayer {
         deck.corridorM
       );
     }
+    if (this.suspension) {
+      // Suspended spans at the real deck height; the approach viaducts climb to it.
+      liftCableStayedDeck(this.roadChains, this.suspension.layout.section, this.suspension.spec.deckHeightM, 30);
+    }
+    // Canal scenes: the towing-locomotive tracks on the lock walls carry mules, not trains.
+    const locks = this.canalLocks;
+    const trainRails = locks
+      ? this.railways.filter((r) => !r.pts.every(([x, y]) => locks.onMuleTrack(x, y, 6)))
+      : this.railways;
+    // Rail lines over mapped water (movable and fixed rail bridges): drawn on a deck, not as a
+    // line painted on the water. Found once here.
+    this.railDecks = [];
+    for (const r of this.railways) {
+      for (let i = 0; i + 1 < r.pts.length; i++) {
+        const [x0, y0] = r.pts[i];
+        const [x1, y1] = r.pts[i + 1];
+        if (Math.hypot(x1 - x0, y1 - y0) < 4) continue;
+        if (this.isWater((x0 + x1) / 2, (y0 + y1) / 2)) this.railDecks.push([[x0, y0], [x1, y1]]);
+      }
+    }
     this.railChains = stitchPolylines(
-      this.railways.map((r) => ({ pts: r.pts, kind: "rail", elevated: false })),
+      trainRails.map((r) => ({ pts: r.pts, kind: "rail", elevated: false })),
       2.5,
       35
     ).map((line) => buildChain(line, 0));
@@ -1092,7 +1135,7 @@ export class HarborMapLayer {
     ctx.shadowColor = palette.night > 0.5 ? "rgba(0,0,0,0.55)" : "rgba(28,55,70,0.22)";
     ctx.shadowBlur = 14;
     ctx.shadowOffsetY = 5;
-    ctx.fillStyle = palette.land;
+    ctx.fillStyle = this.groundCover === "tropical" ? canopyPattern(ctx, coverTone("ground", palette.night)) : palette.land;
     for (const poly of this.landPolygons) {
       this.tracePath(ctx, poly.pts, true);
       ctx.fill();
@@ -1115,6 +1158,9 @@ export class HarborMapLayer {
         ctx.fillStyle = palette.portYard;
       } else if (lu.kind === "bare_rock") {
         ctx.fillStyle = shade(palette.land, 0.86);
+      } else if (this.groundCover === "tropical" && (lu.kind === "forest" || lu.kind === "scrub" || lu.kind === "wetland")) {
+        // Mapped jungle: a canopy texture in world metres; scrub and wetland as flat tones.
+        ctx.fillStyle = lu.kind === "forest" ? canopyPattern(ctx, coverTone("forest", palette.night)) : coverTone(lu.kind, palette.night);
       } else if (lu.kind === "scrub" || lu.kind === "wood") {
         // A light tint over the ground: OSM scrub outlines are coarse and straight-edged.
         ctx.fillStyle = shade(palette.park, 0.9);
@@ -1128,6 +1174,16 @@ export class HarborMapLayer {
       ctx.fill();
     }
     ctx.restore();
+
+    // 4b. Hill shade over the land (baked relief image).
+    if (this.terrain && this.landClip.length) {
+      ctx.save();
+      ctx.beginPath();
+      for (const ring of this.landClip) this.traceSubpath(ctx, ring);
+      ctx.clip();
+      this.terrain.draw(ctx, palette.night);
+      ctx.restore();
+    }
 
     // 5. Inland water cutouts (islands inside a water multipolygon stay land)
     for (const wp of this.waterPolygons) {
@@ -1174,6 +1230,31 @@ export class HarborMapLayer {
     for (const c of this.coastlines) {
       this.tracePath(ctx, c.pts, Boolean(c.closed));
       ctx.stroke();
+    }
+
+    // 7b. Rail bridges: deck slab and shadow under the rails that cross water.
+    if (this.railDecks.length > 0 && camera.zoom > 0.12) {
+      ctx.lineCap = "butt";
+      ctx.strokeStyle = `rgba(8, 18, 28, ${(0.22 * cast.strength).toFixed(3)})`;
+      ctx.lineWidth = 9;
+      ctx.beginPath();
+      for (const [a, b] of this.railDecks) {
+        ctx.moveTo(a[0] + cast.dx * 6, a[1] + cast.dy * 6);
+        ctx.lineTo(b[0] + cast.dx * 6, b[1] + cast.dy * 6);
+      }
+      ctx.stroke();
+      ctx.strokeStyle = shade(palette.bridgeDeck, 0.72);
+      ctx.lineWidth = 8;
+      ctx.beginPath();
+      for (const [a, b] of this.railDecks) {
+        ctx.moveTo(a[0], a[1]);
+        ctx.lineTo(b[0], b[1]);
+      }
+      ctx.stroke();
+      ctx.strokeStyle = palette.bridgeDeck;
+      ctx.lineWidth = 6;
+      ctx.stroke();
+      ctx.lineCap = "round";
     }
 
     // 8. Railways: ballast bed, then rail line with sleeper ticks when close
@@ -1405,6 +1486,12 @@ export class HarborMapLayer {
         ctx.ellipse(t.x + up.ux * h, t.y + up.uy * h, t.r * 0.72, t.r * 0.72 * squash, -camera.rotation, 0, Math.PI * 2);
         ctx.fill();
       }
+    }
+
+    // Canal locks: concrete walls and wall-top tracks, then the gates and mules (cached sprites).
+    if (this.canalLocks) {
+      this.canalLocks.drawWalls(ctx, camera, palette, hs);
+      this.canalLocks.drawModels(ctx, camera, palette, hs, true);
     }
 
     // Cast shadow of the inverted-Y pylons on the water (the deck casts its own, per frame).
@@ -1937,7 +2024,7 @@ export class HarborMapLayer {
     // With a stayed bridge, every deck shadow goes down first, then the pylons' under-deck part,
     // then the decks: shadows fall on the legs' water, not across the legs, and the deck still
     // covers the legs below it. Other scenes keep the per-run order.
-    const shadowsFirst = this.cableStayed !== null || this.hasSplitLandmarks;
+    const shadowsFirst = this.cableStayed !== null || this.suspension !== null || this.hasSplitLandmarks;
     if (shadowsFirst) {
       ctx.lineCap = "butt";
       ctx.strokeStyle = `rgba(8, 18, 28, ${0.24 * cast.strength})`;
@@ -2265,18 +2352,19 @@ export class HarborMapLayer {
    */
   get landmarkModelsReady(): boolean {
     const lib = sharedModelSprites().library;
-    let landmarks = true;
+    // Every lookup runs so every file starts loading on the first call.
+    let ready = true;
     for (const p of this.harborLandmarks) {
-      // Every lookup runs so every file starts loading on the first call.
-      for (const f of landmarkModelFiles(p.def)) if (!lib.get(f)) landmarks = false;
+      for (const f of landmarkModelFiles(p.def)) if (!lib.get(f)) ready = false;
     }
-    const model = this.cableStayed?.model;
-    if (!model) return landmarks;
-    if (!landmarks) return false;
-    // Both lookups run so both files start loading on the first call.
-    const lower = lib.get(pylonModelPart(model, "lower"));
-    const upper = lib.get(pylonModelPart(model, "upper"));
-    return Boolean(lower && upper);
+    const names: string[] = [];
+    for (const model of [this.cableStayed?.model, this.suspension?.model]) {
+      if (model) names.push(pylonModelPart(model, "lower"), pylonModelPart(model, "upper"));
+    }
+    if (this.canalLocks) names.push(...this.canalLocks.models);
+    for (const name of names) if (!lib.get(name)) ready = false;
+    if (this.terrain && !this.terrain.settled) ready = false;
+    return ready;
   }
 
   /** True when the scene has baked landmarks drawn on the static overhead layer. */
@@ -2463,14 +2551,14 @@ export class HarborMapLayer {
 
   /** True when the scene has a measured cable-stayed bridge on its own baked overhead layer. */
   get hasCableStayedBridge(): boolean {
-    return this.cableStayed !== null;
+    return this.cableStayed !== null || this.suspension !== null;
   }
 
   /** Sun shadow of the pylons on the water, in world coordinates under the ground transform. */
   private fillPylonShadows(ctx: CanvasRenderingContext2D, hs: number, cast: ShadowCast): void {
     const cs = this.cableStayed;
     if (!cs) return;
-    const S = BUSAN_PYLON_SHAPE;
+    const S = cs.spec.pylonShape ?? BUSAN_PYLON_SHAPE;
     const { across } = cs.layout;
     const at = (p: WorldPoint, y: number, z: number): [number, number] => [
       p.x + across.x * y + cast.dx * z * hs,
@@ -2487,8 +2575,10 @@ export class HarborMapLayer {
         ctx.moveTo(...at(p, side * S.legBaseHalfSpreadM, S.footingTopM));
         ctx.lineTo(...at(p, side * S.joinHalfSpreadM, S.joinM));
       }
-      ctx.moveTo(...at(p, 0, S.joinM - 8));
-      ctx.lineTo(...at(p, 0, cs.spec.pylonHeightM));
+      if (!S.twin) {
+        ctx.moveTo(...at(p, 0, S.joinM - 8));
+        ctx.lineTo(...at(p, 0, cs.spec.pylonHeightM));
+      }
     }
     ctx.stroke();
     ctx.restore();
@@ -2507,6 +2597,7 @@ export class HarborMapLayer {
     palette: ResolvedMapPalette,
     part: PylonPart = "upper"
   ): void {
+    if (this.suspension) this.drawSuspensionStatic(ctx, camera, palette, part);
     const cs = this.cableStayed;
     if (!cs) return;
     const hs = heightScale(camera.zoom);
@@ -2530,8 +2621,9 @@ export class HarborMapLayer {
       const cables = (plane: number): void => {
         if (part !== "upper") return;
         // Translucent so the dense overlap seen along the bridge axis stays a soft haze, not moire.
-        ctx.strokeStyle = night ? "rgba(214, 230, 255, 0.55)" : "rgba(248, 247, 242, 0.68)";
-        ctx.lineWidth = Math.max(0.6, 0.55 * camera.zoom);
+        const style = cs.spec.stayStyle;
+        ctx.strokeStyle = night ? style?.night ?? "rgba(214, 230, 255, 0.55)" : style?.day ?? "rgba(248, 247, 242, 0.68)";
+        ctx.lineWidth = Math.max(style?.minPx ?? 0.6, (style?.widthM ?? 0.55) * camera.zoom);
         ctx.beginPath();
         for (const c of cs.cables[i]) {
           if (c.plane !== plane) continue;
@@ -2576,6 +2668,156 @@ export class HarborMapLayer {
     ctx.restore();
   }
 
+  /**
+   * Suspension towers and the two main cables with their suspenders: the cable plane behind the
+   * towers, the towers far to near, then the plane in front. "lower" is the towers below the deck
+   * (blitted before the decks), "upper" the rest; both are cached sprite blits and fixed lines.
+   */
+  private drawSuspensionStatic(
+    ctx: CanvasRenderingContext2D,
+    camera: DioramaCamera,
+    palette: ResolvedMapPalette,
+    part: PylonPart
+  ): void {
+    const su = this.suspension;
+    if (!su) return;
+    const hs = heightScale(camera.zoom);
+    const night = palette.night > 0.35;
+    const { axis, across } = su.layout;
+    const sprites = sharedModelSprites();
+    const ready = Boolean(su.model) && this.landmarkModelsReady;
+    const a = camera.toScreenGround(axis.x, axis.y);
+    const towers = [...su.layout.towers].sort((p, q) => camera.depthOf(p.x, p.y) - camera.depthOf(q.x, q.y));
+    const t0 = su.layout.towers[0];
+    const farPlane: 1 | -1 =
+      camera.depthOf(t0.x + across.x, t0.y + across.y) < camera.depthOf(t0.x - across.x, t0.y - across.y) ? 1 : -1;
+    const cables = (plane: 1 | -1): void => {
+      if (part !== "upper") return;
+      const line = cablePolyline(su.layout, su.spec, plane);
+      ctx.strokeStyle = night ? "rgba(120, 170, 225, 0.75)" : "rgba(40, 128, 98, 0.95)";
+      ctx.lineWidth = Math.max(1, 1.2 * camera.zoom);
+      ctx.beginPath();
+      line.forEach((p, i) => {
+        const s = camera.worldToScreen(p.x, p.y, p.z * hs);
+        if (i === 0) ctx.moveTo(s.sx, s.sy);
+        else ctx.lineTo(s.sx, s.sy);
+      });
+      ctx.stroke();
+      if (camera.zoom > 0.35) {
+        ctx.strokeStyle = night ? "rgba(150, 180, 210, 0.35)" : "rgba(52, 120, 96, 0.55)";
+        ctx.lineWidth = Math.max(0.5, 0.35 * camera.zoom);
+        ctx.beginPath();
+        for (const [top, deck] of suspenders(su.layout, su.spec, plane)) {
+          const p = camera.worldToScreen(top.x, top.y, top.z * hs);
+          const q = camera.worldToScreen(deck.x, deck.y, deck.z * hs);
+          ctx.moveTo(p.sx, p.sy);
+          ctx.lineTo(q.sx, q.sy);
+        }
+        ctx.stroke();
+      }
+      if (night) {
+        // The blue LED necklace on the main cables (160 lamps since 2005).
+        ctx.fillStyle = `rgba(110, 170, 255, ${(0.95 * palette.night).toFixed(3)})`;
+        ctx.beginPath();
+        const r = Math.max(1, 1.4 * camera.zoom);
+        for (let i = 0; i < line.length; i++) {
+          const s = camera.worldToScreen(line[i].x, line[i].y, line[i].z * hs);
+          ctx.moveTo(s.sx + r, s.sy);
+          ctx.arc(s.sx, s.sy, r, 0, Math.PI * 2);
+        }
+        ctx.fill();
+      }
+    };
+    ctx.save();
+    ctx.lineCap = "round";
+    cables(farPlane);
+    if (part === "upper") {
+      // Stiffening truss of the suspended spans (green Warren truss under the deck), the side
+      // that faces the viewer; baked with the rest of the overhead layer.
+      const s0 = su.layout.section.start;
+      const s1 = su.layout.section.end;
+      const near = camera.depthOf(t0.x + across.x, t0.y + across.y) > camera.depthOf(t0.x - across.x, t0.y - across.y) ? 1 : -1;
+      const off = su.spec.cableHalfSpreadM * near;
+      const deck = su.spec.deckHeightM;
+      const zTop = (deck - 0.6) * hs;
+      const zBot = (deck - 7) * hs;
+      const at = (f: number, z: number) =>
+        camera.worldToScreen(s0.x + (s1.x - s0.x) * f + across.x * off, s0.y + (s1.y - s0.y) * f + across.y * off, z);
+      const a0 = at(0, zTop);
+      const a1 = at(1, zTop);
+      const b1 = at(1, zBot);
+      const b0 = at(0, zBot);
+      ctx.fillStyle = night ? "rgba(34, 70, 62, 0.92)" : "rgba(50, 138, 106, 0.95)";
+      ctx.beginPath();
+      ctx.moveTo(a0.sx, a0.sy);
+      ctx.lineTo(a1.sx, a1.sy);
+      ctx.lineTo(b1.sx, b1.sy);
+      ctx.lineTo(b0.sx, b0.sy);
+      ctx.closePath();
+      ctx.fill();
+      if (camera.zoom > 0.3) {
+        const len = su.layout.section.length;
+        const n = Math.max(2, Math.round(len / 8));
+        ctx.strokeStyle = night ? "rgba(18, 40, 36, 0.9)" : "rgba(28, 92, 70, 0.95)";
+        ctx.lineWidth = Math.max(0.5, 0.5 * camera.zoom);
+        ctx.beginPath();
+        for (let i = 0; i < n; i++) {
+          const p = at(i / n, i % 2 ? zTop : zBot);
+          const q = at((i + 1) / n, i % 2 ? zBot : zTop);
+          ctx.moveTo(p.sx, p.sy);
+          ctx.lineTo(q.sx, q.sy);
+        }
+        ctx.moveTo(a0.sx, a0.sy);
+        ctx.lineTo(a1.sx, a1.sy);
+        ctx.moveTo(b0.sx, b0.sy);
+        ctx.lineTo(b1.sx, b1.sy);
+        ctx.stroke();
+      }
+    }
+    for (const t of towers) {
+      const baked =
+        ready && su.model
+          ? sprites.get(pylonModelPart(su.model, part), {
+              angle: Math.atan2(a.y, a.x),
+              pitch: camera.pitch,
+              lift: camera.lift,
+              ppm: quantisePpm(Math.min(6, Math.max(0.6, camera.zoom * 2))),
+              scale: [1, 1, hs],
+              night,
+              shadow: false,
+              nightLift: night ? 0.7 : 0,
+              livery: night ? "floodlit" : "",
+            })
+          : null;
+      if (baked) {
+        ctx.save();
+        camera.applyGroundTransform(ctx);
+        ctx.translate(t.x, t.y);
+        ctx.rotate(-camera.rotation);
+        ctx.scale(1, 1 / Math.max(0.08, camera.pitch));
+        ctx.drawImage(baked.sprite as CanvasImageSource, -baked.radius, -baked.radius, baked.radius * 2, baked.radius * 2);
+        ctx.restore();
+      } else {
+        // Loading / no-WebGL fallback: the two legs as strokes.
+        const [z0, z1] = part === "lower" ? [0, su.spec.deckHeightM] : [su.spec.deckHeightM, su.spec.towerHeightM];
+        ctx.strokeStyle = night ? "#3e6a5c" : "#3f9a7a";
+        ctx.lineWidth = Math.max(1.5, 4 * camera.zoom);
+        ctx.beginPath();
+        for (const side of [1, -1]) {
+          const ox = across.x * su.spec.cableHalfSpreadM * side;
+          const oy = across.y * su.spec.cableHalfSpreadM * side;
+          const p = camera.worldToScreen(t.x + ox, t.y + oy, z0 * hs);
+          const q = camera.worldToScreen(t.x + ox, t.y + oy, z1 * hs);
+          ctx.moveTo(p.sx, p.sy);
+          ctx.lineTo(q.sx, q.sy);
+        }
+        ctx.stroke();
+      }
+    }
+    cables((-farPlane) as 1 | -1);
+    ctx.restore();
+  }
+
   /** Loading / no-WebGL fallback: the same inverted-Y outline as the mesh, as flat strokes. */
   private drawFlatPylon(
     ctx: CanvasRenderingContext2D,
@@ -2587,7 +2829,7 @@ export class HarborMapLayer {
   ): void {
     const cs = this.cableStayed;
     if (!cs) return;
-    const S = BUSAN_PYLON_SHAPE;
+    const S = cs.spec.pylonShape ?? BUSAN_PYLON_SHAPE;
     const deck = cs.spec.deckHeightM;
     const { across } = cs.layout;
     const at = (y: number, z: number) => camera.worldToScreen(p.x + across.x * y, p.y + across.y * y, z * hs);
@@ -2608,7 +2850,7 @@ export class HarborMapLayer {
     for (const side of [1, -1]) line(at(side * legY(z0), z0), at(side * legY(z1), z1), 9);
     if (part === "lower") {
       line(at(legY(S.crossbeamM[0]), S.crossbeamM[0]), at(-legY(S.crossbeamM[0]), S.crossbeamM[0]), 6);
-    } else {
+    } else if (!S.twin) {
       line(at(0, S.joinM - 8), at(0, cs.spec.pylonHeightM), 10);
     }
     ctx.restore();
@@ -2623,13 +2865,14 @@ export class HarborMapLayer {
   ): void {
     const cs = this.cableStayed;
     if (!cs || palette.night <= 0.25) return;
+    const glow = cs.spec.nightGlow !== false;
     const hs = heightScale(camera.zoom);
     const h = cs.spec.pylonHeightM * hs;
     ctx.save();
     for (const p of cs.layout.pylons) {
       const top = camera.worldToScreen(p.x, p.y, h);
       if (top.sx < -200 || top.sx > camera.viewportW + 200) continue;
-      if (palette.night > 0.3) {
+      if (glow && palette.night > 0.3) {
         const mid = camera.worldToScreen(p.x, p.y, h * 0.7);
         const r = Math.max(24, h * camera.zoom * camera.lift * 0.32);
         const hue = (205 + Math.sin(nowSec * 0.35) * 30) % 360;

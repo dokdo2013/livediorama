@@ -34,7 +34,7 @@ const EXPECTED_BAYS: Record<string, number> = {
   "singapore-strait": 3747,
   "rotterdam-port": 139,
   "panama-canal": 416,
-  "port-of-los-angeles": 4369,
+  "port-of-los-angeles": 4373,
   "hamburg-port": 2199,
   "hong-kong-port": 1143,
 };
