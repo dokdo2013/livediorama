@@ -1085,9 +1085,15 @@ export class AirportMapLayer {
       // Night roofs must sit near the apron, not above it: the flat silver-blue roof measured
       // brighter than the lit facades and the apron in the 2026-12-07 Istanbul night review
       // ("the roof is the brightest, flattest thing ... it looks like dusk at best").
-      roof: m("#DCDFDC", "#232B38"),
-      roofBand: m("#C2C6C4", "#1E2532"),
-      plainRoof: m("#D7D9D5", "#34485F"),
+      // Night roofs: the apron's blue-grey hue, a step lighter than the slab but clearly below the
+      // lit facades. A flat warm grey here read as daytime concrete inside a navy night scene
+      // (2026-12-07 Istanbul review of the first roof fix).
+      roof: m("#DCDFDC", "#1B2433"),
+      roofBand: m("#C2C6C4", "#18202D"),
+      // A plain terminal roof is the largest surface in an airport night frame. #34485F (luminance
+      // 71) was brighter than the apron slab and read as daytime concrete, so it takes the apron
+      // hue and a lower value here (2026-12-07 Istanbul night review).
+      plainRoof: m("#D7D9D5", "#1B2433"),
       plainWall: m("#D8D2C6", "#2A3B52"),
       glassLit: m("#3E96B8", "#2E435E"),
       glassDark: m("#2C6F8C", "#23344A"),
@@ -1119,8 +1125,8 @@ export class AirportMapLayer {
       return {
         // T1 and T2: blue-grey metal roof (#9ca6b8, panels #7c8698 to #c8d0dc) with a mint glazed
         // rim (#8ccfc0) along the airside arc.
-        roof: m("#A7AFBD", "#232B38"),
-        roofBand: m("#8CCFC0", "#1E2532"),
+        roof: m("#A7AFBD", "#1B2433"),
+        roofBand: m("#8CCFC0", "#18202D"),
         panel: m("#8C96A8", "#2C3A4E"),
         skylight: m("#C8D0DC", "#C7A266"),
         // Concourse: pale mint roof (#c4d6cf, edges #9fbcb0).
@@ -2234,11 +2240,11 @@ export class AirportMapLayer {
       if (p.sx < -80 || p.sx > camera.viewportW + 80 || p.sy < -80 || p.sy > camera.viewportH + 80) {
         continue;
       }
-      const rad = Math.max(26, Math.min(72, 105 * camera.zoom));
+      const rad = Math.max(34, Math.min(96, 140 * camera.zoom));
       const g = ctx.createRadialGradient(p.sx, p.sy, 2, p.sx, p.sy, rad);
       // 2026-12-07 review: "the apron has no lit pools at all" — the pool was 0.20 alpha at a small
       // radius, invisible on the dark slab next to bright taxiway paint.
-      g.addColorStop(0, `rgba(255, 220, 150, ${(0.34 * nightGlow).toFixed(3)})`);
+      g.addColorStop(0, `rgba(255, 220, 150, ${(0.52 * nightGlow).toFixed(3)})`);
       g.addColorStop(1, "rgba(255, 224, 152, 0)");
       ctx.fillStyle = g;
       ctx.beginPath();
