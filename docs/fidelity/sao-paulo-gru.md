@@ -104,3 +104,13 @@
 - The tower height is a photo estimate. The tower's AIP/DECEA position and height remain unverified.
 - Terminal-specific airline placement (Azul at T1 remote stands, LATAM at T3 heavy stands) needs shared planner support.
 - The Cantareira ridge and the surrounding Guarulhos urban massing outside the bbox are not represented.
+
+## Round: 칸타레이라 산맥 (2026-12-07, #129·#130)
+
+앞선 검수에서 "칸타레이라 산맥 미표현"은 확정된 결함이었다. 원인은 모델이 아니라 **공항 씬에 지형 패스가 아예 없었다**는 것이다: 지형 overlay는 해양 `MapLayer`만 그렸고 공항은 `AirportMapLayer`를 쓴다. GRU는 프레임 끝까지 평평한 베이지로 남았다.
+
+- 지형 굽기: `scripts/bake_terrain.py sao-paulo-gru --margin-m 8000`, Copernicus GLO-30 + WorldCover `S24W048`. 결과 2658 x 2223 px, 10 m, 최고 1149.6 m, 2,040,402 B, bounds -46.605124,-23.531865 ~ -46.344876,-23.332135.
+- 마진 0으로 구운 첫 bake는 화면에 단단한 사각 경계(베이지)를 남겼고, 20 km는 9.1 MB로 컸다. 8 km에서 2 MB로 경계가 프레임 밖으로 나갔다.
+- 공항 레이어에 지형 패스를 넣고 `landmarkModelsReady` 정적 키에 `terrainSettled`를 포함해 한 번만 다시 굽게 했다. `terrainUrl`·`terrainMarginM`은 생성자 인자로 받는다(공항 레이어에는 scene manifest가 없었다).
+- 색: overlay가 WorldCover 색을 함께 실어 multiply만 하면 베이지가 초록이 되고 구아룰류스 산업 지대가 농지로 읽혔다. `saturate(0)`로 명암만 남기고, `contrast(1.55) brightness(1.42) blur(1px)`로 평지 중간톤을 흰색 근처로 올려 평지는 밝게, 능선만 어둡게 남겼다.
+- 검수: 운영 6.0 → PR #130 7.0 (낮), 밤 7.5. 능선 A(330,0-760,130)·B(760,0-1150,170)에서 계곡 주름이 읽힌다. 남은 지적: 그림자가 중립 회색이라 북쪽이 약간 차갑다, T1 과대·화물 라벨 위치는 미해결.
