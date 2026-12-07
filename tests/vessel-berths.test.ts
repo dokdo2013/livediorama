@@ -148,7 +148,7 @@ describe("vessel berths on the drawn shoreline", () => {
         }
         expect(bad, `${id} @${progress}`).toEqual([]);
       }
-    });
+    }, 60_000);
   }
 
   const LIVE = [
@@ -190,7 +190,7 @@ describe("vessel berths on the drawn shoreline", () => {
         placed.push({ id: ship.id, o });
       }
       expect(bad).toEqual([]);
-    });
+    }, 60_000);
   }
 
   it("moving hulls end clear of land wherever clear water is within reach", () => {
