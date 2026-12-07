@@ -1,0 +1,234 @@
+import type { LiveSceneId } from "../types/diorama";
+import type { CarrierShare, YardLayout, YardLayoutSpec } from "../renderer/diorama/yard-gen";
+import { YARD_RINGS } from "./yard-rings";
+
+/**
+ * Container yards of the harbour scenes, generated at scene load by src/renderer/diorama/yard-gen.
+ *
+ * Each part is an OpenStreetMap terminal area (src/scenes/yard-rings.ts) cut, where needed, by a
+ * box read from Esri World Imagery (~0.9 m/px crops, 2026-12-07). Layout and block bearing come
+ * from the same imagery; see docs/fidelity/maritime-yards.md for each reading. Areas without
+ * containers on the imagery (closed or redeveloped terminals, cruise and ro-ro quays, Sydney) have
+ * no part. Shanghai Yangshan keeps its own imagery-traced seeds (src/scenes/yangshan-yards.ts).
+ */
+
+export type CarrierKey =
+  | "maersk" | "msc" | "cma" | "cosco" | "hapag" | "one" | "evergreen" | "hmm" | "yangming"
+  | "rust" | "maroon" | "grey" | "beige" | "reefer";
+
+/**
+ * Box colours. Line colours from the carriers' own box paint (Maersk light blue, MSC yellow,
+ * CMA CGM navy, COSCO blue, Hapag-Lloyd orange, ONE magenta, Evergreen green, HMM red-orange,
+ * Yang Ming light grey). The neutral colours stand for leased and unbranded boxes (rust, maroon,
+ * grey, beige) and reefers (white).
+ */
+export const CARRIER_HEX: Record<CarrierKey, string> = {
+  maersk: "#5aa9d6",
+  msc: "#e0b23a",
+  cma: "#283f7a",
+  cosco: "#2f63b0",
+  hapag: "#e8772e",
+  one: "#c2457f",
+  evergreen: "#3d7d4b",
+  hmm: "#c9512f",
+  yangming: "#b9b5ac",
+  rust: "#a24a34",
+  maroon: "#7b3030",
+  grey: "#8d9196",
+  beige: "#c8b48c",
+  reefer: "#e8e8e2",
+};
+
+/**
+ * Default share of boxes (sums to 100). Carrier order follows the liner fleet ranking (MSC,
+ * Maersk, CMA CGM, COSCO, Hapag-Lloyd, ONE, Evergreen, HMM, Yang Ming). The neutral share is set
+ * so the overall split matches the imagery reads of 35 terminal crops: rust/red 30-40%,
+ * white/grey 15-25%, blue 12-25%, green 5-12%, yellow/orange 8-20%.
+ */
+export const DEFAULT_CARRIER_WEIGHTS: Record<CarrierKey, number> = {
+  msc: 10, maersk: 7, cma: 6, cosco: 7, hapag: 5, one: 5, evergreen: 5, hmm: 2, yangming: 2,
+  rust: 21, maroon: 8, grey: 8, beige: 4, reefer: 10,
+};
+
+export interface YardPartDef {
+  key: string;
+  name: string;
+  /** Key into YARD_RINGS (OSM element), or null when OSM has no terminal area. */
+  osm: string | null;
+  /** Imagery box [minLon, minLat, maxLon, maxLat]; the part is the OSM area inside it. */
+  clip?: [number, number, number, number];
+  layout: YardLayout;
+  /**
+   * Block long axis (deg, 0 = north, clockwise) read from imagery, or "quay" where the imagery
+   * shows blocks parallel to the nearest quay with several quay directions in one terminal.
+   */
+  bearing: number | "quay";
+  /** Bearing used where no quay is near in "quay" mode. */
+  fallbackDeg?: number;
+  spec?: Partial<YardLayoutSpec>;
+  /** Added weight for the terminal's home lines (operator or tenant). */
+  carriers?: Partial<Record<CarrierKey, number>>;
+  /** Imagery reading this part is built from. */
+  source: string;
+}
+
+export interface SceneYards {
+  parts: YardPartDef[];
+  /** Scene-wide carrier weight additions (home lines of the port). */
+  carriers?: Partial<Record<CarrierKey, number>>;
+}
+
+const BUSAN = { hmm: 6, msc: 2 };
+
+export const MARITIME_YARDS: Partial<Record<LiveSceneId, SceneYards>> = {
+  "busan-north-port": {
+    carriers: BUSAN,
+    parts: [
+      { key: "gamman", name: "Gamman Pier", osm: "w112563302", layout: "rtg", bearing: 90,
+        source: "crop 129.080,35.106: RTG, 6 rows, blocks E-W parallel to the south quay, 75-80% full" },
+      { key: "singamman", name: "Sin-gamman Pier", osm: "w1138758188", layout: "rtg", bearing: 127,
+        source: "crop 129.080,35.106 (west part): blocks and quay both 125-130 deg" },
+      { key: "sinseondae-n", name: "Sinseondae Terminal (north)", osm: "w380212262",
+        clip: [129.0905, 35.0975, 129.1010, 35.1095], layout: "rtg", bearing: 176,
+        spec: { rows: 10, stackW: 30, pitch: 42, blockLen: 260 },
+        source: "crops 129.097,35.101 and 129.097,35.0955: wide rail gantries parallel to the 176 deg west quay, 80-85% full in the north" },
+      { key: "sinseondae-s", name: "Sinseondae Terminal (south)", osm: "w380212262",
+        clip: [129.0905, 35.0930, 129.1010, 35.0975], layout: "rtg", bearing: 176,
+        spec: { rows: 10, stackW: 30, pitch: 42, blockLen: 260, fill: 0.4 },
+        source: "crop 129.097,35.0955: same blocks, south part and east lanes mostly empty slots (35-40%)" },
+    ],
+  },
+  "busan-new-port": {
+    carriers: BUSAN,
+    parts: [
+      { key: "north-quay", name: "PNIT, PNC, HJNC (North Container Terminal)", osm: "w415867508", layout: "rtg", bearing: 90,
+        spec: { stackW: 17, pitch: 50, blockLen: 320, aisle: 26 },
+        source: "crops 128.791/128.808/128.826,35.0805: RTG, 6 rows + truck lane, 50-52 m lane repeat, 300-330 m blocks, parallel to the E-W quay" },
+      { key: "south-asc", name: "South Container Terminal (west, automated)", osm: "w415867529",
+        clip: [128.8083, 35.0600, 128.8193, 35.0760], layout: "asc", bearing: 170,
+        spec: { stackW: 26, pitch: 32, blockLen: 320 },
+        source: "crops 128.808,35.0665 and 128.818,35.0685: 9-10 row blocks at right angles to the 79 deg quay, transfer zones at both ends" },
+      { key: "south-depot", name: "South Container Terminal (west depot)", osm: "w415867529",
+        clip: [128.8050, 35.0600, 128.8083, 35.0760], layout: "stacker", bearing: 170, spec: { fill: 0.45 },
+        source: "crop 128.808,35.0665: sparse stacks on open paving between the two yards (35-40%)" },
+      { key: "south-rtg", name: "South Container Terminal (east)", osm: "w415867529",
+        clip: [128.8203, 35.0600, 128.8345, 35.0760], layout: "rtg", bearing: 79,
+        spec: { pitch: 42, blockLen: 340 },
+        source: "crops 128.818,35.0685 and 128.830,35.0705: RTG, 6 rows, 40-45 m lanes, parallel to the 78 deg quay" },
+      { key: "dgt", name: "Dongwon Global Terminal", osm: "w864163962",
+        clip: [128.7694, 35.0716, 128.7745, 35.0818], layout: "asc", bearing: 90,
+        spec: { stackW: 30, pitch: 42, blockLen: 300 },
+        source: "crops 128.774,35.075 and 128.772,35.0835: 9-10 row blocks E-W at right angles to the N-S quay, end transfer zones; the rest of the OSM area is reclamation" },
+    ],
+  },
+  "singapore-strait": {
+    parts: [
+      { key: "ppt", name: "Pasir Panjang Container Terminal", osm: "r15401088", layout: "rtg", bearing: "quay", fallbackDeg: 120,
+        source: "crops 103.762,1.281 / 103.775,1.276 / 103.784,1.267: RTG blocks parallel to the nearest quay (120 deg along the coast, 25-30 deg on the finger wharves and the peninsula)" },
+      { key: "brani-w", name: "Brani Terminal (west yard)", osm: "w428878457", clip: [103.8240, 1.2550, 103.8300, 1.2650],
+        layout: "rtg", bearing: 65, source: "crop 103.834,1.260: west yard blocks at 65 deg" },
+      { key: "brani-e", name: "Brani Terminal (main yard)", osm: "w428878457", clip: [103.8300, 1.2550, 103.8430, 1.2650],
+        layout: "rtg", bearing: 135, source: "crop 103.834,1.260: RTG, blocks 135 deg parallel to the east quay, 80-85% full" },
+    ],
+  },
+  "rotterdam-port": {
+    parts: [
+      { key: "uct-depot", name: "United Container Terminals (Eemhaven north bank)", osm: "w152378349",
+        clip: [4.4125, 51.8857, 4.4180, 51.8878], layout: "stacker", bearing: 175,
+        source: "crops 4.415,51.886 and 4.414,51.8835: reach-stacker depot, 2-4 rows, near N-S bars; Waalhaven has no container yard left" },
+    ],
+  },
+  "port-of-los-angeles": {
+    parts: [
+      { key: "pier400", name: "APM Terminals Pier 400", osm: "r9256990", layout: "straddle", bearing: 160, spec: { fill: 0.62 },
+        carriers: { maersk: 25 },
+        source: "crop -118.249,33.724: single rows ~4 m apart at 160 deg, chassis fields between" },
+      { key: "pier300", name: "Fenix Marine Services Pier 300", osm: "w666016405", layout: "rtg", bearing: 77, spec: { fill: 0.62 },
+        carriers: { cma: 15 }, source: "crop -118.254,33.737: RTG and top handlers, blocks parallel to the south quay" },
+      { key: "yusen", name: "Yusen Terminals", osm: "r14285489", layout: "stacker", bearing: 44, spec: { rows: 4, stackW: 10, pitch: 22, fill: 0.55 },
+        carriers: { one: 20 }, source: "crop -118.260,33.754: short 1-4 row blocks parallel to the 44 deg quay, top handlers" },
+      { key: "china-shipping", name: "China Shipping (West Basin)", osm: "w667263478", clip: [-118.2825, 33.7490, -118.2720, 33.7570],
+        layout: "rtg", bearing: 155, spec: { fill: 0.65 }, carriers: { cosco: 25 },
+        source: "crop -118.282,33.753: RTG blocks 155-160 deg in the east half next to the quay" },
+      { key: "yang-ming", name: "Yang Ming Terminal", osm: "w667288015", layout: "rtg", bearing: 65, spec: { fill: 0.35 },
+        carriers: { yangming: 25 }, source: "overview crop: sparse container rows parallel to the south quay (about 35%)" },
+      { key: "trapac-asc", name: "TraPac (automated yard)", osm: "w667288516", clip: [-118.2810, 33.7550, -118.2640, 33.7637],
+        layout: "asc", bearing: 17, carriers: { one: 15 },
+        source: "crop -118.272,33.763: 9-10 row blocks with end transfer zones, gantries on the blocks, no truck lanes" },
+      { key: "trapac-n", name: "TraPac (north yard)", osm: "w667288516", clip: [-118.2810, 33.7637, -118.2640, 33.7710],
+        layout: "rtg", bearing: 102, spec: { fill: 0.6 }, carriers: { one: 15 },
+        source: "crop -118.272,33.763: upper yard lanes at 100-105 deg" },
+      { key: "pier-t", name: "Pier T (TTI)", osm: "r14285492", layout: "rtg", bearing: 70, spec: { rows: 8, stackW: 22, pitch: 38, blockLen: 320 },
+        source: "crop -118.236,33.7565: blocks 20-28 m wide parallel to the 68 deg quay, 70-80% full" },
+      { key: "lbct", name: "Long Beach Container Terminal (Middle Harbor)", osm: null, clip: [-118.2140, 33.7586, -118.2090, 33.7654],
+        layout: "asc", bearing: 90, source: "crop -118.212,33.7625 (OSM has no terminal area): automated blocks at right angles to the N-S slip, end transfer zones" },
+      { key: "pier-g", name: "Pier G (ITS)", osm: null, clip: [-118.2037, 33.7450, -118.1975, 33.7520],
+        layout: "rtg", bearing: 90, spec: { fill: 0.3 }, source: "crop -118.205,33.7485: E-W blocks, 25-30% full, chassis mixed" },
+      { key: "pier-j", name: "Pier J", osm: null, clip: [-118.1946, 33.7337, -118.1862, 33.7361],
+        layout: "straddle", bearing: 0, spec: { blockLen: 25, aisle: 25, bay: 12.4, fill: 0.4, minBays: 1, apron: 40 },
+        source: "crop -118.193,33.7355: short N-S straddle rows, 1-2 boxes deep, about 35% full" },
+    ],
+  },
+  "panama-canal": {
+    parts: [
+      { key: "balboa", name: "Port of Balboa", osm: "w330811048", clip: [-79.5710, 8.9540, -79.5551, 8.9640],
+        layout: "rtg", bearing: "quay", fallbackDeg: 140,
+        source: "crops -79.565,8.958 and -79.563,8.9525: RTG blocks parallel to the 140 deg main quay and to the 38-40 deg south quay; drydock, cruise pier and sheds south of 8.954 left out" },
+    ],
+  },
+  "hamburg-port": {
+    carriers: { hapag: 10, cosco: 2 },
+    parts: [
+      { key: "ctb", name: "Container Terminal Burchardkai (HHLA)", osm: "r15625871", layout: "asc", bearing: 35,
+        source: "crop 9.920,53.533: long blocks at 35 deg, right angles to the 125 deg quay, end transfer zones" },
+      { key: "ctt", name: "Container Terminal Tollerort (HHLA)", osm: "w131265593", layout: "straddle", bearing: 75, carriers: { cosco: 15 },
+        source: "crop 9.947,53.532: straddle-carrier fields, main fields at 75-80 deg" },
+      { key: "cta", name: "Container Terminal Altenwerder (HHLA)", osm: "r8448069", clip: [9.9305, 53.4970, 9.9362, 53.5110],
+        layout: "asc", bearing: 89, spec: { stackW: 27, pitch: 36, blockLen: 270 }, carriers: { hapag: 10 },
+        source: "crop 9.930,53.503: ~22 E-W ASC blocks, 9-10 rows, right angles to the N-S quay; rail yard west of 9.9305 left out" },
+      { key: "eurogate", name: "Eurogate Container Terminal Hamburg", osm: "r9203441", layout: "straddle", bearing: 35,
+        source: "crop 9.905,53.528: straddle-carrier fields at 35 deg, right angles to the 124 deg quay" },
+    ],
+  },
+  "hong-kong-port": {
+    carriers: { cosco: 6, evergreen: 2 },
+    parts: [
+      { key: "kwai-chung-w", name: "Kwai Chung terminals (west lanes)", osm: "r10507292#0", clip: [114.1100, 22.3150, 114.1320, 22.3400],
+        layout: "rtg", bearing: 76, spec: { blockLen: 280 },
+        source: "crops 114.128,22.335 and 114.127,22.3255: RTG, 6 rows, blocks 72-78 deg" },
+      { key: "kwai-chung-e", name: "Kwai Chung terminals (east lanes)", osm: "r10507292#0", clip: [114.1320, 22.3150, 114.1400, 22.3400],
+        layout: "rtg", bearing: 167, spec: { blockLen: 160 },
+        source: "crop 114.128,22.335: separate yard at the east edge, blocks 165-170 deg" },
+      { key: "ct9", name: "Container Terminal 9 (Tsing Yi)", osm: "r10507292#1", layout: "rtg", bearing: 165, spec: { blockLen: 170 },
+        source: "crop 114.113,22.336: RTG, 6 rows + truck lane, parallel to the 164 deg quay, cross roads every 150-200 m" },
+    ],
+  },
+};
+
+/** The OSM ring of a part (lon, lat), or the clip box when OSM has none. */
+export function yardPartRings(part: YardPartDef): [number, number][][] {
+  const rings: [number, number][][] = [];
+  if (part.osm) {
+    const ring = YARD_RINGS[part.osm];
+    if (!ring) throw new Error(`yard ring ${part.osm} missing`);
+    rings.push(ring);
+  }
+  if (part.clip) {
+    const [a, b, c, d] = part.clip;
+    rings.push([[a, b], [c, b], [c, d], [a, d], [a, b]]);
+  }
+  return rings;
+}
+
+/** Weighted box colours of a part: defaults plus the scene and terminal home lines. */
+export function yardPartMix(scene: SceneYards, part: YardPartDef): CarrierShare[] {
+  const w: Record<string, number> = { ...DEFAULT_CARRIER_WEIGHTS };
+  for (const add of [scene.carriers, part.carriers]) {
+    for (const [k, v] of Object.entries(add ?? {})) w[k] = (w[k] ?? 0) + (v ?? 0);
+  }
+  return (Object.keys(CARRIER_HEX) as CarrierKey[]).map((k) => ({
+    hex: CARRIER_HEX[k],
+    weight: w[k] ?? 0,
+    reefer: k === "reefer" || undefined,
+  }));
+}

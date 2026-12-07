@@ -53,6 +53,8 @@ import {
 import { CRANE_SURVEY, type SurveyedCraneCode } from "../scenes/crane-survey";
 import { CRANE_POLICIES, DEFAULT_CRANE_POLICY } from "../scenes/crane-terminals";
 import { MAP_PALETTE_HEX } from "../design-system/tokens";
+import { generateYardPart, type YardEnv } from "./diorama/yard-gen";
+import { MARITIME_YARDS, yardPartMix, yardPartRings } from "../scenes/maritime-yards";
 import type {
   LandmarkDef,
   OsmMapData,
@@ -97,6 +99,11 @@ interface Prism {
   area: number;
   /** Fixed top color (container stacks); buildings use the palette. */
   color?: string;
+  /**
+   * Container rows on the top face of a generated yard bay: corner `o`, edge `a` along the bay,
+   * edge `b` across it (one stripe per colour).
+   */
+  stripes?: { o: Pt; a: Pt; b: Pt; colors: string[] };
   name?: string;
   nameKo?: string;
   kind?: string;
@@ -139,6 +146,14 @@ const ROAD_WIDTH_M = (kind: string | undefined): number =>
   kind === "motorway" || kind === "trunk" ? 15 : kind === "primary" ? 11 : kind === "tertiary" ? 6 : 8.5;
 
 const TEU_COLORS = ["#c84b3e", "#2d6a9f", "#d89228", "#357a5c", "#4b5a72", "#b75e3c"];
+/** Height of one container tier (9 ft 6 in high-cube box plus a little gap), metres. */
+const TIER_M = 2.9;
+/** From this zoom the yard is drawn bay by bay with container rows on top; below it as blocks. */
+export const YARD_BAY_ZOOM = 0.42;
+/** From this zoom the container rows are painted on each bay. */
+const YARD_STRIPE_ZOOM = 0.5;
+/** Yard high-mast height (m): 30-35 m masts are usual for container yards. */
+const YARD_MAST_M = 32;
 
 export class HarborMapLayer {
   readonly projection: LocalProjection;
@@ -158,6 +173,13 @@ export class HarborMapLayer {
   craneStats: CranePlanStats = { input: 0, dropped: {}, kinds: { sts: 0, harbour: 0, heritage: 0 } };
   readonly buildingPrisms: Prism[];
   readonly stackPrisms: Prism[];
+  /** Generated container yard bays (close zoom) and whole blocks (far zoom). */
+  readonly yardBayPrisms: Prism[] = [];
+  readonly yardBlockPrisms: Prism[] = [];
+  /** High-mast yard lights of the generated yards. */
+  readonly yardMasts: Pt[] = [];
+  /** Per part: bays and blocks kept, time spent (tests and docs). */
+  readonly yardStats: Array<{ key: string; bays: number; blocks: number; masts: number; ms: number }> = [];
   readonly yardLights: Array<{ x: number; y: number; r: number }>;
   /** Roads and bridges joined into long drivable chains (bridge parts carry a deck height). */
   readonly roadChains: Chain[];
@@ -325,6 +347,8 @@ export class HarborMapLayer {
         }
       }
     });
+
+    this.buildYards(scene, projection);
 
     this.channelPts = projPts(scene.channelCoords);
 
@@ -541,6 +565,160 @@ export class HarborMapLayer {
     }, stats);
     this.craneStats = stats;
     return planned;
+  }
+
+  /**
+   * Container yards from src/scenes/maritime-yards.ts, generated once here: bays become stack
+   * prisms of the static block layer, merged blocks stand in when zoomed out.
+   */
+  private buildYards(scene: SceneManifest, projection: LocalProjection): void {
+    const def = MARITIME_YARDS[scene.id];
+    if (!def) return;
+    const env: YardEnv = {
+      water: this.waterPolygons.map((w) => ({ ring: w.pts, holes: w.holes })),
+      land: [
+        ...this.landPolygons.map((l) => l.pts),
+        ...this.piers.filter((p) => p.closed).map((p) => p.pts),
+      ],
+      buildings: this.buildings.filter((b) => b.pts.length >= 3).map((b) => b.pts),
+      lines: [
+        ...this.roads.map((r) => ({ pts: r.pts, half: ROAD_WIDTH_M(r.kind) / 2 + 3 })),
+        ...this.bridges.map((r) => ({ pts: r.pts, half: ROAD_WIDTH_M(r.kind) / 2 + 3 })),
+        ...this.railways.map((r) => ({ pts: r.pts, half: 3.5 })),
+      ],
+    };
+    const now = (): number => (typeof performance !== "undefined" ? performance.now() : Date.now());
+    for (const part of def.parts) {
+      const rings = yardPartRings(part).map((ring) =>
+        ring.map(([lon, lat]) => {
+          const p = projection.lonLatToWorld(lon, lat);
+          return [p.x, p.y] as Pt;
+        })
+      );
+      const res = generateYardPart(
+        {
+          key: `${scene.id}/${part.key}`,
+          rings,
+          layout: part.layout,
+          bearingDeg: part.bearing === "quay" ? null : part.bearing,
+          fallbackDeg: part.fallbackDeg,
+          spec: part.spec,
+          mix: yardPartMix(def, part),
+        },
+        env,
+        now
+      );
+      const firstBlock = this.yardBlockPrisms.length;
+      for (const b of res.blocks) {
+        const ring = signedArea(b.ring) < 0 ? [...b.ring].reverse() : b.ring;
+        this.yardBlockPrisms.push({ ring, cx: b.cx, cy: b.cy, area: b.area, h: b.tiers * TIER_M, color: b.color });
+      }
+      for (const bay of res.bays) {
+        const hl = bay.len / 2;
+        const hw = bay.wid / 2;
+        const vx = -bay.uy;
+        const vy = bay.ux;
+        const corner = (u: number, w: number): Pt => [bay.cx + bay.ux * u + vx * w, bay.cy + bay.uy * u + vy * w];
+        const o = corner(-hl, -hw);
+        const ring: Pt[] = [o, corner(hl, -hw), corner(hl, hw), corner(-hl, hw)];
+        if (signedArea(ring) < 0) ring.reverse();
+        this.yardBayPrisms.push({
+          ring,
+          cx: bay.cx,
+          cy: bay.cy,
+          area: bay.len * bay.wid,
+          h: bay.tiers * TIER_M,
+          color: bay.rowColors[Math.floor(bay.rowColors.length / 2)],
+          stripes: { o, a: [bay.ux * bay.len, bay.uy * bay.len], b: [vx * bay.wid, vy * bay.wid], colors: bay.rowColors },
+        });
+      }
+      this.yardMasts.push(...res.masts);
+      this.yardStats.push({
+        key: part.key,
+        bays: res.bays.length,
+        blocks: this.yardBlockPrisms.length - firstBlock,
+        masts: res.masts.length,
+        ms: res.stats.ms,
+      });
+    }
+  }
+
+  /** Container rows on the top face of a yard bay, with the 40 ft box joint across each row. */
+  private fillYardStripes(
+    ctx: CanvasRenderingContext2D,
+    st: NonNullable<Prism["stripes"]>,
+    ox: number,
+    oy: number,
+    night: boolean
+  ): void {
+    const { o, a, b, colors } = st;
+    const n = colors.length;
+    const x0 = o[0] + ox;
+    const y0 = o[1] + oy;
+    for (let k = 0; k < n; k++) {
+      const t0 = (k + 0.1) / n;
+      const t1 = (k + 0.9) / n;
+      for (const [s0, s1] of [[0.01, 0.49], [0.51, 0.99]] as const) {
+        ctx.beginPath();
+        ctx.moveTo(x0 + a[0] * s0 + b[0] * t0, y0 + a[1] * s0 + b[1] * t0);
+        ctx.lineTo(x0 + a[0] * s1 + b[0] * t0, y0 + a[1] * s1 + b[1] * t0);
+        ctx.lineTo(x0 + a[0] * s1 + b[0] * t1, y0 + a[1] * s1 + b[1] * t1);
+        ctx.lineTo(x0 + a[0] * s0 + b[0] * t1, y0 + a[1] * s0 + b[1] * t1);
+        ctx.closePath();
+        ctx.fillStyle = night ? shade(colors[k], 0.42) : colors[k];
+        ctx.fill();
+      }
+    }
+  }
+
+  /** Yard high masts: thin poles by day (close zoom), lamp heads at night. Static layer only. */
+  private drawYardMastHeads(
+    ctx: CanvasRenderingContext2D,
+    camera: DioramaCamera,
+    palette: ResolvedMapPalette,
+    hs: number
+  ): void {
+    const up = camera.upVector();
+    const h = YARD_MAST_M * hs;
+    const seen: Pt[] = [];
+    for (const m of this.yardMasts) {
+      const c = camera.worldToScreen(m[0], m[1]);
+      if (c.sx < -30 || c.sx > camera.viewportW + 30 || c.sy < -60 || c.sy > camera.viewportH + 60) continue;
+      seen.push(m);
+    }
+    if (seen.length === 0) return;
+    if (camera.zoom >= 0.45) {
+      ctx.strokeStyle = palette.night > 0.5 ? "rgba(120, 128, 140, 0.55)" : "rgba(92, 98, 106, 0.85)";
+      ctx.lineWidth = 0.7;
+      ctx.beginPath();
+      for (const m of seen) {
+        ctx.moveTo(m[0], m[1]);
+        ctx.lineTo(m[0] + up.ux * h, m[1] + up.uy * h);
+      }
+      ctx.stroke();
+    }
+    if (palette.night > 0.3) {
+      const halo = Math.min(10, 5 / camera.zoom);
+      const bulb = Math.min(2.6, 1.5 / camera.zoom);
+      ctx.fillStyle = `rgba(255, 210, 140, ${0.32 * palette.night})`;
+      ctx.beginPath();
+      for (const m of seen) {
+        const x = m[0] + up.ux * h;
+        const y = m[1] + up.uy * h;
+        ctx.moveTo(x + halo, y);
+        ctx.arc(x, y, halo, 0, Math.PI * 2);
+      }
+      ctx.fill();
+      ctx.fillStyle = `rgba(255, 240, 205, ${0.95 * palette.night})`;
+      ctx.beginPath();
+      for (const m of seen) {
+        const x = m[0] + up.ux * h;
+        const y = m[1] + up.uy * h;
+        ctx.moveTo(x + bulb, y);
+        ctx.arc(x, y, bulb, 0, Math.PI * 2);
+      }
+      ctx.fill();
+    }
   }
 
   /** Inside mapped water. Scenes without land polygons only know their water polygons. */
@@ -1023,6 +1201,24 @@ export class HarborMapLayer {
       }
     }
 
+    // 9b'. Night: pools under the yard high masts of the generated yards
+    if (palette.night > 0.3 && this.yardMasts.length > 0) {
+      const r = 62;
+      const color = `rgba(255, 214, 150, ${0.26 * palette.night})`;
+      for (const m of this.yardMasts) {
+        const c = camera.worldToScreen(m[0], m[1]);
+        const reach = r * camera.zoom + 20;
+        if (c.sx < -reach || c.sx > camera.viewportW + reach || c.sy < -reach || c.sy > camera.viewportH + reach) continue;
+        const g = ctx.createRadialGradient(m[0], m[1], 4, m[0], m[1], r);
+        g.addColorStop(0, color);
+        g.addColorStop(1, "rgba(255, 214, 150, 0)");
+        ctx.fillStyle = g;
+        ctx.beginPath();
+        ctx.arc(m[0], m[1], r, 0, Math.PI * 2);
+        ctx.fill();
+      }
+    }
+
     // 9c. Night: street lamp pools along the bigger roads
     if (palette.night > 0.3 && camera.zoom > 0.25) {
       const lampR = 17;
@@ -1088,6 +1284,17 @@ export class HarborMapLayer {
     const prisms: Prism[] = [];
     if (camera.zoom > 0.11) prisms.push(...this.buildingPrisms);
     if (camera.zoom > 0.1) prisms.push(...this.stackPrisms);
+    if (camera.zoom > 0.1 && this.yardBayPrisms.length > 0) {
+      // Generated yards: only what falls inside the baked area joins the sort and the shadows.
+      const yard = camera.zoom >= YARD_BAY_ZOOM ? this.yardBayPrisms : this.yardBlockPrisms;
+      const slackW = camera.viewportW * 0.1 + 60;
+      const slackH = camera.viewportH * 0.1 + 80;
+      for (const p of yard) {
+        const c = camera.worldToScreen(p.cx, p.cy);
+        if (c.sx < -slackW || c.sx > camera.viewportW + slackW || c.sy < -slackH || c.sy > camera.viewportH + slackH) continue;
+        prisms.push(p);
+      }
+    }
 
     if (prisms.length > 0) {
       if (tilted) {
@@ -1114,7 +1321,9 @@ export class HarborMapLayer {
         }
         const top = isStack
           ? night
-            ? "#36465c"
+            ? p.stripes
+              ? shade(p.color as string, 0.42)
+              : "#36465c"
             : (p.color as string)
           : regionalRoofColor(this.region, p, palette.building, palette.night);
         const wall = isStack ? shade(top, 0.72) : palette.buildingShadow;
@@ -1145,7 +1354,7 @@ export class HarborMapLayer {
 
             // Container tiers read as horizontal seams on the stack wall
             if (isStack && camera.zoom > 0.55) {
-              const tiers = Math.round(p.h / 4.6);
+              const tiers = Math.round(p.h / (p.stripes ? TIER_M : 4.6));
               ctx.strokeStyle = shade(top, 0.5);
               ctx.lineWidth = 0.3;
               ctx.beginPath();
@@ -1200,11 +1409,18 @@ export class HarborMapLayer {
         ctx.moveTo(ring[0][0] + ox, ring[0][1] + oy);
         for (let i = 1; i < n; i++) ctx.lineTo(ring[i][0] + ox, ring[i][1] + oy);
         ctx.closePath();
-        ctx.fillStyle = top;
-        ctx.fill();
-        ctx.strokeStyle = isStack ? shade(top, 1.18) : palette.buildingRoof;
-        ctx.lineWidth = isStack ? 0.9 : 1.8;
-        ctx.stroke();
+        if (p.stripes && camera.zoom >= YARD_STRIPE_ZOOM) {
+          // Container rows: a dark base shows as the gaps between the rows and boxes.
+          ctx.fillStyle = night ? "#11161d" : "#3b3f44";
+          ctx.fill();
+          this.fillYardStripes(ctx, p.stripes, ox, oy, night);
+        } else {
+          ctx.fillStyle = top;
+          ctx.fill();
+          ctx.strokeStyle = isStack ? shade(top, 1.18) : palette.buildingRoof;
+          ctx.lineWidth = isStack ? 0.9 : 1.8;
+          ctx.stroke();
+        }
 
         // Parapet inset on large flat roofs (terminals, warehouses)
         if (!isStack && p.area > 2400 && camera.zoom > 0.3) {
@@ -1223,6 +1439,8 @@ export class HarborMapLayer {
         if (!isStack && tilted) drawRoofDetails(ctx, camera, this.region, p, h, palette.night);
       }
     }
+
+    if (part !== "ground" && this.yardMasts.length > 0 && camera.zoom > 0.1) this.drawYardMastHeads(ctx, camera, palette, hs);
 
     ctx.restore();
 
