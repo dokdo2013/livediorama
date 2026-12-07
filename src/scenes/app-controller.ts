@@ -3020,7 +3020,10 @@ export class LiveDioramaApp {
             urban.drawStatic(bakeCtx, bakeCamera, palette, cast, "roofs")
           );
         }
-        urban.drawOverhead(this.ctx, this.camera, palette);
+        urban.drawOverhead(this.ctx, this.camera, palette, hudObstacleRects(
+          [this.hudTopLeft, this.hudTopRight, this.hudBottomCenter, this.hudBottomRight],
+          this.camera.viewportW, this.camera.viewportH
+        ), staticKey);
         traffic?.draw(this.ctx, this.camera, palette, this.trafficClockSec, "deck", this.currentDemand());
         if (levels && pulled) {
           const counts = new Map<string, number>();
