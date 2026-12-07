@@ -99,3 +99,77 @@ overlay ends in the south-east.
 - 전체 after: 5.5 ([기존 PR 검수 요약 원장](https://github.com/dokdo2013/livediorama/blob/ecfdf0e984feac826b316287ebc505f9704d428a/docs/fidelity/ledger.md)). 기존 부분점수나 과거 점수를 새 전체 점수로 바꾸지 않았습니다.
 - 시도/막힘: OSM 육지/수면 [PR #22](https://github.com/dokdo2013/livediorama/pull/22), 선박 충돌 [PR #36](https://github.com/dokdo2013/livediorama/pull/36), 야드 [PR #39](https://github.com/dokdo2013/livediorama/pull/39), 위성 크레인/Blender 스톤커터스교·스타페리 [PR #68](https://github.com/dokdo2013/livediorama/pull/68), 이름표 높이 [PR #74](https://github.com/dokdo2013/livediorama/pull/74). 막힘: [Not done](hong-kong-port.md#not-done-here)의 지형·IFC/ICC·건물 상한·선박/컨테이너 겹침 사례가 이 작업 밖, 후속 전체 재검수 없음.
 - 결함/판정: 후속 씬 전체 결함 없음 검수는 없음. 7 미달.
+
+## Victoria Harbour skyline and Victoria Peak relief (2026-12-07, PR #104)
+
+The 2026-12-07 operational review scored this scene 5.0 and named its largest gap: "빅토리아 하버
+스카이라인이 없다". Both causes were in the importer, not in the renderer.
+
+- **Heights were dropped.** `scripts/fetch_maritime_scene.py` wrote buildings as
+  `{"pts","closed","kind","name"}` only, so all 280 mapped buildings of this scene had neither
+  `height` nor `building:levels` and `estimateBuildingHeight` fell back to the type defaults
+  (office 34-80 m). The building record now carries `height` (2-700 m), `building:levels` and
+  `building:levels:aboveground`, parsed with the same rules as `scripts/osm_urban_geometry.py`
+  (`extract_building_height`).
+- **The 280 cap cut the towers.** The cap was a fixed 280 largest footprints; by footprint span the
+  skyline towers ranked 500 (ICC), 827 (Two IFC), 858 (Bank of China Tower), 948 (Central Plaza) and
+  1134 (The Center), so none of them was in the scene. The count is now a scene budget:
+  `BUILDING_MIN_COUNT` 280 at the floor, up to `BUILDING_MAX_COUNT` 1500 from the clip-box area and
+  the mapped density (`building_count_budget`), and surveyed tall buildings (height >= 40 m or levels
+  >= 12) are kept before the footprint size cut. Hong Kong keeps 871 of 2561 mapped buildings
+  (budget 871).
+- **Result in `public/scenes/hong-kong-port/data/map-osm.json`:** 871 buildings (was 280), 175 with
+  an OSM height (was 0), 817 with levels (was 0), tallest 484.0 m, 89 buildings >= 100 m, 24 >= 200 m.
+  No other scene's `map-osm.json` was regenerated.
+- **Surveyed heights:** the OSM tags are used as they are. Only Bank of China Tower
+  ([way 25604760](https://www.openstreetmap.org/way/25604760)) has no height tag, so its published
+  367 m ([en.wikipedia](https://en.wikipedia.org/wiki/Bank_of_China_Tower_(Hong_Kong), top 367.4 m,
+  roof 305 m) is applied by way id in `MARITIME_CONFIGS["hong-kong-port"]["buildingHeights"]`.
+  Towers used: [ICC way 25590249](https://www.openstreetmap.org/way/25590249) 484 m / 118 F,
+  [Two IFC way 25589595](https://www.openstreetmap.org/way/25589595) 415.8 m / 90 F,
+  [The Center way 148228888](https://www.openstreetmap.org/way/148228888) 346 m / 73 F,
+  [Central Plaza way 27087018](https://www.openstreetmap.org/way/27087018) 309 m / 78 F.
+  Published tops for cross-check: ICC 484 m, Two IFC 412 m, Central Plaza 374 m, The Center 346 m
+  (en.wikipedia); where OSM's height is lower than the published top the OSM value stays (the roof
+  versus the spire differs by design, 309 vs 374 m at Central Plaza).
+- **Height ceiling:** `estimateBuildingHeight` capped a surveyed height at 420 m, which would have
+  flattened the 484 m ICC. The cap is now 560 m (`MAX_SURVEYED_H`); the estimate path for a building
+  with no survey tag is unchanged.
+- **Labels:** ICC, Two IFC, Bank of China Tower and Central Plaza are scene landmarks
+  (`hk-icc`, `hk-ifc2`, `hk-boc`, `hk-centralplaza`) anchored on the centroid of their OSM footprint,
+  so the skyline can be read. The Center stays unlabelled.
+- **Terrain:** the scene had no `terrainUrl`. `scripts/bake_terrain.py` baked Copernicus GLO-30 DEM
+  tile N22E114 and ESA WorldCover 10 m 2021 v200 tile N21E114 (CC BY 4.0) into
+  `public/scenes/hong-kong-port/data/terrain.webp` (278 KB, 1096x997, 10 m/px, max ground 505 m,
+  relief share 0.307). Victoria Peak and the Kowloon ridge are in it; the other scenes' terrain
+  files were not touched.
+- **Green cover:** the first bake painted the 10 m tree-cover class at full alpha, which read as a
+  green camouflage pattern over Kowloon and Central (street trees). Green now fades with the relief
+  mask (`cover_a = 0.24 + 0.55 * relief`), so hills stay green and the flat city keeps its own tone.
+- **Tunnels:** the regenerated map started emitting Hong Kong's harbour crossings into the `tunnels`
+  layer, and the existing test requires no tunnel drawn on the water (PR #22). Tunnels that touch
+  water are now dropped from the layer, and `dropTunnels` removes this scene's set entirely.
+
+### Skyline review (PR #104 preview vs production, headless Chrome, 1600x1000)
+
+Six images at `--virtual-time-budget=24000`: production `diorama24.live` before the change
+(`?wx=CLR&lang=en&scene=hong-kong-port&theme=day|night`, plus `&at=114.1585,22.2868,0.6`) and the
+`pr-104.livediorama.pages.dev` preview after it, read by an independent image-reading reviewer
+(`claude -p` read-only, no files written).
+
+- **Before 3.5 / 10, after 6.6 / 10.** Skyline: before none, after a continuous tower band along the
+  north shore of Hong Kong Island and dense Kowloon, with a single dominant tower on the West
+  Kowloon waterfront next to the "JOHNSON 1" ship label (measured about 2x its neighbours in
+  `pr-day`). Night: lit-window towers and red aviation lights make a convincing skyline.
+- **Terrain:** before flat, after the Island's spine and the Kowloon hills shading green; at night
+  relief is barely visible and the near-overhead camera shows relief only as shading.
+- **Defects the same review found after the change:** the close view's terrain texture is low
+  resolution and smeared next to sharp buildings; a dark smudge on the hillside about
+  (440-510, 790-890); semi-transparent grey arcs over roads about (1160-1300, 695-745) and
+  (590-650, 497-515); green land-cover blotches over Kowloon (fixed by the `cover_a` change above,
+  so not re-checked in this image set); no single ICC peak is identifiable in the default view; all
+  towers are the same beige extrusion, so BOC, Central Plaza and The Center do not read as
+  themselves.
+- Limits: one reviewer, one browser and one time of day per theme, no night-to-night comparison, and
+  the terrain smearing is a consequence of the 10 m/pixel overlay at zoom 0.6. The 6.6 is below the
+  7 the ledger requires, so the scene stays `in-progress`.
