@@ -156,6 +156,11 @@ describe("vessel berths on the drawn shoreline", () => {
     ["rotterdam-port", ""],
     ["rotterdam-port", "-2"],
     ["hamburg-port", ""],
+    ["busan-north-port", "-3"],
+    ["port-of-los-angeles", "-3"],
+    ["panama-canal", "-3"],
+    ["rotterdam-port", "-3"],
+    ["hamburg-port", "-3"],
   ] as const;
   for (const [id, snap] of LIVE) {
     it(`${id}${snap}: recorded live AIS, every hull clear of land and of each other`, () => {
