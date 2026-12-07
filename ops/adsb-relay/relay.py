@@ -7,12 +7,27 @@ OpenSky api + auth hosts time out). This tiny relay runs on an always-on home ho
 the feeds accept, and is published through a dedicated Cloudflare Tunnel (unix socket origin, no
 TCP port is opened locally).
 
+Serving model (2026-12-07 rework):
+  * Requests never wait on upstream. A background poller refreshes every scene that was requested in
+    the last WATCH_SEC seconds, oldest first, one upstream call at a time with >= MIN_SPACING
+    between calls (adsb.fi asks for <= 1 req/s). A request is answered from that cache at once.
+    Before, every request queued behind one lock, so 8 airports polled together made the last ones
+    wait > 8 s and the Worker aborted them (incheon/frankfurt came back empty).
+  * A cold scene (first request) waits up to COLD_WAIT_SEC for the poller, which serves cold scenes
+    first.
+  * Sources: adsb.fi first; adsb.lol when adsb.fi fails or is backing off after a 429/5xx, and to
+    cross-check an empty adsb.fi answer at most once per LOL_EMPTY_RECHECK_SEC per scene. adsb.lol
+    calls from this IP are capped at LOL_DAILY_CAP per UTC day.
+  * Every response carries `errors` (per source), `ageSec` and `source`, so the Worker can report why
+    a scene is empty.
+
 Hardening:
-  * Only the 8 aviation scenes below are served (fixed lat/lon/radius, no caller-supplied coords).
-  * Every request must carry X-Relay-Ts (unix seconds, +-120 s) and
-    X-Relay-Sig = hex(HMAC-SHA256(secret, f"{ts}\\n{scene}")).
-  * Upstream calls are serialised through one lock with >= 1.1 s spacing (adsb.fi asks for <= 1 req/s)
-    and each scene is cached for 10 s, so the worst case is 8 upstream calls per 10 s.
+  * Signed requests only: X-Relay-Ts (unix seconds, +-120 s) and X-Relay-Sig.
+      v1 (fixed scene table):  HMAC-SHA256(secret, f"{ts}\\n{scene}")
+      v2 (coords signed):      HMAC-SHA256(secret, f"{ts}\\n{scene}\\n{lat}\\n{lon}\\n{dist}") with the
+                               exact lat/lon/dist query strings; radius <= MAX_DIST nm, at most
+                               MAX_SCENES distinct scenes. New airport scenes then need no relay change.
+  * Upstream load is bounded by the poller: <= 1 call per MIN_SPACING seconds in total.
 
 Run: RELAY_SOCKET=/path/relay.sock RELAY_SECRET_FILE=/path/secret python3 -I relay.py
 """
@@ -20,6 +35,7 @@ import hashlib
 import hmac
 import json
 import os
+import re
 import socketserver
 import sys
 import threading
@@ -41,18 +57,31 @@ SCENES = {
     "frankfurt-airport": (50.038, 8.560, 24),
     "new-york-jfk": (40.642, -73.781, 24),
 }
-CACHE_TTL = 10.0
+SCENE_RE = re.compile(r"^[a-z0-9][a-z0-9-]{0,47}$")
+MAX_DIST = 40
+MAX_SCENES = 32
+
+REFRESH_SEC = 10.0  # target age of a watched scene
+WATCH_SEC = 600.0  # a scene stays polled this long after its last request
+MAX_SERVE_AGE = 90.0  # older cache is reported as a failure instead of served
+COLD_WAIT_SEC = 6.0
 MIN_SPACING = 1.1
+FETCH_TIMEOUT = 6
+FI_BACKOFF_SEC = 30.0
+LOL_DAILY_CAP = 400
+LOL_EMPTY_RECHECK_SEC = 120.0
 SKEW = 120
-UA = "LiveDiorama-relay/1.0 (+https://diorama24.live)"
+UA = "LiveDiorama-relay/1.1 (+https://diorama24.live)"
 
 SOCKET_PATH = os.environ.get("RELAY_SOCKET", "")
 SECRET_FILE = os.environ.get("RELAY_SECRET_FILE", "")
 
-_lock = threading.Lock()
-_last_upstream = 0.0
-_cache = {}  # scene -> (expires_at, payload_bytes)
-_stats = {"upstream": 0, "hits": 0, "denied": 0, "errors": 0, "started": int(time.time())}
+_cv = threading.Condition()
+# scene -> {"coords": (lat, lon, dist), "last_req": mono, "fetched": mono|0, "body": dict|None,
+#           "errors": dict, "lol_checked": mono}
+_scenes = {}
+_state = {"fi_backoff_until": 0.0, "lol_day": "", "lol_count": 0, "last_upstream": 0.0}
+_stats = {"upstream": 0, "served": 0, "cold": 0, "denied": 0, "stale": 0, "started": int(time.time())}
 
 
 def load_secret():
@@ -63,7 +92,7 @@ def load_secret():
     return s
 
 
-SECRET = load_secret()
+SECRET = load_secret() if __name__ == "__main__" or SECRET_FILE else b""
 
 
 def fetch_json(url, timeout):
@@ -72,69 +101,206 @@ def fetch_json(url, timeout):
         return json.loads(res.read())
 
 
-def upstream(scene):
-    """Called with _lock held. Returns (source, aircraft_list, errors)."""
-    global _last_upstream
-    lat, lon, dist = SCENES[scene]
-    candidates = [
-        ("adsb.fi", f"https://opendata.adsb.fi/api/v2/lat/{lat:.4f}/lon/{lon:.4f}/dist/{dist}"),
-        ("adsb.lol", f"https://api.adsb.lol/v2/point/{lat:.4f}/{lon:.4f}/{dist}"),
-    ]
-    errors = {}
-    for tag, url in candidates:
-        wait = _last_upstream + MIN_SPACING - time.monotonic()
-        if wait > 0:
-            time.sleep(wait)
-        _last_upstream = time.monotonic()
-        _stats["upstream"] += 1
-        try:
-            data = fetch_json(url, 6)
-            ac = data.get("aircraft") if isinstance(data.get("aircraft"), list) else data.get("ac")
-            if isinstance(ac, list):
-                return tag, ac, errors
-            errors[tag] = "bad_shape"
-        except urllib.error.HTTPError as e:
-            errors[tag] = f"http_{e.code}"
-        except Exception as e:  # noqa: BLE001
-            errors[tag] = type(e).__name__[:40]
-    return None, [], errors
+def aircraft_of(data):
+    if not isinstance(data, dict):
+        return None
+    ac = data.get("aircraft") if isinstance(data.get("aircraft"), list) else data.get("ac")
+    return ac if isinstance(ac, list) else None
 
 
-def get_scene(scene):
+def err_tag(exc):
+    if isinstance(exc, urllib.error.HTTPError):
+        return "http_%d" % exc.code
+    if isinstance(exc, urllib.error.URLError) and isinstance(getattr(exc, "reason", None), Exception):
+        return type(exc.reason).__name__[:40]
+    return type(exc).__name__[:40]
+
+
+def utc_day():
+    return time.strftime("%Y-%m-%d", time.gmtime())
+
+
+def lol_allowed():
+    day = utc_day()
+    if _state["lol_day"] != day:
+        _state["lol_day"] = day
+        _state["lol_count"] = 0
+    return _state["lol_count"] < LOL_DAILY_CAP
+
+
+def call_upstream(tag, url):
+    """Spaced upstream call (only the poller thread calls this). Returns (list|None, error|None)."""
+    wait = _state["last_upstream"] + MIN_SPACING - time.monotonic()
+    if wait > 0:
+        time.sleep(wait)
+    _state["last_upstream"] = time.monotonic()
+    _stats["upstream"] += 1
+    if tag == "adsb.lol":
+        _state["lol_count"] += 1
+    try:
+        ac = aircraft_of(fetch_json(url, FETCH_TIMEOUT))
+        if ac is None:
+            return None, "bad_shape"
+        return ac, None
+    except Exception as e:  # noqa: BLE001
+        return None, err_tag(e)
+
+
+def refresh(scene, entry):
+    lat, lon, dist = entry["coords"]
+    urls = {
+        "adsb.fi": "https://opendata.adsb.fi/api/v2/lat/%.4f/lon/%.4f/dist/%d" % (lat, lon, dist),
+        "adsb.lol": "https://api.adsb.lol/v2/point/%.4f/%.4f/%d" % (lat, lon, dist),
+    }
     now = time.monotonic()
-    hit = _cache.get(scene)
-    if hit and hit[0] > now:
-        _stats["hits"] += 1
-        return 200, hit[1]
-    with _lock:
-        now = time.monotonic()
-        hit = _cache.get(scene)
-        if hit and hit[0] > now:
-            _stats["hits"] += 1
-            return 200, hit[1]
-        source, ac, errors = upstream(scene)
-        body = json.dumps(
-            {"source": source, "fetchedAt": int(time.time()), "errors": errors, "ac": ac},
-            separators=(",", ":"),
-        ).encode()
-        if source is None:
-            _stats["errors"] += 1
-            # cache failures briefly so a dead upstream is not hammered
-            _cache[scene] = (time.monotonic() + 5, body)
-            return 502, body
-        _cache[scene] = (time.monotonic() + CACHE_TTL, body)
-        return 200, body
+    errors = {}
+    source, ac = None, None
+    fi_off = _state["fi_backoff_until"] > now
+    if fi_off:
+        errors["adsb.fi"] = "backoff"
+    if not fi_off:
+        ac, err = call_upstream("adsb.fi", urls["adsb.fi"])
+        if err:
+            errors["adsb.fi"] = err
+            if err == "http_429" or err.startswith("http_5"):
+                _state["fi_backoff_until"] = time.monotonic() + FI_BACKOFF_SEC
+        else:
+            source = "adsb.fi"
+    need_lol = ac is None or (
+        len(ac) == 0 and time.monotonic() - entry.get("lol_checked", 0.0) >= LOL_EMPTY_RECHECK_SEC
+    )
+    if need_lol:
+        if not lol_allowed():
+            errors["adsb.lol"] = "daily_cap"
+        else:
+            entry["lol_checked"] = time.monotonic()
+            ac2, err2 = call_upstream("adsb.lol", urls["adsb.lol"])
+            if err2:
+                errors["adsb.lol"] = err2
+            elif ac is None or len(ac2) > len(ac):
+                source, ac = "adsb.lol", ac2
+    with _cv:
+        entry["errors"] = errors
+        if source is not None:
+            entry["fetched"] = time.monotonic()
+            entry["body"] = {"source": source, "fetchedAt": int(time.time()), "ac": ac}
+        entry["attempted"] = time.monotonic()
+        _cv.notify_all()
 
 
-def valid_sig(ts, scene, sig):
+def pick_next(now):
+    """Called with _cv held: the watched scene most in need of a refresh, or None."""
+    best, best_key = None, None
+    for scene, e in _scenes.items():
+        if now - e["last_req"] > WATCH_SEC:
+            continue
+        if now - e.get("attempted", 0.0) < REFRESH_SEC:
+            continue
+        key = (e["body"] is not None, e.get("attempted", 0.0))
+        if best_key is None or key < best_key:
+            best, best_key = scene, key
+    return best
+
+
+def poller():
+    while True:
+        with _cv:
+            scene = pick_next(time.monotonic())
+            if scene is None:
+                _cv.wait(0.5)
+                continue
+            entry = _scenes[scene]
+        try:
+            refresh(scene, entry)
+        except Exception as e:  # noqa: BLE001
+            sys.stderr.write("%s poller error %s %s\n" % (time.strftime("%Y-%m-%dT%H:%M:%S"), scene, err_tag(e)))
+            with _cv:
+                entry["attempted"] = time.monotonic()
+
+
+def get_scene(scene, coords):
+    """Returns (status, payload_dict)."""
+    now = time.monotonic()
+    with _cv:
+        e = _scenes.get(scene)
+        if e is None:
+            if len(_scenes) >= MAX_SCENES:
+                # drop the scene requested longest ago
+                oldest = min(_scenes, key=lambda k: _scenes[k]["last_req"])
+                del _scenes[oldest]
+            e = {"coords": coords, "last_req": now, "fetched": 0.0, "body": None, "errors": {}}
+            _scenes[scene] = e
+            _cv.notify_all()
+        e["coords"] = coords
+        e["last_req"] = now
+        if e["body"] is None:
+            _stats["cold"] += 1
+            deadline = now + COLD_WAIT_SEC
+            while e["body"] is None and not e["errors"] and time.monotonic() < deadline:
+                _cv.wait(deadline - time.monotonic())
+        age = time.monotonic() - e["fetched"] if e["body"] is not None else None
+        errors = dict(e["errors"])
+        if age is None:
+            return (503 if not errors else 502), {"error": "no_data", "errors": errors}
+        if age > MAX_SERVE_AGE:
+            _stats["stale"] += 1
+            return 502, {"error": "stale", "ageSec": int(age), "errors": errors}
+        _stats["served"] += 1
+        payload = dict(e["body"])
+        payload["ageSec"] = round(age, 1)
+        payload["errors"] = errors
+        return 200, payload
+
+
+def sig_v1(ts, scene):
+    return hmac.new(SECRET, ("%s\n%s" % (ts, scene)).encode(), hashlib.sha256).hexdigest()
+
+
+def sig_v2(ts, scene, lat, lon, dist):
+    msg = "%s\n%s\n%s\n%s\n%s" % (ts, scene, lat, lon, dist)
+    return hmac.new(SECRET, msg.encode(), hashlib.sha256).hexdigest()
+
+
+def fresh_ts(ts):
     try:
         t = int(ts)
     except (TypeError, ValueError):
-        return False
-    if abs(time.time() - t) > SKEW:
-        return False
-    want = hmac.new(SECRET, f"{t}\n{scene}".encode(), hashlib.sha256).hexdigest()
-    return hmac.compare_digest(want, str(sig or ""))
+        return None
+    return t if abs(time.time() - t) <= SKEW else None
+
+
+def parse_coords(lat_s, lon_s, dist_s):
+    """Pure: validated (lat, lon, dist) from query strings or None."""
+    try:
+        lat, lon, dist = float(lat_s), float(lon_s), int(dist_s)
+    except (TypeError, ValueError):
+        return None
+    if not (-90 <= lat <= 90 and -180 <= lon <= 180 and 1 <= dist <= MAX_DIST):
+        return None
+    return (lat, lon, dist)
+
+
+def authorize(scene, q, headers):
+    """Returns (coords, None) or (None, (status, error))."""
+    if not SCENE_RE.match(scene or ""):
+        return None, (400, "invalid_scene")
+    t = fresh_ts(headers.get("X-Relay-Ts"))
+    sig = str(headers.get("X-Relay-Sig") or "")
+    if t is None:
+        return None, (403, "forbidden")
+    if "lat" in q:
+        lat_s, lon_s, dist_s = (q.get("lat") or [""])[0], (q.get("lon") or [""])[0], (q.get("dist") or [""])[0]
+        coords = parse_coords(lat_s, lon_s, dist_s)
+        if coords is None:
+            return None, (400, "invalid_coords")
+        if not hmac.compare_digest(sig_v2(t, scene, lat_s, lon_s, dist_s), sig):
+            return None, (403, "forbidden")
+        return coords, None
+    if scene not in SCENES:
+        return None, (400, "invalid_scene")
+    if not hmac.compare_digest(sig_v1(t, scene), sig):
+        return None, (403, "forbidden")
+    return SCENES[scene], None
 
 
 class Handler(BaseHTTPRequestHandler):
@@ -147,7 +313,15 @@ class Handler(BaseHTTPRequestHandler):
     def log_message(self, fmt, *args):
         sys.stderr.write("%s %s\n" % (time.strftime("%Y-%m-%dT%H:%M:%S"), fmt % args))
 
+    def handle(self):
+        try:
+            super().handle()
+        except (BrokenPipeError, ConnectionResetError):
+            pass
+
     def send(self, code, body, ctype="application/json"):
+        if isinstance(body, dict):
+            body = json.dumps(body, separators=(",", ":")).encode()
         self.send_response(code)
         self.send_header("Content-Type", ctype)
         self.send_header("Content-Length", str(len(body)))
@@ -159,17 +333,22 @@ class Handler(BaseHTTPRequestHandler):
         u = urlparse(self.path)
         if u.path == "/healthz":
             return self.send(200, b"ok", "text/plain")
+        if u.path == "/statz":
+            with _cv:
+                now = time.monotonic()
+                watched = sum(1 for e in _scenes.values() if now - e["last_req"] <= WATCH_SEC)
+                body = dict(_stats, scenes=len(_scenes), watched=watched, lolToday=_state["lol_count"])
+            return self.send(200, body)
         if u.path != "/v1/adsb":
-            return self.send(404, b'{"error":"not_found"}')
-        scene = (parse_qs(u.query).get("scene") or [""])[0]
-        if scene not in SCENES:
+            return self.send(404, {"error": "not_found"})
+        q = parse_qs(u.query)
+        scene = (q.get("scene") or [""])[0]
+        coords, denied = authorize(scene, q, self.headers)
+        if denied:
             _stats["denied"] += 1
-            return self.send(400, b'{"error":"invalid_scene"}')
-        if not valid_sig(self.headers.get("X-Relay-Ts"), scene, self.headers.get("X-Relay-Sig")):
-            _stats["denied"] += 1
-            return self.send(403, b'{"error":"forbidden"}')
-        code, body = get_scene(scene)
-        self.send(code, body)
+            return self.send(denied[0], {"error": denied[1]})
+        code, payload = get_scene(scene, coords)
+        self.send(code, payload)
 
 
 class UnixHTTPServer(socketserver.ThreadingMixIn, socketserver.UnixStreamServer):
@@ -191,8 +370,9 @@ class UnixHTTPServer(socketserver.ThreadingMixIn, socketserver.UnixStreamServer)
 def main():
     if not SOCKET_PATH:
         raise SystemExit("RELAY_SOCKET is required")
+    threading.Thread(target=poller, name="poller", daemon=True).start()
     with UnixHTTPServer(SOCKET_PATH, Handler) as srv:
-        sys.stderr.write(f"ld-relay listening on unix:{SOCKET_PATH}\n")
+        sys.stderr.write("ld-relay 1.1 listening on unix:%s\n" % SOCKET_PATH)
         srv.serve_forever()
 
 
