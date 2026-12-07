@@ -368,6 +368,16 @@ def build_hotel():
         bottom = [(-12.6, y0, HOTEL_EAVES - 0.4), (-12.6, y1, HOTEL_EAVES - 0.4)]
         ridge = [(-12.6, y, HOTEL_RIDGE + 6.2)]
         m.loft('brick', [[bottom[0], bottom[1], ridge[0]]], cap_start=False, cap_end=True, smooth=False)
+        # A cross-ridge running back into the roof from each apex. Without it the triangle read as a
+        # pennant lying on the roof slope rather than a gable with a roof behind it (same review).
+        apex = ridge[0]
+        back = [(apex[0] + 5.4, y, HOTEL_RIDGE + 1.8)]
+        m.loft('slate', [[apex, back[0], (apex[0], apex[1], HOTEL_RIDGE + 1.8)]],
+               cap_start=False, cap_end=True, smooth=False)
+        # Stone coping along the two slopes: the real front has an Ancaster stone edge on every gable.
+        for sx in (y0, y1):
+            m.loft('stone', [[(-12.7, sx, HOTEL_EAVES - 0.4), (-12.7, y, HOTEL_RIDGE + 6.2)]],
+                   cap_start=False, cap_end=False, smooth=False, close=False)
     return m
 
 
