@@ -658,7 +658,9 @@ export class AirportMapLayer {
     // Build realistic docked turnaround aircraft spaced cleanly across terminal gates
     this.parkedStands = this.buildParkedStands();
     this.groundOccupied = this.parkedStands.flatMap((s) => standFootprints(s));
-    this.groundObstacles = this.buildings.map((b) => b.pts);
+    // Live ground targets are hidden where their airframe would stand on a control tower or its
+    // podium/anchors too (Haneda review: an ADS-B target drawn across the tower podium).
+    this.groundObstacles = [...this.buildings.map((b) => b.pts), ...this.towerFootprints()];
     this.standSlabs = this.stands.map((st) => planStandSlab(st, this.taxiways));
     this.standPaint = this.stands.map((stand) =>
       planApronPaint(stand, this.taxiways, this.aprons, this.buildings.map((b) => b.pts)));

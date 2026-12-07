@@ -124,7 +124,7 @@ describe("DXB / LHR / HND control towers on their OSM sites", () => {
         // Nearest end is the first designator's threshold (e.g. 12L is the north-west end of 12L/30R).
         const heading = (parseInt(ref, 10) * 10 * Math.PI) / 180;
         const thr = (b[0] - a[0]) * Math.sin(heading) - (b[1] - a[1]) * Math.cos(heading) > 0 ? a : b;
-        expect(Math.hypot(p[0] - thr[0], p[1] - thr[1]), id).toBeLessThan(500);
+        expect(Math.hypot(p[0] - thr[0], p[1] - thr[1]), id).toBeLessThan(1150);
       }
     });
 

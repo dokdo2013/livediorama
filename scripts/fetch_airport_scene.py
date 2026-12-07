@@ -134,15 +134,16 @@ AIRPORT_CONFIGS = {
         "airportLonRange": (-0.494, -0.422),
         "airportLatRange": (51.456, 51.484),
         # Terminal labels: pole of inaccessibility of each OSM terminal outline (>= 73 m inside every
-        # wall). Runway labels: on the stitched centre line, 450 m in from the first designator's threshold.
+        # wall). Runway labels: on the stitched centre line, 1,100 m in from the first designator's threshold
+        # (past the touchdown-zone bars).
         "landmarks": [
             {"id": "lhr-t5", "lat": 51.472593, "lon": -0.487983, "en": "Terminal 5 (BA Hub)", "ko": "제5터미널 (영국항공)", "kind": "terminal"},
             {"id": "lhr-t2", "lat": 51.46975, "lon": -0.449167, "en": "Terminal 2 (Queen's)", "ko": "제2터미널 (퀸즈)", "kind": "terminal"},
             {"id": "lhr-t3", "lat": 51.471676, "lon": -0.459373, "en": "Terminal 3", "ko": "제3터미널", "kind": "terminal"},
             {"id": "lhr-t4", "lat": 51.459744, "lon": -0.44735, "en": "Terminal 4", "ko": "제4터미널", "kind": "terminal"},
             {"id": "lhr-tower", "lat": 51.4717604, "lon": -0.4655094, "en": "Heathrow Control Tower (87m)", "ko": "히드로 관제탑 (87m)", "kind": "station"},
-            {"id": "lhr-rwy-n", "lat": 51.4775031, "lon": -0.4829407, "en": "Runway 09L / 27R", "ko": "북측 활주로 09L·27R", "kind": "runway"},
-            {"id": "lhr-rwy-s", "lat": 51.4647922, "lon": -0.4802507, "en": "Runway 09R / 27L", "ko": "남측 활주로 09R·27L", "kind": "runway"},
+            {"id": "lhr-rwy-n", "lat": 51.4775365, "lon": -0.4735673, "en": "Runway 09L / 27R", "ko": "북측 활주로 09L·27R", "kind": "runway"},
+            {"id": "lhr-rwy-s", "lat": 51.4648242, "lon": -0.4708773, "en": "Runway 09R / 27L", "ko": "남측 활주로 09R·27L", "kind": "runway"},
         ],
         # Westerly operations (27R arrivals, 27L departures) — classic 90-second London approach cadence
         "ops": [
@@ -174,15 +175,16 @@ AIRPORT_CONFIGS = {
         "airportLonRange": (55.336, 55.398),
         "airportLatRange": (25.236, 25.272),
         # Terminal labels: pole of inaccessibility of each OSM terminal/concourse outline (>= 47 m inside
-        # every wall). Runway labels: on the stitched centre line, 450 m in from the first designator's threshold.
+        # every wall). Runway labels: on the stitched centre line, 1,100 m in from the first designator's threshold
+        # (past the touchdown-zone bars).
         "landmarks": [
             {"id": "dxb-t3", "lat": 25.24824, "lon": 55.361963, "en": "Terminal 3 & Concourse B (Emirates)", "ko": "제3터미널 · 콘코스 B (에미레이트)", "kind": "terminal"},
             {"id": "dxb-ca", "lat": 25.242068, "lon": 55.374273, "en": "Concourse A (Emirates)", "ko": "콘코스 A (에미레이트)", "kind": "concourse"},
             {"id": "dxb-t1", "lat": 25.250166, "lon": 55.351357, "en": "Terminal 1 & Concourse D", "ko": "제1터미널 · 콘코스 D", "kind": "terminal"},
             {"id": "dxb-t2", "lat": 25.267477, "lon": 55.354576, "en": "Terminal 2 (flydubai)", "ko": "제2터미널 (플라이두바이)", "kind": "terminal"},
             {"id": "dxb-tower", "lat": 25.2507036, "lon": 55.3576175, "en": "DXB Control Tower (87m)", "ko": "두바이 관제탑 (87m)", "kind": "station"},
-            {"id": "dxb-rwy-n", "lat": 25.264603, "lon": 55.3504372, "en": "Runway 12L / 30R", "ko": "북측 활주로 12L·30R", "kind": "runway"},
-            {"id": "dxb-rwy-s", "lat": 25.2540828, "lon": 55.3621071, "en": "Runway 12R / 30L", "ko": "남측 활주로 12R·30L", "kind": "runway"},
+            {"id": "dxb-rwy-n", "lat": 25.2615451, "lon": 55.355951, "en": "Runway 12L / 30R", "ko": "북측 활주로 12L·30R", "kind": "runway"},
+            {"id": "dxb-rwy-s", "lat": 25.2510246, "lon": 55.3676207, "en": "Runway 12R / 30L", "ko": "남측 활주로 12R·30L", "kind": "runway"},
         ],
         # Classic Runway 30R arrivals + 30L A380 departures
         "ops": [
@@ -215,16 +217,17 @@ AIRPORT_CONFIGS = {
         "airportLonRange": (139.748, 139.814),
         "airportLatRange": (35.520, 35.574),
         # Terminal labels: pole of inaccessibility of each OSM terminal outline (>= 48 m inside every
-        # wall). Runway labels: on the stitched centre line, 450 m in from the first designator's threshold.
+        # wall). Runway labels: on the stitched centre line, 1,100 m in from the first designator's threshold
+        # (past the touchdown-zone bars).
         "landmarks": [
             {"id": "hnd-t1", "lat": 35.548721, "lon": 139.783855, "en": "Terminal 1 (JAL)", "ko": "제1터미널 (JAL)", "kind": "terminal"},
             {"id": "hnd-t2", "lat": 35.548269, "lon": 139.79064, "en": "Terminal 2 (ANA)", "ko": "제2터미널 (ANA)", "kind": "terminal"},
             {"id": "hnd-t3", "lat": 35.544969, "lon": 139.76902, "en": "Terminal 3 (International)", "ko": "제3터미널 (국제선)", "kind": "terminal"},
             {"id": "hnd-tower", "lat": 35.5517247, "lon": 139.783969, "en": "Haneda Control Tower (115.7m)", "ko": "하네다 관제탑 (115.7m)", "kind": "station"},
-            {"id": "hnd-rwy-a", "lat": 35.5568111, "lon": 139.7713259, "en": "Runway A (16R / 34L)", "ko": "A활주로 (16R·34L)", "kind": "runway"},
-            {"id": "hnd-rwy-b", "lat": 35.5523287, "lon": 139.7641183, "en": "Runway B (04 / 22)", "ko": "B활주로 (04·22)", "kind": "runway"},
-            {"id": "hnd-rwy-c", "lat": 35.5623514, "lon": 139.7890564, "en": "Runway C (16L / 34R)", "ko": "C활주로 (16L·34R)", "kind": "runway"},
-            {"id": "hnd-rwy-d", "lat": 35.5269948, "lon": 139.8068341, "en": "Offshore Runway D (05 / 23)", "ko": "해상 D활주로 (05·23)", "kind": "runway"},
+            {"id": "hnd-rwy-a", "lat": 35.5517283, "lon": 139.774931, "en": "Runway A (16R / 34L)", "ko": "A활주로 (16R·34L)", "kind": "runway"},
+            {"id": "hnd-rwy-b", "lat": 35.5571368, "lon": 139.7682471, "en": "Runway B (04 / 22)", "ko": "B활주로 (04·22)", "kind": "runway"},
+            {"id": "hnd-rwy-c", "lat": 35.5572689, "lon": 139.7926623, "en": "Runway C (16L / 34R)", "ko": "C활주로 (16L·34R)", "kind": "runway"},
+            {"id": "hnd-rwy-d", "lat": 35.5313205, "lon": 139.8116934, "en": "Offshore Runway D (05 / 23)", "ko": "해상 D활주로 (05·23)", "kind": "runway"},
         ],
         "ops": [
             {"refMatch": "34R", "dir": "n", "mode": "arrival", "flights": [

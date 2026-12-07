@@ -90,7 +90,7 @@ def build_lhr_tower():
         ('anchor', '#b9b6ae', 'solid'), ('plant', '#8a8f94', 'dark'), ('port', '#2a2e33', 'dark'),
         ('edge', '#3a4046', 'dark')])
     south = _bearing(180.0)
-    tri = lambda k: (lambda t: k * (17.6 + 2.2 * math.cos(3 * (t - south))))
+    tri = lambda k: (lambda t: k * (17.6 + 3.4 * math.cos(3 * (t - south))))
     n = 24
     # Podium (OSM building way 1392144236): rounded triangle pointing south, ~16 m. Dark open
     # ground floor on columns, two teal glass floors with thin white edge slabs, a top floor set
@@ -305,7 +305,7 @@ def build_hnd_tower():
 # a gold logo near the top since ~2022 (Flickr 2022, Commons 2024); earlier photos show silver.
 # Satellite (0.135 m/px): roof 12.8 +/- 1.5 m, head shadow ~15 m, ribs bowing north and south.
 DXB_H = 87.0
-DXB_RIBS = (0.0, 90.0, 180.0, 270.0)
+DXB_RIBS = (30.0, 120.0, 210.0, 300.0)   # square to the concourse axis (120/300) like the connector
 
 
 def _rib_r(z):
@@ -330,12 +330,14 @@ def build_dxb_tower():
     # Connector block the tower stands on (light roof, blue-green glazing, white trim), square to
     # the ribs, with glazed walkway bridges butting its west and east faces toward Concourse C
     # and Concourse B.
-    blk = [(-15.0, -13.5), (15.0, -13.5), (15.0, 13.5), (-15.0, 13.5)]
+    ax_u, ax_v, ax_p, ax_q = _oriented(120.0)
+    rot = lambda u, v: (ax_u * u + ax_p * v, ax_v * u + ax_q * v)
+    blk = [rot(u, v) for u, v in ((-15.0, -13.5), (15.0, -13.5), (15.0, 13.5), (-15.0, 13.5))]
     _slab(m, 'podium', blk, 0.0, 8.6)
     _slab(m, 'trim', [(x * 1.03, y * 1.03) for x, y in blk], 8.6, 9.6)
     m.loft('trim', [[(x * 1.01, y * 1.01, z) for x, y in blk] for z in (4.2, 4.6)], cap_start=False, cap_end=False, smooth=False)
     for sx in (-1.0, 1.0):
-        sec = lambda x: [(x, s1, z) for s1, z in ((-2.6, 3.6), (2.6, 3.6), (2.6, 7.8), (-2.6, 7.8))]
+        sec = lambda x: [(*rot(x, s1), z) for s1, z in ((-2.6, 3.6), (2.6, 3.6), (2.6, 7.8), (-2.6, 7.8))]
         m.loft('podium', [sec(sx * 15.0), sec(sx * 25.0)], cap_start=False, smooth=False)
         for x in (18.5, 22.0):
             m.loft('trim', [sec(sx * x), sec(sx * (x + 0.4))], cap_start=False, cap_end=False, smooth=False)
@@ -350,7 +352,7 @@ def build_dxb_tower():
             hi = [(4.46 * math.cos(a), 4.46 * math.sin(a), z + 0.3) for z, a in pts]
             m.loft('gold', [lo, hi], cap_start=False, cap_end=False, smooth=False, close=False)
     # Flush gold logo panel on the neck.
-    la = _bearing(180.0)
+    la = _bearing(210.0)
     m.loft('gold', [[(5.76 * math.cos(la + d), 5.76 * math.sin(la + d), z) for d in (-0.3, -0.15, 0.0, 0.15, 0.3)] for z in (53.6, 56.6)],
            cap_start=False, cap_end=False, smooth=False, close=False)
     # Four curved silver blade ribs: ~2.2 m radial depth at the foot tapering to 1.2 m at the top,
@@ -361,7 +363,7 @@ def build_dxb_tower():
         secs = []
         for z in zs:
             d = 1.1 - 0.5 * z / 61.0
-            w = 0.5
+            w = 0.85
             r = _rib_r(z)
             secs.append([(ux * (r + s2) + px * s1, uy * (r + s2) + py * s1, z) for s1, s2 in ((-w, -d), (w, -d), (w, d), (-w, d))])
         m.loft('rib', secs, smooth=False)

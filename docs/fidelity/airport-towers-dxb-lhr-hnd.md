@@ -63,22 +63,22 @@ the existing static block cache; nothing is rebuilt per frame.
 
 ## Labels
 
-Runway labels sit on the stitched OSM centre line 450 m in from the first designator's
+Runway labels sit on the stitched OSM centre line 1,100 m in from the first designator's
 threshold (as Incheon, PR #20). Terminal labels sit on the pole of inaccessibility of their OSM
 outline. `tests/towers-dxb-lhr-hnd.test.ts` checks < 5 m from the centre line and > 40 m inside the
 outline.
 
 | Label | Before → after | Anchor |
 |---|---|---|
-| DXB Runway 12L / 30R | 549 m off → on centre line | 12L end + 450 m |
-| DXB Runway 12R / 30L | off → on centre line | 12R end + 450 m |
+| DXB Runway 12L / 30R | 549 m off → on centre line | 12L end + 1,100 m |
+| DXB Runway 12R / 30L | off → on centre line | 12R end + 1,100 m |
 | DXB Terminal 3 & Concourse B | between Concourse C and B → Concourse B | 50 m inside |
 | DXB Concourse A (new) | — | 50 m inside |
 | DXB Terminal 1 & Concourse D | ~1.3 km → OSM Terminal 1 | 60 m inside |
 | DXB Terminal 2 | north of the building → inside | 47 m inside |
-| HND Runway C (16L / 34R) | 85 m → on centre line | 16L end + 450 m |
-| HND Offshore Runway D (05 / 23) | 876 m (over water) → on centre line | 05 end + 450 m |
-| HND Runway A, Runway B (new) | — | 16R / 04 end + 450 m |
+| HND Runway C (16L / 34R) | 85 m → on centre line | 16L end + 1,100 m |
+| HND Offshore Runway D (05 / 23) | 876 m (over water) → on centre line | 05 end + 1,100 m |
+| HND Runway A, Runway B (new) | — | 16R / 04 end + 1,100 m |
 | HND Terminals 1-3 | inside bbox → pole of outline | 48-75 m inside |
 | LHR runways, T2-T5 | 8-9 m → on centre line / pole of outline | 73-98 m inside |
 
