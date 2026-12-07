@@ -52,6 +52,13 @@ export function normalizeGeoJsonVessels(geojson: unknown): VesselRecord[] {
   return out;
 }
 
+/**
+ * Scenes where no public terrestrial AIS receiver network covers the water, so the live feed is
+ * expected to stay empty (measured 2026-12-07: Yangshan 0 vessels over 24 h in a wide bbox).
+ * The UI says so instead of padding the harbour with sample ships (docs/data-provenance.md).
+ */
+export const NO_PUBLIC_AIS_COVERAGE: ReadonlySet<string> = new Set(["shanghai-yangshan"]);
+
 export interface AisSnapshotResult {
   vessels: VesselRecord[];
   source: "proxy" | "direct";

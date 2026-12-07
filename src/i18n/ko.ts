@@ -331,4 +331,7 @@ export const ko: Record<MessageKey, string> = {
   modeSimulatedBadge: "시뮬레이션",
   modeTimetableBadge: "공식 시간표",
   logCorridorReadyBus: "OSM 도로에 시뮬레이션 버스 {n}대 준비 (고속버스 실시간 위치 피드 없음)",
+  provNoAisCoverageDetail: "선박: AIS 실시간 수신 없음, 공개 AIS 수신망이 이 해역을 커버하지 않음",
+  logAisNoCoverage: "AIS 실시간 수신 없음: 공개 AIS 수신망 미커버 해역 (샘플 선박 표시 안 함)",
+  modeNoAisCoverageBadge: "AIS 수신망 미커버",
 };

@@ -7,6 +7,7 @@ import { VesselStore } from "../src/core/entities";
 import { LocalProjection } from "../src/core/projection";
 import { TimeEngine } from "../src/core/time-engine";
 import { LIVE_RAIL_COVERAGE, LIVE_RAIL_SCENES } from "../src/adapters/live-rail";
+import { NO_PUBLIC_AIS_COVERAGE } from "../src/adapters/openwaters-ais";
 import { INCHEON_AIRPORT_SCENE, BUSAN_NEW_PORT_SCENE, SEOUL_STATION_SCENE } from "../src/scenes/registry";
 import { provenanceOf } from "../src/types/diorama";
 
@@ -45,6 +46,13 @@ describe("Bundled samples carry no invented identifiers (docs/data-provenance.md
           expect(String(v.id)).toMatch(new RegExp(`^${scene}-sim-\\d+$`));
         }
       }
+    }
+  });
+
+  it("ports without public AIS coverage bundle no ships at all", () => {
+    for (const id of NO_PUBLIC_AIS_COVERAGE) {
+      const d = JSON.parse(fs.readFileSync(path.join(SCENES_DIR, id, "data", "sample-replay.json"), "utf8"));
+      expect(d.vessels, id).toEqual([]);
     }
   });
 
