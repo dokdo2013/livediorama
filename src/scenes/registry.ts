@@ -647,7 +647,7 @@ export const NEW_YORK_GCT_SCENE: SceneManifest = {
   aisBbox: { minLat: 40.7475, minLon: -73.9845, maxLat: 40.7615, maxLon: -73.9695 },
   defaultCenter: { lon: -73.9768, lat: 40.7535 },
   defaultZoomScale: 1.48,
-  view: { headingDeg: 29, tiltDeg: 56 },
+  view: { headingDeg: 29, tiltDeg: 45 },
   weatherStation: "KLGA",
   mapUrl: "/scenes/new-york-gct/data/map-osm.json",
   sampleReplayUrl: "/scenes/new-york-gct/data/sample-trains.json",
