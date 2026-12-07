@@ -1205,10 +1205,12 @@ export class AirportMapLayer {
         const mx = wb.width * TERRAIN_MARGIN_FRAC + this.terrainMarginM;
         const my = wb.height * TERRAIN_MARGIN_FRAC + this.terrainMarginM;
         ctx.imageSmoothingEnabled = true;
-        if (palette.night > 0.5) {
-          ctx.globalCompositeOperation = "multiply";
-          ctx.globalAlpha = 0.85;
-        }
+        // The overlay carries the WorldCover land colour as well as the hillshade, so at full strength it
+        // painted Guarulhos green and its industrial blocks read as farmland (2026-12-07 GRU review).
+        // An airfield keeps its own land use on top: the relief is applied as shading (multiply at day,
+        // a little stronger at night) rather than as a new ground colour.
+        ctx.globalCompositeOperation = "multiply";
+        ctx.globalAlpha = palette.night > 0.5 ? 0.85 : 0.55;
         ctx.drawImage(this.terrainImage, wb.minX - mx, wb.minY - my, wb.width + 2 * mx, wb.height + 2 * my);
         ctx.globalCompositeOperation = "source-over";
         ctx.globalAlpha = 1;
