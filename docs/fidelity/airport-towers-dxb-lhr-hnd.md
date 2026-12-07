@@ -89,7 +89,40 @@ site with the new clearance, and no tower at all all give DXB 73, LHR 66, HND 45
 floor in `tests/airport-stands-density.test.ts` is unchanged; that test's renderer mirror now reads
 `clearance` too.
 
+## Preview reviews (PR #52 preview, read-only image reviewer, TinySFO = 10)
+
+Captures: wide day, tower close-up (`at=<tower lon,lat>,2.0`), night wide and night tower, 1600 x 1000,
+compared with the before captures, the photos above and the z19 satellite crop.
+
+| Round (head) | DXB overall / tower | LHR overall / tower | HND overall / tower |
+|---|---|---|---|
+| before (main) | 5.5 / 2 (grey stub on the taxiway) | 6.0 / label only | 5.8 / small ring on the road median |
+| final1 (`8e171a0` + colours) | 6.5 / 6.5 | 6.6 / 7 | 6.4 / 6.5 |
+| final2 (`f1032af`) | 6.3 / 6.5 | 6.5 / 7 | 6.3 / 7 |
+
+Fixes from final1: runway labels moved from 600 m to 1,100 m in (they sat on the touchdown-zone
+bars); live ADS-B ground targets are kept off tower footprints (HND 87AAEA stood on the podium);
+DXB connector block turned onto the 120° concourse axis; LHR podium made a rounded triangle.
+Fixes from final2: a crowded terminal, tower or runway label now tries one line up or down (runway
+labels: other points on the same centre line) before it is dropped. final2 found LHR Terminal 5,
+HND Runway A / Runway C / Terminal 2 and the DXB tower label missing in the wide views because the
+old resolver dropped any label whose first spot was taken.
+
+Checked and fine in final2 for all three: no floating, no penetration, correct draw order against
+terminals, bridges and aircraft, night cab glow on the cab.
+
 ## Remaining gaps
+
+- DXB: ribs read straight and widest at the base (photos: bowed, widest about a third up, with
+  X-bracing); the gold wrap does not show at preview zoom; shaft unlit at night (the real tower is
+  floodlit); the connector between Concourses B and C reads as open apron with walkways.
+- LHR: podium reads about 23 m against ~45 m in photos, cab ~10 m against ~17 m, cable anchors look
+  close to the podium edge; a blank grey link wall runs from the podium into the pier.
+- HND: shaft shades mid grey although the material is near white; fins and ring gaps do not read at
+  preview zoom; podium reads ~22 x 28 m (model 38 x 26 m); bus park and loop road missing.
+- All three: the tower sun shadow is still drawn at night and no other building casts one (shared
+  renderer behaviour, not changed here); tower labels can touch a parked aircraft's nose; callsign
+  chips are resolved separately from place labels.
 
 - Terminal roofs, apron colour, landside fill, airline livery mix and night taxiway lights are
   outside this change (see the ledger rows).

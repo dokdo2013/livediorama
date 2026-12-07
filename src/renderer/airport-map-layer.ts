@@ -2084,22 +2084,29 @@ export class AirportMapLayer {
       if (lm.kind === "runway") {
         // A runway label named exactly after its runway follows the view along the centre line,
         // so a long runway whose midpoint is off screen is still named where it is visible.
-        const rw = this.runways.find((r) => r.ref && lm.en === `Runway ${r.ref}`);
+        const named = this.runways.find((r) => r.ref && lm.en === `Runway ${r.ref}`);
+        // A label placed on a mapped centre line (any name) keeps that runway for its fallback spots.
+        const rw = named ?? this.runways.find((r) => segmentDistance(lm.x, lm.y, r.start, r.end) < 60);
         if (rw) {
           const along: Array<{ q: { sx: number; sy: number }; d: number }> = [];
           for (let i = 1; i < 32; i++) {
             const f = i / 32;
+            // Fallback spots of a placed label stay off the touchdown-zone bars at both ends.
+            if (!named && (f < 0.22 || f > 0.78)) continue;
             const wx = rw.start[0] + (rw.end[0] - rw.start[0]) * f;
             const wy = rw.start[1] + (rw.end[1] - rw.start[1]) * f;
             const q = camera.worldToScreen(wx, wy, z);
             if (!onScreen(q)) continue;
-            along.push({ q, d: Math.hypot(wx - centre.wx, wy - centre.wy) });
+            along.push({ q, d: named ? Math.hypot(wx - centre.wx, wy - centre.wy) : Math.hypot(wx - lm.x, wy - lm.y) });
           }
           along.sort((a, b) => a.d - b.d);
           if (along.length) {
-            p = along[0].q;
+            if (named || !onScreen(p)) {
+              p = along[0].q;
+              along.shift();
+            }
             // Taken spot: slide along the same centre line, never off it.
-            alts.set(lm.id, along.slice(1).map((a) => a.q));
+            alts.set(lm.id, along.map((a) => a.q));
           }
         }
       }
@@ -2497,4 +2504,13 @@ export class AirportMapLayer {
     }
     if (closed) ctx.closePath();
   }
+}
+
+/** Distance from a point to the segment a-b (world metres). */
+function segmentDistance(x: number, y: number, a: readonly number[], b: readonly number[]): number {
+  const dx = b[0] - a[0];
+  const dy = b[1] - a[1];
+  const l2 = dx * dx + dy * dy;
+  const t = l2 > 0 ? Math.max(0, Math.min(1, ((x - a[0]) * dx + (y - a[1]) * dy) / l2)) : 0;
+  return Math.hypot(x - a[0] - dx * t, y - a[1] - dy * t);
 }
