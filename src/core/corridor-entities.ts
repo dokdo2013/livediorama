@@ -61,17 +61,30 @@ export interface RenderedCorridorVehicle extends CorridorVehicleSeed {
 }
 
 interface CompiledTrack {
+  /** The corridor's own simulated vehicle (no live identity). */
+  base: CorridorVehicleSeed;
+  /** What is drawn: `base`, or `base` overlaid with a live train while one is assigned. */
   seed: CorridorVehicleSeed;
+  /** Wall-clock ms of the last live record assigned to this track (0 = none). */
+  liveAt: number;
   worldPts: [number, number][];
   cumDist: number[];
   totalLenM: number;
   cycleSec: number;
 }
 
+/** A live train assignment expires when it stops appearing in polls (20s cadence). */
+const LIVE_TRACK_TTL_MS = 90_000;
+
 /**
  * Shared Corridor Movement Engine for Rail (trains) and Transit (express buses).
  * Animates vehicles smoothly along real OSM polylines with realistic station/bay dwell pauses
  * and multi-car track-following articulation.
+ *
+ * Provenance (docs/data-provenance.md): every corridor starts with a simulated vehicle. A line
+ * the scene's live feed covers (`setLiveCoverage`) shows only live trains while the feed is
+ * delivering; its simulated vehicles are hidden, never mixed in. Lines the feed does not cover,
+ * and every line while the feed is down, keep their simulated vehicle, labelled as such.
  */
 export class CorridorEntityStore {
   private projection: LocalProjection;
@@ -79,6 +92,9 @@ export class CorridorEntityStore {
   renderList: RenderedCorridorVehicle[] = [];
   liveCount = 0;
   liveProvider = "";
+  /** True while the last live poll delivered at least one train. */
+  liveFeedActive = false;
+  private coverage: ReadonlySet<string> | "all" = new Set<string>();
   private byId = new Map<string, RenderedCorridorVehicle>();
 
   constructor(projection: LocalProjection) {
@@ -91,13 +107,30 @@ export class CorridorEntityStore {
     this.renderList = [];
     this.liveCount = 0;
     this.liveProvider = "";
+    this.liveFeedActive = false;
+    this.coverage = new Set<string>();
     this.byId.clear();
   }
+
+  /** Seed lineCodes the scene's live feed reports ("all" = every rail line). */
+  setLiveCoverage(lineCodes: readonly string[] | "all"): void {
+    this.coverage = lineCodes === "all" ? "all" : new Set(lineCodes.map((c) => c.toLowerCase()));
+  }
+
+  private isCovered(seed: CorridorVehicleSeed): boolean {
+    if (seed.domain !== "rail") return false;
+    if (this.coverage === "all") return true;
+    return this.coverage.has((seed.lineCode ?? "").toLowerCase());
+  }
+
+  /** Number of simulated vehicles the current frame shows (for HUD provenance). */
+  simulatedCount = 0;
 
   setSeeds(seeds: readonly CorridorVehicleSeed[]): void {
     this.compiled = [];
     this.liveCount = 0;
     this.liveProvider = "";
+    this.liveFeedActive = false;
     for (const seed of seeds) {
       if (!seed.track || seed.track.length < 2) continue;
       const worldPts: [number, number][] = seed.track.map(([lon, lat]) => {
@@ -119,17 +152,36 @@ export class CorridorEntityStore {
       // Include a 22% dwell pause at the station/bay in the cycle duration
       const travelSec = totalLenM / effSpeed;
       const cycleSec = Math.max(45, travelSec * 1.32);
-      this.compiled.push({ seed, worldPts, cumDist, totalLenM, cycleSec });
+      const base: CorridorVehicleSeed = { ...seed, source: "simulated" };
+      this.compiled.push({ base, seed: base, liveAt: 0, worldPts, cumDist, totalLenM, cycleSec });
     }
   }
 
+  /** The live feed failed or answered with no trains: covered lines fall back to simulation. */
+  markLiveFeedDown(): void {
+    this.liveFeedActive = false;
+    for (const ct of this.compiled) {
+      ct.seed = ct.base;
+      ct.liveAt = 0;
+    }
+    this.liveCount = 0;
+  }
+
   /**
-   * Fuse real-time official rail feeds (SBB / TfL / MTA GTFS-RT) onto real OSM corridor tracks.
-   * Preserves continuous motion when the same train ID stays on its track across polls.
+   * Fuse real-time official rail feeds (SBB / TfL / MTA / Seoul / ODPT) onto the OSM corridor
+   * of the same line. A live train only lands on a track of its own line (matched by lineCode,
+   * covered lines only); trains with no matching corridor are not drawn rather than placed on
+   * another line's track. Position along the track is estimated from the live ETA.
    */
   ingestLiveTrains(trains: readonly LiveRailRecord[], provider: string): number {
-    if (this.compiled.length === 0 || trains.length === 0) return 0;
-    const nowSec = Date.now() / 1000;
+    if (this.compiled.length === 0) return 0;
+    if (trains.length === 0) {
+      this.markLiveFeedDown();
+      return 0;
+    }
+    const nowMs = Date.now();
+    const nowSec = nowMs / 1000;
+    this.liveFeedActive = true;
     const usedTracks = new Set<number>();
     const assignedTrains = new Set<number>();
 
@@ -137,7 +189,7 @@ export class CorridorEntityStore {
       const ct = this.compiled[trackIdx];
       let nextPhase = ct.seed.phaseOffset;
       if (snapPhase) {
-        const stopR = Math.max(0.15, Math.min(0.85, ct.seed.stopRatio || 0.45));
+        const stopR = Math.max(0.15, Math.min(0.85, ct.base.stopRatio || 0.45));
         const dwellFrac = 0.22;
         const stopStart = stopR * (1 - dwellFrac);
         const targetPhase =
@@ -147,38 +199,42 @@ export class CorridorEntityStore {
         nextPhase = (((targetPhase - nowSec / ct.cycleSec) % 1) + 1) % 1;
       }
       ct.seed = {
-        ...ct.seed,
+        ...ct.base,
         id: live.id,
         name: live.name,
         nameKo: live.name,
-        platform: live.platform || ct.seed.platform,
-        nextStation: live.destination || ct.seed.nextStation,
-        nextStationKo: live.destination || ct.seed.nextStationKo,
+        trainNumber: undefined,
+        platform: live.platform || ct.base.platform,
+        nextStation: live.destination || ct.base.nextStation,
+        nextStationKo: live.destination || ct.base.nextStationKo,
         source: "gtfs_rt",
         phaseOffset: nextPhase,
       };
+      ct.liveAt = nowMs;
       usedTracks.add(trackIdx);
     };
 
     // Pass 1: keep already-tracked live trains on their assigned tracks without phase jumps
     for (let ti = 0; ti < trains.length; ti++) {
       const live = trains[ti];
-      const idx = this.compiled.findIndex((ct, i) => !usedTracks.has(i) && ct.seed.id === live.id);
+      const idx = this.compiled.findIndex(
+        (ct, i) => !usedTracks.has(i) && ct.liveAt > 0 && ct.seed.id === live.id
+      );
       if (idx >= 0) {
         applyLive(idx, live, false);
         assignedTrains.add(ti);
       }
     }
 
-    // Pass 2: match by lineCode similarity
+    // Pass 2: place new live trains on a free track of the same (covered) line
     for (let ti = 0; ti < trains.length; ti++) {
       if (assignedTrains.has(ti)) continue;
       const live = trains[ti];
       const lc = (live.lineCode || "").toLowerCase();
       if (!lc) continue;
       const idx = this.compiled.findIndex((ct, i) => {
-        if (usedTracks.has(i)) return false;
-        const seedLc = (ct.seed.lineCode || "").toLowerCase();
+        if (usedTracks.has(i) || !this.isCovered(ct.base)) return false;
+        const seedLc = (ct.base.lineCode || "").toLowerCase();
         return seedLc === lc || seedLc.includes(lc) || lc.includes(seedLc);
       });
       if (idx >= 0) {
@@ -187,16 +243,35 @@ export class CorridorEntityStore {
       }
     }
 
-    // Pass 3: fill remaining unused tracks so all visible corridors carry real departures
+    // Pass 3: same operator family on another covered level (e.g. Metro-North "MNR Upper" feed
+    // trains onto free "MNR Lower" tracks at Grand Central). Generic first words never match.
+    const family = (code: string): string => {
+      const head = code.toLowerCase().split(/[\s-]+/)[0] ?? "";
+      return head.length >= 3 && head !== "line" ? head : "";
+    };
     for (let ti = 0; ti < trains.length; ti++) {
       if (assignedTrains.has(ti)) continue;
-      const idx = this.compiled.findIndex((_ct, i) => !usedTracks.has(i));
-      if (idx < 0) break;
-      applyLive(idx, trains[ti], true);
-      assignedTrains.add(ti);
+      const fam = family(trains[ti].lineCode || "");
+      if (!fam) continue;
+      const idx = this.compiled.findIndex(
+        (ct, i) => !usedTracks.has(i) && this.isCovered(ct.base) && family(ct.base.lineCode || "") === fam
+      );
+      if (idx >= 0) {
+        applyLive(idx, trains[ti], true);
+        assignedTrains.add(ti);
+      }
     }
 
-    this.liveCount = usedTracks.size;
+    // Tracks whose live train left the board return to their own (hidden while covered) state.
+    for (let i = 0; i < this.compiled.length; i++) {
+      const ct = this.compiled[i];
+      if (!usedTracks.has(i) && ct.liveAt > 0 && nowMs - ct.liveAt > LIVE_TRACK_TTL_MS) {
+        ct.seed = ct.base;
+        ct.liveAt = 0;
+      }
+    }
+
+    this.liveCount = this.compiled.filter((ct) => ct.liveAt > 0).length;
     this.liveProvider = provider;
     return this.liveCount;
   }
@@ -247,9 +322,16 @@ export class CorridorEntityStore {
 
     const out: RenderedCorridorVehicle[] = [];
     this.byId.clear();
+    const liveMode = timeEngine.mode === "live";
+    let simulated = 0;
 
     for (const ct of this.compiled) {
-      const { seed, totalLenM, cycleSec } = ct;
+      const showLive = liveMode && ct.liveAt > 0;
+      // A covered line with a working feed shows live trains only: never pad it with simulation.
+      if (liveMode && !showLive && this.liveFeedActive && this.isCovered(ct.base)) continue;
+      const seed = showLive ? ct.seed : ct.base;
+      if (!showLive) simulated++;
+      const { totalLenM, cycleSec } = ct;
       const rawPhase = ((clockSec / cycleSec) + seed.phaseOffset) % 1;
       const stopR = Math.max(0.15, Math.min(0.85, seed.stopRatio || 0.45));
 
@@ -314,6 +396,7 @@ export class CorridorEntityStore {
       this.byId.set(item.id, item);
     }
 
+    this.simulatedCount = simulated;
     this.renderList = out;
     return out;
   }

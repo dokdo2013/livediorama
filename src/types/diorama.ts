@@ -38,7 +38,30 @@ export type BlueprintSceneId =
 export type SceneId = LiveSceneId;
 export type CatalogSceneId = LiveSceneId | BlueprintSceneId;
 export type ReplaySpeed = 60 | 180 | 360;
-export type DataSourceOrigin = "ais" | "berth_schedule" | "replay" | "gtfs_rt" | "adsb" | "schedule";
+/**
+ * Where an entity's data comes from. "replay" is a recorded (real, not live) AIS observation;
+ * "schedule" / "simulated" are drawn by the diorama itself with no live position behind them.
+ * See docs/data-provenance.md.
+ */
+export type DataSourceOrigin = "ais" | "berth_schedule" | "replay" | "gtfs_rt" | "adsb" | "schedule" | "simulated";
+
+/** The four provenance classes the UI tells apart (docs/data-provenance.md). */
+export type Provenance = "live" | "timetable" | "recorded" | "simulated";
+
+export function provenanceOf(source: DataSourceOrigin | undefined): Provenance {
+  switch (source) {
+    case "ais":
+    case "adsb":
+    case "gtfs_rt":
+      return "live";
+    case "berth_schedule":
+      return "timetable";
+    case "replay":
+      return "recorded";
+    default:
+      return "simulated";
+  }
+}
 export type BerthStatus = "berthed" | "scheduled" | "departed";
 
 export type ShipCategory =

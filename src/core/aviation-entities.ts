@@ -24,9 +24,10 @@ interface CompiledSampleFlight {
 }
 
 /**
- * Aviation entity engine fusing live ADS-B aircraft with 4-runway timetable replay.
- * Dead-reckons live aircraft smoothly between 20s ADS-B polls and lifts aircraft
- * along real glide slopes and climb profiles.
+ * Aviation entity engine. Live mode draws live ADS-B aircraft only, dead-reckoned between 20s
+ * polls. Simulated runway-pattern aircraft (no identifiers) are drawn only in the 6h Timelapse
+ * or, in live mode, when the live feed is empty or failing (`simulatedFallback`). The two are
+ * never mixed.
  */
 export class AviationEntityStore {
   private projection: LocalProjection;
@@ -35,6 +36,8 @@ export class AviationEntityStore {
   renderList: RenderedAircraft[] = [];
   private byId = new Map<string, RenderedAircraft>();
   liveCount = 0;
+  /** Set by the app when the live ADS-B feed returned nothing or failed. */
+  simulatedFallback = false;
 
   constructor(projection: LocalProjection) {
     this.projection = projection;
@@ -47,6 +50,13 @@ export class AviationEntityStore {
     this.renderList = [];
     this.byId.clear();
     this.liveCount = 0;
+    this.simulatedFallback = false;
+  }
+
+  /** True when the current frame shows simulated aircraft instead of live ones. */
+  showsSimulated(mode: TimeEngine["mode"]): boolean {
+    if (this.samples.length === 0) return false;
+    return mode === "replay" || (this.liveMap.size === 0 && this.simulatedFallback);
   }
 
   setSampleFlights(seeds: readonly SampleFlightSeed[]): void {
@@ -210,16 +220,15 @@ export class AviationEntityStore {
       }
     }
 
-    // 2. Supplement with runway pattern flights in replay mode or when live traffic is light (e.g., late night)
-    const needSamples = timeEngine.mode === "replay" || out.length < 6;
-    if (needSamples) {
+    // 2. Simulated runway pattern: Timelapse, or live mode with no live aircraft (feed empty or
+    //    failing). Never added on top of live aircraft.
+    if (out.length === 0 && this.showsSimulated(timeEngine.mode)) {
       const clockSec =
         timeEngine.mode === "live"
           ? nowMs / 1000
           : timeEngine.replayProgress * 6 * 3600;
-      const limit = timeEngine.mode === "replay" ? this.samples.length : Math.max(0, 10 - out.length);
 
-      for (let i = 0; i < Math.min(limit, this.samples.length); i++) {
+      for (let i = 0; i < this.samples.length; i++) {
         const cs = this.samples[i];
         const { seed, cumDist, totalLenM, cycleSec } = cs;
         const frac = ((clockSec / cycleSec) + seed.phaseOffset) % 1;
@@ -244,7 +253,7 @@ export class AviationEntityStore {
         const altM = Math.max(0, Math.round(p0[2] + (p1[2] - p0[2]) * f));
         const heading = bearingDegrees(p0[0], p0[1], p1[0], p1[1]) ?? 335;
         const w = this.projection.lonLatToWorld(lon, lat);
-        // ATC separation guard: suppress sample aircraft if it would intrude near an active aircraft
+        // Separation guard: suppress a simulated aircraft that would overlap another one
         const tooClose = out.some(
           (other) =>
             Math.hypot(other.x - w.x, other.y - w.y) < 520 &&
@@ -266,8 +275,9 @@ export class AviationEntityStore {
 
         const item: RenderedAircraft = {
           id: seed.id,
-          icao24: seed.id.slice(0, 6),
-          callsign: seed.callsign,
+          // No invented ICAO24, callsign or airline for simulated aircraft.
+          icao24: "",
+          callsign: "",
           aircraftType: seed.aircraftType,
           lon,
           lat,
@@ -279,11 +289,11 @@ export class AviationEntityStore {
           heading,
           verticalRateFpm: vrate,
           onGround,
-          source: "schedule",
-          scheduleRoute: seed.route,
+          source: "simulated",
+          simMode: seed.mode,
           runway: seed.runway,
           phase: this.classifyPhase(onGround, altM, vrate),
-          airline: seed.airline,
+          airline: "",
         };
         out.push(item);
         this.byId.set(item.id, item);

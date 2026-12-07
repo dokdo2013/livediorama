@@ -55,11 +55,12 @@ export interface AircraftRecord {
   heading: number;
   verticalRateFpm: number;
   onGround: boolean;
-  source: "adsb" | "schedule";
+  /** "adsb" = live position; "simulated" = runway-pattern aircraft drawn only without a live feed. */
+  source: "adsb" | "simulated";
   /** FlightAware route context for live aircraft (null when unmatched or not configured) */
   route?: FlightRouteInfo | null;
-  /** Timetable replay route label (e.g. "ICN-NRT") for schedule seeds */
-  scheduleRoute?: string;
+  /** Simulated movement kind (runway pattern fallback only) */
+  simMode?: "arrival" | "departure" | "taxi";
   runway?: string;
 }
 
@@ -71,12 +72,14 @@ export interface LiveFlightsPayload {
   aircraft: AircraftRecord[];
 }
 
+/**
+ * A simulated runway-pattern movement. It carries no callsign, airline, route or ICAO24 on
+ * purpose: those would be invented identifiers (docs/data-provenance.md).
+ */
 export interface SampleFlightSeed {
   id: string;
-  callsign: string;
+  /** Typical airframe for this runway pattern, used only to pick the 3D model. */
   aircraftType: string;
-  airline: string;
-  route: string;
   runway: string;
   mode: "arrival" | "departure" | "taxi";
   phaseOffset: number;

@@ -14,7 +14,7 @@ import { loadSampleReplay } from "../adapters/replay-adapter";
 import { fetchHarborWeather } from "../adapters/weather-metar";
 import { fetchBerthSchedule } from "../adapters/berth-schedule";
 import { fetchLiveFlights, type SampleFlightsPayload } from "../adapters/adsb-flights";
-import { fetchLiveRail, LIVE_RAIL_SCENES } from "../adapters/live-rail";
+import { fetchLiveRail, LIVE_RAIL_COVERAGE, LIVE_RAIL_SCENES } from "../adapters/live-rail";
 import { fetchLiveTraffic, type LiveTrafficFlow } from "../adapters/live-traffic";
 import { resolvePalette } from "../renderer/palette";
 import { HarborMapLayer } from "../renderer/map-layer";
@@ -73,6 +73,8 @@ import {
 import { createAboutModal, createCollectionModal } from "../design-system/modals";
 import type { IconName } from "../design-system/icons";
 import type { StatusBadgeVariant } from "../design-system/primitives";
+import type { ProvenanceRowView } from "../design-system/patterns";
+import { provenanceOf, type DataSourceOrigin, type Provenance } from "../types/diorama";
 import type {
   AppViewMode,
   CatalogSceneId,
@@ -210,6 +212,10 @@ export class LiveDioramaApp {
   private hoveredId: string | null = null;
   private followingId: string | null = null;
   private liveAvailable = false;
+  /** Recorded AIS snapshot time of the current scene (for the "recorded" provenance label). */
+  private recordedAtIso = "";
+  /** One fallback notice per scene load, not one per poll. */
+  private fallbackLogged = false;
   private surfaceMode: SurfaceMode = "explore";
   private activeModal: "collection" | "about" | null = null;
   private collectionFilter = "all";
@@ -454,6 +460,8 @@ export class LiveDioramaApp {
     this.followingId = null;
     this.collectionFilter = "all";
     this.liveAvailable = false;
+    this.fallbackLogged = false;
+    this.recordedAtIso = "";
     this.liveTraffic = null;
 
     this.updateDocumentTitle();
@@ -518,6 +526,9 @@ export class LiveDioramaApp {
         this.vesselStore.setBerthSchedule(berthData.berths);
       }
       this.timeEngine.setRecordedAt(replay.recordedAt);
+      this.recordedAtIso = replay.recordedAt;
+      // Live is the default everywhere; the recorded 6h Timelapse plays only when chosen.
+      this.timeEngine.setMode("live");
       this.weather = replay.weather;
       this.resetCameraToScene();
 
@@ -527,7 +538,6 @@ export class LiveDioramaApp {
         if (berthData && berthData.berths.length > 0) {
           this.feed.pushSystem("logBerthSynced", { n: berthData.berths.length });
         }
-        this.feed.pushSystem("logFallbackNotice");
       } else if (this.isAviationScene()) {
         this.mapLayer = null;
         this.urbanMapLayer = null;
@@ -562,8 +572,8 @@ export class LiveDioramaApp {
         if (announce) {
           this.feed.pushSystem("logSceneSwitched", { scene: this.getSceneName() });
         }
-        // A scene with no recorded timetable (Changi) shows live ADS-B only: say so, not "replay".
-        this.feed.pushSystem(flightsPayload?.flights?.length ? "logAdsbFallback" : "logAdsbLiveOnly");
+        // Live ADS-B only; the simulated runway pattern appears only if the feed is empty or down.
+        this.feed.pushSystem("logAdsbLiveOnly");
       } else {
         this.mapLayer = null;
         this.airportMapLayer = null;
@@ -615,6 +625,7 @@ export class LiveDioramaApp {
             )
           : null;
         this.corridorStore.setSeeds(seeds);
+        this.corridorStore.setLiveCoverage(LIVE_RAIL_COVERAGE[this.scene.id] ?? []);
         if (corridorPayload?.recordedAt) {
           this.timeEngine.setRecordedAt(corridorPayload.recordedAt);
         }
@@ -625,7 +636,7 @@ export class LiveDioramaApp {
         if (announce) {
           this.feed.pushSystem("logSceneSwitched", { scene: this.getSceneName() });
         }
-        this.feed.pushSystem("logCorridorReady", { n: seeds.length });
+        this.feed.pushSystem(this.scene.domain === "transit" ? "logCorridorReadyBus" : "logCorridorReady", { n: seeds.length });
       }
     } catch (err) {
       console.error("[LiveDiorama] Scene load error:", err);
@@ -705,56 +716,93 @@ export class LiveDioramaApp {
 
   private async pollLiveAis(token: number): Promise<void> {
     if (!this.isMaritimeScene()) return;
+    let vesselsSeen = 0;
     try {
       const snap = await this.aisAdapter.fetchSnapshot();
       if (token !== this.sceneLoadToken) return;
+      vesselsSeen = snap.vessels.length;
       if (snap.vessels.length > 0) {
         const wasAvailable = this.liveAvailable;
         this.liveAvailable = true;
         this.vesselStore.ingestLiveSnapshot(snap.vessels);
         if (!wasAvailable) {
           this.feed.pushSystem("logLiveConnected", { n: snap.vessels.length });
-          this.renderDynamicHud(true);
         }
       }
     } catch {
-      // keep replay + berths seamlessly
+      if (token !== this.sceneLoadToken) return;
     }
+    // Live AIS empty or unreachable: the recorded snapshot (real AIS, labelled "recorded")
+    // stands in until a live vessel arrives. It is never drawn next to live vessels.
+    const fallback = vesselsSeen === 0 && this.vesselStore.liveVessels.size === 0;
+    const changed = fallback !== this.vesselStore.recordedFallback;
+    this.vesselStore.recordedFallback = fallback;
+    if (fallback && !this.fallbackLogged) {
+      this.fallbackLogged = true;
+      if (this.vesselStore.replayVessels.length > 0) {
+        this.feed.pushSystem("logAisRecordedFallback", { time: this.formatRecordedAt() });
+      } else {
+        this.feed.pushSystem("logAisNoData");
+      }
+    }
+    if (changed || vesselsSeen > 0) this.renderDynamicHud(true);
+  }
+
+  private formatRecordedAt(): string {
+    const ms = Date.parse(this.recordedAtIso);
+    if (!Number.isFinite(ms)) return "--";
+    return `${new Date(ms).toISOString().slice(0, 16).replace("T", " ")} UTC`;
   }
 
   private async pollLiveFlights(token: number): Promise<void> {
     if (!this.isAviationScene()) return;
     const data = await fetchLiveFlights(this.scene.id);
-    if (token !== this.sceneLoadToken || !data) return;
-    if (data.aircraft.length > 0) {
+    if (token !== this.sceneLoadToken) return;
+    if (data && data.aircraft.length > 0) {
       const wasLive = this.liveAvailable;
       this.liveAvailable = true;
       this.aviationStore.ingestLiveAircraft(data.aircraft);
       if (!wasLive) {
         this.feed.pushSystem("logAdsbLive", { n: data.aircraft.length });
-        this.renderDynamicHud(true);
       }
+    } else {
+      // An empty or failed answer still ages out aircraft not seen for 90 s.
+      this.aviationStore.ingestLiveAircraft([]);
     }
+    // No live aircraft (feed empty or down): simulated runway pattern, labelled, never mixed in.
+    const fallback = this.aviationStore.liveCount === 0;
+    const changed = fallback !== this.aviationStore.simulatedFallback;
+    this.aviationStore.simulatedFallback = fallback;
+    if (fallback && !this.fallbackLogged && this.aviationStore.showsSimulated("live")) {
+      this.fallbackLogged = true;
+      this.feed.pushSystem("logAdsbFallback");
+    }
+    if (changed || (data?.aircraft.length ?? 0) > 0) this.renderDynamicHud(true);
   }
 
   private async pollLiveRail(token: number): Promise<void> {
     if (!LIVE_RAIL_SCENES.has(this.scene.id)) return;
     const data = await fetchLiveRail(this.scene.id);
-    if (token !== this.sceneLoadToken || !data) return;
-    if (data.trains.length > 0) {
-      const wasLive = this.corridorStore.liveCount > 0;
-      const matched = this.corridorStore.ingestLiveTrains(data.trains, data.provider);
-      if (matched > 0) {
-        this.liveAvailable = true;
-        if (!wasLive) {
-          this.feed.pushSystem("logLiveRailConnected", {
-            provider: data.provider,
-            n: matched,
-          });
-          this.renderDynamicHud(true);
-        }
+    if (token !== this.sceneLoadToken) return;
+    const wasActive = this.corridorStore.liveFeedActive;
+    if (!data) {
+      // Feed unreachable: every corridor falls back to its labelled simulated vehicle.
+      this.corridorStore.markLiveFeedDown();
+      if (wasActive) this.renderDynamicHud(true);
+      return;
+    }
+    const wasLive = this.corridorStore.liveCount > 0;
+    const matched = this.corridorStore.ingestLiveTrains(data.trains, data.provider);
+    if (matched > 0) {
+      this.liveAvailable = true;
+      if (!wasLive) {
+        this.feed.pushSystem("logLiveRailConnected", {
+          provider: data.provider,
+          n: matched,
+        });
       }
     }
+    if (wasActive !== this.corridorStore.liveFeedActive || matched > 0) this.renderDynamicHud(true);
   }
 
   private async pollBerths(token: number): Promise<void> {
@@ -795,29 +843,101 @@ export class LiveDioramaApp {
   }
 
   private getBadgeState(): { variant: StatusBadgeVariant; label: string } {
+    if (this.timeEngine.mode === "replay") {
+      return { variant: "replay", label: t("modeReplayBadge") };
+    }
     if (this.isAviationScene()) {
-      if (this.timeEngine.mode === "replay") {
-        return { variant: "replay", label: t("modeReplayBadge") };
-      }
-      return this.aviationStore.liveCount > 0
-        ? { variant: "live", label: t("modeAdsbBadge") }
-        : { variant: "live", label: t("modeScheduleBadge") };
+      if (this.aviationStore.liveCount > 0) return { variant: "live", label: t("modeAdsbBadge") };
+      return this.aviationStore.showsSimulated("live")
+        ? { variant: "stale", label: t("modeSimulatedBadge") }
+        : { variant: "stale", label: t("modeFallbackBadge") };
     }
     if (!this.isMaritimeScene()) {
-      if (this.timeEngine.mode === "replay") {
-        return { variant: "replay", label: t("modeReplayBadge") };
-      }
       return this.corridorStore.liveCount > 0
         ? { variant: "live", label: t("modeLiveRailBadge") }
-        : { variant: "live", label: t("modeScheduleBadge") };
+        : { variant: "stale", label: t("modeSimulatedBadge") };
     }
-    if (this.timeEngine.mode === "live") {
-      if (this.liveAvailable || this.vesselStore.berthVessels.length > 0) {
-        return { variant: "live", label: t("modeLiveBadge") };
+    if (this.vesselStore.liveVessels.size > 0) return { variant: "live", label: t("modeLiveBadge") };
+    if (this.vesselStore.showsRecordedFallback()) return { variant: "replay", label: t("modeRecordedBadge") };
+    if (this.vesselStore.berthVessels.length > 0) return { variant: "replay", label: t("modeTimetableBadge") };
+    return { variant: "stale", label: t("modeFallbackBadge") };
+  }
+
+  private provenanceBadge(p: Provenance): { variant: StatusBadgeVariant; label: string } {
+    switch (p) {
+      case "live":
+        return { variant: "live", label: t("provLive") };
+      case "timetable":
+        return { variant: "replay", label: t("provTimetable") };
+      case "recorded":
+        return { variant: "replay", label: t("provRecorded") };
+      default:
+        return { variant: "stale", label: t("provSimulated") };
+    }
+  }
+
+  private sourceBadge(source: DataSourceOrigin | undefined): { variant: StatusBadgeVariant; label: string } {
+    return this.provenanceBadge(provenanceOf(source));
+  }
+
+  /** One row per drawn layer: what it is and where it comes from (docs/data-provenance.md). */
+  private getProvenanceRows(): ProvenanceRowView[] {
+    const rows: ProvenanceRowView[] = [];
+    const row = (p: Provenance | "none", detail: string): void => {
+      const b = p === "none" ? { variant: "offline" as const, label: t("modeFallbackBadge") } : this.provenanceBadge(p);
+      rows.push({ variant: b.variant, label: b.label, detail });
+    };
+    const timelapse = this.timeEngine.mode === "replay";
+
+    if (this.isMaritimeScene()) {
+      if (timelapse) {
+        if (this.vesselStore.replayVessels.length > 0) row("recorded", t("provTimelapseAisDetail"));
+      } else if (this.vesselStore.liveVessels.size > 0) {
+        let ferries = 0;
+        for (const v of this.vesselStore.liveVessels.values()) if (v.source === "gtfs_rt") ferries++;
+        if (this.vesselStore.liveVessels.size > ferries) row("live", t("provLiveAisDetail"));
+        if (ferries > 0) row("live", t("provLiveFerryDetail"));
+      } else if (this.vesselStore.showsRecordedFallback()) {
+        row("recorded", t("provRecordedAisDetail", { time: this.formatRecordedAt() }));
+      } else {
+        row("none", t("provNoAisDetail"));
       }
-      return { variant: "stale", label: t("modeFallbackBadge") };
+      if (this.vesselStore.berthVessels.length > 0) row("timetable", t("provBerthDetail"));
+    } else if (this.isAviationScene()) {
+      if (timelapse) row("simulated", t("provTimelapseAircraftDetail"));
+      else if (this.aviationStore.liveCount > 0) row("live", t("provLiveAdsbDetail"));
+      else if (this.aviationStore.showsSimulated("live")) row("simulated", t("provSimAircraftDetail"));
+      else row("none", t("provNoAircraftDetail"));
+      return rows;
+    } else {
+      const list = this.corridorStore.renderList;
+      if (timelapse) {
+        row("simulated", t("provTimelapseCorridorDetail", { n: list.length }));
+      } else {
+        const live = list.filter((c) => c.source === "gtfs_rt").length;
+        const sim = list.length - live;
+        if (live > 0) {
+          row("live", t("provLiveRailDetail", { n: live, provider: this.corridorStore.liveProvider }));
+        }
+        if (sim > 0) {
+          const key =
+            this.scene.domain === "transit"
+              ? "provSimBusDetail"
+              : this.corridorStore.liveFeedActive
+                ? "provSimRailDetail"
+                : "provSimRailDownDetail";
+          row("simulated", t(key, { n: sim }));
+        }
+      }
     }
-    return { variant: "replay", label: t("modeReplayBadge") };
+    if (this.traffic) {
+      const lt = this.liveTraffic;
+      row(
+        "simulated",
+        lt?.live ? t("provRoadLiveDetail", { provider: lt.provider }) : t("provRoadCurveDetail")
+      );
+    }
+    return rows;
   }
 
   private formatWeatherText(): string {
@@ -1108,6 +1228,7 @@ export class LiveDioramaApp {
       },
       onModeChange: (mode) => {
         this.timeEngine.setMode(mode);
+        if (mode === "replay" && this.isMaritimeScene()) this.feed.pushSystem("logFallbackNotice");
         if (mode === "live" && !this.liveAvailable) {
           if (this.isMaritimeScene()) void this.pollLiveAis(this.sceneLoadToken);
           else if (this.isAviationScene()) void this.pollLiveFlights(this.sceneLoadToken);
@@ -1291,6 +1412,7 @@ export class LiveDioramaApp {
     const kstFull = `${this.timeEngine.getLocalTimeString(true)} ${this.timeEngine.tzLabel}`;
     const weatherText = this.formatWeatherText();
     const topEventId = this.feed.events[0]?.id ?? "";
+    const provenance = this.getProvenanceRows();
     const spottedCount = isMaritime
       ? this.vesselStore.spotted.size
       : isAviation
@@ -1308,6 +1430,7 @@ export class LiveDioramaApp {
       weatherText,
       topEventId,
       this.feed.events.length,
+      provenance.map((r) => `${r.variant}:${r.detail}`).join(";"),
     ].join("|");
 
     if (this.surfaceMode === "explore" || force) {
@@ -1349,6 +1472,7 @@ export class LiveDioramaApp {
               mooredLabel: kpiLabels.stopped,
               mooredCount: stoppedCount,
             },
+            provenance,
             actions: {
               worldAtlasLabel: t("worldAtlas"),
               tvLabel: t("tvMode"),
@@ -1469,8 +1593,9 @@ export class LiveDioramaApp {
       this.hudBottomRight.appendChild(
         createEntityInspectorCard({
           name: pickLocale(v.name, v.nameKo ?? v.name),
-          subtitle: `${v.lineCode ?? "Rail"} · ${v.platform ?? "Seoul Station"}`,
+          subtitle: `${v.lineCode ?? "Rail"}${v.platform ? ` · ${v.platform}` : ""}`,
           icon: "rail",
+          source: this.sourceBadge(v.source as DataSourceOrigin),
           fields: [
             { term: t("vesselSpeed"), value: `${v.speedKmh} ${t("kmh")}`, icon: "speed", mono: true },
             { term: t("railLevel"), value: lvlText, icon: "layers", mono: true },
@@ -1478,6 +1603,14 @@ export class LiveDioramaApp {
             { term: t("vesselDestination"), value: pickLocale(v.nextStation ?? "", v.nextStationKo ?? v.nextStation ?? ""), icon: "destination" },
             { term: t("railPlatform"), value: v.platform ?? "L0", icon: "harbor" },
             { term: t("vesselStatus"), value: statusText, icon: "live" },
+            {
+              term: t("provSourceTerm"),
+              value:
+                v.source === "gtfs_rt"
+                  ? t("provLiveRailValue", { provider: this.corridorStore.liveProvider })
+                  : t("provSimRailValue"),
+              icon: "id",
+            },
           ],
           following: this.followingId === v.id,
           labels: {
@@ -1511,6 +1644,7 @@ export class LiveDioramaApp {
         name: pickLocale(v.name, v.nameKo ?? v.name),
         subtitle: `${pickLocale(v.operator ?? "", v.operatorKo ?? v.operator ?? "")} · ${v.bay ?? ""}`,
         icon: "bus",
+        source: this.sourceBadge(v.source as DataSourceOrigin),
         fields: [
           { term: t("vesselSpeed"), value: `${v.speedKmh} ${t("kmh")}`, icon: "speed", mono: true },
           { term: t("busGrade"), value: classLabel, icon: "id" },
@@ -1518,6 +1652,7 @@ export class LiveDioramaApp {
           { term: t("busRoute"), value: pickLocale(v.routeName ?? "", v.routeNameKo ?? v.routeName ?? ""), icon: "track" },
           { term: t("vesselDestination"), value: pickLocale(v.destination ?? "", v.destinationKo ?? v.destination ?? ""), icon: "heading" },
           { term: t("vesselStatus"), value: statusText, icon: "live" },
+          { term: t("provSourceTerm"), value: t("provSimBusValue"), icon: "id" },
         ],
         following: this.followingId === v.id,
         labels: {
@@ -1586,7 +1721,6 @@ export class LiveDioramaApp {
       aircraft: { term: t("flightAircraftReg"), icon: "id", mono: true },
     };
     const routeFields = routeRows.map((row) => ({ ...routeFieldMeta[row.id], value: row.value }));
-    const hasLiveRoute = routeRows.some((row) => row.id === "route");
     const flightNumber = ac.route?.flightNumber;
     const subtitleParts = [ac.airline, flightNumber && flightNumber !== ac.callsign ? flightNumber : null, ac.aircraftType]
       .filter((v): v is string => Boolean(v));
@@ -1594,21 +1728,22 @@ export class LiveDioramaApp {
     this.hudBottomRight.innerHTML = "";
     this.hudBottomRight.appendChild(
       createEntityInspectorCard({
-        name: ac.callsign,
+        name: ac.source === "adsb" ? ac.callsign : t("simulatedAircraft"),
         subtitle: subtitleParts.join(" · "),
         icon: "aviation",
+        source: this.sourceBadge(ac.source),
         fields: [
           { term: t("flightAltitude"), value: ac.onGround ? "GND (0m)" : `${ac.altitudeM} m`, icon: "layers", mono: true },
           { term: t("flightGroundSpeed"), value: `${ac.speedKt} ${t("knots")}`, icon: "speed", mono: true },
           { term: t("vesselCourse"), value: `${Math.round(ac.heading)}°`, icon: "heading", mono: true },
           { term: t("flightPhase"), value: phaseText, icon: "live" },
-          ...(hasLiveRoute
-            ? []
-            : [{ term: t("busRoute"), value: ac.scheduleRoute ?? ac.runway ?? "RKSI", icon: "destination" as IconName }]),
+          ...(ac.source !== "adsb" && ac.runway
+            ? [{ term: t("busRoute"), value: `RWY ${ac.runway}`, icon: "destination" as IconName }]
+            : []),
           ...routeFields,
           {
             term: t("flightSquawk"),
-            value: ac.source === "adsb" ? `${ac.icao24.toUpperCase()} · ADS-B` : t("modeScheduleBadge"),
+            value: ac.source === "adsb" ? `${ac.icao24.toUpperCase()} · ADS-B` : t("provSimAircraftValue"),
             icon: "id",
             mono: true,
           },
@@ -1714,9 +1849,12 @@ export class LiveDioramaApp {
           ? t("berthScheduleSource")
           : isFerryFeed
             ? t("ferryFeedSource")
-            : trackCount >= 2
-            ? t("trackPointsCount", { n: trackCount })
-            : t("aisSource"),
+            : vessel.source === "replay"
+              ? t("provRecordedAisValue", { time: this.formatRecordedAt() })
+              : trackCount >= 2
+                ? t("trackPointsCount", { n: trackCount })
+                : t("aisSource"),
+        source: this.sourceBadge(vessel.source),
         following: this.followingId === vessel.id,
         labels: {
           speed: t("vesselSpeed"),
@@ -1724,7 +1862,7 @@ export class LiveDioramaApp {
           dimensions: t("vesselDimensions"),
           destination: isBerthSchedule ? t("vesselBerth") : t("vesselDestination"),
           status: t("vesselStatus"),
-          track: isBerthSchedule ? t("vesselSource") : t("trackPoints"),
+          track: isBerthSchedule || isFerryFeed || vessel.source === "replay" || trackCount < 2 ? t("vesselSource") : t("trackPoints"),
           follow: t("followVessel"),
           following: t("followingVessel"),
           close: t("close"),
@@ -1805,7 +1943,7 @@ export class LiveDioramaApp {
                   : "";
             return {
               id: f.id,
-              name: f.callsign,
+              name: f.source === "adsb" ? f.callsign : t("simulatedAircraft"),
               category: "other",
               categoryLabel: f.aircraftType,
               flag: routeLabel,
