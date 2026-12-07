@@ -42,6 +42,8 @@ const IDENTITIES: Array<[AirlineId, RegExp, RegExp]> = [
   ["VF", /^TKJ/, /^ajet|anadolujet/], ["TK", /^THY/, /turkish airlines|turkish cargo|^thy$/], ["PC", /^PGT/, /pegasus/],
 ];
 export function identifyAirline(callsign: string, airline = ""): AirlineId | undefined {
+  const iata = callsign.trim().toUpperCase().match(/^([A-Z0-9]{2})(?=\d)/)?.[1];
+  if (iata && Object.hasOwn(AIRLINE_LIVERIES, iata)) return iata as AirlineId;
   return IDENTITIES.find(([, prefix, name]) => prefix.test(callsign.trim().toUpperCase()) || name.test(airline.toLowerCase()))?.[0];
 }
 export const AIRPORT_LIVERY_PROFILES = {
