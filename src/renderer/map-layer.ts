@@ -2048,7 +2048,7 @@ export class HarborMapLayer {
     night: boolean,
     nowSec: number,
     cranesActive: boolean,
-    cast?: { dx: number; dy: number }
+    cast?: { dx: number; dy: number; strength?: number }
   ): void {
     const spec = CRANE_SPECS[cr.size];
     const G = spec.gauge / 2;
@@ -2188,7 +2188,7 @@ export class HarborMapLayer {
     hs: number,
     ppm: number,
     night: boolean,
-    cast?: { dx: number; dy: number }
+    cast?: { dx: number; dy: number; strength?: number }
   ): void {
     const k = cr.kind === "heritage" ? HERITAGE_SCALE : 1;
     const { key, colors } = this.craneColors(cr);

@@ -135,7 +135,7 @@ function shipSprite(
   camera: DioramaCamera,
   night: boolean,
   lengthPx: number,
-  cast?: { dx: number; dy: number }
+  cast?: { dx: number; dy: number; strength?: number }
 ): SpriteResult | null {
   const sprites = sharedModelSprites();
   const seed = hashInt(String(v.mmsi || v.name || "ship"));
@@ -373,7 +373,7 @@ export class VesselRenderer {
       hoveredId: string | null;
       nowSec: number;
       /** Scene sun, world axes. The hull's own shadow is baked along it, so it is not fixed south-east. */
-      cast?: { dx: number; dy: number };
+      cast?: { dx: number; dy: number; strength?: number };
     }
   ): void {
     const { selectedId, hoveredId, nowSec } = opts;

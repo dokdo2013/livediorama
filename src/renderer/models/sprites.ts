@@ -269,10 +269,15 @@ export interface SpriteCast {
  * no sun (night) so the bake keeps its cache key clean.
  */
 export function spriteCastFor(
-  cast: { dx: number; dy: number } | undefined,
+  cast: { dx: number; dy: number; strength?: number } | undefined,
   toScreenGround: (dx: number, dy: number) => { x: number; y: number }
 ): SpriteCast | undefined {
   if (!cast) return undefined;
+  // `shadowCast` already returns strength 0 with the sun below the horizon, but only the direction
+  // reached the sprite, so cranes and ships threw a shadow at 06:00 in December with the sun still
+  // 10 deg under the horizon (2026-12-07 Busan review of this change). A zero-strength cast draws
+  // nothing.
+  if (cast.strength !== undefined && cast.strength <= 0) return undefined;
   const v = toScreenGround(cast.dx, cast.dy);
   if (!Number.isFinite(v.x) || !Number.isFinite(v.y)) return undefined;
   if (v.x === 0 && v.y === 0) return undefined;
