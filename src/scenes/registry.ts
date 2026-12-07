@@ -88,9 +88,10 @@ export const BUSAN_NEW_PORT_SCENE: SceneManifest = {
   bbox: { minLat: 34.992, minLon: 128.765, maxLat: 35.098, maxLon: 128.882 },
   aisBbox: { minLat: 34.965, minLon: 128.75, maxLat: 35.105, maxLon: 128.89 },
   defaultCenter: { lon: 128.811, lat: 35.056 },
-  // 1.0: the default overview lands at about 0.107 px/m on a 1600 x 1000 window, above the 0.1 where
-  // the merged yard blocks and the quay cranes are drawn (0.78 gave 0.083: empty slabs, no cranes).
-  defaultZoomScale: 1.0,
+  // 1.06: the default overview lands at about 0.113 px/m on a 1600 x 1000 window, above the 0.1 where
+  // the merged yard blocks and the quay cranes are drawn and the 0.11 where buildings are (0.78 gave
+  // 0.083: empty slabs, no cranes, no back-land buildings).
+  defaultZoomScale: 1.06,
   view: { headingDeg: 346, tiltDeg: 45 },
   weatherStation: "RKPK",
   mapUrl: "/scenes/busan-new-port/data/map-osm.json",
@@ -138,9 +139,12 @@ export const BUSAN_NEW_PORT_SCENE: SceneManifest = {
     [128.82205, 35.06934], [128.82580, 35.06996], [128.82633, 35.07005], [128.82666, 35.07010],
     [128.82830, 35.07037], [128.82904, 35.07049], [128.83003, 35.07066], [128.83036, 35.07071],
     [128.83069, 35.07077],
-    // DGT: only the three cranes at the finished north berth of the N-S quay; the rest of the quay is
-    // still reclamation and caisson work in the imagery.
-    [128.77473, 35.07253], [128.77473, 35.07212], [128.77473, 35.07163],
+    // DGT: nine blue cranes on the finished part of the N-S quay (35.0716-35.082), read from four
+    // 0.5 m/px crops along the quay (2026-12-07, docs/fidelity/busan-new-port.md); the quay south of
+    // 35.0716 is still caissons and reclamation, and the new pier at its north end has rails only.
+    [128.77470, 35.07224], [128.77470, 35.07282], [128.77470, 35.07337], [128.77470, 35.07375],
+    [128.77470, 35.07560], [128.77470, 35.07587], [128.77470, 35.07974], [128.77470, 35.08013],
+    [128.77470, 35.08052],
   ],
   zones: [
     { key: "zoneNewNorthTerminal", lon: 128.810, lat: 35.0775, radiusM: 2200 },

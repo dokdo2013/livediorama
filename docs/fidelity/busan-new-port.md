@@ -65,6 +65,30 @@ what was done:
 - Left: cranes over the deckhouses of two berthed ships (berth solver), Jinudo green from the ESA
   WorldCover tree/grass classes, no window light at overview zoom, the toast in night captures.
 
+## Full-scene review round 2 (PR #92 preview, ddf9dd9)
+
+Same captures plus a DGT close-up (`at=128.765,35.075,0.5`). Overall still **6/10** (land 7, cranes 5,
+yards 6, terrain 7, buildings 4, vessels 6, labels 7, night 5). Of the round-1 bugs the inland green
+light, the sea over the DGT reclamation, the empty overview yards and the night toast are gone.
+Findings and what was done:
+
+- Back land still empty at the overview: buildings are drawn only above 0.11 px/m and the overview
+  sat at 0.107. `defaultZoomScale` 1.0 -> 1.06 (0.113 px/m); a test holds it above 0.11.
+- DGT showed one crane: four new 0.5 m/px crops along the quay (128.770-128.782, 35.0635-35.0875;
+  the export stretches each box to the image aspect, so latitudes come from the overlaps between
+  crops) read nine blue cranes with white houses at 128.7747, 35.0722-35.0805; south of 35.0716 the
+  quay is caissons, and the new pier at the north end has rails only. The three old points are
+  replaced by the nine.
+- A quay crane over a berthed ship's deckhouse (south quay): the berth solver now slides a ship of
+  120 m or more up to 60 m along the quay so no crane lane (28 m) covers the deckhouse that
+  vessel-sprites draws (hull 0.52-0.86 toward the stern), before falling back to the nearest clear
+  spot (all port scenes).
+- Reviewer misreads, checked: "HJNC painted like PNC" and "PNIT without red top" pointed at PNC
+  cranes (the north close-up centred on 128.808 shows only PNC); round 3 adds PNIT, HJNC, BCT and
+  DGT close-ups.
+- Left: shadow direction (global sun model), Jinudo green (ESA WorldCover classes), night lighting
+  of the yards and back land, DGT berth for the berthed MSC DIANA in the log.
+
 ## Attempts audit (2026-12-07)
 
 - 전체 after: 4.5 (후속 작업 전 운영 재검수) ([PR #61](https://github.com/dokdo2013/livediorama/pull/61)). 기존 부분점수나 과거 점수를 새 전체 점수로 바꾸지 않았습니다.

@@ -4,6 +4,7 @@ import { describe, expect, it } from "vitest";
 import { DioramaCamera } from "../src/core/camera";
 import { LocalProjection } from "../src/core/projection";
 import { YARD_BAY_ZOOM } from "../src/renderer/map-layer";
+import { ShoreIndex, deckhouseUnderCrane, solveShipPoses, type ShipInput } from "../src/renderer/berth-solver";
 import { getSceneManifest } from "../src/scenes/registry";
 import type { OsmMapData } from "../src/types/diorama";
 
@@ -57,8 +58,8 @@ describe("Busan New Port overview", () => {
     camera.setView(scene.view!);
     const c = projection.lonLatToWorld(scene.defaultCenter.lon, scene.defaultCenter.lat);
     camera.fitDefault(c.x, c.y, 0.88, scene.defaultZoomScale ?? 1.12);
-    // map-layer draws merged yard blocks above 0.1 and the quay cranes above 0.1.
-    expect(camera.zoom).toBeGreaterThan(0.1);
+    // map-layer draws merged yard blocks and quay cranes above 0.1, buildings above 0.11.
+    expect(camera.zoom).toBeGreaterThan(0.11);
     expect(camera.zoom).toBeLessThan(YARD_BAY_ZOOM);
     // The whole port still fits: DGT quay in the west, HPNT in the east, Gadeokdo to the south.
     for (const [lon, lat] of [[128.7747, 35.072], [128.8345, 35.07], [128.83, 35.03]] as LL[]) {
@@ -102,5 +103,33 @@ describe("Busan New Port land", () => {
       const c: LL = [ring.slice(0, n).reduce((s, p) => s + p[0], 0) / n, ring.slice(0, n).reduce((s, p) => s + p[1], 0) / n];
       expect(terminals.some((t) => inside(c, t))).toBe(false);
     }
+  });
+});
+
+describe("Berthed ships and quay cranes", () => {
+  // A straight quay along y = 1000 (land to the north), open water south of it.
+  const shore = new ShoreIndex({ land: [[[0, 0], [2000, 0], [2000, 1000], [0, 1000]]], water: [], solid: [], lines: [] });
+  const ship: ShipInput = { id: "a", x: 1000, y: 1030, heading: 90, length: 300, beam: 48, sog: 0, navStatus: 5 };
+
+  it("slides a laden ship so no crane stands over its deckhouse", () => {
+    const plain = solveShipPoses(shore, [ship]).get("a")!;
+    expect(plain.how).toBe("berthed");
+    const r = (plain.heading * Math.PI) / 180;
+    const ux = Math.sin(r);
+    const uy = -Math.cos(r);
+    // A crane right over the deckhouse of the pose the solver picks without cranes.
+    const crane: [number, number] = [plain.x - ux * 0.69 * 150, 995];
+    expect(deckhouseUnderCrane(plain.x, plain.y, ux, uy, 150, [crane])).toBe(true);
+    const withCranes = solveShipPoses(shore, [ship], { cranes: [crane] }).get("a")!;
+    expect(withCranes.how).toBe("berthed");
+    expect(deckhouseUnderCrane(withCranes.x, withCranes.y, ux, uy, 150, [crane])).toBe(false);
+    expect(Math.hypot(withCranes.x - plain.x, withCranes.y - plain.y)).toBeLessThanOrEqual(60);
+  });
+
+  it("leaves small craft where they are", () => {
+    const tug: ShipInput = { ...ship, id: "t", length: 30, beam: 10 };
+    const a = solveShipPoses(shore, [tug]).get("t")!;
+    const b = solveShipPoses(shore, [tug], { cranes: [[1000, 995]] }).get("t")!;
+    expect(b).toEqual(a);
   });
 });

@@ -271,7 +271,7 @@ describe("maritime scene cranes", () => {
 
   it("puts Busan New Port's imagery-read quay cranes on every container quay", () => {
     const l = layers.get("busan-new-port")!;
-    expect(count("busan-new-port", "sts")).toBe(85);
+    expect(count("busan-new-port", "sts")).toBe(91);
     const keys = new Set(l.cranes.map((c) => c.livery?.key ?? "default"));
     for (const k of ["pnit", "pnc", "hjnc", "bct", "bnct", "hpnt", "dgt"]) expect(keys.has(k)).toBe(true);
     expect(keys.has("default")).toBe(false);

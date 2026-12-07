@@ -527,13 +527,44 @@ export function nudgeOffLand(
  * Lay a stopped ship along one quay wall. Tries centred-in-chamber first for narrow basins,
  * then the wall berth slid along the quay and stepped off it, cheapest move first.
  */
+/** Ships this long or longer carry an aft deckhouse that quay cranes keep clear of. */
+export const DECKHOUSE_MIN_LEN = 120;
+/** Largest slide along the quay to get the deckhouse out from under a crane (m). */
+const CRANE_SLIDE_M = 60;
+/** Half width of a quay crane's working lane along the quay: portal legs and boom (m). */
+const CRANE_HALF_LANE_M = 14;
+
+/**
+ * Where vessel-sprites draws a cargo ship's deckhouse: hull-local 0.52 to 0.86 toward the stern
+ * (DECKHOUSE.cargo, from 0.52, length 0.17 of the hull). True when a quay crane's lane along the
+ * quay overlaps it (a crane within 120 m of the hull axis, across the quay).
+ */
+export function deckhouseUnderCrane(
+  cx: number,
+  cy: number,
+  ux: number,
+  uy: number,
+  hl: number,
+  cranes: readonly Pt[]
+): boolean {
+  const mid = -0.69 * hl;
+  const half = 0.17 * hl;
+  for (const [x, y] of cranes) {
+    const along = (x - cx) * ux + (y - cy) * uy;
+    const across = Math.abs(-(x - cx) * uy + (y - cy) * ux);
+    if (across < 120 && Math.abs(along - mid) < half + CRANE_HALF_LANE_M) return true;
+  }
+  return false;
+}
+
 function berthAlong(
   shore: ShoreIndex,
   ship: ShipInput,
   q: QuayFit,
   others: readonly Obb[],
   maxSlide = Infinity,
-  minSqueeze = 0.85
+  minSqueeze = 0.85,
+  cranes?: readonly Pt[]
 ): ShipPose | null {
   const hl = ship.length / 2;
   const hb = ship.beam / 2;
@@ -567,6 +598,24 @@ function berthAlong(
   });
   cands.sort((a, b) => a.cost - b.cost || a.off - b.off || a.slide - b.slide);
   const centred = offs.length > 7 ? offs[0] : NaN;
+  // Quay cranes work over the cargo bays, never over the bridge: a laden ship lies with its
+  // deckhouse between two cranes. First look for such a spot within a short slide, then fall
+  // back to the nearest clear spot.
+  if (cranes && cranes.length > 0 && ship.length >= DECKHOUSE_MIN_LEN) {
+    for (const c of cands) {
+      if (Math.abs(c.slide) > CRANE_SLIDE_M || c.off !== offs[0]) continue;
+      const cx = ox + q.nx * c.off + q.dx * c.slide;
+      const cy = oy + q.ny * c.off + q.dy * c.slide;
+      if (deckhouseUnderCrane(cx, cy, ux, uy, hl, cranes)) continue;
+      const half = c.off === centred ? fitHb : hb;
+      const o: Obb = { cx, cy, ux, uy, hl: hl + MARGIN, hb: half + MARGIN };
+      if (shore.hullHitsLand(o)) continue;
+      if (others.some((b) => obbsOverlap(o, b, SHIP_GAP / 2))) continue;
+      const pose: ShipPose = { x: cx, y: cy, heading: headingOf(ux, uy), how: "berthed" };
+      if (half < hb) pose.beam = half * 2;
+      return pose;
+    }
+  }
   for (const c of cands) {
     const cx = ox + q.nx * c.off + q.dx * c.slide;
     const cy = oy + q.ny * c.off + q.dy * c.slide;
@@ -586,6 +635,8 @@ export interface SolveOptions {
   berthReach?: number;
   /** Largest shift allowed to get a hull off land (m). */
   maxNudge?: number;
+  /** Quay crane positions: a berthed ship slides up to 60 m so no crane stands over its deckhouse. */
+  cranes?: readonly Pt[];
 }
 
 /**
@@ -594,6 +645,7 @@ export interface SolveOptions {
  */
 export function solveShipPoses(shore: ShoreIndex, ships: readonly ShipInput[], opts: SolveOptions = {}): Map<string, ShipPose> {
   const reach = opts.berthReach ?? 80;
+  const cranes = opts.cranes;
   const maxNudge = opts.maxNudge ?? 220;
   const out = new Map<string, ShipPose>();
   const stopped = ships
@@ -601,7 +653,7 @@ export function solveShipPoses(shore: ShoreIndex, ships: readonly ShipInput[], o
     .sort((a, b) => b.length - a.length || (a.id < b.id ? -1 : a.id > b.id ? 1 : 0));
   const placed: Obb[] = [];
   for (const s of stopped) {
-    const pose = solveStopped(shore, s, placed, reach, maxNudge);
+    const pose = solveStopped(shore, s, placed, reach, maxNudge, cranes);
     out.set(s.id, pose);
     placed.push(hullObb(pose.x, pose.y, pose.heading, s.length, pose.beam ?? s.beam));
   }
@@ -611,7 +663,14 @@ export function solveShipPoses(shore: ShoreIndex, ships: readonly ShipInput[], o
   return out;
 }
 
-function solveStopped(shore: ShoreIndex, s: ShipInput, placed: readonly Obb[], reach: number, maxNudge: number): ShipPose {
+function solveStopped(
+  shore: ShoreIndex,
+  s: ShipInput,
+  placed: readonly Obb[],
+  reach: number,
+  maxNudge: number,
+  cranes?: readonly Pt[]
+): ShipPose {
   const anchored = s.navStatus === 1;
   if (!anchored) {
     // Nearest wall first; look further out when the reported position is inside the land or
@@ -627,7 +686,7 @@ function solveStopped(shore: ShoreIndex, s: ShipInput, placed: readonly Obb[], r
       for (const q of shore.quaysNear(s.x, s.y, r, s.length / 2)) {
         if (tried.has(q.seg)) continue;
         tried.add(q.seg);
-        const pose = berthAlong(shore, s, q, placed);
+        const pose = berthAlong(shore, s, q, placed, Infinity, 0.85, cranes);
         if (pose) return pose;
       }
     }
