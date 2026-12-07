@@ -237,6 +237,9 @@ export class HarborMapLayer {
   private crosswalks: Crosswalk[] = [];
   /** Land rings wound the same way, so one nonzero clip path is their union. */
   private readonly landClip: [number, number][][];
+  /** Baked hill tint, hillshade and contours (Copernicus GLO-30), drawn once into the static layer. */
+  private terrainImage: HTMLImageElement | null = null;
+  private terrainSettled = true;
 
   constructor(mapData: OsmMapData, projection: LocalProjection, scene: SceneManifest) {
     this.projection = projection;
@@ -262,7 +265,7 @@ export class HarborMapLayer {
       }));
 
     const L = mapData.layers;
-    this.landPolygons = mapLayer(L.landPolygons);
+    this.landPolygons = mapLayer(reachLandEdges(L.landPolygons, scene.landReachM ?? {}, projection));
     this.landClip = this.landPolygons.map((p) => {
       const ring = openRing(p.pts);
       return signedArea(ring) < 0 ? [...ring].reverse() : ring;
@@ -308,6 +311,22 @@ export class HarborMapLayer {
     });
 
     this.cranes = this.planSceneCranes(mapData, scene);
+
+    if (scene.terrainUrl && typeof Image !== "undefined") {
+      // Until the overlay has loaded (or failed) the static key says "not ready", so the layer
+      // is baked once more when it arrives instead of polling.
+      this.terrainSettled = false;
+      const img = new Image();
+      img.decoding = "async";
+      img.onload = () => {
+        this.terrainImage = img;
+        this.terrainSettled = true;
+      };
+      img.onerror = () => {
+        this.terrainSettled = true;
+      };
+      img.src = scene.terrainUrl;
+    }
 
     this.seamarks = (L.seamarks ?? []).map((s, i) => {
       const p = projection.lonLatToWorld(s.pt[0], s.pt[1]);
@@ -1172,6 +1191,14 @@ export class HarborMapLayer {
         ctx.fillStyle = palette.industrial;
       }
       ctx.fill();
+    }
+    // 4b. Terrain relief: one drawImage of the baked overlay, still clipped to the land.
+    if (this.terrainImage) {
+      const wb = this.projection.worldBounds;
+      ctx.globalAlpha = 1 - 0.5 * palette.night;
+      ctx.imageSmoothingEnabled = true;
+      ctx.drawImage(this.terrainImage, wb.minX, wb.minY, wb.width, wb.height);
+      ctx.globalAlpha = 1;
     }
     ctx.restore();
 
@@ -2378,10 +2405,12 @@ export class HarborMapLayer {
   }
 
   /**
-   * Part of the static cache key: the flat pylon fallback is baked until the pylon mesh has
-   * loaded, then the overhead layer is rebuilt once with the real model.
+   * Part of the static cache key: the flat pylon fallback (and no terrain relief) is baked until the
+   * pylon mesh and the terrain overlay have loaded, then the static layers are rebuilt once.
    */
   get landmarkModelsReady(): boolean {
+    // The baked terrain overlay is part of the same key: one more bake when it has loaded.
+    if (!this.terrainSettled) return false;
     const lib = sharedModelSprites().library;
     // Every lookup runs so every file starts loading on the first call.
     let ready = true;
@@ -3043,4 +3072,39 @@ export class HarborMapLayer {
       ring: best.ring,
     };
   }
+}
+
+/**
+ * Pushes land vertices that sit on the outer edge of the fetched box (the extreme lon/lat of all land
+ * rings) outward by `reachM`, so the box edge is not drawn as a straight shore inside the view. Only
+ * vertices exactly on that edge move; every mapped coastline vertex stays where OSM has it.
+ */
+export function reachLandEdges(
+  polys: readonly OsmPolygon[] | undefined,
+  reachM: Partial<Record<"n" | "s" | "e" | "w", number>>,
+  projection: Pick<LocalProjection, "metersPerDegLat" | "metersPerDegLon">
+): OsmPolygon[] {
+  const list = polys ?? [];
+  const { n = 0, s = 0, e = 0, w = 0 } = reachM;
+  if (list.length === 0 || !(n > 0 || s > 0 || e > 0 || w > 0)) return [...list];
+  let minLon = Infinity;
+  let maxLon = -Infinity;
+  let minLat = Infinity;
+  let maxLat = -Infinity;
+  for (const g of list) {
+    for (const [lon, lat] of g.pts) {
+      minLon = Math.min(minLon, lon);
+      maxLon = Math.max(maxLon, lon);
+      minLat = Math.min(minLat, lat);
+      maxLat = Math.max(maxLat, lat);
+    }
+  }
+  const eps = 1e-6;
+  const perLon = 1 / projection.metersPerDegLon;
+  const perLat = 1 / projection.metersPerDegLat;
+  const push = ([lon, lat]: [number, number]): [number, number] => [
+    Math.abs(lon - minLon) < eps ? lon - w * perLon : Math.abs(lon - maxLon) < eps ? lon + e * perLon : lon,
+    Math.abs(lat - minLat) < eps ? lat - s * perLat : Math.abs(lat - maxLat) < eps ? lat + n * perLat : lat,
+  ];
+  return list.map((g) => ({ ...g, pts: g.pts.map(push) }));
 }

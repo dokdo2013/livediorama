@@ -85,6 +85,26 @@ const PNC: CraneLivery = {
   source: "PNC terminal photos (white structure, light blue top)",
 };
 
+const HPNT: CraneLivery = {
+  key: "hpnt",
+  legs: "#e07a2e",
+  boom: "#e07a2e",
+  frame: "#e07a2e",
+  stripe: "#f1efe9",
+  house: "#f1efe9",
+  source: "Esri World Imagery 128.8197-128.8345, 35.069: orange quay cranes east of the BNCT boundary (2026-12-07 crops)",
+};
+
+const BNCT: CraneLivery = {
+  key: "bnct",
+  legs: "#2f64a8",
+  boom: "#2f64a8",
+  frame: "#2f64a8",
+  stripe: "#f1efe9",
+  house: "#f1efe9",
+  source: "Esri World Imagery 128.8066-128.8197, 35.068: ten blue quay cranes with white machinery houses (2026-12-07 crops)",
+};
+
 const HHLA: CraneLivery = {
   key: "hhla",
   legs: "#22579e",
@@ -192,6 +212,24 @@ export const CRANE_POLICIES: Partial<Record<LiveSceneId, SceneCranePolicy>> = {
         ring: [[128.7975, 35.0740], [128.8195, 35.0740], [128.8195, 35.0830], [128.7975, 35.0830]],
         size: "large",
         livery: PNC,
+      },
+      {
+        key: "bnct",
+        name: "BNCT (Terminal 5)",
+        // Quay box from the imagery: blue cranes from 128.8050 to the colour change at 128.8197.
+        osm: null,
+        ring: [[128.8050, 35.0640], [128.8197, 35.0665], [128.8197, 35.0715], [128.8050, 35.0700]],
+        size: "large",
+        livery: BNCT,
+      },
+      {
+        key: "hpnt",
+        name: "HPNT (Terminal 4)",
+        // Quay box from the imagery: orange cranes east of 128.8197 along the 78.6 deg rail.
+        osm: null,
+        ring: [[128.8197, 35.0665], [128.8345, 35.0690], [128.8345, 35.0740], [128.8197, 35.0715]],
+        size: "large",
+        livery: HPNT,
       },
       {
         key: "dgt",

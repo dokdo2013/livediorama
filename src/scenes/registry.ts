@@ -27,6 +27,8 @@ export const BUSAN_NORTH_PORT_SCENE: SceneManifest = {
   view: { headingDeg: 328, tiltDeg: 45 },
   weatherStation: "RKPK",
   mapUrl: "/scenes/busan-north-port/data/map-osm.json",
+  // Copernicus GLO-30 relief, baked once: scripts/bake_terrain.py.
+  terrainUrl: "/scenes/busan-north-port/data/terrain.png",
   sampleReplayUrl: "/scenes/busan-north-port/data/sample-replay.json",
   // Official BPT (Sinseondae/Gamman) and Hutchison Ports Busan berth schedules; no bundled sample,
   // so nothing is shown when the live schedule is unavailable.
@@ -82,6 +84,8 @@ export const BUSAN_NEW_PORT_SCENE: SceneManifest = {
   view: { headingDeg: 346, tiltDeg: 45 },
   weatherStation: "RKPK",
   mapUrl: "/scenes/busan-new-port/data/map-osm.json",
+  // Copernicus GLO-30 relief, baked once: scripts/bake_terrain.py.
+  terrainUrl: "/scenes/busan-new-port/data/terrain.png",
   sampleReplayUrl: "/scenes/busan-new-port/data/sample-replay.json",
   sampleBerthsUrl: "/scenes/busan-new-port/data/sample-berths.json",
   liveBerthsApiUrl: "/api/berths?scene=busan-new-port",
@@ -95,33 +99,38 @@ export const BUSAN_NEW_PORT_SCENE: SceneManifest = {
   ],
   // Container yards are generated from OSM terminal areas and imagery: src/scenes/maritime-yards.ts.
   containerYards: [],
+  // Ship-to-shore cranes read from Esri World Imagery (0.5 m/px crops along each quay, 2026-12-07;
+  // OSM maps none here): one point per crane body on its rail, overlaps between crops removed, and
+  // the south quay points fitted to its 78.6 deg rail line. Cranes the imagery does not show are not
+  // added. Method and crops: docs/fidelity/busan-new-port.md.
   extraCranes: [
-    // PNIT (T1) North Quay
-    [128.787, 35.0779],
-    [128.791, 35.0779],
-    [128.795, 35.0779],
-    // PNC (T2) North Quay (B4..B9)
-    [128.800, 35.0779],
-    [128.8035, 35.0779],
-    [128.807, 35.0779],
-    [128.8105, 35.0779],
-    [128.814, 35.0779],
-    [128.8175, 35.0779],
-    // HJNC (T3) North Quay East
-    [128.822, 35.0779],
-    [128.826, 35.0779],
-    [128.830, 35.0779],
-    // HPNT (T4) & BNCT (T5) South Quay (angled line 128.805,35.0667 -> 128.832,35.0713)
-    [128.8295, 35.0706],
-    [128.826, 35.0700],
-    [128.8225, 35.0694],
-    [128.819, 35.0688],
-    [128.8145, 35.0680],
-    [128.810, 35.0672],
-    [128.806, 35.0665],
-    // The former "DGT west quay" points (128.783-128.785) stood on PNIT's west face, a tug berth
-    // without STS cranes (2026-12-07 satellite review). DGT's own quay has no surveyed positions,
-    // so none are drawn rather than guessed: docs/fidelity/maritime-cranes.md.
+    // North Container Terminal: PNIT, PNC, HJNC (45).
+    [128.78544, 35.07800], [128.78635, 35.07800], [128.78728, 35.07800], [128.78776, 35.07800],
+    [128.78857, 35.07800], [128.78905, 35.07800], [128.78982, 35.07800], [128.79126, 35.07800],
+    [128.79186, 35.07800], [128.79248, 35.07800], [128.79397, 35.07800], [128.79593, 35.07800],
+    [128.79817, 35.07800], [128.79987, 35.07800], [128.80056, 35.07800], [128.80144, 35.07800],
+    [128.80310, 35.07800], [128.80394, 35.07800], [128.80426, 35.07800], [128.80458, 35.07800],
+    [128.80720, 35.07800], [128.80838, 35.07800], [128.80886, 35.07800], [128.80942, 35.07800],
+    [128.80973, 35.07800], [128.81034, 35.07800], [128.81211, 35.07800], [128.81247, 35.07800],
+    [128.81285, 35.07800], [128.81320, 35.07800], [128.81424, 35.07800], [128.81479, 35.07800],
+    [128.81700, 35.07800], [128.81734, 35.07800], [128.82054, 35.07800], [128.82088, 35.07800],
+    [128.82121, 35.07800], [128.82153, 35.07800], [128.82186, 35.07800], [128.82471, 35.07800],
+    [128.82520, 35.07800], [128.82629, 35.07800], [128.82661, 35.07800], [128.82710, 35.07800],
+    [128.82778, 35.07800],
+    // South Container Terminal: BCT, BNCT, HPNT (37).
+    [128.79378, 35.06468], [128.79441, 35.06478], [128.79751, 35.06529], [128.79784, 35.06535],
+    [128.79817, 35.06540], [128.79858, 35.06547], [128.79891, 35.06552], [128.80214, 35.06605],
+    [128.80247, 35.06611], [128.80398, 35.06636], [128.80431, 35.06641], [128.80535, 35.06658],
+    [128.80763, 35.06696], [128.80839, 35.06709], [128.80880, 35.06715], [128.80923, 35.06723],
+    [128.81085, 35.06749], [128.81141, 35.06758], [128.81194, 35.06767], [128.81350, 35.06793],
+    [128.81394, 35.06800], [128.81517, 35.06821], [128.81648, 35.06842], [128.81689, 35.06849],
+    [128.81752, 35.06859], [128.82101, 35.06917], [128.82134, 35.06922], [128.82164, 35.06927],
+    [128.82205, 35.06934], [128.82580, 35.06996], [128.82633, 35.07005], [128.82666, 35.07010],
+    [128.82830, 35.07037], [128.82904, 35.07049], [128.83003, 35.07066], [128.83036, 35.07071],
+    [128.83069, 35.07077],
+    // DGT: only the three cranes at the finished north berth of the N-S quay; the rest of the quay is
+    // still reclamation and caisson work in the imagery.
+    [128.77473, 35.07253], [128.77473, 35.07212], [128.77473, 35.07163],
   ],
   zones: [
     { key: "zoneNewNorthTerminal", lon: 128.810, lat: 35.0775, radiusM: 2200 },
@@ -466,6 +475,11 @@ export const SINGAPORE_STRAIT_SCENE: SceneManifest = {
   view: { headingDeg: 24, tiltDeg: 45 },
   weatherStation: "WSSS",
   mapUrl: "/scenes/singapore-strait/data/map-osm.json",
+  // Copernicus GLO-30 relief, baked once: scripts/bake_terrain.py.
+  terrainUrl: "/scenes/singapore-strait/data/terrain.png",
+  // The OSM land closes along lat 1.3045 (the fetch box), inside the default view: push that edge
+  // 12 km north so Kent Ridge and Queenstown read as land rather than a straight fake shore.
+  landReachM: { n: 12000 },
   sampleReplayUrl: "/scenes/singapore-strait/data/sample-replay.json",
   channelCoords: [
     [103.758, 1.258],
