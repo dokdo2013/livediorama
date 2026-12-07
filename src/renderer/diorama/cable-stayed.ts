@@ -44,6 +44,8 @@ export interface CableStayedSpec {
   nightGlow?: boolean;
   /** Fielded outline, including separate twin columns. */
   pylonShape?: PylonShape;
+  /** Mapped landmark ids whose place name is drawn `topM` above the water so it reads over the bridge. */
+  labelOver?: { ids: readonly string[]; topM: number };
   /** Arbitrary members override the fielded outline for fallback and shadow geometry. */
   shape?: PylonMembers;
   nightColors?: Readonly<Record<string, string>>;
@@ -169,6 +171,7 @@ export const KOEHLBRAND_BRIDGE: CableStayedSpec = {
   },
   nightColors: { steel: "#35557f", pier: "#8f8b80" },
   fallbackColors: ["#3f73b5", "#35557f"],
+  labelOver: { ids: ["ham-kohlbrand"], topM: 97 },
 };
 
 /** Model base name exported by tools/models/stonecutters_bridge.py (split `-lower` / `-upper`). */
@@ -196,6 +199,7 @@ export const STONECUTTERS_BRIDGE: CableStayedSpec = {
   },
   nightColors: { concrete: "#5f646b", steel: "#6b727a" },
   fallbackColors: ["#d3d9dc", "#8d949b"],
+  labelOver: { ids: ["hk-stone"], topM: 137 },
 };
 
 export interface XY {

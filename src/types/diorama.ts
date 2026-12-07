@@ -436,6 +436,8 @@ export interface LandmarkBuildingDef {
   footprint: [number, number][];
   /** Overall height of the mesh (m); also the height of its cast shadow. */
   height: number;
+  /** Mapped landmark ids whose place name is lifted above the model. */
+  labelOver?: { ids: readonly string[]; topM: number };
 }
 
 export interface HarborZoneDef {

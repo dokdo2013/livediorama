@@ -825,6 +825,7 @@ export const ELBPHILHARMONIE: LandmarkBuildingDef = {
     [9.9832477, 53.5415012],
   ],
   height: 110,
+  labelOver: { ids: ["ham-elbphil"], topM: 118 },
 };
 
 export const HAMBURG_PORT_SCENE: SceneManifest = {

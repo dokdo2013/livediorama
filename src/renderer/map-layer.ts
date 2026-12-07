@@ -68,6 +68,7 @@ import { MAP_PALETTE_HEX } from "../design-system/tokens";
 import { generateYardPart, type YardEnv } from "./diorama/yard-gen";
 import { MARITIME_YARDS, yardPartMix, yardPartRings } from "../scenes/maritime-yards";
 import type {
+  LandmarkBuildingDef,
   LandmarkDef,
   OsmMapData,
   OsmPolygon,
@@ -179,6 +180,7 @@ export const TERRAIN_MARGIN_FRAC = 0.2;
 export class HarborMapLayer {
   readonly projection: LocalProjection;
   readonly landmarks: ProjectedLandmark[];
+  private readonly sceneLandmarkBuildings: readonly LandmarkBuildingDef[];
   readonly landPolygons: ProjectedPoly[];
   readonly waterPolygons: ProjectedPoly[];
   readonly coastlines: ProjectedPoly[];
@@ -315,6 +317,7 @@ export class HarborMapLayer {
       });
     });
 
+    this.sceneLandmarkBuildings = scene.landmarkBuildings ?? [];
     // Baked landmarks replace the mapped buildings inside their footprint (one prism keeps the
     // back-to-front slot and the sun shadow).
     for (const def of scene.landmarkBuildings ?? []) {
@@ -2402,6 +2405,9 @@ export class HarborMapLayer {
     // A baked landmark covers its own place name; lift that name above the model so it reads.
     const liftM = new Map<string, number>();
     for (const p of this.harborLandmarks) for (const id of p.def.labelOver?.ids ?? []) liftM.set(id, p.def.labelOver!.topM);
+    const extraLift: Array<{ ids: readonly string[]; topM: number } | undefined> = [this.cableStayed?.spec.labelOver];
+    for (const b of this.sceneLandmarkBuildings) extraLift.push(b.labelOver);
+    for (const o of extraLift) for (const id of o?.ids ?? []) liftM.set(id, o!.topM);
     const hsLabel = heightScale(camera.zoom);
     for (const lm of this.landmarks) {
       const minor = lm.kind === "park" || lm.kind === "station" || lm.kind === "channel";
