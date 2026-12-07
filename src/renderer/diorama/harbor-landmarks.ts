@@ -267,12 +267,17 @@ export const HARBOR_LANDMARKS: Readonly<Record<string, readonly HarborLandmark[]
       deck: { from: -309, to: 309, corridorM: 32 },
       railUnderDeck: { from: -330, to: 330, corridorM: 34 },
       replaces: ["Sydney Harbour Bridge - South Pylons", "Sydney Harbour Bridge - North Pylons"],
+      // The arch is floodlit at night and is the harbour's landmark, but at overview zoom its steel
+      // rendered (46, 65, 90) against harbour water at (34, 55, 79): the two tones are four levels
+      // apart, so the bridge disappeared and only the traffic dots remained (2026-12-07 Sydney review:
+      // 'the arch vanishes and the label floats over nothing'). Floodlight colour is still not verified
+      // from a source, so this stays neutral steel: it is simply lifted clear of the water tone.
       nightColors: {
-        steel: "#7c8590",
-        steelLight: "#8e97a2",
-        granite: "#b4ad9f",
-        graniteDark: "#958e81",
-        deck: "#5d6268",
+        steel: "#c9d2dc",
+        steelLight: "#e0e7ef",
+        granite: "#d8d2c4",
+        graniteDark: "#b0a99b",
+        deck: "#8d939b",
       },
       shadows: sydBridgeShadows(),
       labelOver: { ids: ["syd-bridge"], topM: SYDNEY_BRIDGE.summitM + 8 },
