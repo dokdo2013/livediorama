@@ -602,6 +602,7 @@ export class HarborMapLayer {
           layout: part.layout,
           bearingDeg: part.bearing === "quay" ? null : part.bearing,
           fallbackDeg: part.fallbackDeg,
+          snapDeg: part.snapDeg,
           spec: part.spec,
           mix: yardPartMix(def, part),
         },
@@ -1203,8 +1204,8 @@ export class HarborMapLayer {
 
     // 9b'. Night: pools under the yard high masts of the generated yards
     if (palette.night > 0.3 && this.yardMasts.length > 0) {
-      const r = 62;
-      const color = `rgba(255, 214, 150, ${0.26 * palette.night})`;
+      const r = 82;
+      const color = `rgba(255, 214, 150, ${0.34 * palette.night})`;
       for (const m of this.yardMasts) {
         const c = camera.worldToScreen(m[0], m[1]);
         const reach = r * camera.zoom + 20;

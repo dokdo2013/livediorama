@@ -26,11 +26,14 @@ export interface YardLayoutSpec {
   aisle: number;
   /** Length of one drawn bay (m): the unit with its own height and colours. */
   bay: number;
-  /** Clear apron between the water and the first bay (m). */
+  /**
+   * Clear apron between the water and the first bay (m): STS gauge (30.5 m) plus backreach
+   * (16-22 m) and the hatch-cover and lashing lane behind it.
+   */
   apron: number;
   /** Lowest and highest stack tier. */
   tiers: [number, number];
-  /** Share of bays that hold containers. */
+  /** Mean share of a block's bays that hold containers (the empty bays sit at one block end). */
   fill: number;
   /** Shortest run of bays kept as a block. */
   minBays: number;
@@ -56,19 +59,19 @@ const QUAY_TILE = 420;
 
 export const YARD_LAYOUTS: Record<YardLayout, YardLayoutSpec> = {
   rtg: {
-    rows: 6, stackW: 16, pitch: 34, blockLen: 240, aisle: 22, bay: 24.8, apron: 55,
+    rows: 6, stackW: 16, pitch: 34, blockLen: 240, aisle: 22, bay: 24.8, apron: 75,
     tiers: [2, 5], fill: 0.86, minBays: 3, endZone: 0, mastEvery: 110,
   },
   asc: {
-    rows: 10, stackW: 25, pitch: 34, blockLen: 300, aisle: 40, bay: 24.8, apron: 70,
+    rows: 10, stackW: 25, pitch: 34, blockLen: 300, aisle: 40, bay: 24.8, apron: 85,
     tiers: [3, 5], fill: 0.9, minBays: 4, endZone: 22, mastEvery: 130,
   },
   straddle: {
-    rows: 6, stackW: 26, pitch: 28, blockLen: 160, aisle: 22, bay: 24.8, apron: 50,
+    rows: 6, stackW: 26, pitch: 28, blockLen: 160, aisle: 22, bay: 24.8, apron: 65,
     tiers: [1, 3], fill: 0.88, minBays: 2, endZone: 0, mastEvery: 100,
   },
   stacker: {
-    rows: 3, stackW: 8, pitch: 16, blockLen: 70, aisle: 14, bay: 12.4, apron: 22,
+    rows: 3, stackW: 8, pitch: 16, blockLen: 70, aisle: 14, bay: 12.4, apron: 30,
     tiers: [2, 6], fill: 0.8, minBays: 2, endZone: 0, mastEvery: 80,
   },
 };
@@ -93,6 +96,8 @@ export interface YardPartInput {
   bearingDeg: number | null;
   /** Bearing for tiles with no quay nearby (null bearing only). */
   fallbackDeg?: number;
+  /** Bearings read from imagery; a tile takes the one closest to its quay direction. */
+  snapDeg?: number[];
   spec?: Partial<YardLayoutSpec>;
   mix: readonly CarrierShare[];
 }
@@ -469,9 +474,15 @@ export function generateYardPart(part: YardPartInput, env: YardEnv, nowMs: () =>
           let tierSum = 0;
           let stacked = 0;
           let sampleColor = "";
-          for (let q = first; q <= last; q++) {
-            const h = hash01(tseed * 0.37 + k * 13.1 + q * 0.71, j * 5.3 + q * 1.9);
-            if (h > spec.fill) continue;
+          // Blocks are stacked solid from one end; the empty slots of a block gather at the
+          // other end, so a block reads as one stack and not as scattered boxes.
+          const count = last - first + 1;
+          const share = Math.max(0, Math.min(1, spec.fill + (hash01(tseed + k * 1.7, j * 2.9 + 5) - 0.5) * 0.3));
+          const keep = Math.max(Math.min(count, spec.minBays), Math.round(count * share));
+          const fromStart = hash01(tseed + j * 4.1, k * 0.9 + 3) < 0.5;
+          const qa = fromStart ? first : last - keep + 1;
+          const qb = fromStart ? first + keep - 1 : last;
+          for (let q = qa; q <= qb; q++) {
             const jitter = Math.floor(hash01(q * 2.1 + tseed, k * 3.7 + j) * 3) - 1;
             const tiers = Math.max(spec.tiers[0], Math.min(spec.tiers[1], baseTier + jitter));
             const u = s + (q + 0.5) * spec.bay;
@@ -578,6 +589,13 @@ export function generateYardPart(part: YardPartInput, env: YardEnv, nowMs: () =>
           const qx = -Math.sin(normal);
           const qy = Math.cos(normal);
           bearing = ((Math.atan2(qx, -qy) * 180) / Math.PI + 360) % 180;
+          if (part.snapDeg?.length) {
+            const diff = (a: number) => {
+              const d = Math.abs(((a - bearing) % 180 + 180) % 180);
+              return Math.min(d, 180 - d);
+            };
+            bearing = part.snapDeg.reduce((best, a) => (diff(a) < diff(best) ? a : best), part.snapDeg[0]);
+          }
         }
         lay(bearing, tile, tileId);
       }

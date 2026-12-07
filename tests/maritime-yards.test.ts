@@ -29,14 +29,14 @@ const PORTS: LiveSceneId[] = [
 
 /** Generated bays per scene (exact: the generator is deterministic). */
 const EXPECTED_BAYS: Record<string, number> = {
-  "busan-north-port": 1050,
+  "busan-north-port": 1019,
   "busan-new-port": 2372,
-  "singapore-strait": 4070,
-  "rotterdam-port": 144,
-  "panama-canal": 433,
-  "port-of-los-angeles": 4454,
-  "hamburg-port": 2435,
-  "hong-kong-port": 1236,
+  "singapore-strait": 3871,
+  "rotterdam-port": 134,
+  "panama-canal": 443,
+  "port-of-los-angeles": 4393,
+  "hamburg-port": 2307,
+  "hong-kong-port": 1143,
 };
 
 const mapOf = (id: string): OsmMapData =>
@@ -187,6 +187,45 @@ describe.each(PORTS)("%s yards", (id) => {
     expect(sig(again)).toBe(sig(layer));
     console.log(`${id}: ${layer.yardBayPrisms.length} bays, ${layer.yardBlockPrisms.length} blocks, ${layer.yardMasts.length} masts, ${layers.get(id)!.ms.toFixed(0)} ms load;`, layer.yardStats.map((s) => `${s.key}=${s.bays}/${s.ms.toFixed(0)}ms`).join(" "));
     if (EXPECTED_BAYS[id] !== undefined) expect(layer.yardBayPrisms.length).toBe(EXPECTED_BAYS[id]);
+  });
+
+  it("never stacks two bays on the same ground (parts, tiles and lanes do not overlap)", () => {
+    const { layer } = layerOf(id);
+    const cell = 60;
+    const grid = new Map<string, number[]>();
+    const bays = layer.yardBayPrisms;
+    bays.forEach((p, i) => {
+      const key = `${Math.floor(p.cx / cell)},${Math.floor(p.cy / cell)}`;
+      (grid.get(key) ?? grid.set(key, []).get(key)!).push(i);
+    });
+    // Separating-axis test on the two rectangles, shrunk by 0.3 m so touching edges pass.
+    const axes = (r: Pt[]) => [0, 1].map((k) => {
+      const dx = r[k + 1][0] - r[k][0];
+      const dy = r[k + 1][1] - r[k][1];
+      const l = Math.hypot(dx, dy) || 1;
+      return [-dy / l, dx / l] as Pt;
+    });
+    const overlap = (a: Pt[], b: Pt[]) => {
+      for (const ax of [...axes(a), ...axes(b)]) {
+        const pa = a.map((p) => p[0] * ax[0] + p[1] * ax[1]);
+        const pb = b.map((p) => p[0] * ax[0] + p[1] * ax[1]);
+        if (Math.max(...pa) - 0.3 <= Math.min(...pb) || Math.max(...pb) - 0.3 <= Math.min(...pa)) return false;
+      }
+      return true;
+    };
+    let hits = 0;
+    bays.forEach((p, i) => {
+      const cx = Math.floor(p.cx / cell);
+      const cy = Math.floor(p.cy / cell);
+      for (let dx = -1; dx <= 1; dx++) {
+        for (let dy = -1; dy <= 1; dy++) {
+          for (const j of grid.get(`${cx + dx},${cy + dy}`) ?? []) {
+            if (j > i && overlap(p.ring, bays[j].ring)) hits++;
+          }
+        }
+      }
+    });
+    expect(hits).toBe(0);
   });
 
   it("stacks 1 to 5 tiers and mixes line colours", () => {

@@ -65,6 +65,8 @@ export interface YardPartDef {
   bearing: number | "quay";
   /** Bearing used where no quay is near in "quay" mode. */
   fallbackDeg?: number;
+  /** "Quay" mode: the bearings read from imagery; each tile snaps to the nearest one. */
+  snapDeg?: number[];
   spec?: Partial<YardLayoutSpec>;
   /** Added weight for the terminal's home lines (operator or tenant). */
   carriers?: Partial<Record<CarrierKey, number>>;
@@ -123,7 +125,7 @@ export const MARITIME_YARDS: Partial<Record<LiveSceneId, SceneYards>> = {
   },
   "singapore-strait": {
     parts: [
-      { key: "ppt", name: "Pasir Panjang Container Terminal", osm: "r15401088", layout: "rtg", bearing: "quay", fallbackDeg: 120,
+      { key: "ppt", name: "Pasir Panjang Container Terminal", osm: "r15401088", layout: "rtg", bearing: "quay", fallbackDeg: 120, snapDeg: [120, 28],
         source: "crops 103.762,1.281 / 103.775,1.276 / 103.784,1.267: RTG blocks parallel to the nearest quay (120 deg along the coast, 25-30 deg on the finger wharves and the peninsula)" },
       { key: "brani-w", name: "Brani Terminal (west yard)", osm: "w428878457", clip: [103.8240, 1.2550, 103.8300, 1.2650],
         layout: "rtg", bearing: 65, source: "crop 103.834,1.260: west yard blocks at 65 deg" },
@@ -172,7 +174,7 @@ export const MARITIME_YARDS: Partial<Record<LiveSceneId, SceneYards>> = {
   "panama-canal": {
     parts: [
       { key: "balboa", name: "Port of Balboa", osm: "w330811048", clip: [-79.5710, 8.9540, -79.5551, 8.9640],
-        layout: "rtg", bearing: "quay", fallbackDeg: 140,
+        layout: "rtg", bearing: "quay", fallbackDeg: 140, snapDeg: [140, 39],
         source: "crops -79.565,8.958 and -79.563,8.9525: RTG blocks parallel to the 140 deg main quay and to the 38-40 deg south quay; drydock, cruise pier and sheds south of 8.954 left out" },
     ],
   },

@@ -100,15 +100,33 @@ blocks are reefer blocks (mostly white).
 
 ## Counts and cost (tests/maritime-yards.test.ts)
 
-Bays per scene (deterministic): Busan North 1,050; Busan New 2,372; Singapore 4,070; Rotterdam
-144; Panama 433; Los Angeles 4,454; Hamburg 2,435; Hong Kong 1,236. Generation on the CI runner:
-Singapore 248 ms (Pasir Panjang 174 ms in quay mode), others under 80 ms. The test caps
-generation at 2.5 s per scene and a block-layer bake at 60,000 draw calls and 1.5 s of script
-time (Singapore at zoom 0.8: about 29,000 calls). No bay corner is on the water, none touches a
-building, railway or mapped road.
+Bays per scene (deterministic): Busan North 1,019; Busan New 2,372; Singapore 3,871; Rotterdam
+134; Panama 443; Los Angeles 4,393; Hamburg 2,307; Hong Kong 1,143. Generation on the CI runner:
+Singapore about 280 ms (Pasir Panjang about 210 ms in quay mode), others under 100 ms. The test
+caps generation at 2.5 s per scene and a block-layer bake at 60,000 draw calls and 1.5 s of script
+time (Singapore at zoom 0.8: about 28,400 calls). No bay corner is on the water, none touches a
+building, railway or mapped road, and no two bays share ground.
+
+## Review round 1 (PR #39 preview, 2026-12-07)
+
+Read-only Claude review of the preview against after1 and imagery, yard item only:
+Busan North 1.5 -> 6.0, Busan New 1.0 -> 6.0, Singapore 2.0 -> 6.5, Rotterdam 2.0 -> 3.0
+(Waalhaven close-up now correctly empty), Yangshan 5.5 (own seeds, unchanged). Findings fixed in
+the same PR:
+
+- Blocks read as scattered boxes: the empty bays of a block now gather at one end, so each block
+  is one solid stack (fill share varies per block, +-15%).
+- Stacks right behind the STS legs: quay aprons widened to 75 m (RTG), 85 m (ASC), 65 m
+  (straddle), 30 m (stacker) - STS gauge 30.5 m plus 16-22 m backreach and the lashing lane.
+- Mixed directions at quay-mode tile seams (Pasir Panjang, Balboa): each tile now snaps to the
+  bearings read from imagery (120/28 deg, 140/39 deg).
+- Night pools under the masts were faint: radius 82 m, stronger alpha.
 
 ## Not done
 
 - Keppel north-east yard (45% full on imagery) is left out with the rest of Keppel.
 - Yang Ming rests on the overview crop only (35%, sparse).
 - Gantry cranes (RTG/ASC) and straddle carriers themselves are not drawn.
+- Vessel name labels are drawn with the vessels, under the static block layer, so a label that
+  falls over a yard is hidden behind the stacks (Busan New close-up). The fix belongs to the vessel
+  renderer (labels after the block layer) and is left to the berth/vessel work.
