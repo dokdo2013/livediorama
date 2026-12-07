@@ -58,6 +58,8 @@ export interface Livery {
   containers?: readonly string[];
   /** Hull classes this livery belongs to. */
   classes: readonly HullClass[];
+  /** Baked model to use instead of the hull class's own (a fleet with its own ship type). */
+  model?: string;
 }
 
 const BOX_SHIPS: readonly HullClass[] = ["container-large", "container-feeder", "general-cargo", "bulk"];
@@ -255,6 +257,32 @@ export const OPERATOR_LIVERIES: ReadonlyArray<{ match: RegExp; livery: Livery }>
   },
 ];
 
+/**
+ * Fleets matched by MMSI, where the ship names are too common to match by name. Sydney Ferries: the
+ * Freshwater class (Manly ferries, MMSI from each ship's English Wikipedia infobox) and the First Fleet
+ * class (MMSI table in English Wikipedia, First Fleet-class ferry). Green hull, cream superstructure and
+ * funnel with a dark top, read from Commons photographs (docs/fidelity/vessel-liveries.md). Both classes
+ * are double-ended, so they use the double-ended ferry model.
+ */
+export const FLEET_LIVERIES: ReadonlyArray<{ mmsi: readonly number[]; livery: Livery }> = [
+  {
+    mmsi: [
+      503603000, 503605000, 503604000, 503607000, // Freshwater, Queenscliff, Narrabeen, Collaroy
+      503344800, 503345700, 503344900, 503345100, 503345200, 503345300, 503345400, 503345500, 503345600, // First Fleet
+    ],
+    livery: {
+      id: "sydney-ferries",
+      hull: "#1e6b35",
+      boot: "#1e6b35",
+      house: "#ede3be",
+      funnel: "#ede3be",
+      funnelTop: "#1a1a1a",
+      classes: ["ferry", "small", "cruise", "roro"],
+      model: "ship-ferry-double",
+    },
+  },
+];
+
 const normName = (name: string | undefined): string => (name ?? "").toUpperCase().replace(/\s+/g, " ").trim();
 
 /** Operator livery for a ship name and hull class, or null for generic paint. */
@@ -265,8 +293,12 @@ const normName = (name: string | undefined): string => (name ?? "").toUpperCase(
  */
 const CARRIER_CODES: Record<string, string> = { KMD: "kmtc" };
 
-/** Operator livery for a ship name (or a berth-schedule line code) and hull class, or null. */
-export function operatorLivery(name: string | undefined, cls: HullClass, carrier?: string): Livery | null {
+/** Operator livery for a ship name (or a berth-schedule line code, or its MMSI) and hull class, or null. */
+export function operatorLivery(name: string | undefined, cls: HullClass, carrier?: string, mmsi?: number): Livery | null {
+  if (mmsi) {
+    const fleet = FLEET_LIVERIES.find((f) => f.mmsi.includes(mmsi) && f.livery.classes.includes(cls));
+    if (fleet) return fleet.livery;
+  }
   const n = normName(name);
   for (const { match, livery } of OPERATOR_LIVERIES) {
     if (n && match.test(n) && livery.classes.includes(cls)) return livery;

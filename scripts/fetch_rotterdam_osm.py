@@ -276,13 +276,16 @@ for wid, (nds, tags) in ways.items():
                     b["name"] = tags["name"]
                 layers["buildings"].append(b)
 
+# Water labels sit inside the mapped water: Maashaven at the centre of OSM relation 1727547, Waalhaven on
+# its waterway (way 782692317), the Nieuwe Maas label mid-river, Erasmus Bridge over its navigation span
+# (seamark node 4462104484). Checked against the scene's water polygons (docs/fidelity/rotterdam-port.md).
 landmarks = [
-    {"id": "rtm-erasmus", "lat": 51.9090, "lon": 4.4870, "en": "Erasmus Bridge", "ko": "에라스무스 다리", "kind": "bridge"},
-    {"id": "rtm-waalhaven", "lat": 51.8895, "lon": 4.4470, "en": "Waalhaven Basin", "ko": "발하번 (Waalhaven)", "kind": "pier"},
+    {"id": "rtm-erasmus", "lat": 51.9096, "lon": 4.4856, "en": "Erasmus Bridge", "ko": "에라스무스 다리", "kind": "bridge"},
+    {"id": "rtm-waalhaven", "lat": 51.8919, "lon": 4.4409, "en": "Waalhaven Basin", "ko": "발하번 (Waalhaven)", "kind": "pier"},
     {"id": "rtm-eemhaven", "lat": 51.8940, "lon": 4.4060, "en": "Eemhaven Container Terminal", "ko": "엠하번 컨테이너 터미널", "kind": "terminal"},
-    {"id": "rtm-nieuwe-maas", "lat": 51.9025, "lon": 4.4520, "en": "Nieuwe Maas Channel", "ko": "니우에 마스 수로", "kind": "channel"},
+    {"id": "rtm-nieuwe-maas", "lat": 51.9005, "lon": 4.4513, "en": "Nieuwe Maas Channel", "ko": "니우에 마스 수로", "kind": "channel"},
     {"id": "rtm-kop-van-zuid", "lat": 51.9068, "lon": 4.4910, "en": "Kop van Zuid & Cruise Terminal", "ko": "코프 판 자위트·크루즈터미널", "kind": "terminal"},
-    {"id": "rtm-maashaven", "lat": 51.8995, "lon": 4.4770, "en": "Maashaven", "ko": "마스하번", "kind": "pier"},
+    {"id": "rtm-maashaven", "lat": 51.8978, "lon": 4.4861, "en": "Maashaven", "ko": "마스하번", "kind": "pier"},
 ]
 
 out_map = {

@@ -77,8 +77,8 @@ export function shipModel(
   seed: number,
   name?: string,
   beam = 0,
-  /** Berth-schedule facts: the line code, and that the call is at a container terminal. */
-  berth?: { carrier?: string; container?: boolean }
+  /** Berth-schedule facts: the line code, and that the call is at a container terminal; the ship's MMSI. */
+  berth?: { carrier?: string; container?: boolean; mmsi?: number }
 ): { name: string; colors: Record<string, string>; cls: HullClass; livery: string } {
   // Ships of one line share their generic paint (a line's fleet is painted alike).
   const paint = berth?.carrier ? hashInt(`line:${berth.carrier.toUpperCase()}`) : seed;
@@ -119,11 +119,11 @@ export function shipModel(
     default:
       colors = { hull: pick(CARGO_HULLS, cat === "other" ? 2 : 0), funnel };
   }
-  const livery = operatorLivery(name, cls, berth?.carrier);
+  const livery = operatorLivery(name, cls, berth?.carrier, berth?.mmsi);
   const generic = cls === "roro" ? TRAILERS : CONTAINER_PALETTE;
   if (livery) applyLivery(colors, livery, paint, generic);
   else withFunnelMarks(colors);
-  return { name: HULL_MODEL[cls], colors, cls, livery: livery ? `${livery.id}:${paint % generic.length}` : `${cls}:${paint % 1000}` };
+  return { name: livery?.model ?? HULL_MODEL[cls], colors, cls, livery: livery ? `${livery.id}:${paint % generic.length}` : `${cls}:${paint % 1000}` };
 }
 
 function shipSprite(
@@ -142,6 +142,7 @@ function shipSprite(
     carrier: v.carrier,
     // Every call in the official berth schedules is at a container terminal.
     container: fromSchedule,
+    mmsi: v.mmsi || undefined,
   });
   const model = sprites.library.get(spec.name);
   if (!model) return null;

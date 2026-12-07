@@ -273,6 +273,29 @@ def ferry():
     return finish(m, L, B, D, "ship")
 
 
+def ferry_double():
+    """Double-ended harbour ferry (Sydney Ferries Freshwater class, 70.4 x 13.06 m, English Wikipedia):
+    identical wheelhouse and mast at both ends, one funnel amidships, two enclosed passenger decks with an
+    open upper deck between the funnel and the wheelhouses (Commons photographs, docs/fidelity/vessel-liveries.md).
+    The smaller First Fleet class (25.4 m) uses the same model scaled to its size."""
+    L, B, D = 70.4, 13.06, 2.6
+    m = Model("ship-ferry-double", SLOTS)
+    Hull(m, L, B, D, bow=0.17, stern=0.17, sheer=0.5, n=24, fine=1.6, stern_cut=0.92)
+    top = house(m, -L / 2 + 6, L / 2 - 6, B / 2 - 0.5, D, 1, deck_h=2.7)
+    m.box("glass", -L / 2 + 5.95, -L / 2 + 6.05, -B / 2 + 1.0, B / 2 - 1.0, D + 1.2, D + 2.1)
+    top = house(m, -L / 2 + 10, L / 2 - 10, B / 2 - 1.1, top, 1, deck_h=2.5)
+    m.box("glass", -L / 2 + 9.95, -L / 2 + 10.05, -B / 2 + 1.6, B / 2 - 1.6, top - 1.3, top - 0.4)
+    for s in (1, -1):
+        x = s * (L / 2 - 14.5)
+        m.box("house", x - 2.4, x + 2.4, -2.6, 2.6, top, top + 2.4, bevel=0.15)       # wheelhouse
+        m.box("glass", x - 2.45, x + 2.45, -2.3, 2.3, top + 1.0, top + 2.0)
+        m.box("glass", x - 2.0, x + 2.0, -2.65, 2.65, top + 1.0, top + 2.0)
+        m.cyl("mast", (x, 0, top + 2.4), (x, 0, top + 6.5), 0.12, 0.06, seg=6)
+        m.box("dark", s * (L / 2 - 7.5) - 0.2, s * (L / 2 - 7.5) + 0.2, -B / 2 + 1.4, B / 2 - 1.4, top, top + 1.0)  # rail
+    funnel(m, 0.0, top, 3.6, 1.7, marks=False)
+    return finish(m, L, B, D, "ship")
+
+
 def tug():
     L, B, D = 30.0, 10.5, 2.4
     m = Model("ship-tug", SLOTS)
@@ -448,6 +471,7 @@ def build():
     bulk()
     bulk("ship-general-cargo", L=110.0, B=18.0, D=6.0, hatches=2, cranes=2)
     ferry()
+    ferry_double()
     tug()
     fishing()
     small_craft()

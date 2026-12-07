@@ -346,3 +346,10 @@ image (2026-12-07); they are approximations, not brand specifications.
   - 굴뚝: 흰색 #F5F5F3, 배기구 끝 검정 #1E1E1E. 마크는 여러 색 'AIDA' 로고(파랑 #2F6FC4, 노랑/주황 #F2B01E, 초록 #4DAA3C, 빨강 #E03A2E) → logo, 대표색 파랑.
   - 컨테이너: 해당없음.
   - 선체 글자: 파랑 #1F5FA8 'AIDAdiva', 'www.aida.de'.
+
+## SYDNEY FERRIES (Freshwater and First Fleet classes)
+
+- Matched by MMSI (`FLEET_LIVERIES`), not by name: MMSI from English Wikipedia, Freshwater-class ferry (infoboxes)
+  and First Fleet-class ferry (vessel table). Details and the double-ended model: docs/fidelity/sydney-harbour.md.
+- 사진: https://commons.wikimedia.org/wiki/File:Sydney_Ferries_DSC01594.JPG (Freshwater class and a smaller ferry in
+  the same livery): hull `#1e6b35` green, superstructure and funnel `#ede3be` cream, funnel top dark, window band black.

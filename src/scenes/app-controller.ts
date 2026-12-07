@@ -3099,12 +3099,15 @@ export class LiveDioramaApp {
       mapLayer.drawOverhead(this.ctx, cam, palette, nowSec, cast, () =>
         traffic?.draw(this.ctx, cam, palette, this.trafficClockSec, "deck", this.currentDemand())
       );
-      if (mapLayer.hasCableStayedBridge) {
-        // Pylons and stays never move: one blit per frame, re-baked only with the static layer's key.
-        this.overheadLayer.draw(this.ctx, cam, this.dpr, staticKey, nowMs, (bakeCtx, bakeCamera) =>
-          mapLayer.drawCableStayedStatic(bakeCtx, bakeCamera, palette, "upper")
-        );
+      if (mapLayer.hasCableStayedBridge || mapLayer.hasHarborLandmarks) {
+        // Pylons, stays and baked landmarks never move: one blit per frame, re-baked only with the
+        // static layer's key.
+        this.overheadLayer.draw(this.ctx, cam, this.dpr, staticKey, nowMs, (bakeCtx, bakeCamera) => {
+          mapLayer.drawCableStayedStatic(bakeCtx, bakeCamera, palette, "upper");
+          mapLayer.drawHarborLandmarksStatic(bakeCtx, bakeCamera, palette, "upper");
+        });
         mapLayer.drawCableStayedLights(this.ctx, cam, palette, nowSec);
+        mapLayer.drawHarborLandmarkLights(this.ctx, cam, palette, nowSec);
       }
       mapLayer.drawBeacons(this.ctx, cam, palette, nowSec);
       ambient?.drawGulls(this.ctx, cam, palette, nowSec);

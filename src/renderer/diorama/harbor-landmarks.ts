@@ -1,0 +1,251 @@
+/**
+ * Baked Blender landmarks of the harbour scenes, placed on their OpenStreetMap sites.
+ *
+ * A landmark is one or more model pieces laid along an axis (a long bridge is cut into pieces so every
+ * sprite stays under the shared baker's size cap). Split pieces ship as `-lower` (below the road deck,
+ * painted before the deck) and `-upper` (painted after the deck and its traffic, on the static overhead
+ * layer). Stay cables, shadows and night lights come from the same table.
+ *
+ * Everything here is computed once when a scene loads; per frame the renderer only blits cached sprites
+ * and a few glow gradients. Evidence for every value: docs/fidelity/sydney-harbour.md and
+ * docs/fidelity/rotterdam-port.md. Other scenes add their own rows to HARBOR_LANDMARKS.
+ */
+import type { LocalProjection } from "../../core/projection";
+
+/** Model point in the landmark's own axes: +X along `bearingDeg`, +Y to the left, +Z up (metres). */
+export type ModelPt = readonly [number, number, number];
+
+export interface LandmarkPiece {
+  /** Base model name in public/models. Split pieces load `${model}-lower` and `${model}-upper`. */
+  model: string;
+  split: boolean;
+  /** Anchor of the piece along the landmark axis (metres from the origin). */
+  u: number;
+}
+
+export interface HarborLandmark {
+  id: string;
+  /** Origin of the model axes (lon, lat). */
+  origin: readonly [number, number];
+  /** Compass bearing of the model's +X axis. */
+  bearingDeg: number;
+  pieces: readonly LandmarkPiece[];
+  /** Height of the road deck the pieces are cut at (metres), when the landmark carries a road. */
+  deckM?: number;
+  /** Road chains between these axis stations (within `corridorM` of the axis) are lifted to `deckM`. */
+  deck?: { from: number; to: number; corridorM: number };
+  /** Rail lines on the water under the deck between these stations are dropped (the model carries them). */
+  railUnderDeck?: { from: number; to: number; corridorM: number };
+  /** Names of mapped buildings this model replaces (their extruded blocks are not drawn). */
+  replaces?: readonly string[];
+  /** Night colours for the floodlit model (slot -> hex), baked with the "floodlit" livery. */
+  nightColors?: Readonly<Record<string, string>>;
+  /** Stay cables in model axes: top anchor and deck anchor. */
+  stays?: ReadonlyArray<{ top: ModelPt; deck: ModelPt; plane: 1 | -1 }>;
+  /** Sun-shadow strokes on the ground layer: polylines in model axes with a width (metres). */
+  shadows?: ReadonlyArray<{ pts: readonly ModelPt[]; w: number }>;
+  /** Night glow pools (model axes): floodlights, colour as "r, g, b". */
+  glows?: ReadonlyArray<{ at: ModelPt; r: number; rgb: string; alpha: number }>;
+  /** Red obstruction lamps (model axes). */
+  beacons?: readonly ModelPt[];
+}
+
+export interface LayoutPt {
+  x: number;
+  y: number;
+}
+
+/** A landmark projected into world metres (x east, y south). */
+export interface PlacedLandmark {
+  def: HarborLandmark;
+  origin: LayoutPt;
+  /** Unit vector of model +X on the ground, and of model +Y (left of it). */
+  axis: LayoutPt;
+  across: LayoutPt;
+}
+
+export function placeLandmark(def: HarborLandmark, projection: LocalProjection): PlacedLandmark {
+  const o = projection.lonLatToWorld(def.origin[0], def.origin[1]);
+  const b = (def.bearingDeg * Math.PI) / 180;
+  const axis = { x: Math.sin(b), y: -Math.cos(b) };
+  return { def, origin: { x: o.x, y: o.y }, axis, across: { x: axis.y, y: -axis.x } };
+}
+
+/** World ground point (and height) of a model point. */
+export function landmarkPoint(p: PlacedLandmark, m: ModelPt): { x: number; y: number; z: number } {
+  return {
+    x: p.origin.x + p.axis.x * m[0] + p.across.x * m[1],
+    y: p.origin.y + p.axis.y * m[0] + p.across.y * m[1],
+    z: m[2],
+  };
+}
+
+/** Station along the axis and offset across it of a world point. */
+export function landmarkStation(p: PlacedLandmark, x: number, y: number): { s: number; t: number } {
+  const dx = x - p.origin.x;
+  const dy = y - p.origin.y;
+  return { s: dx * p.axis.x + dy * p.axis.y, t: dx * p.across.x + dy * p.across.y };
+}
+
+/** Model files a landmark needs (both halves of every split piece). */
+export function landmarkModelFiles(def: HarborLandmark): string[] {
+  return def.pieces.flatMap((pc) => (pc.split ? [`${pc.model}-lower`, `${pc.model}-upper`] : [pc.model]));
+}
+
+// ---------------------------------------------------------------------------------------------
+// Sydney Harbour Bridge. English Wikipedia: arch span 503 m, summit 134 m, two 28-panel trusses 18 m
+// deep at the crown and 57 m at the ends, four 89 m granite-faced pylons, deck 48.8 m, 8 lanes and
+// 2 tracks. OSM ways 142518160-142518163 (pylon tops, min_height 59 m): pylon pairs 565.4 m apart on
+// bearing 27.5 deg, centred on 151.2106748, -33.8522869. tools/models/sydney_bridge.py.
+
+const SYD_BRIDGE = "landmark-syd-harbour-bridge";
+/** Piece name and axis range (m from mid-span); keep in step with PIECES in tools/models/sydney_bridge.py. */
+export const SYDNEY_BRIDGE_PIECES: ReadonlyArray<readonly [string, number, number]> = [
+  ["s-end", -309.5, -214],
+  ["s-outer", -214, -140],
+  ["s-inner", -140, -55],
+  ["crown", -55, 55],
+  ["n-inner", 55, 140],
+  ["n-outer", 140, 214],
+  ["n-end", 214, 309.5],
+];
+export const SYDNEY_BRIDGE = { spanM: 503, summitM: 134, deckM: 59, pylonM: 89, pylonU: 282.7, pylonY: 20.4, trussY: 15 };
+
+const sydArch = (k: "top" | "bottom", u: number): number => {
+  const half = SYDNEY_BRIDGE.spanM / 2;
+  const f = 1 - (u / half) ** 2;
+  return k === "top" ? 63 + (134 - 63) * f : 6 + (116 - 6) * f;
+};
+
+function sydBridgeShadows(): Array<{ pts: ModelPt[]; w: number }> {
+  const out: Array<{ pts: ModelPt[]; w: number }> = [];
+  const half = SYDNEY_BRIDGE.spanM / 2;
+  for (const y of [SYDNEY_BRIDGE.trussY, -SYDNEY_BRIDGE.trussY]) {
+    for (const k of ["top", "bottom"] as const) {
+      const pts: ModelPt[] = [];
+      for (let i = 0; i <= 28; i++) {
+        const u = -half + (i * SYDNEY_BRIDGE.spanM) / 28;
+        pts.push([u, y, sydArch(k, u)]);
+      }
+      out.push({ pts, w: 3.5 });
+    }
+  }
+  for (const s of [1, -1]) {
+    for (const y of [SYDNEY_BRIDGE.pylonY, -SYDNEY_BRIDGE.pylonY]) {
+      out.push({ pts: [[s * SYDNEY_BRIDGE.pylonU, y, 0], [s * SYDNEY_BRIDGE.pylonU, y, 89]], w: 22 });
+    }
+  }
+  return out;
+}
+
+// ---------------------------------------------------------------------------------------------
+// Sydney Opera House. OSM relation 9596872 (outline; minimum-area rectangle 170 x 114 m, long axis on
+// bearing 13 deg, centre 151.2151246, -33.8571045). English Wikipedia: highest point 67 m. OSM node
+// 11539300925 is a mast of "uplights for opera house shells" (white floodlight). tools/models/opera_house.py.
+
+// ---------------------------------------------------------------------------------------------
+// Erasmusbrug. Dutch Wikipedia: 139 m bent pylon, 284 m cable-stayed span, 89 m bascule span, lit white
+// at night; English Wikipedia: 33.8 m wide, clearance 12.5 m, 16 pairs of front stays, 2 sets of back
+// stays. OSM pier way 448910879 carries the pylon (4.487227, 51.908902); the bridge axis (outline way
+// 315069701) is straight between the base pier (way 448910880) and the north pier (way 931083211) on bearing
+// 302 deg; it curves only past the north pier. tools/models/erasmus_bridge.py.
+
+export const ERASMUS = { heightM: 139, deckM: 15, mainSpanM: 284, baseEndU: -106, deckHalfM: 16.9 };
+
+function erasmusStays(): Array<{ top: ModelPt; deck: ModelPt; plane: 1 | -1 }> {
+  const out: Array<{ top: ModelPt; deck: ModelPt; plane: 1 | -1 }> = [];
+  const [kx, kz, tx, tz] = [-28.4, 82, -31, 133];
+  const shaftX = (z: number): number => kx + ((tx - kx) * (z - kz)) / (tz - kz);
+  const face = (z: number): number => shaftX(z) + 4.4 - (1.2 * (z - kz)) / (tz - kz);
+  // 16 front stays per plane, anchored on the main-span face over 55-93 % of the height and on the
+  // deck edges about 15 m apart along the main span (photos); the outermost stay is the highest.
+  for (let i = 0; i < 16; i++) {
+    const f = i / 15;
+    const z = 0.55 * ERASMUS.heightM + (0.93 - 0.55) * ERASMUS.heightM * f;
+    const u = 22 + (ERASMUS.mainSpanM - 26 - 22) * f;
+    for (const plane of [1, -1] as const) {
+      out.push({ top: [face(z) + 0.3, plane * 1.4, z], deck: [u, plane * ERASMUS.deckHalfM, ERASMUS.deckM], plane });
+    }
+  }
+  // Two sets of back stays from just below the top to the pier at the end of the horizontal base.
+  for (const plane of [1, -1] as const) {
+    for (let i = 0; i < 3; i++) {
+      const z = 0.88 * ERASMUS.heightM + i * 2.2;
+      out.push({
+        top: [shaftX(z) - 3.6, plane * 1.2, z],
+        deck: [ERASMUS.baseEndU + 1.5 - i * 1.5, plane * (ERASMUS.deckHalfM - 1.5), ERASMUS.deckM],
+        plane,
+      });
+    }
+  }
+  return out;
+}
+
+export const HARBOR_LANDMARKS: Readonly<Record<string, readonly HarborLandmark[]>> = {
+  "sydney-harbour": [
+    {
+      id: "syd-harbour-bridge",
+      origin: [151.2106748, -33.8522869],
+      bearingDeg: 27.5,
+      pieces: SYDNEY_BRIDGE_PIECES.map(([k, a, b]) => ({ model: `${SYD_BRIDGE}-${k}`, split: true, u: (a + b) / 2 })),
+      deckM: SYDNEY_BRIDGE.deckM,
+      deck: { from: -309, to: 309, corridorM: 32 },
+      railUnderDeck: { from: -330, to: 330, corridorM: 34 },
+      replaces: ["Sydney Harbour Bridge - South Pylons", "Sydney Harbour Bridge - North Pylons"],
+      nightColors: {
+        steel: "#7c8590",
+        steelLight: "#8e97a2",
+        granite: "#b4ad9f",
+        graniteDark: "#958e81",
+        deck: "#5d6268",
+      },
+      shadows: sydBridgeShadows(),
+      // The bridge is floodlit at night (arch and pylons); colour programme not verified, kept neutral.
+      glows: [
+        { at: [0, 0, 110], r: 150, rgb: "214, 226, 255", alpha: 0.1 },
+        { at: [-282.7, 0, 70], r: 60, rgb: "255, 226, 180", alpha: 0.16 },
+        { at: [282.7, 0, 70], r: 60, rgb: "255, 226, 180", alpha: 0.16 },
+      ],
+    },
+    {
+      id: "syd-opera-house",
+      origin: [151.2151246, -33.8571045],
+      bearingDeg: 13,
+      pieces: [{ model: "landmark-syd-opera-house", split: false, u: 0 }],
+      // Shells floodlit cool white from the podium (photographs, OSM uplight mast); glass lit warm inside.
+      nightColors: { tile: "#e9edf3", tileShade: "#d6dce6", granite: "#8f7a66", graniteDark: "#7b6857", rib: "#cfd5de" },
+      shadows: [
+        { pts: [[78, 24, 15], [40, 24, 67], [-15, 24, 30]], w: 40 },
+        { pts: [[70, -36, 15], [32, -36, 60], [-15, -36, 28]], w: 34 },
+      ],
+      glows: [
+        { at: [35, 24, 40], r: 95, rgb: "226, 236, 255", alpha: 0.22 },
+        { at: [28, -36, 36], r: 85, rgb: "226, 236, 255", alpha: 0.2 },
+        { at: [60, 0, 12], r: 70, rgb: "255, 196, 120", alpha: 0.14 },
+      ],
+    },
+  ],
+  "rotterdam-port": [
+    {
+      id: "rtm-erasmusbrug",
+      origin: [4.487227, 51.908902],
+      bearingDeg: 302,
+      pieces: [{ model: "landmark-rtm-erasmus-pylon", split: true, u: 0 }],
+      deckM: ERASMUS.deckM,
+      deck: { from: -250, to: 465, corridorM: 24 },
+      nightColors: { steel: "#e8eef5", steelShade: "#d3dce6", anchor: "#c9d3de", concrete: "#6f716e" },
+      stays: erasmusStays(),
+      shadows: [
+        { pts: [[0, 23.5, 5], [-28, 2.6, 78]], w: 9 },
+        { pts: [[0, -23.5, 5], [-28, -2.6, 78]], w: 9 },
+        { pts: [[-28, 0, 78], [-31, 0, 139]], w: 7 },
+      ],
+      // "In het donker wordt de brug wit aangelicht" (Dutch Wikipedia).
+      glows: [
+        { at: [-30, 0, 100], r: 90, rgb: "232, 240, 255", alpha: 0.2 },
+        { at: [120, 0, 40], r: 110, rgb: "232, 240, 255", alpha: 0.08 },
+      ],
+      beacons: [[-29, 0, 139.8]],
+    },
+  ],
+};
