@@ -148,6 +148,47 @@ level), `tests/rail-urban-bake.test.ts` (bake budget) and the new python cases f
 No preview deployment and no after-capture review in this change, so no visual score is claimed;
 the parent thread owns the capture review. `docs/fidelity/ledger.md` was not touched.
 
+## Second review round: the render-order regressions
+
+The preview review of 8c043b9 (captures `/private/tmp/r28c-*.png`, report
+`/private/tmp/r28c-review/out.txt`) found four more defects. All are fixed in this branch, and each
+one was re-checked with fresh captures (`r28d`, `r28e`, `r28f`, `r28g`) and an image review of the
+new frames.
+
+1. **Seoul block numbers flooded the frame.** `drawApartmentNumber` paints an invented hash number on
+   every apartment slab. The scene now names those blocks from OSM ("101동", "403동"), so the
+   invented number landed on top of the real name and repeated across the frame. A scene whose
+   buildings already carry a block name (three or more `^\d+동$`) no longer gets the invented
+   numbers, and a named building never gets one. Zurich and the other scenes keep them.
+2. **The GCT camera was reported as near-vertical.** This branch does not touch the camera: the diff
+   of `src/scenes/registry.ts` against main has no `view`, `tiltDeg`, `defaultZoomScale` or
+   `defaultCenter` change, and a same-window capture of production and the preview gives an
+   identical content box (2026×1052 vs 3167×1644, height/width 0.519 for both, ratio 1.000). The
+   flatter look comes from the real OSM massing filling the frame at the scene's own 45° house view.
+   A test pins tilt 45, heading 29, zoomScale 1.48.
+3. **Underground trains were painted twice.** The surface pass filtered by the vehicle's own level
+   only while a station level was pulled out, so a below-ground train whose line code did not match
+   a level regex was drawn in both passes; the label pass had no filter at all. Below ground is now
+   the vehicle level OR the scene level registry, for bodies and for chips. With the London Tube
+   line codes from the previous commit, the Victoria, Piccadilly and H&C departures also stop
+   overflowing onto the Eurostar approaches.
+4. **Surface vehicles were painted after every building.** A bus in a terminal bay, or a train under
+   a shed, therefore appeared on the roof. `UrbanMapLayer.hiddenByBuildings()` now decides whether a
+   building hides a vehicle, and those vehicles are painted in the pass before the building layer.
+   The test is the swept prism of the footprint (lifted roof ring plus the quad each edge sweeps
+   between ground and roof), not a convex hull: the hull of the L-shaped Seoul terminal covered the
+   open notch of the L and hid buses standing in plain sight. A vehicle a building hides also loses
+   its label (`labelHiddenByBuildings`), because the chip is painted last and would float over the
+   roof that hides the body.
+
+Measured on the live positions in Seoul over a full cycle: 218 of 640 samples stand behind a
+building, 422 are in the open, and no bus is hidden for its whole cycle.
+
+Remaining after this round, stated plainly: a bus standing in a bay behind the tall terminal
+frontage is correctly hidden, so the bay looks emptier than the HUD count suggests. That is the
+honest result of the render order, not a missing vehicle, but showing those bays needs either a
+cut-away or a lower terminal frontage, neither of which is in this patch.
+
 ## Limits
 
 - This patch is data plumbing and massing, not a landmark model. Tokyo Station is now a real
