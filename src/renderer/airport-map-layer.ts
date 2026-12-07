@@ -1067,9 +1067,13 @@ export class AirportMapLayer {
       // samples at SFO/ICN/DXB/LHR average #939E90-#A4A799, with R≈G≈B.
       apron: m("#D2D0C8", "#253044"),
       apronEdge: m("#B4B2A9", "#34445C"),
-      asphalt: m("#66686A", "#1A2433"),
-      shoulder: m("#7F807E", "#222E40"),
-      parking: m("#8A8B88", "#1E2838"),
+      // Night pavement is the largest surface in the frame: at #1A2433 / #222E40 / #1E2838 it still
+      // averaged brighter than the terminal band and drew the eye away from the building
+      // (2026-12-07 Dubai review, measured: bottom third mean 53.4 vs terminal 52.3). Dropped a
+      // further step so the terminal is the bright thing at night.
+      asphalt: m("#66686A", "#141B28"),
+      shoulder: m("#7F807E", "#181F2C"),
+      parking: m("#8A8B88", "#161D29"),
       // Taxiway paint was the brightest thing in the night frame — brighter than the terminal —
       // so the eye went to the roads instead of the building (2026-12-07 Dubai review).
       taxiLine: m("#F5C518", "#4A4230"),
@@ -2683,6 +2687,19 @@ export class AirportMapLayer {
       // preview showed a 0.42 wash only reaching about (135,116,57) on a dark wall, which still reads
       // as unlit, so the band is stronger and gets window panes like the glazed halls.
       if (!b.glass && b.isTerminal && night > 0.22 && len >= 10) {
+        // A faint wash just outside the front wall, so the building spills light onto the apron
+        // instead of ending in a hard trim line (2026-12-07 review: "no glow on the facade or the
+        // ground around it").
+        ctx.save();
+        ctx.globalAlpha = 0.5 * night;
+        ctx.strokeStyle = "rgba(255, 206, 140, 0.5)";
+        ctx.lineWidth = Math.max(4, 14 * camera.zoom);
+        ctx.lineJoin = "round";
+        ctx.beginPath();
+        ctx.moveTo(a[0] + ux * 0.3, a[1] + uy * 0.3);
+        ctx.lineTo(c[0] + ux * 0.3, c[1] + uy * 0.3);
+        ctx.stroke();
+        ctx.restore();
         // 2026-12-07 Dubai night review: "the only windows are a broken strip of pale grey-white
         // cells, cool grey-blue, not amber". The band was too narrow and too cool to read as a lit
         // terminal, so it is wider, warmer, and much stronger on the wall behind it.
