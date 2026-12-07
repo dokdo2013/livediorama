@@ -4,12 +4,13 @@
  * Unpaired arrivals expire after three hours; this is a bounded inference, not ground tracking.
  */
 const HOUR = 3600000;
+export const MAX_GATEBOARD_PARKED = 120;
 const time = (value) => value ? Date.parse(value) : NaN;
 const bestOut = (leg) => time(leg.actualOut || leg.estimatedOut || leg.scheduledOut);
 const identity = (leg) => String(leg._reg || leg.registration || "").replace(/[\s-]/g, "").toUpperCase();
 const iso = (ms) => new Date(ms).toISOString();
 
-export function parkedAtGates(legs, nowMs) {
+export function parkedAtGates(legs, nowMs, limit = MAX_GATEBOARD_PARKED) {
   if (!Array.isArray(legs) || !Number.isFinite(nowMs)) return [];
   const valid = legs.filter((leg) => leg && !leg.cancelled && !leg.diverted);
   const candidates = [];
@@ -62,7 +63,7 @@ export function parkedAtGates(legs, nowMs) {
     gates.add(gateKey);
     aircraft.add(aircraftKey);
     return true;
-  }).slice(0, 40);
+  }).slice(0, limit);
 }
 
 export function gateboardFromState(airport, state, nowMs) {

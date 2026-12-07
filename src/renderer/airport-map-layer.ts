@@ -2826,15 +2826,25 @@ export class AirportMapLayer {
         partsKo.push(entry.registration);
       }
       if (entry.terminal) {
-        partsEn.push(`T${entry.terminal}`);
-        partsKo.push(`제${entry.terminal}터미널`);
+        const termEn = entry.terminal === "Concourse" ? "Concourse" : `T${entry.terminal}`;
+        const termKo = entry.terminal === "Concourse" ? "탑승동" : `제${entry.terminal}터미널`;
+        partsEn.push(termEn);
+        partsKo.push(termKo);
       }
       if (entry.status) {
         partsEn.push(entry.status);
         partsKo.push(entry.status);
       }
-      partsEn.push("FlightAware Gateboard");
-      partsKo.push("FlightAware 실시간 게이트");
+      if (entry.source === "incheon") {
+        partsEn.push("Incheon Airport Official");
+        partsKo.push("인천공항공사 공식 운항");
+      } else if (entry.source === "flightaware+incheon") {
+        partsEn.push("Incheon Official + FlightAware");
+        partsKo.push("인천공항공사 + FlightAware");
+      } else {
+        partsEn.push("FlightAware Gateboard");
+        partsKo.push("FlightAware 실시간 게이트");
+      }
       return {
         title: [`${flightLabel} · Gate ${gateText}`, `${flightLabel} · ${gateText}번 게이트`],
         detail: [partsEn.join(" · "), partsKo.join(" · ")],

@@ -338,6 +338,8 @@ export const en = {
   provTimelapseAircraftDetail: "Aircraft: simulated runway pattern for the 6h Timelapse, no callsigns",
   provNoAircraftDetail: "Aircraft: no live ADS-B aircraft in view right now",
   provGateboardParkedDetail: "Gates: {n} airframes from the cached FlightAware gate board, drawn with its gate, terminal, type and registration",
+  provGateboardIncheonDetail: "Gates: {n} airframes from the official Incheon Airport (IIAC) passenger flight board",
+  provGateboardIncheonMergedDetail: "Gates: {n} airframes from the official Incheon Airport (IIAC) & FlightAware gate boards",
   provGateboardNoneDetail: "Gates: no gate board cached, apron left empty rather than filled with decorative aircraft",
   provGateboardUnmatchedDetail: "Gates: only the {n} board airframes whose gate matches an OSM gate are parked, other stands stay empty",
   provLiveRailDetail: "{n} trains: {provider} live arrivals, position on the track estimated from ETA",

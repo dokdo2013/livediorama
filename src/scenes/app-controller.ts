@@ -1032,7 +1032,16 @@ export class LiveDioramaApp {
       // answer there is nothing truthful to say about the apron.
       if (parking && parking.authority === "board" && this.gateboardPolled) {
         const board = this.airportMapLayer?.currentGateboard;
-        if (parking.docked.length > 0) row("live", t("provGateboardParkedDetail", { n: parking.docked.length }));
+        if (parking.docked.length > 0) {
+          const src = board?.source;
+          const key =
+            src === "flightaware+incheon"
+              ? "provGateboardIncheonMergedDetail"
+              : src === "incheon"
+                ? "provGateboardIncheonDetail"
+                : "provGateboardParkedDetail";
+          row("live", t(key, { n: parking.docked.length }));
+        }
         else if (board && board.parked.length > 0) row("none", t("provGateboardUnmatchedDetail", { n: board.parked.length }));
         else row("none", t("provGateboardNoneDetail"));
       }
