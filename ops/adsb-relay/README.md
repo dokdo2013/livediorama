@@ -22,9 +22,23 @@ when the direct adsb.fi call fails.
 - Responses carry `source`, `ageSec` and per-feed `errors`; the Worker copies them into `sourcesErr`.
 - `GET /healthz` returns `ok`; `GET /statz` returns counters only (no coordinates, no secrets).
 
+## Korea National ITS route (2026-12-07)
+
+- `GET /v1/its?scene=busan-north-port|busan-new-port`: raw ITS `trafficInfo` JSON for the fixed bbox table
+  `ITS_SCENES` (same as `itsBbox` in `functions/api/_guard.js`). Signature: hex HMAC-SHA256(secret,
+  `"<ts>\nits\n<scene>"`), so an ADS-B signature cannot be replayed on this route.
+- The Worker (`functions/api/traffic.js`) calls it only when its direct ITS call fails or a failure is parked;
+  the response field `itsStatus` says which path served the scene (`cache:direct`, `direct=ok`,
+  `direct=timeout relay=ok`, ...).
+- Key: `its_key` (0600) next to `secret` (override with `ITS_KEY_FILE`). It never leaves the host and is never logged.
+- Quota (1,000 calls/month for the key, shared with the Worker's direct calls): demand-driven, 60 min cache per
+  scene, 10 min backoff after a failure, hard cap 900/month paced as ceil((900 - calls before today) / days left in
+  the KST month) per day; past the pace it serves its copy up to 150 min old. Counters persist in `its_state.json`.
+  `/statz` shows `itsMonth` and `itsToday`.
+
 ## Current deployment (Mac mini)
 
-- Code and secret: `~/.local/opt/ld-adsb-relay/` (`relay.py`, `secret` 0600, `relay.sock`, logs).
+- Code and secrets: `~/.local/opt/ld-adsb-relay/` (`relay.py`, `secret` 0600, `its_key` 0600, `its_state.json`, `relay.sock`, logs).
 - launchd: `com.haenu.ld-adsb-relay` (relay) and `com.haenu.ld-adsb-relay-tunnel` (cloudflared).
 - Dedicated Cloudflare Tunnel `ld-adsb-relay`, ingress `ld-relay.haenu.com` -> `unix:.../relay.sock`.
 - Cloudflare Pages env (production and preview, both `secret_text`: with `wrangler.toml` in the repo, plain-text dashboard vars are dropped from deployments): `RELAY_URL=https://ld-relay.haenu.com`, `RELAY_SECRET` (1Password Engineering, "LiveDiorama ADS-B relay (RELAY_SECRET)").
