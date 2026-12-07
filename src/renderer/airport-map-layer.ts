@@ -11,6 +11,7 @@ import { sceneOverlay } from "../design-system/scene-tokens";
 import type { ShadowCast } from "./diorama/sun";
 import { pickLocale } from "../i18n";
 import { quantisePpm, sharedModelSprites } from "./models/sprites";
+import { TERRAIN_MARGIN_FRAC } from "./map-layer";
 import {
   centroid,
   estimateBuildingHeight,
@@ -507,6 +508,12 @@ export class AirportMapLayer {
   private liveGroundPoints: Array<{ x: number; y: number; r: number }> = [];
   /** Every stand, occupied or not (ground markings are painted for all of them). */
   private readonly stands: ParkedGateStand[] = [];
+  // Baked relief overlay (scripts/bake_terrain.py). Airfields had no terrain pass at all before: GRU
+  // sat on flat beige to the frame edge where the Cantareira ridge belongs (2026-12-07 review). The
+  // overlay was only ever drawn by the maritime MapLayer, so airports never received one.
+  private projectionRef: LocalProjection | null = null;
+  private terrainImage: HTMLImageElement | null = null;
+  private terrainSettled = true;
   /** Boarding bridges to draw as raised tubes: mapped ones plus derived links. */
   private readonly bridgeLines: Pt[][] = [];
   /** Bridge lines whose first span is a fixed link: it enters the wall through a doorway, with no rotunda there. */
@@ -525,7 +532,8 @@ export class AirportMapLayer {
   private readonly extraTowers: Array<AirportExtraTower & { x: number; y: number }>;
   private readonly landmarks: ProjectedLandmark[];
 
-  constructor(data: AirportMapData, projection: LocalProjection) {
+  constructor(data: AirportMapData, projection: LocalProjection, terrainUrl?: string) {
+    this.projectionRef = projection;
     this.sceneId = data.scene;
     this.liveryProfile = SCENE_LIVERY_PROFILES[data.scene] ?? data.liveryProfile ?? "global";
     const toWorld = (pts: [number, number][]): Pt[] =>
@@ -709,7 +717,23 @@ export class AirportMapLayer {
 
     // Animated Apron GSE (Ground Support Equipment) loops around terminal aprons
     this.gseLoops = this.buildGseLoops(projection);
-  }
+  
+    // Relief overlay: loaded once, and the static key waits for it so the ground is baked again with
+    // the hills in place instead of polling every frame.
+    if (terrainUrl && typeof Image !== "undefined") {
+      this.terrainSettled = false;
+      const img = new Image();
+      img.decoding = "async";
+      img.onload = () => {
+        this.terrainImage = img;
+        this.terrainSettled = true;
+      };
+      img.onerror = () => {
+        this.terrainSettled = true;
+      };
+      img.src = terrainUrl;
+    }
+}
 
   private resolveRunwayEndLabels(ref: string, dx: number, dy: number): [string, string] {
     const parts = ref.split("/").map((s) => s.trim()).filter(Boolean);
@@ -1169,6 +1193,23 @@ export class AirportMapLayer {
           ctx.fill(w.holes.length > 0 ? "evenodd" : "nonzero");
           ctx.stroke();
         }
+      }
+
+      // 1b. Baked relief, under the grass and the pavement: the airfield clearing stays flat because
+      // the grass and apron are drawn over it, while the ridge lines beyond the fence keep their
+      // shading. One drawImage of the overlay baked by scripts/bake_terrain.py, never per-frame work.
+      if (this.terrainImage) {
+        const wb = this.projectionRef!.worldBounds;
+        const mx = wb.width * TERRAIN_MARGIN_FRAC;
+        const my = wb.height * TERRAIN_MARGIN_FRAC;
+        ctx.imageSmoothingEnabled = true;
+        if (palette.night > 0.5) {
+          ctx.globalCompositeOperation = "multiply";
+          ctx.globalAlpha = 0.85;
+        }
+        ctx.drawImage(this.terrainImage, wb.minX - mx, wb.minY - my, wb.width + 2 * mx, wb.height + 2 * my);
+        ctx.globalCompositeOperation = "source-over";
+        ctx.globalAlpha = 1;
       }
 
       // 2. Airfield grass
@@ -1896,6 +1937,9 @@ export class AirportMapLayer {
 
   /** Part of the static cache key, so the fallback is replaced after async loading. */
   get landmarkModelsReady(): boolean {
+    // The relief overlay is part of the same static key: the ground layer is baked once more when it
+    // has loaded, so the hills appear without polling every frame.
+    if (!this.terrainSettled) return false;
     const lib = sharedModelSprites().library;
     const names = [this.towerModel?.model, ...this.extraTowers.map((t) => t.model)];
     return names.every((name) => !name || Boolean(lib.get(name)));
