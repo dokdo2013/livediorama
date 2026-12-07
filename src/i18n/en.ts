@@ -160,7 +160,7 @@ export const en = {
   aisSource: "Live AIS",
   vesselSource: "Source",
   vesselBerth: "Terminal / Berth",
-  logBerthSynced: "Synced {n} berthed ships from official terminal schedules (PNIT/PNC/HPNT/BNCT)",
+  logBerthSynced: "Synced {n} berthed ships from official terminal berth schedules",
 
   // Atlas UX
   atlasRegionAria: "Jump to region",

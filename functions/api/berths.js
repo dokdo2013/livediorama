@@ -1,10 +1,12 @@
 /**
- * Cloudflare Pages Function: Zero-cost live berth schedule aggregator for Busan New Port.
- * Fetches official public berth schedules from PNIT (T1), PNC (T2), HPNT (T4), and BNCT
- * with 10-minute internal edge caching behind the viewport-only API guard.
+ * Cloudflare Pages Function: Zero-cost live berth schedule aggregator for Busan New Port and
+ * Busan North Port. New Port: official public berth schedules from PNIT (T1), PNC (T2), HPNT (T4)
+ * and BNCT. North Port: BPT (Sinseondae/Gamman) and Hutchison Ports Busan (Sin-Gamman/Gamman 1),
+ * parsed in _berths_north.js. 10-minute internal edge caching behind the viewport-only API guard.
  */
 
 import { edgeCachedJson, jsonApiResponse } from "./_guard.js";
+import { decodeKr, parseBptBitts, parseBptSchedule, parseHbctSchedule } from "./_berths_north.js";
 
 const BERTH_COORDS = {
   PNIT: {
@@ -283,9 +285,76 @@ function selectActiveSlots(calls, nowMs) {
     .sort((a, b) => `${a.terminal}:${a.berth}`.localeCompare(`${b.terminal}:${b.berth}`));
 }
 
+const KR_UA = "LiveDiorama/0.3 (+https://diorama24.live)";
+
+async function fetchKr(url, init = {}) {
+  const res = await fetch(url, {
+    ...init,
+    headers: { "User-Agent": KR_UA, ...(init.headers || {}) },
+    cf: init.method === "POST" ? undefined : { cacheTtl: 600, cacheEverything: true },
+  });
+  if (!res.ok) throw new Error(`HTTP ${res.status}`);
+  return decodeKr(await res.arrayBuffer());
+}
+
+const FORM = { "Content-Type": "application/x-www-form-urlencoded" };
+
+async function northBpt() {
+  const [list, plan] = await Promise.allSettled([
+    fetchKr("https://info.bptc.co.kr/Berth_status_text_servlet_sw_kr", {
+      method: "POST",
+      headers: FORM,
+      body: "v_time=3days&ROCD=ALL&ORDER=item1&v_gu=A&v_oper_cd=",
+    }),
+    fetchKr("https://info.bptc.co.kr/content/sw/jsp/berth_g_sw_kr.jsp?p_id=BEGR_SH_KR&snb_num=2&pop_ok=Y"),
+  ]);
+  if (list.status !== "fulfilled") throw list.reason;
+  const bitts = plan.status === "fulfilled" ? parseBptBitts(plan.value) : new Map();
+  return parseBptSchedule(list.value, bitts);
+}
+
+async function northHbct() {
+  const html = await fetchKr("https://custom.hktl.com/jsp/T01/sunsuk.jsp", {
+    method: "POST",
+    headers: FORM,
+    body: "langType=K&mainType=T01&subType=01&optType=T&terminal=HBCTLIB",
+  });
+  return parseHbctSchedule(html);
+}
+
+function busanNorthBerths(context, scene) {
+  return edgeCachedJson(
+    context,
+    "https://livediorama.internal/berths-v2/busan-north-port",
+    600,
+    async () => {
+      const results = await Promise.allSettled([northBpt(), northHbct()]);
+      const names = ["BPT", "HBCT"];
+      const allCalls = [];
+      const sourcesOk = [];
+      results.forEach((r, idx) => {
+        if (r.status === "fulfilled" && r.value.length > 0) {
+          sourcesOk.push(names[idx]);
+          allCalls.push(...r.value);
+        }
+      });
+      return {
+        scene,
+        recordedAt: new Date().toISOString(),
+        sourcesOk,
+        attribution: "Official Busan North Port Terminal Berth Schedules (BPT Sinseondae/Gamman, Hutchison Ports Busan)",
+        berths: selectActiveSlots(allCalls, Date.now()),
+      };
+    }
+  );
+}
+
 export async function onRequestGet(context) {
   const url = new URL(context.request.url);
   const scene = url.searchParams.get("scene") || "busan-new-port";
+  if (scene === "busan-north-port") {
+    return busanNorthBerths(context, scene);
+  }
   if (scene !== "busan-new-port") {
     return jsonApiResponse({ scene, berths: [] }, 200);
   }

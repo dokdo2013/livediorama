@@ -63,7 +63,7 @@ Airports draw no road vehicles.
 
 | Scene | live | official-timetable | recorded (fallback only) | synthetic |
 | --- | --- | --- | --- | --- |
-| busan-north-port | Open Waters AIS | none | 35 real AIS observations | road vehicles |
+| busan-north-port | Open Waters AIS | BPT (Sinseondae/Gamman) + Hutchison Ports Busan berth schedules | 35 real AIS observations | road vehicles |
 | busan-new-port | Open Waters AIS | PNIT/PNC/HPNT/BNCT berth schedule (15 calls) | 10 real AIS observations | road vehicles |
 | rotterdam-port | Open Waters AIS | none | 70 real AIS observations | road vehicles |
 | sydney-harbour | Open Waters AIS + TfNSW ferries GTFS-RT | none | none | road vehicles |
