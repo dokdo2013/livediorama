@@ -61,7 +61,7 @@ export function drawHallRoof(
   ctx.lineWidth = 0.5;
   ctx.stroke();
   // Solid roof over the platform: two slopes meeting at the ridge.
-  const half = Math.min(6.2, roof.width * 0.36);
+  const half = Math.min(3.8, roof.width * 0.24);
   const slope = (side: number, tone: string): void => {
     const p: Pt[] = [
       [a[0], a[1]],
@@ -316,7 +316,7 @@ export function drawBusDeck(
   const lx1 = loopE - 1.5;
   const ly0 = y0 + 3;
   const ly1 = y1 - 3;
-  const lane = 11;
+  const lane = 15;
   rect(lx0, ly0, lx1, ly1);
   ctx.fillStyle = night > 0.45 ? "#262b32" : "#55595f";
   ctx.fill();
@@ -330,13 +330,13 @@ export function drawBusDeck(
   const ix1 = lx1 - lane;
   const iy0 = ly0 + lane;
   const iy1 = ly1 - lane;
+  // The island is a planted bed with a narrow concrete kerb (official map: green island), so it
+  // never reads as a beige block standing on the deck.
   rect(ix0, iy0, ix1, iy1);
-  ctx.fillStyle = night > 0.45 ? "#4a4f57" : "#cfc9bb";
+  ctx.fillStyle = night > 0.45 ? "#59606a" : "#a9a69c";
   ctx.fill();
-  const gx = (ix1 - ix0) * 0.22;
-  const gy = (iy1 - iy0) * 0.3;
-  rect(ix0 + gx, iy0 + gy, ix1 - gx, iy1 - gy * 1.4);
-  ctx.fillStyle = night > 0.45 ? "#2f4433" : "#7d9a66";
+  rect(ix0 + 1.6, iy0 + 1.6, ix1 - 1.6, iy1 - 1.6);
+  ctx.fillStyle = night > 0.45 ? "#2f4433" : "#6f9a5a";
   ctx.fill();
   // Clockwise lane arrows (official map: north lane eastbound, east lane southbound ...).
   ctx.fillStyle = "rgba(255, 255, 255, 0.75)";
