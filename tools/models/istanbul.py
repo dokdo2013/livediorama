@@ -17,8 +17,8 @@ from ldm import Model
 
 N = 20
 # (z, radius of the concrete core/body) from the photo profile; metres. Ends in the trumpet flare.
-BODY = [(0, 4.6), (8, 4.3), (20, 4.2), (34, 4.3), (44, 4.6), (52, 5.2), (58, 5.9),
-        (63, 6.7), (67, 7.5), (70, 8.2), (72, 8.5)]
+BODY = [(0, 4.4), (8, 4.1), (20, 4.0), (34, 4.1), (44, 4.5), (52, 5.3), (58, 6.3),
+        (63, 7.4), (67, 8.5), (70, 9.4), (72, 9.8)]
 
 
 def body_r(z):
@@ -32,7 +32,7 @@ def body_r(z):
 
 def lean(z):
     """The flare and cab sit slightly off the stem axis (cantilevered lip on one side in the photos)."""
-    return 0.0 if z <= 44 else min(1.0, (z - 44) / 28) ** 2 * 1.0
+    return 0.0 if z <= 40 else min(1.0, (z - 40) / 32) ** 2 * 2.2
 
 
 def ring(z, r, n=N, phase=0.0):
@@ -74,13 +74,14 @@ def build():
 
     # Cab stack on the flare: equipment ring, lower glazed tier, white eave, grey band,
     # upper glazed tier (outward-sloped), roof disc, antenna deck and mast.
-    m.loft('cab', [ring(72, 8.4), ring(72.8, 7.0), ring(74, 6.8)])
+    m.loft('roof', [ring(72, 9.7), ring(72.8, 7.4)])
+    m.loft('cab', [ring(72.8, 7.0), ring(74, 6.8)])
     m.loft('glass', [ring(74, 6.2, 16), ring(78.6, 6.8, 16)], smooth=False)
     m.loft('roof', [ring(78.6, 7.7), ring(79.4, 7.7), ring(79.6, 6.4)])
     m.loft('cab', [ring(79.6, 6.4), ring(82, 6.3)])
     m.loft('glass', [ring(82, 5.7, 16), ring(86, 6.4, 16)], smooth=False)
     m.loft('roof', [ring(86, 6.9), ring(86.9, 6.9), ring(87.2, 3.6)])
-    m.loft('cab', [ring(87.2, 3.4, 12), ring(88.2, 3.4, 12)])
+    m.loft('roof', [ring(87.2, 3.0, 12), ring(87.9, 3.0, 12)])
     for z0, z1, r0, r1 in ((74, 78.6, 6.22, 6.82), (82, 86, 5.72, 6.42)):
         for i in range(12):
             a = i * math.tau / 12
