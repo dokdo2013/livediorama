@@ -1090,7 +1090,10 @@ export class AirportMapLayer {
       // (2026-12-07 Istanbul review of the first roof fix).
       roof: m("#DCDFDC", "#1B2433"),
       roofBand: m("#C2C6C4", "#18202D"),
-      plainRoof: m("#D7D9D5", "#34485F"),
+      // A plain terminal roof is the largest surface in an airport night frame. #34485F (luminance
+      // 71) was brighter than the apron slab and read as daytime concrete, so it takes the apron
+      // hue and a lower value here (2026-12-07 Istanbul night review).
+      plainRoof: m("#D7D9D5", "#1B2433"),
       plainWall: m("#D8D2C6", "#2A3B52"),
       glassLit: m("#3E96B8", "#2E435E"),
       glassDark: m("#2C6F8C", "#23344A"),
