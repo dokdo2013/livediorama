@@ -167,6 +167,13 @@ const TEU_COLORS = ["#c84b3e", "#2d6a9f", "#d89228", "#357a5c", "#4b5a72", "#b75
 const TIER_M = 2.9;
 /** From this zoom the yard is drawn bay by bay with container rows on top; below it as blocks. */
 export const YARD_BAY_ZOOM = 0.42;
+
+/**
+ * Lowest camera zoom (pixels per metre) at which extruded building and stack prisms are drawn.
+ * 0.06 keeps a 5 m shed about 0.3 px tall, so the whole overview still reads as a built-up city
+ * rather than empty land; below that the prisms are sub-pixel noise.
+ */
+export const PRISM_MIN_ZOOM = 0.06;
 /** Default machine paint per yard layout (terminals override from imagery). */
 const GANTRY_COLORS: Record<string, string> = { rtg: "#e2b33a", asc: "#e07a30", straddle: "#d9d4c4", stacker: "#e2b33a" };
 /** From this zoom the container rows are painted on each bay. */
@@ -1588,11 +1595,14 @@ export class HarborMapLayer {
 
     }
 
-    // 10. Extruded blocks: buildings and container stacks, shadows first
+    // 10. Extruded blocks: buildings and container stacks, shadows first.
+    // A building prism is worth drawing from the widest default view: the old 0.11 threshold was
+    // above some scenes' own overview zoom (Busan New Port opens at 0.107 on a 1600x1000 window and
+    // 0.080 on a phone), so their overview showed bare land with no building at all.
     const prisms: Prism[] = [];
-    if (camera.zoom > 0.11) prisms.push(...this.buildingPrisms);
-    if (camera.zoom > 0.1) prisms.push(...this.stackPrisms);
-    if (camera.zoom > 0.1 && this.yardBayPrisms.length > 0) {
+    if (camera.zoom > PRISM_MIN_ZOOM) prisms.push(...this.buildingPrisms);
+    if (camera.zoom > PRISM_MIN_ZOOM) prisms.push(...this.stackPrisms);
+    if (camera.zoom > PRISM_MIN_ZOOM && this.yardBayPrisms.length > 0) {
       // Generated yards: only what falls inside the baked area joins the sort and the shadows.
       const yard =
         camera.zoom >= YARD_BAY_ZOOM ? [...this.yardBayPrisms, ...this.yardGantryPrisms] : this.yardBlockPrisms;
