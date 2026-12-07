@@ -76,11 +76,15 @@ export function shipModel(
   length: number,
   seed: number,
   name?: string,
-  beam = 0
+  beam = 0,
+  /** Berth-schedule facts: the line code, and that the call is at a container terminal. */
+  berth?: { carrier?: string; container?: boolean }
 ): { name: string; colors: Record<string, string>; cls: HullClass; livery: string } {
-  const pick = (list: readonly string[], salt: number): string => list[(seed + salt) % list.length];
+  // Ships of one line share their generic paint (a line's fleet is painted alike).
+  const paint = berth?.carrier ? hashInt(`line:${berth.carrier.toUpperCase()}`) : seed;
+  const pick = (list: readonly string[], salt: number): string => list[(paint + salt) % list.length];
   const funnel = pick(FUNNELS, 3);
-  const cls = classifyHull(cat, name, length, beam || length * 0.15, seed);
+  const cls = classifyHull(cat, name, length, beam || length * 0.15, seed, berth?.container);
   let colors: Record<string, string>;
   switch (cls) {
     case "tanker":
@@ -115,11 +119,11 @@ export function shipModel(
     default:
       colors = { hull: pick(CARGO_HULLS, cat === "other" ? 2 : 0), funnel };
   }
-  const livery = operatorLivery(name, cls);
+  const livery = operatorLivery(name, cls, berth?.carrier);
   const generic = cls === "roro" ? TRAILERS : CONTAINER_PALETTE;
-  if (livery) applyLivery(colors, livery, seed, generic);
+  if (livery) applyLivery(colors, livery, paint, generic);
   else withFunnelMarks(colors);
-  return { name: HULL_MODEL[cls], colors, cls, livery: livery ? `${livery.id}:${seed % generic.length}` : String(seed % 1000) };
+  return { name: HULL_MODEL[cls], colors, cls, livery: livery ? `${livery.id}:${paint % generic.length}` : `${cls}:${paint % 1000}` };
 }
 
 function shipSprite(
@@ -133,7 +137,12 @@ function shipSprite(
 ): SpriteResult | null {
   const sprites = sharedModelSprites();
   const seed = hashInt(String(v.mmsi || v.name || "ship"));
-  const spec = shipModel(cat, length, seed, v.name, beam);
+  const fromSchedule = v.source === "berth_schedule";
+  const spec = shipModel(cat, length, seed, v.name, beam, {
+    carrier: v.carrier,
+    // Every call in the official berth schedules is at a container terminal.
+    container: fromSchedule,
+  });
   const model = sprites.library.get(spec.name);
   if (!model) return null;
   const q = (n: number): number => Math.round(n * 20) / 20;

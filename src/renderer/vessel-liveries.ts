@@ -258,11 +258,23 @@ export const OPERATOR_LIVERIES: ReadonlyArray<{ match: RegExp; livery: Livery }>
 const normName = (name: string | undefined): string => (name ?? "").toUpperCase().replace(/\s+/g, " ").trim();
 
 /** Operator livery for a ship name and hull class, or null for generic paint. */
-export function operatorLivery(name: string | undefined, cls: HullClass): Livery | null {
+/**
+ * Line codes in the terminals' official berth schedules, where the ship's name does not carry
+ * the operator. Only codes confirmed by a ship in the schedule are listed: BPT and Hutchison
+ * Busan list KMTC NAGOYA under KMD (tests/fixtures/berths-north).
+ */
+const CARRIER_CODES: Record<string, string> = { KMD: "kmtc" };
+
+/** Operator livery for a ship name (or a berth-schedule line code) and hull class, or null. */
+export function operatorLivery(name: string | undefined, cls: HullClass, carrier?: string): Livery | null {
   const n = normName(name);
-  if (!n) return null;
   for (const { match, livery } of OPERATOR_LIVERIES) {
-    if (match.test(n) && livery.classes.includes(cls)) return livery;
+    if (n && match.test(n) && livery.classes.includes(cls)) return livery;
+  }
+  const code = CARRIER_CODES[(carrier ?? "").trim().toUpperCase()];
+  if (code) {
+    const hit = OPERATOR_LIVERIES.find((l) => l.livery.id === code && l.livery.classes.includes(cls));
+    if (hit) return hit.livery;
   }
   return null;
 }
@@ -286,9 +298,14 @@ export function classifyHull(
   name: string | undefined,
   length: number,
   beam: number,
-  seed: number
+  seed: number,
+  /** Known container ship (a call in a container terminal's berth schedule). */
+  container = false
 ): HullClass {
   const n = normName(name);
+  if (container && (cat === "cargo" || cat === "other") && length >= 60) {
+    return length >= 230 ? "container-large" : length >= 90 ? "container-feeder" : "general-cargo";
+  }
   const slender = beam > 0 ? length / beam : 6;
   switch (cat) {
     case "cargo":

@@ -21,6 +21,11 @@ import { getEffectiveDimensions } from "../src/renderer/vessel-sprites";
 import { getSceneManifest } from "../src/scenes/registry";
 import { normalizeGeoJsonVessels } from "../src/adapters/openwaters-ais";
 import type { OsmMapData, SceneId, VesselRecord } from "../src/types/diorama";
+import { berthCallToVessel, normalizeVesselName } from "../src/adapters/berth-schedule";
+// @ts-ignore -- Pages Function, plain JS
+import * as north from "../functions/api/_berths_north.js";
+// @ts-ignore -- Pages Function, plain JS
+import { selectActiveSlots } from "../functions/api/berths.js";
 
 /**
  * Ships against the drawn shoreline, on every port scene's bundled AIS sample. The land check
@@ -281,5 +286,40 @@ describe("vessel berths on the drawn shoreline", () => {
         expect(s.layer.shoreIndex.isLand(x, y), `${id} ${x},${y}`).toBe(land(x, y));
       }
     }
+  });
+  it("busan-north-port: official BPT / Hutchison berth calls with live AIS, clear of land, apart and along the quay", () => {
+    const s = sceneOf("busan-north-port");
+    const land = drawnLand(s.layer);
+    const f = (n: string) => fs.readFileSync(path.join(ROOT, "tests/fixtures/berths-north", n), "utf8");
+    const calls = selectActiveSlots(
+      [...north.parseBptSchedule(f("bpt-list.html"), north.parseBptBitts(f("bpt-plan.html"))), ...north.parseHbctSchedule(f("hbct.html"))],
+      Date.parse("2026-12-07T09:30:00+09:00")
+    );
+    expect(calls.length).toBeGreaterThanOrEqual(8);
+    // As in VesselStore.update: a scheduled ship that AIS already shows is not drawn twice.
+    const ais = normalizeGeoJsonVessels(JSON.parse(fs.readFileSync(path.join(ROOT, "tests/fixtures/live-ais/busan-north-port-3.json"), "utf8")));
+    const aisNames = new Set(ais.map((v) => normalizeVesselName(v.name)));
+    const vessels = [...ais, ...calls.map(berthCallToVessel).filter((v: VesselRecord) => !aisNames.has(normalizeVesselName(v.name)))];
+    const ships: ShipInput[] = vessels.map((v) => {
+      const p = s.projection.lonLatToWorld(v.lon, v.lat);
+      const d = getEffectiveDimensions(v);
+      return { id: v.id, x: p.x, y: p.y, heading: v.heading ?? v.cog ?? 0, length: d.length, beam: d.beam, sog: v.sog ?? 0, navStatus: v.navStatus };
+    });
+    const poses = solveShipPoses(s.layer.shoreIndex, ships);
+    const hulls = ships.map((sh) => {
+      const p = poses.get(sh.id)!;
+      return { sh, p, o: hullObb(p.x, p.y, p.heading, sh.length, p.beam ?? sh.beam) };
+    });
+    const bad: string[] = [];
+    for (const h of hulls) {
+      const hit = hullOnLand(s.layer, land, h.o);
+      if (hit) bad.push(`${h.sh.id}: ${hit}`);
+    }
+    for (let i = 0; i < hulls.length; i++) for (let j = i + 1; j < hulls.length; j++) if (obbsOverlap(hulls[i].o, hulls[j].o)) bad.push(`${hulls[i].sh.id} overlaps ${hulls[j].sh.id}`);
+    expect(bad).toEqual([]);
+    // Scheduled ships are berthed alongside a quay wall (not left where the fallback put them).
+    const scheduled = hulls.filter((h) => h.sh.id.startsWith("berth-"));
+    expect(scheduled.length).toBeGreaterThan(0);
+    for (const h of scheduled) expect(h.p.how, h.sh.id).toBe("berthed");
   });
 });

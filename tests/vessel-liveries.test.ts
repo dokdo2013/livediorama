@@ -98,6 +98,22 @@ describe("operator liveries", () => {
   });
 });
 
+describe("berth-schedule ships", () => {
+  it("are container ships, KMTC by line code, and one line's ships share their paint", () => {
+    const d = getEffectiveDimensions({ shipType: 70, length: 150, beam: 24 });
+    for (let seed = 0; seed < 9; seed++) {
+      expect(shipModel(d.cat, d.length, seed, "STAR SKIPPER", d.beam, { carrier: "NSL", container: true }).cls).toBe("container-feeder");
+    }
+    expect(shipModel(d.cat, d.length, 3, "SUNNY ROSE", d.beam, { carrier: "KMD", container: true }).colors.hull).toBe("#1a1a1d");
+    const a = shipModel(d.cat, d.length, 4, "HAKATA VOYAGER", d.beam, { carrier: "SKR", container: true });
+    const b = shipModel(d.cat, d.length, 11, "JAKARTA VOYAGER", d.beam, { carrier: "SKR", container: true });
+    const c = shipModel(d.cat, d.length, 4, "EASLINE DALIAN", d.beam, { carrier: "EAS", container: true });
+    expect(a.colors.hull).toBe(b.colors.hull);
+    expect(a.livery).toBe(b.livery);
+    expect([a.colors.hull, a.colors.funnel]).not.toEqual([c.colors.hull, c.colors.funnel]);
+  });
+});
+
 describe("vessel labels", () => {
   const cand = (id: string, px: number, py: number, priority: number) => ({
     id,
