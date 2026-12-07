@@ -150,6 +150,12 @@ describe("vessel labels", () => {
     expect(placeVesselLabels([cand("a", 100, 100, 10)], 3, [], everywhere).map((p) => p.id)).toEqual(["a"]);
   });
 
+  it("prefers the better free spot (over water, nearer its own hull)", () => {
+    // Spot 0 is free but scores low; spot 3 (below) scores high and wins.
+    const [a] = placeVesselLabels([cand("a", 100, 100, 10)], 3, [], [], (_c, _px, py) => (py > 120 ? 5 : 0));
+    expect(a.py).toBe(150);
+  });
+
   it("drops impossible AIS sizes (511 m / 63 m defaults) to the category's typical hull", () => {
     const d = getEffectiveDimensions({ shipType: 37, length: 511, beam: 63 });
     expect(d.length).toBeLessThan(60);

@@ -3079,14 +3079,19 @@ export class LiveDioramaApp {
       this.vesselRenderer.drawLabels(
         this.ctx,
         palette,
-        mapLayer.landmarkLabelRects,
+        // Place names get a margin so a ship name never reads as their subtitle.
+        mapLayer.landmarkLabelRects.map((r) => ({ x1: r.x1 - 6, y1: r.y1 - 10, x2: r.x2 + 6, y2: r.y2 + 10 })),
         cam,
         hudObstacleRects(
           [this.hudTopLeft, this.hudTopRight, this.hudBottomCenter, this.hudBottomRight],
           cam.viewportW,
           cam.viewportH
         ).map((r) => ({ x1: r.left, y1: r.top, x2: r.right, y2: r.bottom })),
-        mapLayer.craneLabelRects
+        mapLayer.craneLabelRects,
+        (sx, sy) => {
+          const w = cam.screenToWorld(sx, sy);
+          return !mapLayer.shoreIndex.isLand(w.wx, w.wy);
+        }
       );
       if (this.inspect) {
         if (nowMs > this.inspectUntilMs) this.inspect = null;

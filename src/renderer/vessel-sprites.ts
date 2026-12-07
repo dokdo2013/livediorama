@@ -281,7 +281,12 @@ export function placeVesselLabels(
   paddingPx = 3,
   avoid: ReadonlyArray<{ x1: number; y1: number; x2: number; y2: number; id?: string }> = [],
   /** Kept clear when a spot allows it (crane booms), given up before a label is dropped. */
-  soft: ReadonlyArray<{ x1: number; y1: number; x2: number; y2: number }> = []
+  soft: ReadonlyArray<{ x1: number; y1: number; x2: number; y2: number }> = [],
+  /**
+   * Extra preference for a free spot (higher is better): over water, nearer its own hull than
+   * any other. Among free spots the best score wins; ties keep the spot order.
+   */
+  quality?: (cand: VesselLabelCandidate, px: number, py: number) => number
 ): PlacedVesselLabel[] {
   const sorted = [...candidates].sort((a, b) => b.priority - a.priority || (a.id < b.id ? -1 : a.id > b.id ? 1 : 0));
   const placed: PlacedVesselLabel[] = [];
@@ -300,10 +305,17 @@ export function placeVesselLabels(
       return { px, py, x1: px - w, y1: py - h, x2: px + w, y2: py + h };
     };
     let pick = cand.isSelected ? 0 : -1;
-    for (const strict of soft.length ? [true, false] : [false]) {
-      for (let i = 0; pick < 0 && i < cand.spots.length; i++) {
+    if (pick < 0) {
+      let best = -Infinity;
+      for (let i = 0; i < cand.spots.length; i++) {
         const b = box(i);
-        if (!hits(b.x1, b.y1, b.x2, b.y2) && !(strict && onSoft(b.x1, b.y1, b.x2, b.y2))) pick = i;
+        if (hits(b.x1, b.y1, b.x2, b.y2)) continue;
+        // Clear of crane booms counts most, then the caller's preferences.
+        const score = (onSoft(b.x1, b.y1, b.x2, b.y2) ? 0 : 8) + (quality ? quality(cand, b.px, b.py) : 0);
+        if (score > best) {
+          best = score;
+          pick = i;
+        }
       }
     }
     if (pick >= 0) placed.push({ ...cand, ...box(pick) });
@@ -604,6 +616,11 @@ export class VesselRenderer {
             { px: sx - side, py: above + h * 0.4 },
             { px: sx, py: below },
             { px: sx, py: above - h - 4 },
+            // Further out, for a ship boxed in by cranes or neighbours.
+            { px: sx + side + tw * 0.6, py: above - h * 0.6 },
+            { px: sx - side - tw * 0.6, py: above - h * 0.6 },
+            { px: sx, py: below + h + 6 },
+            { px: sx, py: above - 2 * h - 10 },
           ],
         });
       }
@@ -620,7 +637,9 @@ export class VesselRenderer {
     avoid: ReadonlyArray<{ x1: number; y1: number; x2: number; y2: number }> = [],
     view?: { viewportW: number; viewportH: number },
     panels: ReadonlyArray<{ x1: number; y1: number; x2: number; y2: number }> = [],
-    soft: ReadonlyArray<{ x1: number; y1: number; x2: number; y2: number }> = []
+    soft: ReadonlyArray<{ x1: number; y1: number; x2: number; y2: number }> = [],
+    /** True when a screen point lies over water (labels prefer the water to the quay apron). */
+    overWater?: (sx: number, sy: number) => boolean
   ): void {
     const labelFont = '600 11px "IBM Plex Sans", "IBM Plex Sans KR", sans-serif';
     let pending = this.pendingLabels;
@@ -644,7 +663,16 @@ export class VesselRenderer {
           return { ...c, px: spots[0].px, py: spots[0].py, spots };
         });
     }
-    const placedLabels = placeVesselLabels(pending, 3, [...avoid, ...this.hullRects], soft);
+    // Hull centres: a label should sit nearer its own ship than any other, so two moored
+    // neighbours' names never swap.
+    const hulls = this.hullRects.map((r) => ({ id: r.id, x: (r.x1 + r.x2) / 2, y: (r.y1 + r.y2) / 2 }));
+    const quality = (c: VesselLabelCandidate, px: number, py: number): number => {
+      const own = Math.hypot(px - c.ax, py - c.ay);
+      let nearestOther = Infinity;
+      for (const hc of hulls) if (hc.id !== c.id) nearestOther = Math.min(nearestOther, Math.hypot(px - hc.x, py - hc.y));
+      return (own < nearestOther ? 4 : 0) + (overWater && overWater(px, py) ? 2 : 0);
+    };
+    const placedLabels = placeVesselLabels(pending, 3, [...avoid, ...this.hullRects], soft, quality);
     this.pendingLabels = [];
     const night = palette.night > 0.45;
     ctx.save();
