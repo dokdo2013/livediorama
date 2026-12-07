@@ -90,4 +90,8 @@ jobs:
         with:
           apiToken: ${{ secrets.CLOUDFLARE_API_TOKEN }}
           accountId: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
+          # The action's floating default was cancelled with "npx canceled due to missing packages
+          # and no YES option: [wrangler@4.171.1]" (2026-12-07, PR #138 preview). A pinned major
+          # keeps the preview deploy from depending on whatever version npx resolves that day.
+          wranglerVersion: "4.42.0"
           command: pages deploy dist --project-name=livediorama --branch=pr-${{ github.event.pull_request.number }}
