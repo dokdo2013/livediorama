@@ -157,7 +157,7 @@ def pointed_profile(half, rise, n, centre_shift=12.0):
 def build_shed():
     m = Model('landmark-ldn-stp-shed', [
         ('brick', '#8e4a3c', 'solid'),     # Midland red brick side walls
-        ('slate', '#5f666b', 'solid'),     # slated lower slopes of the roof
+        ('slate', '#7a838a', 'solid'),     # slated lower slopes of the roof
         ('glass', '#a9c3cf', 'clear'),     # roof glazing: translucent so the trains below show
         ('rib', '#8fb8cf', 'solid'),       # Barlow's sky-blue painted ribs (photographs)
         ('screen', '#5e7f8f', 'glass'),    # glazed north gable screen
@@ -273,7 +273,7 @@ def build_hotel():
     m = Model('landmark-ldn-midland-grand', [
         ('brick', '#a24b39', 'solid'),     # Gripper's Nottingham red brick
         ('stone', '#d7c9ae', 'solid'),     # Ancaster stone bands and dressings
-        ('slate', '#5b6266', 'solid'),     # Westmorland green-grey slate roof
+        ('slate', '#78818a', 'solid'),     # Westmorland green-grey slate roof
         ('glass', '#3d4b55', 'glass'),     # windows (glow at night)
         ('spire', '#4f575c', 'solid'),     # lead / slate spire caps
         ('clock', '#efe9d8', 'light'),     # clock faces
@@ -348,7 +348,7 @@ def build_hotel():
             m.cyl('stone', (x, y, body_top + 1.2), (x, y, body_top + 6.0), 0.7, 0.05, seg=4, smooth=False)
 
     # Clock tower at the east end on Euston Road (OSM east tip), west tower at the Midland Road end.
-    tower(-5.8, -97.5, 11.0, CLOCK_TOWER_TOP, CLOCK_TOWER_TOP - 22.0, True)
+    tower(-5.8, -97.5, 9.0, CLOCK_TOWER_TOP, CLOCK_TOWER_TOP - 34.0, True)
     tower(-36.0, 38.0, 10.0, WEST_TOWER_TOP, WEST_TOWER_TOP - 16.0, False)
     # Spirelets and gabled bays along the Euston Road front (photo rhythm, heights estimated).
     for y in (-72.0, -46.0, -20.0):
@@ -364,7 +364,7 @@ def build_kings_cross():
         ('glass', '#b6ccd6', 'clear'),     # restored vault glazing
         ('rib', '#e4e2dc', 'solid'),       # white diagrid / arched ribs
         ('panel', '#f1f0ec', 'solid'),     # solid diagrid roof panels
-        ('cglass', '#93b2c2', 'glass'),    # concourse glass panels
+        ('cglass', '#93b2c2', 'clear'),    # concourse glass panels
         ('window', '#4a5a63', 'glass'),    # arched windows of the south front
         ('clock', '#efe9d8', 'light'),
         ('stone', '#d9cdb4', 'solid'),
