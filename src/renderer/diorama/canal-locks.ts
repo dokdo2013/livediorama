@@ -329,16 +329,19 @@ export class CanalLocks {
     // as two shades of blue water. Drawn at the wall top and pulled inward, because a stroke at water
     // level is the same colour as the water there and disappears (2026-07 Panama review, three passes).
     for (const c of this.chambers) {
-      // The coping is #d9d4c7, so a near-white band on it was invisible: the step now uses the water's
-      // own deep tone pulled much darker than the coping, wide enough to read at zoom 4.5.
-      const bandW = Math.max(3.0, 4.6 * hs);
-      const inward = bandW * 0.9;
-      ctx.strokeStyle = mixHex("#3f7f95", "#1b3550", night * 0.8);
-      ctx.lineWidth = bandW;
+      // Two fixes from the review: the band was flat black (unlit inner face, too harsh for the
+      // diorama) and its width ignored the water level. The exposed wall above the water is now
+      // proportional to each chamber's own step, so the drop at a gate is a jump in the band height,
+      // and it is a shaded slate blue rather than black.
+      const basinW = Math.max(2.0, 2.4 * hs);
+      const exposed = (0.5 + c.step * 0.6) * basinW;
+      const inward = basinW * 0.7;
+      ctx.strokeStyle = mixHex("#8e9aa4", "#33414f", night * 0.8);
+      ctx.lineWidth = Math.max(2.6, exposed * 2);
       trace(c.ring, up.ux * lift + up.ux * inward, up.uy * lift + up.uy * inward);
       ctx.stroke();
-      ctx.strokeStyle = mixHex("#2a2620", "#0d131c", night * 0.85);
-      ctx.lineWidth = bandW * 0.55;
+      ctx.strokeStyle = mixHex("#5d6873", "#1b2733", night * 0.85);
+      ctx.lineWidth = Math.max(2.0, exposed * 1.1);
       trace(c.ring, up.ux * lift - up.ux * inward, up.uy * lift - up.uy * inward);
       ctx.stroke();
     }
