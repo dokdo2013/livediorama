@@ -710,7 +710,7 @@ export class LiveDioramaApp {
           ? ((await flightsRes.json()) as SampleFlightsPayload)
           : null;
 
-        this.airportMapLayer = new AirportMapLayer(airportData, this.projection, this.scene.terrainUrl);
+        this.airportMapLayer = new AirportMapLayer(airportData, this.projection, this.scene.terrainUrl, this.scene.terrainMarginM);
         this.aviationStore.setTaxiwayNetwork(
           new TaxiwayNetwork(airportData.layers.taxiways ?? [], airportData.layers.runways ?? [], this.projection)
         );

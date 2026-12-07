@@ -514,6 +514,7 @@ export class AirportMapLayer {
   private projectionRef: LocalProjection | null = null;
   private terrainImage: HTMLImageElement | null = null;
   private terrainSettled = true;
+  private terrainMarginM = 0;
   /** Boarding bridges to draw as raised tubes: mapped ones plus derived links. */
   private readonly bridgeLines: Pt[][] = [];
   /** Bridge lines whose first span is a fixed link: it enters the wall through a doorway, with no rotunda there. */
@@ -532,8 +533,9 @@ export class AirportMapLayer {
   private readonly extraTowers: Array<AirportExtraTower & { x: number; y: number }>;
   private readonly landmarks: ProjectedLandmark[];
 
-  constructor(data: AirportMapData, projection: LocalProjection, terrainUrl?: string) {
+  constructor(data: AirportMapData, projection: LocalProjection, terrainUrl?: string, terrainMarginM?: number) {
     this.projectionRef = projection;
+    this.terrainMarginM = terrainMarginM ?? 0;
     this.sceneId = data.scene;
     this.liveryProfile = SCENE_LIVERY_PROFILES[data.scene] ?? data.liveryProfile ?? "global";
     const toWorld = (pts: [number, number][]): Pt[] =>
@@ -1200,8 +1202,8 @@ export class AirportMapLayer {
       // shading. One drawImage of the overlay baked by scripts/bake_terrain.py, never per-frame work.
       if (this.terrainImage) {
         const wb = this.projectionRef!.worldBounds;
-        const mx = wb.width * TERRAIN_MARGIN_FRAC;
-        const my = wb.height * TERRAIN_MARGIN_FRAC;
+        const mx = wb.width * TERRAIN_MARGIN_FRAC + this.terrainMarginM;
+        const my = wb.height * TERRAIN_MARGIN_FRAC + this.terrainMarginM;
         ctx.imageSmoothingEnabled = true;
         if (palette.night > 0.5) {
           ctx.globalCompositeOperation = "multiply";
