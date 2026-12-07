@@ -43,6 +43,9 @@ function glowSprite(hex: string): Sprite | null {
   return s;
 }
 
+/** Halo reach multiplier: 1.9 for clustered lamps, 2.6 for a lone light over water. */
+let FAR_REACH = 1.9;
+
 function beamSprite(hex: string): Sprite | null {
   let s = beams.get(hex);
   if (s !== undefined) return s;
@@ -92,7 +95,7 @@ export function drawGlow(
   // Overlapping quay lamps then compounded under `lighter` into the soft yellow blobs that read as fog
   // or fire across a terminal at night (2026-12-07 Singapore Strait review). 1.9 keeps the same core
   // and shortens the halo, so lamps stay separate points instead of merging into a carpet.
-  const r = radiusPx * 1.9;
+  const r = radiusPx * FAR_REACH;
   const prevOp = ctx.globalCompositeOperation;
   const prevA = ctx.globalAlpha;
   ctx.globalCompositeOperation = "lighter";
@@ -221,4 +224,28 @@ export function drawLampAt(
 ): void {
   const p = frontPoint(camera, s, forward, right, up);
   drawGlow(ctx, p.sx, p.sy, Math.max(1, radiusM * (s.scale ?? 1) * camera.zoom), hex, alpha);
+}
+
+/**
+ * A lone light over open water, kept at the original halo size. The tightened falloff in `drawGlow`
+ * exists so a row of quay lamps stops merging into one band, but it also dimmed single ship
+ * navigation and berth lights until hulls read as dark shapes (2026-12-07 Rotterdam review of that
+ * change). These sit alone, so they never had the merging problem and keep their old reach.
+ */
+export function drawLampAtFar(
+  ctx: CanvasRenderingContext2D,
+  camera: DioramaCamera,
+  s: VehicleLightSpec,
+  forward: number,
+  right: number,
+  up: number,
+  radiusM: number,
+  hex: string,
+  alpha = 1
+): void {
+  const p = frontPoint(camera, s, forward, right, up);
+  const prev = FAR_REACH;
+  FAR_REACH = 2.6;
+  drawGlow(ctx, p.sx, p.sy, Math.max(1, radiusM * (s.scale ?? 1) * camera.zoom), hex, alpha);
+  FAR_REACH = prev;
 }
