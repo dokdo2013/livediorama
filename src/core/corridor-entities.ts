@@ -111,6 +111,7 @@ const LIVE_TRACK_TTL_MS = 90_000;
 export class CorridorEntityStore {
   private projection: LocalProjection;
   private compiled: CompiledTrack[] = [];
+  private busMaxFracById = new Map<string, number>();
   renderList: RenderedCorridorVehicle[] = [];
   liveCount = 0;
   liveProvider = "";
@@ -126,6 +127,7 @@ export class CorridorEntityStore {
   resetForScene(projection: LocalProjection): void {
     this.projection = projection;
     this.compiled = [];
+    this.busMaxFracById.clear();
     this.renderList = [];
     this.liveCount = 0;
     this.liveProvider = "";
@@ -407,7 +409,11 @@ export class CorridorEntityStore {
           unloadMs: seed.unloadMs ?? 0,
         });
         if (!prog.visible) continue;
-        const head = this.sampleAtDistance(ct, prog.frac * ct.totalLenM);
+        // Never allow live ETA delay refreshes to make a visible bus reverse backwards down the corridor
+        const prevBusFrac = this.busMaxFracById.get(seed.id) ?? 0;
+        const monoFrac = Math.max(prevBusFrac, prog.frac);
+        this.busMaxFracById.set(seed.id, monoFrac);
+        const head = this.sampleAtDistance(ct, monoFrac * ct.totalLenM);
         const item: RenderedCorridorVehicle = {
           ...seed,
           x: head.x,

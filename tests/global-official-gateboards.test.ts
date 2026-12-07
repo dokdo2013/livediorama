@@ -4,6 +4,8 @@ import { describe, expect, it } from "vitest";
 import { parseDubaiGateboard, parseFrankfurtGateboard, parseHanedaGateboard, parseHeathrowGateboard } from "../functions/api/_global_gateboards.js";
 // @ts-ignore -- Pages Functions are plain JS
 import { mergeGateboards } from "../functions/api/_incheon_flights.js";
+// @ts-ignore -- Pages Functions are plain JS
+import { boardDailyCapForAirport, boardRefreshReason, worstCaseReallocatedMonthlyUsd } from "../functions/api/_flightaware.js";
 import { LocalProjection } from "../src/core/projection";
 import { AirportMapLayer, type AirportMapData } from "../src/renderer/airport-map-layer";
 import { SCENE_MAP } from "../src/scenes/registry";
@@ -195,7 +197,8 @@ describe("Global Official Airport AODB / FIDS Gateboards (HND, LHR, FRA, DXB)", 
       { fnr: "OS 200", al: "OS", ac: "A320", reg: "OELBZ", terminal: "1", gate: "A11", iata: "VIE", sched: "2026-12-07T08:10:00+0100", status: "Departed" },
     ];
     const arr = [
-      { fnr: "LH 401", al: "LH", ac: "B748", reg: "DABYA", terminal: "1", gate: "Z52", iata: "JFK", sched: "2026-12-07T07:30:00+0100", status: "Arrived" },
+      { fnr: "LH 401", al: "LH", ac: "B748", reg: "DABYA", terminal: "1", gate: "Z52", iata: "JFK", sched: "2026-12-07T07:30:00+0100", status: "Auf Position" },
+      { fnr: "LH 717", al: "LH", ac: "B744", reg: "DABTK", terminal: "1", gate: "B22", iata: "HND", sched: "2026-12-07T07:45:00+0100", status: "On position" },
     ];
     const board = parseFrankfurtGateboard(dep, arr, NOW_UTC);
     expect(board.airport).toBe("EDDF");
@@ -203,6 +206,7 @@ describe("Global Official Airport AODB / FIDS Gateboards (HND, LHR, FRA, DXB)", 
     expect(board.parked.map((p: { ident: string; gate: string; aircraftType: string; registration: string }) =>
       `${p.ident}@${p.gate}:${p.aircraftType}:${p.registration}`)).toEqual([
       "DLH1250@A50:E190:IJEND",
+      "DLH717@B22:B744:DABTK",
       "DLH401@Z52:B748:DABYA",
     ]);
     expect(board.taxiing?.map((t: { ident: string; gate: string }) => `${t.ident}@${t.gate}`)).toEqual(["AUA200@A11"]);
@@ -271,7 +275,10 @@ describe("Global Official Airport AODB / FIDS Gateboards (HND, LHR, FRA, DXB)", 
       ) as AirportMapData;
       expect((mapData.layers.remoteStands ?? []).length).toBeGreaterThanOrEqual(40);
       const layer = new AirportMapLayer(mapData, new LocalProjection(SCENE_MAP[sceneId].bbox));
-      const sampleRemote = mapData.layers.remoteStands![0];
+      const anchors = layer.standAnchors();
+      const accepted = mapData.layers.remoteStands!.filter((rs) => anchors.has(rs.ref));
+      expect(accepted.length).toBeGreaterThanOrEqual(20);
+      const sampleRemote = accepted[0];
       layer.setGateboard({
         airport: sceneId,
         source: "official",
@@ -282,7 +289,43 @@ describe("Global Official Airport AODB / FIDS Gateboards (HND, LHR, FRA, DXB)", 
         matches: 1,
       }, { live: true });
       expect(layer.parkingSummary().decorative).toBe(0);
-      expect(layer.standAnchors().has(sampleRemote.ref)).toBe(true);
+      expect(layer.dockedAircraft().map((d) => d.gate)).toContain(sampleRemote.ref);
     }
   }, 30_000);
+
+  it("reallocates FlightAware daily board caps to the 6 FA-primary hubs strictly within the $90/month ceiling", () => {
+    expect(worstCaseReallocatedMonthlyUsd()).toBeLessThanOrEqual(90);
+    // 5 official-AODB hubs get lean 3/day cap; 6 FA-primary hubs get boosted 14/day cap
+    for (const off of ["RKSI", "RJTT", "EGLL", "EDDF", "OMDB"]) {
+      expect(boardDailyCapForAirport(off)).toBe(3);
+    }
+    for (const primary of ["KSFO", "KJFK", "WSSS", "LFPG", "LTFM", "SBGR"]) {
+      expect(boardDailyCapForAirport(primary)).toBeGreaterThanOrEqual(14);
+    }
+    // 100 min old board: stale for FA-primary (90m TTL), still fresh for official-AODB (6h TTL)
+    const state100m = { fetchedAt: NOW_UTC - 100 * 60 * 1000, failedAt: 0 };
+    expect(boardRefreshReason(state100m, { airline: 10, matched: 0 }, NOW_UTC, "KSFO")).toBe("stale");
+    expect(boardRefreshReason(state100m, { airline: 10, matched: 0 }, NOW_UTC, "RKSI")).toBe("");
+  });
+
+  it("loads enriched OSM remoteStands across all 6 FA-primary hubs (SFO, SIN, JFK, CDG, IST, GRU) without decorative fakes", () => {
+    const expectedMin: Record<string, number> = {
+      "san-francisco-airport": 1,
+      "singapore-changi": 100,
+      "new-york-jfk": 80,
+      "paris-cdg": 250,
+      "istanbul-airport": 300,
+      "sao-paulo-gru": 10,
+    };
+    for (const [sceneId, minCount] of Object.entries(expectedMin)) {
+      const mapData = JSON.parse(
+        readFileSync(new URL(`../public/scenes/${sceneId}/data/map-osm.json`, import.meta.url), "utf8"),
+      ) as AirportMapData;
+      expect((mapData.layers.remoteStands ?? []).length).toBeGreaterThanOrEqual(minCount);
+      const layer = new AirportMapLayer(mapData, new LocalProjection(SCENE_MAP[sceneId as keyof typeof SCENE_MAP].bbox));
+      const anchors = layer.standAnchors();
+      const accepted = mapData.layers.remoteStands!.filter((rs) => anchors.has(rs.ref));
+      expect(accepted.length).toBeGreaterThanOrEqual(1);
+    }
+  }, 45_000);
 });

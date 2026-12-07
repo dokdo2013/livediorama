@@ -75,6 +75,45 @@ export function boardDailyCapFor(airports, dailyLookupCap = DAILY_LOOKUP_CAP, bu
 
 export const BOARD_DAILY_CAP = boardDailyCapFor(FA_AIRPORTS);
 
+/**
+ * Airports already backed by free official AODB / FIDS live gateboards ($0).
+ * They only need a low FlightAware board cadence for supplemental OOOI/route context,
+ * freeing daily board quota for the remaining FlightAware-primary airports at $0 extra spend.
+ */
+export const OFFICIAL_BOARD_ICAOS = new Set(["RKSI", "RJTT", "EGLL", "EDDF", "OMDB"]);
+export const OFFICIAL_BOARD_DAILY_CAP = 3;
+export const OFFICIAL_BOARD_TTL_SEC = 6 * 3600;
+export const FA_PRIMARY_BOARD_TTL_SEC = 5400;
+export const FA_PRIMARY_BOARD_MIN_REFRESH_SEC = 1200;
+
+/**
+ * Per-airport daily board cap reallocating the fixed monthly-budget board pool
+ * (FA_AIRPORTS * BOARD_DAILY_CAP) from official-AODB hubs to FlightAware-primary hubs
+ * without ever increasing total worst-case monthly spend.
+ */
+export function boardDailyCapForAirport(icao) {
+  const code = String(icao || "").trim().toUpperCase();
+  const faIcaos = Object.values(SCENE_ALLOWLIST)
+    .map((c) => (c && c.faAirport ? String(c.faAirport).toUpperCase() : ""))
+    .filter(Boolean);
+  const officialCount = faIcaos.filter((id) => OFFICIAL_BOARD_ICAOS.has(id)).length;
+  const primaryCount = Math.max(0, faIcaos.length - officialCount);
+  if (officialCount === 0 || primaryCount === 0) return BOARD_DAILY_CAP;
+  const offCap = Math.min(BOARD_DAILY_CAP, OFFICIAL_BOARD_DAILY_CAP);
+  if (OFFICIAL_BOARD_ICAOS.has(code)) return offCap;
+  const pool = faIcaos.length * BOARD_DAILY_CAP;
+  return Math.max(BOARD_DAILY_CAP, Math.floor((pool - officialCount * offCap) / primaryCount));
+}
+
+/** Worst-case monthly spend under per-airport budget reallocation (strictly <= $90 target). */
+export function worstCaseReallocatedMonthlyUsd(days = 31) {
+  const faIcaos = Object.values(SCENE_ALLOWLIST)
+    .map((c) => (c && c.faAirport ? String(c.faAirport).toUpperCase() : ""))
+    .filter(Boolean);
+  const dailyBoards = faIcaos.reduce((sum, id) => sum + boardDailyCapForAirport(id), 0);
+  return Number((dailyBoards * days * FA_PRICE_BOARD_USD + DAILY_LOOKUP_CAP * days * FA_PRICE_LOOKUP_USD).toFixed(2));
+}
+
 /** Worst-case monthly spend for the constants above (kept here so tests pin the budget). */
 export function worstCaseMonthlyUsd(
   airports = FA_AIRPORTS,
@@ -111,16 +150,23 @@ export function boardCoverage(aircraft, index, nowMs = Date.now()) {
 /**
  * Why the airport board should be refetched now ("missing" | "stale" | "low_coverage"), or "" to
  * keep the cached one. state: { fetchedAt, failedAt } in ms (0 = never).
+ * When `icao` is supplied, official-AODB hubs use a lean 6 h cadence (no early low_coverage
+ * churn) while FlightAware-primary hubs refresh faster (90 min stale / 20 min low_coverage).
  */
-export function boardRefreshReason(state, coverage, nowMs = Date.now()) {
+export function boardRefreshReason(state, coverage, nowMs = Date.now(), icao = "") {
   const failedAt = Number(state?.failedAt) || 0;
   if (failedAt && nowMs - failedAt < BOARD_FAIL_BACKOFF_SEC * 1000) return "";
   const fetchedAt = Number(state?.fetchedAt) || 0;
   if (!fetchedAt) return "missing";
   const ageSec = (nowMs - fetchedAt) / 1000;
-  if (ageSec >= BOARD_TTL_SEC) return "stale";
+  const code = String(icao || "").trim().toUpperCase();
+  const isOfficial = Boolean(code && OFFICIAL_BOARD_ICAOS.has(code));
+  const ttlSec = code ? (isOfficial ? OFFICIAL_BOARD_TTL_SEC : FA_PRIMARY_BOARD_TTL_SEC) : BOARD_TTL_SEC;
+  const minRefreshSec = code && !isOfficial ? FA_PRIMARY_BOARD_MIN_REFRESH_SEC : BOARD_MIN_REFRESH_SEC;
+  if (ageSec >= ttlSec) return "stale";
   if (
-    ageSec >= BOARD_MIN_REFRESH_SEC &&
+    !isOfficial &&
+    ageSec >= minRefreshSec &&
     coverage &&
     coverage.airline >= LOW_COVERAGE_MIN_AIRLINE &&
     coverage.matched < coverage.airline * LOW_COVERAGE_RATIO
@@ -594,10 +640,11 @@ export async function enrichWithFlightAware(context, aircraft, icao, apiKey, boa
     let state = await (boardStatePromise ?? readBoardState(icao));
     let index = indexLegs(state.legs);
     const coverage = boardCoverage(aircraft, index, nowMs);
-    const reason = boardRefreshReason(state, coverage, nowMs);
+    const reason = boardRefreshReason(state, coverage, nowMs, icao);
     let boardRefresh = null;
     if (reason) {
-      const budget = await reserveBudget(context, `board-${icao}`, BOARD_DAILY_CAP, BOARD_BURST, 1, nowMs);
+      const cap = boardDailyCapForAirport(icao);
+      const budget = await reserveBudget(context, `board-${icao}`, cap, BOARD_BURST, 1, nowMs);
       if (budget.grant > 0) {
         state = await refreshBoard(context, icao, apiKey, state, nowMs);
         index = indexLegs(state.legs);

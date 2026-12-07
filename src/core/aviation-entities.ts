@@ -9,8 +9,10 @@ import {
 import {
   compileSmoothPath,
   sampleSmoothPath,
+  shortestAngleDeltaDeg,
   stepHeadingTowards,
   trapezoidalStopToStopProfile,
+  worldHeadingDeg,
   type SmoothPath,
 } from "./path-kinematics";
 import type { TaxiwayNetwork } from "./taxiway-router";
@@ -34,12 +36,21 @@ export interface StandAnchor {
 interface LiveTrackState {
   record: AircraftRecord;
   receivedAtMs: number;
+  lastFreshFixMs: number;
+  lastRawLon: number;
+  lastRawLat: number;
   renderX: number;
   renderY: number;
   renderHeading: number;
+  renderSpeedMps: number;
+  renderAltM: number;
   targetX: number;
   targetY: number;
   targetHeading: number;
+  targetSpeedMps: number;
+  targetAltM: number;
+  /** Positive = target ahead of rendered nose; negative = rendered nose slightly ahead of fix. */
+  alongErrorM: number;
   lastStepMs: number;
 }
 
@@ -49,6 +60,7 @@ interface CompiledScheduleTaxi {
   path: SmoothPath;
   sinceMs: number;
   untilMs: number;
+  lastU: number;
   airline: string;
 }
 
@@ -79,6 +91,7 @@ export class AviationEntityStore {
   private liveMap = new Map<string, LiveTrackState>();
   private taxiwayNetwork: TaxiwayNetwork | null = null;
   private scheduleTaxis: CompiledScheduleTaxi[] = [];
+  private scheduleTaxiLock = new Map<string, { sinceMs: number; untilMs: number; lastU: number }>();
   private samples: CompiledSampleFlight[] = [];
   renderList: RenderedAircraft[] = [];
   private byId = new Map<string, RenderedAircraft>();
@@ -96,6 +109,7 @@ export class AviationEntityStore {
     this.liveMap.clear();
     this.taxiwayNetwork = null;
     this.scheduleTaxis = [];
+    this.scheduleTaxiLock.clear();
     this.samples = [];
     this.renderList = [];
     this.byId.clear();
@@ -119,6 +133,8 @@ export class AviationEntityStore {
     this.scheduleTaxis = [];
     if (!this.taxiwayNetwork || !Array.isArray(entries) || entries.length === 0) return;
 
+    const prevLocks = this.scheduleTaxiLock;
+    const nextLocks = new Map<string, { sinceMs: number; untilMs: number; lastU: number }>();
     for (const entry of entries) {
       const key = normalizeGateRef(entry.gate);
       const stand = key ? standByGate.get(key) : undefined;
@@ -131,19 +147,28 @@ export class AviationEntityStore {
         entry.direction
       );
       if (!path || path.totalLenM < 120) continue;
-      const sinceMs = Date.parse(entry.since);
-      const untilMs = Date.parse(entry.until);
-      if (!Number.isFinite(sinceMs) || !Number.isFinite(untilMs) || untilMs <= sinceMs) continue;
+      const rawSinceMs = Date.parse(entry.since);
+      const rawUntilMs = Date.parse(entry.until);
+      if (!Number.isFinite(rawSinceMs) || !Number.isFinite(rawUntilMs) || rawUntilMs <= rawSinceMs) continue;
       const callsign = entry.ident || entry.iata || "";
+      const id = `taxi:${callsign}:${key}:${entry.direction}`;
+      // Preserve initial timing window & monotonic progress so poll refreshes never jump a taxiing plane backwards
+      const locked = prevLocks.get(id);
+      const sinceMs = locked ? locked.sinceMs : rawSinceMs;
+      const untilMs = locked ? locked.untilMs : rawUntilMs;
+      const lastU = locked ? locked.lastU : 0;
+      nextLocks.set(id, { sinceMs, untilMs, lastU });
       this.scheduleTaxis.push({
-        id: `taxi:${callsign}:${key}:${entry.direction}`,
+        id,
         entry,
         path,
         sinceMs,
         untilMs,
+        lastU,
         airline: this.inferAirline(callsign),
       });
     }
+    this.scheduleTaxiLock = nextLocks;
   }
 
   /** True when the current frame shows simulated aircraft instead of live ones. */
@@ -235,23 +260,74 @@ export class AviationEntityStore {
       const pos = this.projection.lonLatToWorld(rec.lon, rec.lat);
       const prev = this.liveMap.get(a.id);
 
-      if (prev && Math.hypot(pos.x - prev.renderX, pos.y - prev.renderY) < 2600) {
-        // Smoothly glide from current rendered position to the new ADS-B fix (no instant jump)
+      const distFromRender = prev ? Math.hypot(pos.x - prev.renderX, pos.y - prev.renderY) : Infinity;
+      if (prev && distFromRender < 4500) {
+        const rawMovedM = distanceMeters(prev.lastRawLon, prev.lastRawLat, rec.lon, rec.lat);
+        const isStaleFix = rawMovedM < 3.0;
         prev.record = rec;
         prev.receivedAtMs = now;
-        prev.targetX = pos.x;
-        prev.targetY = pos.y;
-        prev.targetHeading = rec.heading;
+        prev.targetSpeedMps = Math.max(0, rec.speedMps);
+        // Never pop altitude upwards during final approach / landing rollout
+        const rawAlt = rec.onGround ? 0 : Math.max(0, rec.altitudeM);
+        prev.targetAltM =
+          prev.renderAltM < 140 && rec.verticalRateFpm < -150
+            ? Math.min(prev.targetAltM, rawAlt)
+            : rawAlt;
+
+        if (!isStaleFix) {
+          prev.lastFreshFixMs = now;
+          prev.lastRawLon = rec.lon;
+          prev.lastRawLat = rec.lat;
+          // Project new fix onto current nose axis: never pull target behind the aircraft!
+          const hRad = (prev.renderHeading * Math.PI) / 180;
+          const fx = Math.sin(hRad);
+          const fy = -Math.cos(hRad);
+          const dx = pos.x - prev.renderX;
+          const dy = pos.y - prev.renderY;
+          const along = dx * fx + dy * fy;
+          const cross = dx * (-fy) + dy * fx;
+          prev.alongErrorM = along;
+
+          if (along >= 0) {
+            prev.targetX = pos.x;
+            prev.targetY = pos.y;
+          } else {
+            // Fix is behind rendered nose (e.g., landing braking or delayed feed):
+            // keep target ahead of nose (absorbs gentle lateral offset only) and slow smoothly forward.
+            const clampedCross = Math.max(-45, Math.min(45, cross));
+            prev.targetX = prev.renderX + (-fy) * clampedCross;
+            prev.targetY = prev.renderY + fx * clampedCross;
+          }
+
+          // Ignore erratic low-speed heading flips on ground or single-packet approach glitches
+          const speedMoving = rec.speedMps >= 2.5 || !rec.onGround;
+          if (speedMoving) {
+            const delta = Math.abs(shortestAngleDeltaDeg(prev.renderHeading, rec.heading));
+            const onFinal = !rec.onGround && prev.renderAltM < 450 && rec.verticalRateFpm < -150;
+            if (!onFinal || delta < 55) {
+              prev.targetHeading = rec.heading;
+            }
+          }
+        }
       } else {
+        const initAlt = rec.onGround ? 0 : Math.max(0, rec.altitudeM);
         this.liveMap.set(a.id, {
           record: rec,
           receivedAtMs: now,
+          lastFreshFixMs: now,
+          lastRawLon: rec.lon,
+          lastRawLat: rec.lat,
           renderX: pos.x,
           renderY: pos.y,
           renderHeading: rec.heading,
+          renderSpeedMps: Math.max(0, rec.speedMps),
+          renderAltM: initAlt,
           targetX: pos.x,
           targetY: pos.y,
           targetHeading: rec.heading,
+          targetSpeedMps: Math.max(0, rec.speedMps),
+          targetAltM: initAlt,
+          alongErrorM: 0,
           lastStepMs: now,
         });
       }
@@ -328,42 +404,104 @@ export class AviationEntityStore {
     const adsbKeys = new Set<string>();
     this.scheduleTaxiCount = 0;
 
-    // 1. Live ADS-B aircraft in live mode (smooth convergence + ground taxiway snapping)
+    // 1. Live ADS-B aircraft in live mode (strictly forward-only velocity kinematics: NEVER reverses)
     if (timeEngine.mode === "live" && this.liveMap.size > 0) {
       for (const st of this.liveMap.values()) {
         const a = st.record;
         const frameDt = Math.min(0.25, Math.max(0.001, (nowMs - st.lastStepMs) / 1000));
         st.lastStepMs = nowMs;
-        const ageSec = Math.min(30, Math.max(0, (nowMs - st.receivedAtMs) / 1000));
+        const staleSec = Math.max(0, (nowMs - st.lastFreshFixMs) / 1000);
 
-        if (a.onGround && a.speedMps >= 1.0 && a.speedMps < 26 && this.taxiwayNetwork && ageSec < 25) {
-          // Advance target smoothly along connected OSM taxiway centerlines around bends
+        // Gently decay coasting speed if no fresh fix has arrived for > 15 s (prevents runaway overshoot)
+        const coastDecay = staleSec <= 15 ? 1 : Math.exp(-(staleSec - 15) / 12);
+        // Realistic landing rollout deceleration when descending below 120 m
+        const landingTaper =
+          !a.onGround && st.renderAltM < 120 && a.verticalRateFpm < -200
+            ? Math.max(0.55, st.renderAltM / 120)
+            : 1;
+        const nominalSpeed = Math.max(0, st.targetSpeedMps * coastDecay * landingTaper);
+
+        // Advance the virtual target forward along taxiways (ground) or heading (airborne)
+        if (a.onGround && nominalSpeed >= 1.5 && nominalSpeed < 24 && this.taxiwayNetwork && staleSec < 22) {
           const snapped = this.taxiwayNetwork.snapGroundMotion(
             st.targetX,
             st.targetY,
             st.targetHeading,
-            a.speedMps,
+            nominalSpeed,
             frameDt
           );
           st.targetX = snapped.x;
           st.targetY = snapped.y;
           st.targetHeading = snapped.headingDeg;
-        } else if (ageSec < 30 && a.speedMps > 0.3) {
-          const rad = (st.targetHeading * Math.PI) / 180;
-          st.targetX += Math.sin(rad) * a.speedMps * frameDt;
-          st.targetY -= Math.cos(rad) * a.speedMps * frameDt;
+        } else if (staleSec < 28 && nominalSpeed > 0.3) {
+          const tRad = (st.targetHeading * Math.PI) / 180;
+          st.targetX += Math.sin(tRad) * nominalSpeed * frameDt;
+          st.targetY -= Math.cos(tRad) * nominalSpeed * frameDt;
         }
 
-        const posEase = 1 - Math.exp(-frameDt * (a.onGround ? 3.2 : 2.6));
-        st.renderX += (st.targetX - st.renderX) * posEase;
-        st.renderY += (st.targetY - st.renderY) * posEase;
-        const maxTurn = (a.onGround ? 32 : 18) * frameDt;
-        st.renderHeading = stepHeadingTowards(st.renderHeading, st.targetHeading, Math.max(0.8, maxTurn));
+        // Project target relative to current rendered nose
+        const rRad = (st.renderHeading * Math.PI) / 180;
+        const rFx = Math.sin(rRad);
+        const rFy = -Math.cos(rRad);
+        const dx = st.targetX - st.renderX;
+        const dy = st.targetY - st.renderY;
+        const along = dx * rFx + dy * rFy;
+        const distToTarget = Math.hypot(dx, dy);
+
+        // Modulate forward speed smoothly: slow down gently if slightly ahead of fix, gently catch up if behind.
+        // Speed is ALWAYS >= 0 so an aircraft can NEVER reverse or oscillate backwards.
+        let speedScale = 1.0;
+        if (st.alongErrorM < -20) {
+          // Rendered nose is slightly ahead of latest fix -> smooth braking forward
+          speedScale = Math.max(0.22, Math.min(1.0, 1 + st.alongErrorM / 420));
+          st.alongErrorM = Math.min(0, st.alongErrorM + nominalSpeed * (1 - speedScale) * frameDt);
+        } else if (along > 35) {
+          speedScale = Math.min(1.32, 1 + (along - 35) / 650);
+        } else if (along < -10) {
+          speedScale = Math.max(0.25, 1 + along / 300);
+        }
+
+        const desiredSpeed = nominalSpeed < 0.8 ? 0 : nominalSpeed * speedScale;
+        const speedEase = 1 - Math.exp(-frameDt * 2.4);
+        st.renderSpeedMps = Math.max(0, st.renderSpeedMps + (desiredSpeed - st.renderSpeedMps) * speedEase);
+
+        // Smooth forward steering toward a lead point ahead of target (never U-turning back!)
+        let desiredHeading = st.targetHeading;
+        if (st.renderSpeedMps >= 1.5 && along > 25 && distToTarget < 1800) {
+          const lookaheadM = a.onGround ? 65 : 220;
+          const tRad = (st.targetHeading * Math.PI) / 180;
+          const aimX = st.targetX + Math.sin(tRad) * lookaheadM;
+          const aimY = st.targetY - Math.cos(tRad) * lookaheadM;
+          const aimBearing = worldHeadingDeg(aimX - st.renderX, aimY - st.renderY);
+          // Only steer toward aimBearing if it stays within +-45 deg of targetHeading (no looping!)
+          if (Math.abs(shortestAngleDeltaDeg(st.targetHeading, aimBearing)) <= 45) {
+            desiredHeading = aimBearing;
+          }
+        }
+        const onFinal = !a.onGround && st.renderAltM < 450 && a.verticalRateFpm < -150;
+        const maxTurnDegPerSec = a.onGround ? 24 : onFinal ? 10 : 15;
+        if (st.renderSpeedMps >= 1.2 || !a.onGround) {
+          st.renderHeading = stepHeadingTowards(st.renderHeading, desiredHeading, maxTurnDegPerSec * frameDt);
+        }
+
+        // Strict forward-only integration along renderHeading (mathematically guarantees 0 backwards movement!)
+        const finalRad = (st.renderHeading * Math.PI) / 180;
+        st.renderX += Math.sin(finalRad) * st.renderSpeedMps * frameDt;
+        st.renderY -= Math.cos(finalRad) * st.renderSpeedMps * frameDt;
+
+        // Smooth altitude convergence (prevents vertical pops & landing bounce)
+        const desiredAltM = a.onGround
+          ? 0
+          : Math.max(0, st.targetAltM + (a.verticalRateFpm / 196.85) * Math.min(20, staleSec) * 0.65);
+        const altEase = 1 - Math.exp(-frameDt * 2.2);
+        const nextAlt = st.renderAltM + (desiredAltM - st.renderAltM) * altEase;
+        st.renderAltM =
+          a.onGround || (st.renderAltM < 120 && a.verticalRateFpm < -150)
+            ? Math.max(0, Math.min(st.renderAltM, nextAlt))
+            : Math.max(0, nextAlt);
 
         const geo = this.projection.worldToLonLat(st.renderX, st.renderY);
-        const altM = a.onGround
-          ? 0
-          : Math.max(0, Math.round(a.altitudeM + (a.verticalRateFpm / 196.85) * ageSec));
+        const altM = Math.round(st.renderAltM);
 
         const csKey = normId(a.callsign);
         const regKey = normId(a.registration);
@@ -378,7 +516,7 @@ export class AviationEntityStore {
           lat: geo.lat,
           heading: st.renderHeading,
           altitudeM: altM,
-          phase: this.classifyPhase(a.onGround, altM, a.verticalRateFpm),
+          phase: this.classifyPhase(a.onGround || altM < 8, altM, a.verticalRateFpm),
           airline: this.inferAirline(a.callsign),
         };
         out.push(item);
@@ -397,8 +535,12 @@ export class AviationEntityStore {
         if ((idKey && adsbKeys.has(idKey)) || (iataKey && adsbKeys.has(iataKey)) || (regKey && adsbKeys.has(regKey))) {
           continue;
         }
-        const rawU = (nowMs - tx.sinceMs) / Math.max(1000, tx.untilMs - tx.sinceMs);
-        const prof = trapezoidalStopToStopProfile(rawU, 0.14);
+        const rawU = Math.min(1, Math.max(0, (nowMs - tx.sinceMs) / Math.max(1000, tx.untilMs - tx.sinceMs)));
+        const monoU = Math.max(tx.lastU, rawU);
+        tx.lastU = monoU;
+        const lockEntry = this.scheduleTaxiLock.get(tx.id);
+        if (lockEntry) lockEntry.lastU = monoU;
+        const prof = trapezoidalStopToStopProfile(monoU, 0.14);
         const sample = sampleSmoothPath(tx.path, prof.pos * tx.path.totalLenM, 18);
         // Keep separation from other ground aircraft so two taxiing planes never overlap
         const tooClose = out.some(

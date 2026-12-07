@@ -1,5 +1,5 @@
 import { readFileSync } from "node:fs";
-import { describe, expect, it } from "vitest";
+import { describe, expect, it, vi } from "vitest";
 import {
   compileSmoothPath,
   sampleSmoothPath,
@@ -13,7 +13,9 @@ import { TaxiwayNetwork } from "../src/core/taxiway-router";
 import { LocalProjection } from "../src/core/projection";
 import { SCENE_MAP } from "../src/scenes/registry";
 import { AirportMapLayer, type AirportMapData } from "../src/renderer/airport-map-layer";
-import { sampleTrackAt } from "../src/core/entities";
+import { AviationEntityStore } from "../src/core/aviation-entities";
+import { TimeEngine } from "../src/core/time-engine";
+import { VesselStore, sampleTrackAt } from "../src/core/entities";
 // @ts-ignore -- Pages Functions are plain JS
 import { taxiingAtAirport } from "../functions/api/_gateboard.js";
 // @ts-ignore -- Pages Functions are plain JS
@@ -166,5 +168,115 @@ describe("Real schedule/event-driven taxiing extraction ($0 extra API cost)", ()
       "KAL643:outbound@248",
       "CSN313:inbound@124",
     ]);
+  });
+});
+
+describe("Forward-only anti-reversal kinematics (zero backwards jumping on landing/stale polls)", () => {
+  it("never moves a landing aircraft backwards when delayed/stale or decelerating ADS-B fixes arrive behind the nose", () => {
+    vi.useFakeTimers();
+    try {
+      let now = Date.parse("2026-12-07T08:00:00Z");
+      vi.setSystemTime(now);
+      const proj = new LocalProjection({ minLat: 37.43, maxLat: 37.50, minLon: 126.40, maxLon: 126.49 });
+      const store = new AviationEntityStore(proj);
+      const time = new TimeEngine();
+      time.mode = "live";
+
+      // Initial final approach heading South (180 deg) at 130 kt (~66.9 m/s), 90 m altitude
+      const startGeo = proj.worldToLonLat(0, -1200);
+      store.ingestLiveAircraft([{
+        id: "71be01", icao24: "71be01", callsign: "KAL123", aircraftType: "B77W",
+        lon: startGeo.lon, lat: startGeo.lat, altitudeM: 90, speedKt: 130, speedMps: 66.9,
+        heading: 180, verticalRateFpm: -650, onGround: false, source: "adsb",
+      }]);
+
+      let prevY = store.update(time)[0].y;
+      let prevAlt = 90;
+      for (let i = 0; i < 60; i++) {
+        now += 200;
+        vi.setSystemTime(now);
+        const cur = store.update(time)[0];
+        expect(cur.y).toBeGreaterThanOrEqual(prevY - 1e-6);
+        expect(cur.altitudeM).toBeLessThanOrEqual(prevAlt);
+        prevY = cur.y;
+        prevAlt = cur.altitudeM;
+      }
+
+      // Stale duplicate poll (same old startGeo!) -> must NOT reverse backwards!
+      store.ingestLiveAircraft([{
+        id: "71be01", icao24: "71be01", callsign: "KAL123", aircraftType: "B77W",
+        lon: startGeo.lon, lat: startGeo.lat, altitudeM: 90, speedKt: 130, speedMps: 66.9,
+        heading: 180, verticalRateFpm: -650, onGround: false, source: "adsb",
+      }]);
+      for (let i = 0; i < 20; i++) {
+        now += 200;
+        vi.setSystemTime(now);
+        const cur = store.update(time)[0];
+        expect(cur.y).toBeGreaterThanOrEqual(prevY - 1e-6);
+        prevY = cur.y;
+      }
+
+      // Decelerated touchdown fix 350 m BEHIND rendered nose -> must keep rolling smoothly forward!
+      const behindGeo = proj.worldToLonLat(0, prevY - 350);
+      store.ingestLiveAircraft([{
+        id: "71be01", icao24: "71be01", callsign: "KAL123", aircraftType: "B77W",
+        lon: behindGeo.lon, lat: behindGeo.lat, altitudeM: 0, speedKt: 50, speedMps: 25.7,
+        heading: 180, verticalRateFpm: 0, onGround: true, source: "adsb",
+      }]);
+      for (let i = 0; i < 30; i++) {
+        now += 200;
+        vi.setSystemTime(now);
+        const cur = store.update(time)[0];
+        expect(cur.y).toBeGreaterThanOrEqual(prevY - 1e-6);
+        expect(Math.abs(shortestAngleDeltaDeg(cur.heading, 180))).toBeLessThan(10);
+        prevY = cur.y;
+      }
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
+  it("never reverses a live AIS vessel when a delayed fix arrives behind the bow", () => {
+    vi.useFakeTimers();
+    try {
+      let now = Date.parse("2026-12-07T08:00:00Z");
+      vi.setSystemTime(now);
+      const proj = new LocalProjection({ minLat: 35.05, maxLat: 35.12, minLon: 128.78, maxLon: 128.88 });
+      const store = new VesselStore(proj);
+      const time = new TimeEngine();
+      time.mode = "live";
+
+      const p0 = proj.worldToLonLat(0, 0);
+      store.ingestLiveSnapshot([{
+        id: "440001", mmsi: 440001, name: "HMM SEOUL", flag: "KR", shipType: 70,
+        length: 300, beam: 48, destination: "BUSAN", lon: p0.lon, lat: p0.lat,
+        heading: 90, cog: 90, sog: 12, navStatus: 0, seen: "2026-12-07T08:00:00Z", source: "ais",
+      }]);
+
+      let prevX = store.update(0.1, time)[0].x;
+      for (let i = 0; i < 40; i++) {
+        now += 150;
+        vi.setSystemTime(now);
+        const cur = store.update(0.15, time)[0];
+        expect(cur.x).toBeGreaterThanOrEqual(prevX - 1e-6);
+        prevX = cur.x;
+      }
+
+      const behind = proj.worldToLonLat(prevX - 40, 0);
+      store.ingestLiveSnapshot([{
+        id: "440001", mmsi: 440001, name: "HMM SEOUL", flag: "KR", shipType: 70,
+        length: 300, beam: 48, destination: "BUSAN", lon: behind.lon, lat: behind.lat,
+        heading: 90, cog: 90, sog: 8, navStatus: 0, seen: "2026-12-07T08:00:00Z", source: "ais",
+      }]);
+      for (let i = 0; i < 30; i++) {
+        now += 150;
+        vi.setSystemTime(now);
+        const cur = store.update(0.15, time)[0];
+        expect(cur.x).toBeGreaterThanOrEqual(prevX - 1e-6);
+        prevX = cur.x;
+      }
+    } finally {
+      vi.useRealTimers();
+    }
   });
 });
