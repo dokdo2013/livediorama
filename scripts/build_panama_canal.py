@@ -311,7 +311,10 @@ def terrain_shade(cache):
     # Review of the first damped bake: 'damping above 90 m doesn't show up as flatter tops … the east
     # still reads as 400-800 m relief'. The east ridges sit mostly in 60-90 m, so the ramp starts lower
     # and bites harder: full strength by 120 m, floor 0.45.
-    damp = 1.0 - 0.55 * np.clip((elev - 55) / 65, 0, 1)
+    # The review of the 55-120 m ramp: the fake mountains were gone but 'the terrain is now close to
+    # flat in about half the frame', with Ancon Hill no longer standing out. Splitting the difference
+    # restores low-frequency modelling without the alpine creases.
+    damp = 1.0 - 0.48 * np.clip((elev - 75) / 60, 0, 1)
     g = np.clip(128 + (shade - flat) * 190 * damp, 0, 255).astype(np.uint8)
     img = Image.fromarray(g, 'L')
     img = img.resize((max(64, img.width // 2), max(64, img.height // 2)), Image.LANCZOS)
