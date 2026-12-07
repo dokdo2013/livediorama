@@ -754,6 +754,19 @@ describe("Sun, shadows and user view control", () => {
     expect(cast.dy).toBeLessThan(0);
   });
 
+  it("casts no ground shadow once the sun is below the horizon", () => {
+    const night = sunPosition(Date.UTC(2026, 5, 21, 15, 25), 35.1, 129.07);
+    expect(night.elevationDeg).toBeLessThan(0);
+    const nightCast = shadowCast(night);
+    expect(nightCast.strength).toBe(0);
+    // Direction stays quantized and finite so the static bake key does not jump at dusk.
+    expect(Number.isFinite(nightCast.dx)).toBe(true);
+    expect(Number.isFinite(nightCast.dy)).toBe(true);
+    const dusk = sunPosition(Date.UTC(2026, 5, 21, 10, 0), 35.1, 129.07);
+    expect(dusk.elevationDeg).toBeGreaterThan(0);
+    expect(shadowCast(dusk).strength).toBeGreaterThan(0);
+  });
+
   it("rotates and tilts toward a target and returns to the house view", () => {
     const proj = new LocalProjection(BUSAN_NORTH_PORT_SCENE.bbox);
     const cam = new DioramaCamera(proj.worldBounds);

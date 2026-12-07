@@ -46,10 +46,14 @@ export function shadowCast(sun: SunPosition): ShadowCast {
   const day = sun.elevationDeg > 3;
   const elev = Math.max(day ? 14 : 40, Math.min(75, sun.elevationDeg));
   const len = Math.round((1 / Math.tan(elev * RAD)) * 8) / 8;
+  // The sun below the horizon casts no ground shadow: keep the direction stable for the static
+  // cache key, but draw nothing. Before this the faint night value (0.35) still left long sun
+  // shadows under towers and buildings after dark.
+  const lit = sun.elevationDeg > 0;
   // Toward the sun on the ground is (sin az, -cos az); the shadow falls the other way.
   return {
     dx: -Math.sin(az) * len,
     dy: Math.cos(az) * len,
-    strength: day ? Math.min(1, 0.45 + sun.elevationDeg / 40) : 0.35,
+    strength: lit ? Math.min(1, 0.45 + sun.elevationDeg / 40) : 0,
   };
 }
