@@ -3,7 +3,7 @@ export type { AirportLiveryProfile } from "./diorama/airline-liveries";
 import { LocalProjection } from "../core/projection";
 import type { RenderedAircraft } from "../core/aviation-entities";
 import type { Gateboard, GateboardAircraft } from "../adapters/adsb-flights";
-import { gateboardSignature, isHeavyAircraft, matchGateAircraft, parkingCacheKey } from "./diorama/gateboard";
+import { isHeavyAircraft, matchGateAircraft, parkingCacheKey } from "./diorama/gateboard";
 import { aircraftModel, getAirlineLivery } from "./aircraft-sprites";
 import type { DioramaCamera } from "../core/camera";
 import type { ResolvedMapPalette } from "./palette";
