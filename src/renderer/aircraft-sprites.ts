@@ -222,14 +222,54 @@ export function getAirlineLivery(callsign: string, airline: string): AirlineLive
       engine: "#5C0632",
     };
   }
-  if (cs.startsWith("FDX") || cs.startsWith("UPS") || al.includes("cargo")) {
+  if (cs.startsWith("FDX") || al.includes("fedex")) {
     return {
-      fuselage: "#ECE7DD",
-      belly: "#C8C2B7",
+      fuselage: "#F3F5F8",
+      belly: "#CDD4DC",
       tail: "#4D148C",
       tailAccent: "#FF6600",
       wings: "#D3CFC7",
       engine: "#4D148C",
+    };
+  }
+  if (cs.startsWith("UPS")) {
+    return {
+      fuselage: "#F3EFE8",
+      belly: "#C9BFB0",
+      tail: "#351C15",
+      tailAccent: "#FFB500",
+      wings: "#D6CFC5",
+      engine: "#351C15",
+    };
+  }
+  if (cs.startsWith("CLX") || cs.startsWith("ICV") || al.includes("cargolux")) {
+    return {
+      fuselage: "#F5F7FA",
+      belly: "#CFD6DF",
+      tail: "#E31E24",
+      tailAccent: "#003B73",
+      wings: "#D8E0E8",
+      engine: "#E31E24",
+    };
+  }
+  if (cs.startsWith("DHK") || cs.startsWith("BCS") || cs.startsWith("BOX") || al.includes("dhl")) {
+    return {
+      fuselage: "#FFCC00",
+      belly: "#D4A800",
+      tail: "#D40511",
+      tailAccent: "#FFCC00",
+      wings: "#E2CE78",
+      engine: "#D40511",
+    };
+  }
+  if (cs.startsWith("GTI") || cs.startsWith("PAC") || cs.startsWith("AIH") || cs.startsWith("HYT") || al.includes("cargo")) {
+    return {
+      fuselage: "#ECE7DD",
+      belly: "#C8C2B7",
+      tail: "#002D72",
+      tailAccent: "#D4AF37",
+      wings: "#D3CFC7",
+      engine: "#002D72",
     };
   }
   return {

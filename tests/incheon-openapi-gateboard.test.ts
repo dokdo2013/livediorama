@@ -1,10 +1,14 @@
+import { readFileSync } from "node:fs";
 import { describe, expect, it } from "vitest";
 // @ts-ignore -- Pages Functions are plain JS
-import { iataToIcaoFlight, incheonTerminalLabel, incheonTimeWindowKst, mergeGateboards, parseIncheonGateboard, parseIncheonScheduleMs } from "../functions/api/_incheon_flights.js";
+import { iataSubtypeToIcao, iataToIcaoFlight, incheonTerminalLabel, incheonTimeWindowKst, mergeGateboards, parseIncheonGateboard, parseIncheonScheduleMs } from "../functions/api/_incheon_flights.js";
 // @ts-ignore -- Pages Functions are plain JS
 import { legsForAirportFromLookup, mergeBoardLegs, normalizeFaFlight } from "../functions/api/_flightaware.js";
 // @ts-ignore -- Pages Functions are plain JS
 import { gateboardFromState } from "../functions/api/_gateboard.js";
+import { LocalProjection } from "../src/core/projection";
+import { AirportMapLayer, type AirportMapData } from "../src/renderer/airport-map-layer";
+import { SCENE_MAP } from "../src/scenes/registry";
 
 // 2026-12-07 14:15 KST == 2026-12-07 05:15 UTC
 const NOW_UTC = Date.parse("2026-12-07T05:15:00Z");
@@ -27,11 +31,99 @@ describe("Incheon Official OpenAPI (IIAC data.go.kr) gateboard", () => {
   });
 
   it("handles KST time window and midnight crossing accurately", () => {
-    expect(incheonTimeWindowKst(NOW_UTC)).toEqual({ fromTime: "1115", toTime: "1615" });
+    expect(incheonTimeWindowKst(NOW_UTC)).toEqual({ searchDate: "20261207", fromTime: "1115", toTime: "1615" });
     // 00:15 KST reading a 23:55 KST arrival from 20 min earlier
     const pastMidnight = Date.parse("2026-12-07T15:15:00Z"); // 2026-12-08 00:15 KST
     const arrMs = parseIncheonScheduleMs("2355", pastMidnight);
     expect(pastMidnight - arrMs).toBe(20 * 60 * 1000);
+  });
+
+  it("maps IIAC statusOfAllFltDeOdp IATA 3-char subtypes to exact ICAO 4-char 3D aircraft models", () => {
+    expect(iataSubtypeToIcao("74N")).toBe("B748");
+    expect(iataSubtypeToIcao("74Y")).toBe("B744");
+    expect(iataSubtypeToIcao("77F")).toBe("B77L");
+    expect(iataSubtypeToIcao("77W")).toBe("B77W");
+    expect(iataSubtypeToIcao("388")).toBe("A388");
+    expect(iataSubtypeToIcao("359")).toBe("A359");
+    expect(iataSubtypeToIcao("32Q")).toBe("A21N");
+    expect(iataSubtypeToIcao("7M8")).toBe("B38M");
+    expect(iataSubtypeToIcao("76F")).toBe("B763");
+    expect(iataSubtypeToIcao("75F")).toBe("B752");
+  });
+
+  it("parses statusOfAllFltDeOdp passenger + cargo feeds with real aircraftType, registration, fstandPosition, and Korean remarks", () => {
+    const depItems = [
+      {
+        flightId: "KE1406", airline: "대한항공", airportCode: "NRT", terminalId: "P03",
+        fstandPosition: "241", gateNumber: "241", remark: "탑승중", passengerOrCargo: "Passenger",
+        scheduleDatetime: "202612071445", estimatedDatetime: "202612071450", codeshare: "Master",
+        aircraftSubtype: "32Q", aircraftRegNo: "HL8589",
+      },
+      {
+        flightId: "C84096", airline: "카고룩스 이탈리아 항공", airportCode: "MXP", terminalId: "C01",
+        fstandPosition: null, gateNumber: "626", remark: "", passengerOrCargo: "Cargo",
+        scheduleDatetime: "202612071530", estimatedDatetime: "202612071540", codeshare: "Master",
+        aircraftSubtype: "74Y", aircraftRegNo: "LXUCV",
+      },
+      {
+        flightId: "YG9052", airline: "원통화물항공", airportCode: "HGH", terminalId: "C01",
+        fstandPosition: null, gateNumber: "628", remark: "출발", passengerOrCargo: "Cargo",
+        scheduleDatetime: "202612071410", estimatedDatetime: "202612071411", codeshare: "Master",
+        aircraftSubtype: "75F", aircraftRegNo: "B222F",
+      },
+    ];
+    const arrItems = [
+      {
+        flightId: "KE8256", airline: "대한항공", airportCode: "ATL", terminalId: "C01",
+        fstandPosition: null, gateNumber: "603", remark: "도착", passengerOrCargo: "Cargo",
+        scheduleDatetime: "202612071330", estimatedDatetime: "202612071325", codeshare: "Master",
+        aircraftSubtype: "74N", aircraftRegNo: "HL7610",
+      },
+      {
+        flightId: "FX029", airline: "페덱스", airportCode: "IND", terminalId: "C02",
+        fstandPosition: null, gateNumber: "630", remark: "착륙", passengerOrCargo: "Cargo",
+        scheduleDatetime: "202612071413", estimatedDatetime: "202612071414", codeshare: "Master",
+        aircraftSubtype: "77F", aircraftRegNo: "N857FD",
+      },
+    ];
+    const board = parseIncheonGateboard(depItems, arrItems, NOW_UTC);
+    expect(board.parked.map((p: { ident: string; gate: string; aircraftType: string; registration: string }) =>
+      `${p.ident}@${p.gate}:${p.aircraftType}:${p.registration}`)).toEqual([
+      "KAL1406@241:A21N:HL8589",
+      "ICV4096@626:B744:LXUCV",
+      "KAL8256@603:B748:HL7610",
+    ]);
+    expect(board.parked[1].terminal).toBe("Cargo 1");
+    expect(board.taxiing?.map((t: { ident: string; direction: string; gate: string; aircraftType: string }) =>
+      `${t.ident}:${t.direction}@${t.gate}:${t.aircraftType}`)).toEqual([
+      "HYT9052:outbound@628:B752",
+      "FDX029:inbound@630:B77L",
+    ]);
+  });
+
+  it("docks real cargo flights on Incheon OSM remoteStands (603, 626) with zero decorative fakes and taxiway anchors", () => {
+    const mapData = JSON.parse(
+      readFileSync(new URL("../public/scenes/incheon-airport/data/map-osm.json", import.meta.url), "utf8"),
+    ) as AirportMapData;
+    expect(mapData.layers.gates).toHaveLength(150);
+    expect((mapData.layers.remoteStands ?? []).length).toBeGreaterThanOrEqual(80);
+    const layer = new AirportMapLayer(mapData, new LocalProjection(SCENE_MAP["incheon-airport"].bbox));
+    layer.setGateboard({
+      airport: "RKSI",
+      source: "flightaware+incheon",
+      parked: [
+        { ident: "KAL8256", iata: "KE8256", operator: "KE", registration: "HL7610", aircraftType: "B748", terminal: "Cargo 1", gate: "603", since: "2026-12-07T04:00:00Z", until: "2026-12-07T08:00:00Z", status: "Cargo Arrived ← ATL" },
+        { ident: "ICV4096", iata: "C84096", operator: "C8", registration: "LXUCV", aircraftType: "B744", terminal: "Cargo 1", gate: "626", since: "2026-12-07T04:00:00Z", until: "2026-12-07T08:00:00Z", status: "Cargo Loading → MXP" },
+      ],
+      matches: 2,
+    }, { live: true });
+    const docked = layer.dockedAircraft();
+    expect(docked.map((d) => `${d.ident}@${d.gate}`)).toEqual(["KAL8256@603", "ICV4096@626"]);
+    expect(layer.parkingSummary().decorative).toBe(0);
+    const anchors = layer.standAnchors();
+    expect(anchors.has("603")).toBe(true);
+    expect(anchors.has("626")).toBe(true);
+    expect(anchors.has("367")).toBe(true);
   });
 
   it("parses real operating flights, filters codeshare slaves & departed planes, and lets active departures beat older arrivals", () => {

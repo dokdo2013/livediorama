@@ -62,6 +62,14 @@ export interface AirportGateFeature {
   direction?: number;
 }
 
+export interface AirportRemoteStandFeature {
+  pt: [number, number];
+  ref: string;
+  /** Nose-in compass heading in degrees (0 = north, clockwise), derived from OSM parking_position. */
+  headingDeg: number;
+  kind?: "cargo" | "remote";
+}
+
 
 export interface AirportMapData {
   scene: string;
@@ -83,6 +91,8 @@ export interface AirportMapData {
     parks: OsmPolygon[];
     buildings: OsmPolygon[];
     gates: AirportGateFeature[];
+    /** Real OSM aeroway=parking_position remote & cargo apron stands (no boarding bridges). */
+    remoteStands?: AirportRemoteStandFeature[];
   };
 }
 
@@ -478,6 +488,7 @@ export class AirportMapLayer {
   private readonly woods: Pt[][];
   private readonly buildings: ExtrudedAirportBuilding[];
   private readonly gates: GateInput[];
+  private readonly remoteStands: Array<{ x: number; y: number; ref: string; headingRad: number; kind: "cargo" | "remote" }>;
   private gateboard: Gateboard | null = null;
   /**
    * Which stands may hold an airframe. "merged" (replay, and the default for a
@@ -645,6 +656,17 @@ export class AirportMapLayer {
       return { pt: [p.x, p.y] as Pt, dir: world, ref: g.ref };
     });
 
+    this.remoteStands = (data.layers.remoteStands ?? []).map((rs) => {
+      const p = projection.lonLatToWorld(rs.pt[0], rs.pt[1]);
+      return {
+        x: p.x,
+        y: p.y,
+        ref: rs.ref,
+        headingRad: compassToWorldRad(rs.headingDeg),
+        kind: rs.kind ?? "remote",
+      };
+    });
+
     this.landmarks = (data.landmarks ?? []).map((lm) => {
       const p = projection.lonLatToWorld(lm.lon, lm.lat);
       return { ...lm, x: p.x, y: p.y };
@@ -799,6 +821,48 @@ export class AirportMapLayer {
       };
       this.stands.push(stand);
       if (p.occupied) occupied.push(stand);
+    }
+
+    // Real OSM remote & cargo parking_position stands (strictly live board-backed, never decorative, zero jet bridges).
+    if (this.remoteStands.length > 0) {
+      const obstacles = [...this.buildings.map((b) => b.pts), ...this.towerFootprints()];
+      for (const rs of this.remoteStands) {
+        const match = matchGateAircraft(rs.ref, this.gateboard?.parked ?? []);
+        const aircraft = match && !claimed.has(match) ? match : undefined;
+        const heavy = aircraft?.aircraftType ? isHeavyAircraft(aircraft.aircraftType) : rs.kind === "cargo";
+        let canDock = Boolean(aircraft);
+        if (canDock) {
+          const hull = standFootprints({ x: rs.x, y: rs.y, headingRad: rs.headingRad, heavy });
+          // Guarantee 0 building/tower collisions for remote/cargo stands
+          const hitsObstacle = obstacles.some((ring) =>
+            hull.some((part) => part.some(([px, py]) => pointInPolygon(px, py, ring))));
+          if (hitsObstacle) canDock = false;
+        }
+        const dockedAc = canDock ? aircraft : undefined;
+        if (dockedAc) claimed.add(dockedAc);
+        const seed = hash01(rs.x * 0.013 + rs.y * 0.029);
+        const actualLivery = dockedAc
+          ? getAirlineLivery(dockedAc.ident || dockedAc.iata || "", dockedAc.operator ?? "")
+          : null;
+        const livery: AirlineLivery = actualLivery
+          ? { ...actualLivery, pattern: actualLivery.pattern ?? 0 }
+          : standLivery(this.liveryProfile, seed);
+        const stand: ParkedGateStand = {
+          gateRef: rs.ref,
+          aircraft: dockedAc,
+          decorative: false,
+          x: rs.x,
+          y: rs.y,
+          headingRad: rs.headingRad,
+          livery,
+          fuselageColor: livery.fuselage,
+          tailColor: livery.tail,
+          heavy,
+          occupied: Boolean(dockedAc),
+        };
+        this.stands.push(stand);
+        if (dockedAc) occupied.push(stand);
+      }
     }
     return occupied;
   }
