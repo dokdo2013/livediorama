@@ -1082,8 +1082,11 @@ export class AirportMapLayer {
       boxEdge: m("#F0452E", "#8C3A34"),
       // Terminal roofs are light silver-grey metal in imagery (Esri samples #B0BAB3-#C8CCC5 at
       // SFO, ICN, HND, LHR, DXB, CDG), not cream or peach.
-      roof: m("#DCDFDC", "#3A5270"),
-      roofBand: m("#C2C6C4", "#31465F"),
+      // Night roofs must sit near the apron, not above it: the flat silver-blue roof measured
+      // brighter than the lit facades and the apron in the 2026-12-07 Istanbul night review
+      // ("the roof is the brightest, flattest thing ... it looks like dusk at best").
+      roof: m("#DCDFDC", "#232B38"),
+      roofBand: m("#C2C6C4", "#1E2532"),
       plainRoof: m("#D7D9D5", "#34485F"),
       plainWall: m("#D8D2C6", "#2A3B52"),
       glassLit: m("#3E96B8", "#2E435E"),
@@ -1116,8 +1119,8 @@ export class AirportMapLayer {
       return {
         // T1 and T2: blue-grey metal roof (#9ca6b8, panels #7c8698 to #c8d0dc) with a mint glazed
         // rim (#8ccfc0) along the airside arc.
-        roof: m("#A7AFBD", "#3A4C64"),
-        roofBand: m("#8CCFC0", "#35605E"),
+        roof: m("#A7AFBD", "#232B38"),
+        roofBand: m("#8CCFC0", "#1E2532"),
         panel: m("#8C96A8", "#2C3A4E"),
         skylight: m("#C8D0DC", "#C7A266"),
         // Concourse: pale mint roof (#c4d6cf, edges #9fbcb0).
