@@ -693,7 +693,10 @@ def build_map_layers(raw: dict, cfg: dict, scene_id: str = "scene"):
             pts = resolve(nds, 0.000055)
             if len(pts) >= 4 and pts[0] == pts[-1]:
                 lons = [p[0] for p in pts]; lats = [p[1] for p in pts]
-                if max(max(lons) - min(lons), max(lats) - min(lats)) >= 0.0014:
+                # Both axes, not the longer one: a 358 m strip that is 7 m wide passes a
+                # `max(...)` test and then paints as a thin opaque pane on the terrain (2026-12-07
+                # Panama review of a 'translucent rectangle' next to the buildings, which was this).
+                if min(max(lons) - min(lons), max(lats) - min(lats)) >= 0.00014:
                     layers["landuse"].append({"pts": pts, "closed": True, "kind": tags.get("landuse") or "park"})
             continue
         if tags.get("building") and tags.get("building") != "no":
