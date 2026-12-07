@@ -359,10 +359,15 @@ def build_hotel():
         tower(-10.0, y, 4.2, HOTEL_RIDGE + 10.5, HOTEL_EAVES + 3.6, False)
     # Gable faces between the spirelets: a triangular slope rising over the eaves line, which is what
     # makes the Gothic frontage legible from above rather than only at street level.
+    # Brick, not slate: a slate gable matched the roof behind it and read as a dormer instead of a
+    # gable wall (2026-12-07 review of this change). The real front is red brick with stone trim, and
+    # the face stands upright in the wall plane at the front edge of the range.
     for y in (-77.0, -55.0, -33.0, -11.0):
-        bottom = [(-12.6 , y - 6.6, HOTEL_EAVES - 0.4), (-12.6, y + 6.6, HOTEL_EAVES - 0.4)]
+        y0, y1 = y - 6.6, y + 6.6
+        # The front face of the range sits at the westernmost notch of the outline (x = -12.6).
+        bottom = [(-12.6, y0, HOTEL_EAVES - 0.4), (-12.6, y1, HOTEL_EAVES - 0.4)]
         ridge = [(-12.6, y, HOTEL_RIDGE + 6.2)]
-        m.loft('slate', [[bottom[0], bottom[1], ridge[0]]], cap_start=False, cap_end=True, smooth=False)
+        m.loft('brick', [[bottom[0], bottom[1], ridge[0]]], cap_start=False, cap_end=True, smooth=False)
     return m
 
 
