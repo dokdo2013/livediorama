@@ -98,8 +98,13 @@ Live train positions along the track are estimated from the feed's ETA; the card
 
 | Scene | live | synthetic (labelled) |
 | --- | --- | --- |
-| seoul-express-bus | none (no open coach position feed) | 16 coaches on OSM roads, no coach numbers; road vehicles |
-| shinjuku-busta | none | 8 coaches on OSM roads; road vehicles (time-of-day curve) |
+| seoul-express-bus | MOLIT TAGO ExpBusArrInfo arrival predictions (12 origins into Seoul Gyeongbu / Honam), TAGO ExpBusInfo official departure timetable | 16 sample coaches only while /api/buses is unreachable; road vehicles |
+| shinjuku-busta | ODPT public odpt:Bus Toei Bus positions on routes ending/starting at Shinjuku Sta. West Exit; GTFS-JP Kochi Ekimae Kanko highway bus timetable (CC BY 4.0, the only open feed with a Busta Shinjuku stop) | 8 sample coaches only while /api/buses is unreachable; road vehicles (time-of-day curve) |
+
+Official bus records carry the absolute time of their terminal event (predicted arrival or scheduled
+departure); the coach is placed on an OSM road (TAGO, GTFS-JP) or the official ODPT route line around
+that time. Keio, JR Bus Kanto, Willer and the other Busta operators publish no open timetable or
+realtime data (gtfs-data.jp catalogue checked 2026-12-07), so their coaches are not shown.
 
 Removed identifiers: 85 invented flight callsigns with airlines and routes, train numbers
 (KTX #101, Nozomi 21, Yamanote 1102G, LNER #1S10, ...) and coach numbers (#101 ...).
