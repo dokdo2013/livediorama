@@ -108,6 +108,7 @@ import type { IconName } from "../design-system/icons";
 import type { StatusBadgeVariant } from "../design-system/primitives";
 import type { ProvenanceRowView } from "../design-system/patterns";
 import { provenanceOf, type DataSourceOrigin, type Provenance } from "../types/diorama";
+import { computeAviationHudCounts } from "../renderer/diorama/gateboard";
 import type {
   AppViewMode,
   CatalogSceneId,
@@ -1809,18 +1810,23 @@ export class LiveDioramaApp {
     const vessels = this.vesselStore.renderList;
     const corridors = this.corridorStore.renderList;
     const flights = this.aviationStore.renderList;
+    const liveDocked =
+      isAviation && this.airportMapLayer?.parkingSummary().authority === "board"
+        ? this.airportMapLayer.dockedAircraft()
+        : [];
+    const aviationCounts = isAviation ? computeAviationHudCounts(flights, liveDocked) : null;
 
     const totalCount = isMaritime
       ? vessels.length
-      : isAviation
-        ? flights.length
+      : aviationCounts
+        ? aviationCounts.total
         : corridors.length;
     const activeCount = isMaritime
       ? vessels.filter((v) => (v.sog || 0) >= 0.8).length
-      : isAviation
-        ? flights.filter((f) => !f.onGround).length
+      : aviationCounts
+        ? aviationCounts.airborne
         : corridors.filter((c) => c.status !== "boarding").length;
-    const stoppedCount = Math.max(0, totalCount - activeCount);
+    const stoppedCount = aviationCounts ? aviationCounts.onGround : Math.max(0, totalCount - activeCount);
 
     const kpiLabels = isMaritime
       ? { total: t("vesselsInView"), active: t("underway"), stopped: t("moored"), log: t("portLogTitle") }
@@ -1836,8 +1842,8 @@ export class LiveDioramaApp {
     const provenance = this.getProvenanceRows();
     const spottedCount = isMaritime
       ? this.vesselStore.spotted.size
-      : isAviation
-        ? flights.length
+      : aviationCounts
+        ? aviationCounts.total
         : corridors.length;
     const scenePanelKey = [
       this.scene.id,
@@ -2478,16 +2484,87 @@ export class LiveDioramaApp {
 
     if (this.isAviationScene()) {
       const allFlights = [...this.aviationStore.renderList].sort((a, b) => b.altitudeM - a.altitudeM);
-      const filtered =
+      const dockedList =
+        this.airportMapLayer?.parkingSummary().authority === "board"
+          ? this.airportMapLayer.dockedStands()
+          : [];
+      const normId = (v: string | null | undefined) => String(v ?? "").replace(/[\s-]+/g, "").toUpperCase();
+      const dockedIdSet = new Set<string>();
+      const dockedRegSet = new Set<string>();
+      for (const d of dockedList) {
+        const i1 = normId(d.aircraft.ident);
+        const i2 = normId(d.aircraft.iata);
+        const rg = normId(d.aircraft.registration);
+        if (i1) dockedIdSet.add(i1);
+        if (i2) dockedIdSet.add(i2);
+        if (rg) dockedRegSet.add(rg);
+      }
+      const dedupedFlights = allFlights.filter((f) => {
+        if (!f.onGround) return true;
+        const cs = normId(f.callsign);
+        const rg = normId(f.registration);
+        return !((cs && dockedIdSet.has(cs)) || (rg && dockedRegSet.has(rg)));
+      });
+      const filteredFlights =
         this.collectionFilter === "airborne"
-          ? allFlights.filter((f) => !f.onGround)
+          ? dedupedFlights.filter((f) => !f.onGround)
           : this.collectionFilter === "ground"
-            ? allFlights.filter((f) => f.onGround)
-            : allFlights;
+            ? dedupedFlights.filter((f) => f.onGround)
+            : dedupedFlights;
+      const filteredDocked = this.collectionFilter === "airborne" ? [] : dockedList;
+      const totalModalCount = dedupedFlights.length + dockedList.length;
+
+      const flightRows = filteredFlights.map((f) => {
+        const routeLabel =
+          typeof f.route === "string"
+            ? f.route
+            : f.route && (f.route.origin || f.route.destination)
+              ? `${f.route.origin?.iata ?? f.route.origin?.icao ?? "?"} → ${f.route.destination?.iata ?? f.route.destination?.icao ?? "?"}`
+              : "";
+        return {
+          id: f.id,
+          name: f.source === "adsb" ? f.callsign : t("simulatedAircraft"),
+          category: "other" as const,
+          categoryLabel: f.aircraftType,
+          flag: routeLabel,
+          lengthM: 0,
+          maxSog: f.speedKt,
+          icon: "aviation" as const,
+          metaText: [
+            f.aircraftType || "JET",
+            routeLabel || (f.onGround ? t("flightPhaseGround") : t("flightPhaseCruise")),
+            f.onGround ? `${Math.round(f.speedKt)} ${t("knots")}` : `${Math.round(f.altitudeM)}m`,
+          ].join(" · "),
+        };
+      });
+
+      const dockedRows = filteredDocked.map((d) => {
+        const ac = d.aircraft;
+        const gate = d.gateRef ?? ac.gate;
+        const label = ac.iata ? `${ac.iata} (${ac.ident})` : ac.ident;
+        const term = ac.terminal
+          ? ac.terminal === "Concourse"
+            ? pickLocale("Concourse", "탑승동")
+            : pickLocale(`T${ac.terminal}`, `제${ac.terminal}터미널`)
+          : "";
+        return {
+          id: d.id,
+          name: `${label} · ${pickLocale(`Gate ${gate}`, `${gate}번 게이트`)}`,
+          category: "other" as const,
+          categoryLabel: ac.aircraftType || "",
+          flag: term,
+          lengthM: 0,
+          maxSog: 0,
+          icon: "aviation" as const,
+          metaText: [ac.aircraftType, ac.registration, term, ac.status || t("flightPhaseGround")]
+            .filter(Boolean)
+            .join(" · "),
+        };
+      });
 
       this.modalRoot.appendChild(
         createCollectionModal({
-          title: `${t("collectionTitle")} (${allFlights.length})`,
+          title: `${t("collectionTitle")} (${totalModalCount})`,
           subtitle: t("collectionSubtitle", { scene: this.getSceneName() }),
           emptyText: t("collectionEmpty"),
           closeLabel: t("close"),
@@ -2497,29 +2574,7 @@ export class LiveDioramaApp {
             { value: "airborne", label: t("flightsAirborne") },
             { value: "ground", label: t("flightsOnGround") },
           ],
-          vessels: filtered.map((f) => {
-            const routeLabel =
-              typeof f.route === "string"
-                ? f.route
-                : f.route && (f.route.origin || f.route.destination)
-                  ? `${f.route.origin?.iata ?? f.route.origin?.icao ?? "?"} → ${f.route.destination?.iata ?? f.route.destination?.icao ?? "?"}`
-                  : "";
-            return {
-              id: f.id,
-              name: f.source === "adsb" ? f.callsign : t("simulatedAircraft"),
-              category: "other",
-              categoryLabel: f.aircraftType,
-              flag: routeLabel,
-              lengthM: 0,
-              maxSog: f.speedKt,
-              icon: "aviation",
-              metaText: [
-                f.aircraftType || "JET",
-                routeLabel || (f.onGround ? t("flightPhaseGround") : t("flightPhaseCruise")),
-                f.onGround ? `${Math.round(f.speedKt)} ${t("knots")}` : `${Math.round(f.altitudeM)}m`,
-              ].join(" · "),
-            };
-          }),
+          vessels: [...flightRows, ...dockedRows],
           onFilterChange: (next) => {
             this.collectionFilter = next;
             this.renderModal();
@@ -2527,6 +2582,13 @@ export class LiveDioramaApp {
           onSelectVessel: (fid) => {
             this.activeModal = null;
             this.renderModal();
+            if (fid.startsWith("docked:")) {
+              const stand = dockedList.find((d) => d.id === fid);
+              if (stand) {
+                this.camera.focusOn(stand.x, stand.y, Math.max(this.camera.zoom, 0.56));
+              }
+              return;
+            }
             const target = this.aviationStore.getById(fid);
             if (target) {
               this.selectedId = target.id;

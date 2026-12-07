@@ -1,7 +1,7 @@
 import { readFileSync } from "node:fs";
 import { describe, expect, it } from "vitest";
 import type { Gateboard, GateboardAircraft } from "../src/adapters/adsb-flights";
-import { gateboardSignature, isHeavyAircraft, matchGateAircraft, normalizeGateRef, parkingCacheKey } from "../src/renderer/diorama/gateboard";
+import { computeAviationHudCounts, gateboardSignature, isHeavyAircraft, matchGateAircraft, normalizeGateRef, parkingCacheKey } from "../src/renderer/diorama/gateboard";
 import { AirportMapLayer, type AirportMapData } from "../src/renderer/airport-map-layer";
 import { LocalProjection } from "../src/core/projection";
 import { AIRLINE_LIVERIES, identifyAirline } from "../src/renderer/diorama/airline-liveries";
@@ -193,5 +193,30 @@ describe("board identity to airline livery", () => {
     expect(identifyAirline("KE81")).toBe("KE");
     expect(identifyAirline("B6123")).toBe("B6");
     expect(identifyAirline("ZZ999")).toBeUndefined();
+  });
+});
+
+describe("aviation HUD KPI count reconciliation", () => {
+  it("includes live gateboard-docked aircraft in total and on-ground counts without double-counting ADS-B matches", () => {
+    const docked = [
+      leg("241", { ident: "KAL1406", iata: "KE1406", registration: "HL8589" }),
+      leg("248", { ident: "KAL643", iata: "KE643", registration: "HL8208" }),
+      leg("126", { ident: "CES268", iata: "MU268", registration: "B-1073" }),
+    ];
+    const flights = [
+      { onGround: false, callsign: "KAL081", registration: "HL7614" },
+      { onGround: true, callsign: "KAL1406", registration: "HL8589" },
+      { onGround: true, callsign: "HL8208", registration: "HL-8208" },
+      { onGround: true, callsign: "JNA186", registration: "HL8012" },
+    ];
+    const counts = computeAviationHudCounts(flights, docked);
+    expect(counts).toEqual({
+      total: 5,
+      airborne: 1,
+      onGround: 4,
+      dockedCount: 3,
+      adsbGroundOnlyCount: 1,
+    });
+    expect(counts.total).toBe(counts.airborne + counts.onGround);
   });
 });
