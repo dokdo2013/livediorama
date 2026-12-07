@@ -402,6 +402,12 @@ def build_gct():
     m.box('stone', pav0, pav1, y0 - 1.9, y0, GCT_Z_COL_TOP, GCT_Z_CORNICE - 1.2)
     # Balustrade line at the base (the viaduct itself is drawn by the map's bridge layer).
     m.box('granite', pav0, pav1, y0 - 1.2, y0, GCT_Z_BASE - 1.2, GCT_Z_BASE - 0.6)
+    # Street-level entrances: the real 42nd Street front has a great doorway under each arch. The
+    # base used to be blank wall there, which the model review called out.
+    for k in (-1, 0, 1):
+        dx = GCT_CX + k * GCT_ARCH_DX
+        _slab(m, 'glass', (dx + 3.1, y0), (dx - 3.1, y0), south, 0.14, 0.4, 6.2)
+        m.box('stone', dx - 4.3, dx + 4.3, y0 - 0.5, y0, 6.2, 7.0)
     # End bays either side of the pavilion: tall windows (estimate, hidden behind the viaduct ramp).
     for xa, xb in ((x0, pav0), (pav1, x1)):
         L = xb - xa
