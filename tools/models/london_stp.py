@@ -374,14 +374,14 @@ def build_hotel():
         # the facade instead.
         # A triangular prism lying in the wall plane: two thin faces at x = -12.7 and -12.1, so the
         # front face points west like the facade and shades with it, while the outline stays a gable.
-        depth0, depth1 = -12.7, -12.1
+        # The gable wall sits just proud of the facade, so its front face is a vertical plane exactly
+        # parallel to the wall and shades in the same tone. A lofted triangle recalculates its normals
+        # and picked up sky light, which made it a brighter red pennant than the wall (review of this
+        # change: gable #b5452f against wall #7a2e25 at 7 -> 6.5).
         m.loft('brick', [
-            [(-12.7, y0, HOTEL_EAVES - 0.4), (-12.7, y1, HOTEL_EAVES - 0.4), (-12.7, y, HOTEL_RIDGE + 6.2)],
-            [(-12.1, y0, HOTEL_EAVES - 0.4), (-12.1, y1, HOTEL_EAVES - 0.4), (-12.1, y, HOTEL_RIDGE + 6.2)],
-        ], cap_start=False, cap_end=False, smooth=False)
-        # Front and back caps of the prism, so the triangle is solid from either side.
-        m.loft('brick', [[(-12.7, y0, HOTEL_EAVES - 0.4), (-12.7, y1, HOTEL_EAVES - 0.4), (-12.7, y, HOTEL_RIDGE + 6.2)]],
-               cap_start=False, cap_end=True, smooth=False)
+            [(-12.55, y0, HOTEL_EAVES - 0.4), (-12.55, y1, HOTEL_EAVES - 0.4), (-12.55, y, HOTEL_RIDGE + 5.6)],
+            [(-12.25, y0, HOTEL_EAVES - 0.4), (-12.25, y1, HOTEL_EAVES - 0.4), (-12.25, y, HOTEL_RIDGE + 5.6)],
+        ], cap_start=False, cap_end=False, smooth=False, close=True)
         # A cross-ridge running back into the roof from each apex. Without it the triangle read as a
         # pennant lying on the roof slope rather than a gable with a roof behind it (same review).
         apex = ridge[0]
