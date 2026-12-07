@@ -1752,7 +1752,11 @@ export class LiveDioramaApp {
         ? t("busClassPremium")
         : v.busClass === "honors"
           ? t("busClassHonors")
-          : t("busClassGeneral");
+          : v.busClass === "city"
+            ? t("busClassCity")
+            : v.busClass === "coach"
+              ? t("busClassCoach")
+              : t("busClassGeneral");
 
     const sourceText =
       v.source === "bus_live"

@@ -253,7 +253,7 @@ export interface TransitEntity {
   source: DataSourceOrigin;
   operator: string;
   routeName: string;
-  busClass: "premium" | "honors" | "general";
+  busClass: "premium" | "honors" | "general" | "city" | "coach";
   bay: string;
   destination: string;
   status: "boarding" | "departing" | "arriving" | "parking";

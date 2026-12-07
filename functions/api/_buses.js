@@ -238,7 +238,7 @@ export function parseSeoulCityArrivals(items, nowMs, stop = SEOUL_CITY_STOP) {
         routeNameKo: `${rtNm}번`,
         destination: stop.en,
         destinationKo: stop.ko,
-        busClass: "general",
+        busClass: "city",
         bay: `${stop.en} stop ${stop.arsId}`,
         bayKo: `${stop.ko} 정류소 ${stop.arsId}`,
         locationKo: String(r[`stationNm${n}`] || "").trim(),
@@ -405,7 +405,7 @@ export function parseToeiBuses(buses, index, nowMs) {
       routeNameKo: `${pat.routeJa} ${pat.destJa}`,
       destination: pat.destEn,
       destinationKo: pat.destJa,
-      busClass: "general",
+      busClass: "city",
       bay: `Shinjuku Sta. West Exit stop ${poleNo}`,
       bayKo: `신주쿠역 서쪽 출구 ${poleNo}번 정류장`,
       track: pat.track,
@@ -488,7 +488,8 @@ export function bustaTimetableRecords(nowMs, feed = BUSTA_GTFS) {
         routeNameKo: `スマイルライナー ${trip.tripId}`,
         destination: trip.destEn,
         destinationKo: trip.destJa,
-        busClass: "honors",
+        // GTFS-JP publishes no seat class: label it as a highway coach, not a Korean grade
+        busClass: "coach",
         bay: "Busta Shinjuku 4F",
         bayKo: "바스타 신주쿠 4층",
       });

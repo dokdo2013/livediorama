@@ -306,6 +306,7 @@ describe("Seoul TOPIS city bus arrivals at the Express Bus Terminal stop", () =>
       routeNameKo: "143번",
       bayKo: "고속터미널(중앙차로) 정류소 22020",
       locationKo: "고속터미널",
+      busClass: "city",
     });
     expect(recs[1].locationKo).toBe("이수역");
   });

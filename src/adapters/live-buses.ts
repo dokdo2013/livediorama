@@ -15,7 +15,7 @@ export interface LiveBusRecord {
   routeNameKo: string;
   destination: string;
   destinationKo: string;
-  busClass: "premium" | "honors" | "general";
+  busClass: "premium" | "honors" | "general" | "city" | "coach";
   bay: string;
   bayKo: string;
   locationKo?: string;
