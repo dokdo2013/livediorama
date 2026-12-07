@@ -470,8 +470,19 @@ export function parseFrankfurtGateboard(depItems, arrItems, nowMs = Date.now(), 
 }
 
 // ---------------------------------------------------------------------------
-// 4. DUBAI (OMDB) — dubaiairports.ae flights-data.json
+// 4. DUBAI (OMDB) — dubaiairports.ae flights-data.json (A-CDM GST timestamps)
 // ---------------------------------------------------------------------------
+
+const GST_OFFSET_MS = 4 * HOUR_MS;
+
+/** Dubai flights-data.json encodes local GST (UTC+4) timestamps with a trailing "Z". */
+function parseDubaiGst(raw) {
+  const s = String(raw || "").trim();
+  if (!s) return NaN;
+  const m = s.match(/^(\d{4})-(\d{2})-(\d{2})T(\d{2}):(\d{2})(?::(\d{2}))?/);
+  if (!m) return NaN;
+  return Date.UTC(+m[1], +m[2] - 1, +m[3], +m[4], +m[5], +(m[6] || 0)) - GST_OFFSET_MS;
+}
 
 export function parseDubaiGateboard(flights, nowMs = Date.now(), limit = MAX_MERGED_GATEBOARD) {
   const candidates = [];
@@ -482,8 +493,9 @@ export function parseDubaiGateboard(flights, nowMs = Date.now(), limit = MAX_MER
     const flag = String(it.arrivalDepartureFlag || "").trim().toUpperCase();
     const code = String(it.flightRemarksCode || "").trim().toUpperCase();
     if (code === "CXX" || code === "NOP") continue;
-    const rawGate = String(it.gateNumber || "").trim() || String(it.aircraftParkingPosition || "").trim();
-    const gate = normGateKey(rawGate);
+    const gateStr = String(it.gateNumber || "").trim();
+    const posStr = String(it.aircraftParkingPosition || "").trim();
+    const gate = normGateKey(flag === "A" ? (posStr || gateStr) : (gateStr || posStr));
     if (!gate) continue;
     const numMatch = String(it.flightNumber || "").match(/(\d+[A-Z]?)$/);
     const num = numMatch ? numMatch[1].replace(/^0+(?=\d)/, "") : "";
@@ -492,19 +504,22 @@ export function parseDubaiGateboard(flights, nowMs = Date.now(), limit = MAX_MER
     const explicitIcao = icaoPfx && num ? `${icaoPfx}${num}` : "";
     const id = resolveFlightIds(it.flightNumber, explicitIcao, iataPfx);
     if (!id) continue;
-    const timeMs = Date.parse(String(it.estimatedOffBlockTime || it.scheduledoffblockTime || ""));
-    if (!Number.isFinite(timeMs)) continue;
     const terminal = String(it.aircraftTerminal || "").trim() || null;
 
     if (flag === "D") {
+      const actualOffMs = parseDubaiGst(it.actualOffBlockTime);
+      const timeMs = Number.isFinite(actualOffMs)
+        ? actualOffMs
+        : parseDubaiGst(it.estimatedOffBlockTime || it.scheduledoffblockTime);
+      if (!Number.isFinite(timeMs)) continue;
       const dest = String(it.destination_iata || it.destinationName || "").trim();
-      if (code === "DEP") {
-        if (timeMs <= nowMs + 2 * MIN_MS && nowMs - timeMs <= 11 * MIN_MS) {
+      if (code === "DEP" || Number.isFinite(actualOffMs)) {
+        if (timeMs <= nowMs + 2 * MIN_MS && nowMs - timeMs <= 12 * MIN_MS) {
           taxiing.push({
             ident: id.ident, iata: id.iata, operator: id.operator, registration: null, aircraftType: null,
             terminal, gate, direction: "outbound",
-            since: new Date(timeMs).toISOString(), until: new Date(timeMs + 11 * MIN_MS).toISOString(),
-            status: dest ? `Taxiing Out → ${dest}` : "Taxiing Out",
+            since: new Date(timeMs).toISOString(), until: new Date(timeMs + 12 * MIN_MS).toISOString(),
+            status: dest ? `Off-Block Taxi → ${dest}` : "Off-Block Taxi",
             source: "dubai",
           });
         }
@@ -522,24 +537,32 @@ export function parseDubaiGateboard(flights, nowMs = Date.now(), limit = MAX_MER
         },
       });
     } else if (flag === "A") {
-      if (code !== "ARR" && code !== "LND") continue;
+      const landMs = parseDubaiGst(it.actualLandingTime);
+      const onBlockMs = parseDubaiGst(it.actualOnBlockTime);
+      const estOnMs = parseDubaiGst(it.estimatedOnBlockTime || it.scheduledOnblockTime);
       const orig = String(it.origin_iata || it.originName || "").trim();
-      if (nowMs - timeMs >= 0 && nowMs - timeMs <= 8 * MIN_MS) {
-        taxiing.push({
-          ident: id.ident, iata: id.iata, operator: id.operator, registration: null, aircraftType: null,
-          terminal, gate, direction: "inbound",
-          since: new Date(timeMs).toISOString(), until: new Date(timeMs + 8 * MIN_MS).toISOString(),
-          status: orig ? `Taxiing In ← ${orig}` : "Taxiing In",
-          source: "dubai",
-        });
+
+      // True A-CDM taxi-in: landed (ALDT) but not yet on-block (AIBT)
+      if (Number.isFinite(landMs) && !Number.isFinite(onBlockMs)) {
+        if (landMs <= nowMs + 2 * MIN_MS && nowMs - landMs <= 12 * MIN_MS) {
+          taxiing.push({
+            ident: id.ident, iata: id.iata, operator: id.operator, registration: null, aircraftType: null,
+            terminal, gate, direction: "inbound",
+            since: new Date(landMs).toISOString(), until: new Date(landMs + 9 * MIN_MS).toISOString(),
+            status: orig ? `Landed Taxi In ← ${orig}` : "Landed Taxi In",
+            source: "dubai",
+          });
+        }
         continue;
       }
-      if (timeMs > nowMs + 10 * MIN_MS || nowMs - timeMs > 2.5 * HOUR_MS) continue;
+      const inMs = Number.isFinite(onBlockMs) ? onBlockMs : (code === "ARR" ? estOnMs : NaN);
+      if (!Number.isFinite(inMs)) continue;
+      if (inMs > nowMs + 10 * MIN_MS || nowMs - inMs > 2.5 * HOUR_MS) continue;
       candidates.push({
-        priority: 1, sortMs: timeMs,
+        priority: 1, sortMs: inMs,
         entry: {
           ident: id.ident, iata: id.iata, operator: id.operator, registration: null, aircraftType: null,
-          terminal, gate, since: new Date(timeMs).toISOString(), until: new Date(timeMs + 2.5 * HOUR_MS).toISOString(),
+          terminal, gate, since: new Date(inMs).toISOString(), until: new Date(inMs + 2.5 * HOUR_MS).toISOString(),
           status: orig ? `Arrived ← ${orig}` : "Arrived",
           source: "dubai",
         },
@@ -681,7 +704,7 @@ export async function fetchGlobalOfficialGateboard(context, sceneId, nowMs = Dat
   }
 
   if (sceneId === "dubai-airport") {
-    return cachedOfficialBoard(context, "official-board-dxb-v1", 8 * MIN_MS, nowMs, async () => {
+    return cachedOfficialBoard(context, "official-board-dxb-v2", 8 * MIN_MS, nowMs, async () => {
       const data = await fetchJsonSafe(
         "https://dubaiairports.ae/docs/passengerslibraries/flights-library/flights-data.json",
         {},
