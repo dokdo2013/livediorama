@@ -154,6 +154,28 @@ Sources read on 2026-12-07:
 - A small notch remains at ground level on the 42nd Street / Madison corner of One Vanderbilt; it is
   the 3 m lobby setback under the soffit, not a gap in the mesh.
 
+#### 42nd Street pavilion width (2026-12-07, PR #83)
+
+The pavilion was 56 m of a 116.4 m body (48 %), so in the running scene it read as a small inset piece
+(2 to 4 of 10 in scene review). Re-measured from the Commons frontal photo, scaled against the
+published 33 x 60 ft windows and 13 ft clock: pavilion about 275 ft = 84 m, arch centres at 0.17 /
+0.50 / 0.83 of that width, so 27.7 m apart, 12 columns in six pairs.
+
+- `GCT_PAV_HALF = 42.0`, `GCT_ARCH_DX = 27.7`; pavilion now 84 m of 116.4 m (72 %).
+- Column pairs clear of the 11 m arch mouldings; ends closed.
+- Arch glazing sill 6.0 -> 9.6 m so the glass no longer hangs below the granite base ledge.
+
+Orthographic south render review after the change (three queries): 3 arched windows with dark glazing,
+6 column pairs, symmetric within 10 to 20 px, clock and sculpture in place: 7/10 for the facade,
+up from 4 to 5. Remaining: the base under the arches is blank (no street-level entrances), the attic
+block only covers the centre bay, the sculpture is a blocked-out mass, and the two outer corner
+slivers of glass poke past the wing walls.
+
+`?at=lon,lat,zoom` deep links to an exact view; rail scenes cap zoom at 6 px/m, so the 30 m facade
+still occupies only about 100 to 250 px in the running scene. Scene-capture scores of the facade
+therefore understate the model: judge facade geometry on the orthographic renders, and scene
+readability separately.
+
 ### Remaining gaps
 
 - GCT: the roof is read from one oblique aerial photo; the real roof is flatter behind the parapet
