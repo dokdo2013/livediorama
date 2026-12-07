@@ -156,6 +156,18 @@ MARITIME_CONFIGS = {
         "aisBbox": (22.270, 114.100, 22.350, 114.200),
         "weatherStation": "VHHH",
         "waterMode": "canal_waterways",
+        # Hong Kong's tunnels (Cross-Harbour, Western, Eastern) run under Victoria Harbour and the
+        # covered alignments drawn on land are guesses; the scene map has no tunnel layer
+        # (docs/fidelity/hong-kong-port.md, PR #22).
+        "dropTunnels": True,
+        # OSM height tags are used as they are; only the towers whose OSM way carries no height
+        # are given a published one here. See docs/fidelity/hong-kong-port.md.
+        "buildingHeights": {
+            "25604760": {
+                "height": 367,
+                "source": "Bank of China Tower 367 m: https://en.wikipedia.org/wiki/Bank_of_China_Tower_(Hong_Kong) (top 367.4 m, roof 305 m, OSM way 25604760 has no height tag)",
+            },
+        },
         "landmarks": [
             {"id": "hk-kwai", "lat": 22.3320, "lon": 114.1240, "en": "Kwai Tsing Container Terminals", "ko": "콰이칭 컨테이너 터미널", "kind": "terminal"},
             {"id": "hk-stone", "lat": 22.3258, "lon": 114.1186, "en": "Stonecutters Bridge", "ko": "스톤커터스 대교", "kind": "bridge"},
@@ -381,6 +393,64 @@ def clip_box(cfg):
     return (round(W - mx, 5), round(S - my, 5), round(E + mx, 5), round(N + my, 5))
 
 
+# --- Building heights and how many mapped buildings a scene keeps ---
+# A port scene used to keep the 280 largest footprints only, without any height tag, so a dense
+# city next to the water (Hong Kong) came out as one block of 34-80 m boxes with no skyline.
+# Heights and floor counts are now carried from the OSM tags and the size cut keeps the tall
+# surveyed towers, however small their footprint.
+BUILDING_MIN_COUNT = 280
+BUILDING_MAX_COUNT = 1500
+BUILDING_SLACK = 0.34  # share of the mapped buildings kept when the scene is big enough for it
+BUILDING_TALL_H = 40  # metres: a surveyed building this tall is kept before the size cut
+BUILDING_TALL_LEVELS = 12  # floors: same, from building:levels
+
+
+def _parse_measure(raw):
+    """First number of an OSM measure tag: '484', '484.0', '484 m', '12;15'."""
+    if raw is None:
+        return None
+    text = str(raw).strip().replace("m", "").strip()
+    if not text:
+        return None
+    first = text.split(";")[0].split(":")[0].split()[0]
+    try:
+        return float(first)
+    except ValueError:
+        return None
+
+
+def extract_building_height(tags):
+    """OSM `height` (m) and `building:levels` (floors), sanity-ranged like osm_urban_geometry.py."""
+    out = {}
+    h = _parse_measure(tags.get("height"))
+    if h is not None and 2 <= h <= 700:
+        out["height"] = round(h, 1)
+    lv = _parse_measure(tags.get("building:levels"))
+    if lv is None:
+        lv = _parse_measure(tags.get("building:levels:aboveground"))
+    if lv is not None and 1 <= lv <= 200:
+        out["levels"] = round(lv, 1)
+    return out
+
+
+def building_count_budget(cfg, candidates):
+    """How many mapped buildings to keep: the 280 floor for a sparse port, more for a dense city.
+
+    Grows with the clip-box area and the mapped density (candidates per km2), so Hong Kong keeps
+    its towers while a small port scene stays at 280. Never more than BUILDING_MAX_COUNT.
+    """
+    W, S, E, N = clip_box(cfg)
+    m_deg_lat = 111_320.0
+    m_deg_lon = m_deg_lat * math.cos(math.radians((S + N) / 2))
+    area_km2 = (N - S) * m_deg_lat * (E - W) * m_deg_lon / 1e6
+    if area_km2 <= 0:
+        return BUILDING_MIN_COUNT
+    density = len(candidates) / area_km2  # mapped buildings per km2, larger than 1 only in a city
+    budget = round(len(candidates) * BUILDING_SLACK) if density >= 4 else BUILDING_MIN_COUNT
+    budget = max(BUILDING_MIN_COUNT, min(BUILDING_MAX_COUNT, budget))
+    return int(budget)
+
+
 def build_query(cfg):
     S, W, N, E = cfg["bbox"]
     bb = f"{S},{W},{N},{E}"
@@ -484,8 +554,10 @@ def build_map_layers(raw: dict, cfg: dict, scene_id: str = "scene"):
         "seamarks": [],
     }
     tunnels = []
+    kept_tunnels = []
     drop_ways = set(cfg.get("dropWays", []))
-    stats = {"tunnelRoads": 0, "tunnelRails": 0, "sunkenOverWater": 0, "undergroundWater": 0, "waterHoles": 0}
+    stats = {"tunnelRoads": 0, "tunnelRails": 0, "sunkenOverWater": 0, "undergroundWater": 0, "waterHoles": 0,
+             "buildingHeightOverrides": 0}
     sunken = []  # (layer name, item): layer<0 ways, decided once land/water is known
 
     for _, (lon, lat, tags) in nodes.items():
@@ -578,6 +650,8 @@ def build_map_layers(raw: dict, cfg: dict, scene_id: str = "scene"):
                 if tags.get("tunnel") and tags.get("tunnel") != "no" and tags["highway"] in ("motorway", "trunk", "primary"):
                     pts = resolve(nds, 0.000045)
                     if pts:
+                        # Kept only when it runs under land: a harbour crossing under water must
+                        # not be painted on the water surface (Hong Kong's Cross-Harbour tunnels).
                         tunnels.append({"pts": pts, "kind": tags["highway"]})
                 continue
             pts = resolve(nds, 0.000045)
@@ -625,10 +699,26 @@ def build_map_layers(raw: dict, cfg: dict, scene_id: str = "scene"):
                     b = {"pts": pts, "closed": True, "kind": tags.get("building", "yes")}
                     if tags.get("name:en") or tags.get("name"):
                         b["name"] = tags.get("name:en") or tags.get("name")
-                    bldg_candidates.append((span, b))
+                    hints = extract_building_height(tags)
+                    override = cfg.get("buildingHeights", {}).get(str(wid))
+                    if override:
+                        hints["height"] = float(override["height"])
+                        stats["buildingHeightOverrides"] = stats.get("buildingHeightOverrides", 0) + 1
+                    b.update(hints)
+                    tall = (hints.get("height", 0) >= BUILDING_TALL_H
+                            or hints.get("levels", 0) >= BUILDING_TALL_LEVELS)
+                    bldg_candidates.append({"span": span, "tall": tall, "b": b})
 
-    bldg_candidates.sort(key=lambda x: -x[0])
-    layers["buildings"] = [b for _, b in bldg_candidates[:280]]
+    # Tall surveyed buildings come first, then the largest footprints: a 484 m tower on a small
+    # lot (ICC) must not be cut for a big flat warehouse.
+    bldg_candidates.sort(key=lambda c: (not c["tall"], -c["span"]))
+    budget = building_count_budget(cfg, bldg_candidates)
+    layers["buildings"] = [c["b"] for c in bldg_candidates[:budget]]
+    stats["buildingBudget"] = budget
+    stats["buildingMapped"] = len(bldg_candidates)
+    stats["buildingWithHeight"] = sum(1 for b in layers["buildings"] if b.get("height"))
+    stats["buildingWithLevels"] = sum(1 for b in layers["buildings"] if b.get("levels"))
+    stats["buildingTallest"] = max([b.get("height", 0) for b in layers["buildings"]] or [0])
 
     # --- Land: OSM coastline (land on the left) closed along the clip box ----
     coast_chains = [coords(c) for c in stitch(coast_seqs, False)]
@@ -656,8 +746,16 @@ def build_map_layers(raw: dict, cfg: dict, scene_id: str = "scene"):
         layers["breakwaters"].append({"pts": pts, "closed": False})
     for item in cfg.get("extraWater", []):
         water_polys.append({"pts": item["pts"], "closed": True, "kind": item.get("kind", "water")})
-    if tunnels:
-        layers["tunnels"] = tunnels
+    for item in tunnels:
+        if cfg.get("dropTunnels"):
+            stats["tunnelDropped"] = stats.get("tunnelDropped", 0) + 1
+            continue
+        if touches_water(item["pts"], layers["landPolygons"], water_polys):
+            stats["tunnelOverWater"] = stats.get("tunnelOverWater", 0) + 1
+        else:
+            kept_tunnels.append(item)
+    if kept_tunnels:
+        layers["tunnels"] = kept_tunnels
     layers["waterPolygons"] = water_polys
     for name, item in sunken:
         if touches_water(item["pts"], layers["landPolygons"], water_polys):
@@ -684,6 +782,7 @@ def compile_maritime(scene_id: str):
         "layers": layers,
     }, separators=(",", ":"), ensure_ascii=False), encoding="utf-8")
     print(f"[{scene_id}] Wrote {map_path} ({map_path.stat().st_size / 1024:.1f} KB) | land={len(layers['landPolygons'])}, water={len(layers['waterPolygons'])}, piers={len(layers['piers'])}, cranes={len(layers['cranes'])}, bldgs={len(layers['buildings'])}, seamarks={len(layers['seamarks'])} | dropped {stats}")
+    print(f"[{scene_id}] Buildings: mapped={stats.get('buildingMapped')}, kept={len(layers['buildings'])}, budget={stats.get('buildingBudget')}, with height={stats.get('buildingWithHeight')}, with levels={stats.get('buildingWithLevels')}, tallest={stats.get('buildingTallest')} m")
     if "--map-only" in sys.argv:
         return
 
