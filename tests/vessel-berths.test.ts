@@ -5,7 +5,11 @@ import { LocalProjection } from "../src/core/projection";
 import { VesselStore } from "../src/core/entities";
 import type { TimeEngine } from "../src/core/time-engine";
 import { HarborMapLayer } from "../src/renderer/map-layer";
+import { DioramaCamera, HOUSE_VIEW } from "../src/core/camera";
 import {
+  MIN_SHIP_PX,
+  SHIP_GAP,
+  drawScaleLimits,
   isStopped,
   MAX_FAR_NUDGE,
   ShoreIndex,
@@ -166,6 +170,7 @@ describe("vessel berths on the drawn shoreline", () => {
     ["panama-canal", "-3"],
     ["rotterdam-port", "-3"],
     ["hamburg-port", "-3"],
+    ["hamburg-port", "-4"],
   ] as const;
   for (const [id, snap] of LIVE) {
     it(`${id}${snap}: recorded live AIS, every hull clear of land and of each other`, () => {
@@ -192,6 +197,94 @@ describe("vessel berths on the drawn shoreline", () => {
       expect(bad).toEqual([]);
     }, 60_000);
   }
+
+  /** Zoom of the house view on a 1600 x 1000 canvas (as the app frames the scene). */
+  const houseZoom = (id: Port, proj: LocalProjection): number => {
+    const scene = getSceneManifest(id as SceneId);
+    const cam = new DioramaCamera(proj.worldBounds);
+    cam.setView(scene.view ?? HOUSE_VIEW);
+    cam.setViewport(1600, 1000);
+    const c = proj.lonLatToWorld(scene.defaultCenter.lon, scene.defaultCenter.lat);
+    cam.fitDefault(c.x, c.y, 0.88, scene.defaultZoomScale ?? 1.12);
+    return cam.zoom;
+  };
+
+  /** Hulls as drawn at `zoom`: small craft enlarged to the readable minimum, capped by `limit`. */
+  const drawnHulls = (
+    ships: readonly ShipInput[],
+    poses: Map<string, { x: number; y: number; heading: number; beam?: number }>,
+    zoom: number,
+    limit: Map<string, number> | null
+  ): Array<{ id: string; o: Obb }> =>
+    ships.map((sh) => {
+      const p = poses.get(sh.id)!;
+      const want = Math.max(1, MIN_SHIP_PX / (sh.length * zoom));
+      const k = limit ? Math.min(want, Math.max(1, limit.get(sh.id) ?? 1)) : want;
+      return { id: sh.id, o: hullObb(p.x, p.y, p.heading, sh.length * k, (p.beam ?? sh.beam) * k) };
+    });
+
+  for (const [id, snap] of LIVE) {
+    it(`${id}${snap}: small craft drawn at the house view stay off the quay and off each other`, () => {
+      const s = sceneOf(id);
+      const land = drawnLand(s.layer);
+      const raw = JSON.parse(fs.readFileSync(path.join(ROOT, "tests/fixtures/live-ais", `${id}${snap}.json`), "utf8"));
+      const ships: ShipInput[] = normalizeGeoJsonVessels(raw).map((v) => {
+        const p = s.projection.lonLatToWorld(v.lon, v.lat);
+        const d = getEffectiveDimensions(v);
+        return { id: v.id, x: p.x, y: p.y, heading: v.heading ?? v.cog ?? 0, length: d.length, beam: d.beam, sog: v.sog ?? 0, navStatus: v.navStatus };
+      });
+      const poses = solveShipPoses(s.layer.shoreIndex, ships);
+      const bad: string[] = [];
+      for (const zoom of [houseZoom(id, s.projection)]) {
+        const placed = ships.map((sh) => {
+          const p = poses.get(sh.id)!;
+          return { id: sh.id, x: p.x, y: p.y, heading: p.heading, length: sh.length, beam: p.beam ?? sh.beam };
+        });
+        const t0 = performance.now();
+        const limit = drawScaleLimits(s.layer.shoreIndex, placed, MIN_SHIP_PX / zoom);
+        // Recomputed in the frame loop when the poses or the zoom step change: keep it cheap.
+        expect(performance.now() - t0, `${id} drawScaleLimits ms`).toBeLessThan(250);
+        for (const [, k] of limit) expect(k).toBeGreaterThanOrEqual(1);
+        const hulls = drawnHulls(ships, poses, zoom, limit);
+        // True-size hulls are covered by the live-AIS test above; here only the enlarged ones,
+        // against the drawn land and every other drawn hull.
+        hulls.forEach((h, i) => {
+          const grownHull = h.o.hl > ships[i].length / 2 + 1e-6;
+          if (grownHull) {
+            const hit = hullOnLand(s.layer, land, h.o);
+            if (hit) bad.push(`z${zoom.toFixed(3)} ${h.id}: ${hit}`);
+          }
+          for (let j = 0; j < i; j++) {
+            if (!grownHull && hulls[j].o.hl <= ships[j].length / 2 + 1e-6) continue;
+            // Enlarged hulls keep the same clear water as true hulls (SHIP_GAP).
+            if (obbsOverlap(h.o, hulls[j].o, SHIP_GAP / 2 - 0.5)) bad.push(`z${zoom.toFixed(3)} ${h.id} within ${SHIP_GAP} m of ${hulls[j].id}`);
+          }
+        });
+      }
+      expect(bad).toEqual([]);
+    }, 60_000);
+  }
+
+  it("hamburg-port-4: without the limit the readable minimum piles small craft onto each other and the quay", () => {
+    // The 2026-12-07 review saw this at Landungsbrücken and the HafenCity pontoons.
+    const s = sceneOf("hamburg-port");
+    const land = drawnLand(s.layer);
+    const raw = JSON.parse(fs.readFileSync(path.join(ROOT, "tests/fixtures/live-ais/hamburg-port-4.json"), "utf8"));
+    const ships: ShipInput[] = normalizeGeoJsonVessels(raw).map((v) => {
+      const p = s.projection.lonLatToWorld(v.lon, v.lat);
+      const d = getEffectiveDimensions(v);
+      return { id: v.id, x: p.x, y: p.y, heading: v.heading ?? v.cog ?? 0, length: d.length, beam: d.beam, sog: v.sog ?? 0, navStatus: v.navStatus };
+    });
+    const poses = solveShipPoses(s.layer.shoreIndex, ships);
+    const hulls = drawnHulls(ships, poses, houseZoom("hamburg-port", s.projection), null);
+    let overlaps = 0;
+    let onLand = 0;
+    hulls.forEach((h, i) => {
+      if (hullOnLand(s.layer, land, h.o)) onLand++;
+      for (let j = 0; j < i; j++) if (obbsOverlap(h.o, hulls[j].o)) overlaps++;
+    });
+    expect(overlaps + onLand).toBeGreaterThan(10);
+  }, 30_000);
 
   it("moving hulls end clear of land wherever clear water is within reach", () => {
     for (const id of PORTS) {

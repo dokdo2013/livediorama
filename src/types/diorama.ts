@@ -187,6 +187,11 @@ export interface RenderedVessel extends VesselRecord {
   wake: [number, number][];
   /** Beam drawn when the hull is squeezed into a mapped lock chamber narrower than the ship. */
   displayBeam?: number;
+  /**
+   * Largest on-screen enlargement of a small hull that stays clear of the drawn land and the
+   * other hulls (berth-solver drawScaleLimits). Unset: the readable minimum size applies.
+   */
+  drawScale?: number;
 }
 
 /**
@@ -353,8 +358,12 @@ export interface OsmPolygon {
   lift?: number;
   /** Height of the viaduct deck a platform stands on, metres. */
   elev?: number;
-  /** OSM element the feature was added from by scripts/rail_landmarks_b.py. */
+  /** OSM element the feature was added from (scripts/rail_landmarks_b.py, patch_hamburg_speicherstadt.py). */
   source?: string;
+  /** Facade colour read from photographs of the building (day tone), e.g. Speicherstadt brick. */
+  wallColour?: string;
+  /** Roof colour from the mapped roof covering (day tone), e.g. copper patina. */
+  roofColour?: string;
 }
 
 export interface OsmCrane {
