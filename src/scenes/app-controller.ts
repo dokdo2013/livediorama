@@ -495,7 +495,8 @@ export class LiveDioramaApp {
     this.projection = new LocalProjection(this.scene.bbox);
     this.camera.setWorldBounds(this.projection.worldBounds);
     // Airfields have the finest ground detail (stand paint, bridges), so they zoom closer.
-    this.camera.maxZoom = this.scene.domain === "aviation" ? 4.4 : 2.6;
+    this.camera.maxZoom =
+      this.scene.domain === "aviation" ? 4.4 : this.scene.domain === "rail" || this.scene.domain === "transit" ? 6 : 2.6;
     this.camera.setView(this.scene.view ?? HOUSE_VIEW);
     this.staticLayer.invalidate();
     this.blockLayer.invalidate();
