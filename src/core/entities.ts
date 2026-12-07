@@ -1,6 +1,12 @@
 import { bearingDegrees, distanceMeters, type LocalProjection } from "./projection";
 import { berthCallToVessel, normalizeVesselName } from "../adapters/berth-schedule";
-import { compileSmoothPath, sampleSmoothPath, stepHeadingTowards } from "./path-kinematics";
+import {
+  compileSmoothPath,
+  sampleSmoothPath,
+  shortestAngleDeltaDeg,
+  stepHeadingTowards,
+  worldHeadingDeg,
+} from "./path-kinematics";
 import type { TimeEngine } from "./time-engine";
 import type {
   BerthCallRecord,
@@ -81,6 +87,11 @@ interface LiveVesselState extends RenderedVessel {
   targetX: number;
   targetY: number;
   targetHeading: number;
+  lastRawLon: number;
+  lastRawLat: number;
+  renderSpeedMps: number;
+  alongErrorM: number;
+  lastFreshMs: number;
   updatedAt: number;
 }
 
@@ -168,13 +179,11 @@ export class VesselStore {
       const heading = v.heading ?? v.cog ?? existing?.heading ?? 0;
 
       if (existing) {
+        const rawMovedM = distanceMeters(existing.lastRawLon, existing.lastRawLat, v.lon, v.lat);
+        const isStale = rawMovedM < 2.0;
+        const distFromRender = Math.hypot(pos.x - existing.x, pos.y - existing.y);
         existing.prevX = existing.x;
         existing.prevY = existing.y;
-        existing.lon = v.lon;
-        existing.lat = v.lat;
-        existing.targetX = pos.x;
-        existing.targetY = pos.y;
-        existing.targetHeading = heading;
         existing.sog = v.sog ?? 0;
         existing.cog = v.cog ?? existing.cog;
         existing.destination = v.destination || existing.destination;
@@ -186,6 +195,38 @@ export class VesselStore {
         existing.seen = v.seen || existing.seen;
         existing.source = v.source ?? "ais";
         existing.updatedAt = now;
+        if (!isStale && distFromRender < 2500) {
+          existing.lastFreshMs = now;
+          existing.lastRawLon = v.lon;
+          existing.lastRawLat = v.lat;
+          const hRad = (existing.heading * Math.PI) / 180;
+          const fx = Math.sin(hRad);
+          const fy = -Math.cos(hRad);
+          const along = (pos.x - existing.x) * fx + (pos.y - existing.y) * fy;
+          existing.alongErrorM = along;
+          if (along >= 0 || existing.sog < 0.8) {
+            existing.targetX = pos.x;
+            existing.targetY = pos.y;
+          } else {
+            // Delayed/decelerating AIS fix behind bow: never pull ship backwards; slow gently forward
+            existing.targetX = existing.x;
+            existing.targetY = existing.y;
+          }
+          if (existing.sog >= 0.8) {
+            existing.targetHeading = heading;
+          }
+        } else if (distFromRender >= 2500) {
+          existing.x = pos.x;
+          existing.y = pos.y;
+          existing.targetX = pos.x;
+          existing.targetY = pos.y;
+          existing.heading = heading;
+          existing.targetHeading = heading;
+          existing.lastRawLon = v.lon;
+          existing.lastRawLat = v.lat;
+          existing.lastFreshMs = now;
+          existing.alongErrorM = 0;
+        }
         if (v.track && v.track.length >= 2) {
           existing.track = v.track;
         }
@@ -195,8 +236,15 @@ export class VesselStore {
           source: v.source ?? "ais",
           x: pos.x,
           y: pos.y,
+          prevX: pos.x,
+          prevY: pos.y,
           targetX: pos.x,
           targetY: pos.y,
+          lastRawLon: v.lon,
+          lastRawLat: v.lat,
+          renderSpeedMps: Math.max(0, (v.sog ?? 0) * KNOT_TO_MPS),
+          alongErrorM: 0,
+          lastFreshMs: now,
           heading,
           targetHeading: heading,
           updatedAt: now,
@@ -254,25 +302,65 @@ export class VesselStore {
     } else if (timeEngine.mode === "live") {
       const now = Date.now();
       const clampedDt = Math.min(dtSec, 0.15);
-      // Smooth velocity-matched pursuit over 20s AIS poll intervals (eliminates poll-time lurch)
-      const ease = 1 - Math.exp(-clampedDt * 1.45);
       for (const [id, v] of this.liveVessels.entries()) {
         const ageMs = now - v.updatedAt;
         if (ageMs > 15 * 60 * 1000) {
           this.liveVessels.delete(id);
           continue;
         }
-        if (v.sog > 0.5 && ageMs < 90 * 1000) {
-          const rad = ((v.cog ?? v.heading ?? 0) * Math.PI) / 180;
-          const stepMeters = v.sog * KNOT_TO_MPS * clampedDt;
-          v.targetX += Math.sin(rad) * stepMeters;
-          v.targetY -= Math.cos(rad) * stepMeters;
+        const staleSec = Math.max(0, (now - v.lastFreshMs) / 1000);
+        const coastDecay = staleSec <= 30 ? 1 : Math.exp(-(staleSec - 30) / 35);
+        const nominalSpeed = v.sog > 0.5 && ageMs < 90 * 1000 ? v.sog * KNOT_TO_MPS * coastDecay : 0;
+
+        if (nominalSpeed > 0.1) {
+          const rad = ((v.cog ?? v.targetHeading ?? 0) * Math.PI) / 180;
+          v.targetX += Math.sin(rad) * nominalSpeed * clampedDt;
+          v.targetY -= Math.cos(rad) * nominalSpeed * clampedDt;
         }
-        v.x += (v.targetX - v.x) * ease;
-        v.y += (v.targetY - v.y) * ease;
-        // Length-scaled bounded angular turn rate (large ships turn gently, ferries/tugs nimbler)
-        const maxTurnDegPerSec = Math.max(6, Math.min(26, 2200 / Math.max(30, v.length || 90)));
-        v.heading = stepHeadingTowards(v.heading, v.targetHeading, maxTurnDegPerSec * clampedDt);
+
+        const rRad = (v.heading * Math.PI) / 180;
+        const rFx = Math.sin(rRad);
+        const rFy = -Math.cos(rRad);
+        const dx = v.targetX - v.x;
+        const dy = v.targetY - v.y;
+        const along = dx * rFx + dy * rFy;
+
+        let speedScale = 1.0;
+        if (v.alongErrorM < -5) {
+          speedScale = Math.max(0.2, Math.min(1.0, 1 + v.alongErrorM / 140));
+          v.alongErrorM = Math.min(0, v.alongErrorM + nominalSpeed * (1 - speedScale) * clampedDt);
+        } else if (along > 15) {
+          speedScale = Math.min(1.3, 1 + (along - 15) / 220);
+        } else if (along < -5) {
+          speedScale = Math.max(0.2, 1 + along / 100);
+        }
+
+        const desiredSpeed = nominalSpeed < 0.25 ? 0 : nominalSpeed * speedScale;
+        const speedEase = 1 - Math.exp(-clampedDt * 1.8);
+        v.renderSpeedMps = Math.max(0, v.renderSpeedMps + (desiredSpeed - v.renderSpeedMps) * speedEase);
+
+        let desiredHeading = v.targetHeading;
+        if (v.renderSpeedMps >= 0.4 && along > 12 && Math.hypot(dx, dy) < 800) {
+          const tRad = (v.targetHeading * Math.PI) / 180;
+          const aimBearing = worldHeadingDeg(
+            v.targetX + Math.sin(tRad) * 80 - v.x,
+            v.targetY - Math.cos(tRad) * 80 - v.y
+          );
+          if (Math.abs(shortestAngleDeltaDeg(v.targetHeading, aimBearing)) <= 40) {
+            desiredHeading = aimBearing;
+          }
+        }
+        // Length-scaled bounded angular turn rate; hold moored/anchored vessels steady
+        if (v.renderSpeedMps >= 0.35) {
+          const maxTurnDegPerSec = Math.max(6, Math.min(24, 2200 / Math.max(30, v.length || 90)));
+          v.heading = stepHeadingTowards(v.heading, desiredHeading, maxTurnDegPerSec * clampedDt);
+        }
+
+        // Strictly forward-only integration (ships NEVER reverse on delayed AIS fixes)
+        const finalRad = (v.heading * Math.PI) / 180;
+        v.x += Math.sin(finalRad) * v.renderSpeedMps * clampedDt;
+        v.y -= Math.cos(finalRad) * v.renderSpeedMps * clampedDt;
+
         const geo = this.projection.worldToLonLat(v.x, v.y);
         v.lon = geo.lon;
         v.lat = geo.lat;

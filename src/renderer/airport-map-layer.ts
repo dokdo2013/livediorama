@@ -830,17 +830,19 @@ export class AirportMapLayer {
         const match = matchGateAircraft(rs.ref, this.gateboard?.parked ?? []);
         const aircraft = match && !claimed.has(match) ? match : undefined;
         const heavy = aircraft?.aircraftType ? isHeavyAircraft(aircraft.aircraftType) : rs.kind === "cargo";
+        const hull = standFootprints({ x: rs.x, y: rs.y, headingRad: rs.headingRad, heavy });
+        // Guarantee every remote stand stays >= 3 m off mapped taxiway centerlines and outside buildings/towers
+        if (this.footprintOnTaxiway(hull)) continue;
+        const hitsObstacle = obstacles.some((ring) =>
+          hull.some((part) => part.some(([px, py]) => pointInPolygon(px, py, ring))));
+        if (hitsObstacle) continue;
         let canDock = Boolean(aircraft);
         if (canDock) {
-          const hull = standFootprints({ x: rs.x, y: rs.y, headingRad: rs.headingRad, heavy });
-          // Guarantee 0 building/tower collisions and safe stand spacing against already-occupied stands
-          const hitsObstacle = obstacles.some((ring) =>
-            hull.some((part) => part.some(([px, py]) => pointInPolygon(px, py, ring))));
           const hitsOtherStand = occupied.some((o) => {
             const minSep = heavy && o.heavy ? 64 : heavy || o.heavy ? 50 : 34;
             return Math.hypot(o.x - rs.x, o.y - rs.y) < minSep;
           });
-          if (hitsObstacle || hitsOtherStand) canDock = false;
+          if (hitsOtherStand) canDock = false;
         }
         const dockedAc = canDock ? aircraft : undefined;
         if (dockedAc) claimed.add(dockedAc);

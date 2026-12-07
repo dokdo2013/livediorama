@@ -434,9 +434,10 @@ export function parseFrankfurtGateboard(depItems, arrItems, nowMs = Date.now(), 
     const terminal = String(it.terminal || "").trim() || null;
     const orig = String(it.iata || it.apname || "").trim();
 
-    const landed = sk.includes("landed") || sk.includes("gelandet") || sk.includes("arrived") || sk.includes("on block");
-    if (!landed) continue;
-    if ((sk.includes("landed") || sk.includes("gelandet")) && nowMs - inMs >= 0 && nowMs - inMs <= 9 * MIN_MS) {
+    const onPos = sk.includes("auf position") || sk.includes("on position") || sk.includes("on block") || sk.includes("arrived");
+    const justLanded = sk.includes("landed") || sk.includes("gelandet");
+    if (!onPos && !justLanded) continue;
+    if (justLanded && !onPos && nowMs - inMs >= 0 && nowMs - inMs <= 9 * MIN_MS) {
       taxiing.push({
         ident: id.ident, iata: id.iata, operator: id.operator, registration: reg, aircraftType,
         terminal, gate, direction: "inbound",
@@ -446,13 +447,13 @@ export function parseFrankfurtGateboard(depItems, arrItems, nowMs = Date.now(), 
       });
       continue;
     }
-    if (inMs > nowMs + 10 * MIN_MS || nowMs - inMs > 2.5 * HOUR_MS) continue;
+    if (inMs > nowMs + 15 * MIN_MS || nowMs - inMs > 2.5 * HOUR_MS) continue;
     candidates.push({
       priority: 1, sortMs: inMs,
       entry: {
         ident: id.ident, iata: id.iata, operator: id.operator, registration: reg, aircraftType,
         terminal, gate, since: new Date(inMs).toISOString(), until: new Date(inMs + 2.5 * HOUR_MS).toISOString(),
-        status: orig ? `Arrived ← ${orig}` : "Arrived",
+        status: orig ? `On Stand ← ${orig}` : "On Stand",
         source: "frankfurt",
       },
     });
@@ -687,16 +688,17 @@ export async function fetchGlobalOfficialGateboard(context, sceneId, nowMs = Dat
   }
 
   if (sceneId === "frankfurt-airport") {
-    return cachedOfficialBoard(context, "official-board-fra-v1", 5 * MIN_MS, nowMs, async () => {
+    return cachedOfficialBoard(context, "official-board-fra-v2", 5 * MIN_MS, nowMs, async () => {
       const base = "https://www.frankfurt-airport.com/en/_jcr_content.flights.json/filter";
-      const [d1, d2, a1, a2] = await Promise.all([
+      const [d1, d2, d3, a1, a2] = await Promise.all([
         fetchJsonSafe(`${base}?flighttype=departures&perpage=100&page=1`).catch(() => ({})),
         fetchJsonSafe(`${base}?flighttype=departures&perpage=100&page=2`).catch(() => ({})),
+        fetchJsonSafe(`${base}?flighttype=departures&perpage=100&page=3`).catch(() => ({})),
         fetchJsonSafe(`${base}?flighttype=arrivals&perpage=100&page=1`).catch(() => ({})),
         fetchJsonSafe(`${base}?flighttype=arrivals&perpage=100&page=2`).catch(() => ({})),
       ]);
       return parseFrankfurtGateboard(
-        [...(d1?.data || []), ...(d2?.data || [])],
+        [...(d1?.data || []), ...(d2?.data || []), ...(d3?.data || [])],
         [...(a1?.data || []), ...(a2?.data || [])],
         nowMs
       );
