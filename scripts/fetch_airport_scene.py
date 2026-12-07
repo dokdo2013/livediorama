@@ -236,16 +236,22 @@ AIRPORT_CONFIGS = {
         "bbox": (48.990, 2.515, 49.028, 2.596),
         "tiles": (3, 2),
         "liveryProfile": "cdg",
-        "tower": {"lon": 2.5712, "lat": 49.0046, "height": 75},
+        # Tour Sud: centroid of OSM way 52667314 (aeroway=tower, 10.9 x 10.5 m). French Wikipedia gives
+        # 75 m ("La tour sud, haute de 75 m"); OSM height=80 is unsourced and the photo scale with the OSM
+        # shaft width gives ~72 m to the saucer. The previous point (2.5712, 49.0046) was 212 m off and its
+        # 75 m label belonged to Tour Centrale. See docs/fidelity/paris-cdg.md.
+        "tower": {"lon": 2.5735082, "lat": 49.0034516, "height": 75},
         "airportLonRange": (2.520, 2.592),
         "airportLatRange": (48.992, 49.026),
+        # Terminal labels sit on the widest interior point of their OSM footprints; one label per runway on
+        # its mapped centre line ("runwayLandmarks").
         "landmarks": [
-            {"id": "cdg-t1", "lat": 49.0142, "lon": 2.5418, "en": "Terminal 1 (Circular Satellites)", "ko": "제1터미널 (원형 위성동)", "kind": "terminal"},
-            {"id": "cdg-t2e", "lat": 49.0038, "lon": 2.5782, "en": "Terminal 2E/2F (Air France Hub)", "ko": "제2E·2F터미널 (에어프랑스)", "kind": "terminal"},
-            {"id": "cdg-tower", "lat": 49.0046, "lon": 2.5712, "en": "CDG South Control Tower (75m)", "ko": "파리 CDG 관제탑 (75m)", "kind": "station"},
-            {"id": "cdg-rwy-n", "lat": 49.0218, "lon": 2.5480, "en": "North Pair (09L/27R · 09R/27L)", "ko": "북측 평행 활주로 (09/27)", "kind": "runway"},
-            {"id": "cdg-rwy-s", "lat": 48.9962, "lon": 2.5740, "en": "South Pair (08L/26R · 08R/26L)", "ko": "남측 평행 활주로 (08/26)", "kind": "runway"},
+            {"id": "cdg-t1", "lat": 49.014428, "lon": 2.541875, "en": "Terminal 1 (Circular Satellites)", "ko": "제1터미널 (원형 위성동)", "kind": "terminal"},
+            {"id": "cdg-t2e", "lat": 49.002381, "lon": 2.57699, "en": "Terminal 2E (Air France Hub)", "ko": "제2E터미널 (에어프랑스)", "kind": "terminal"},
+            {"id": "cdg-t2f", "lat": 49.005113, "lon": 2.574991, "en": "Terminal 2F", "ko": "제2F터미널", "kind": "terminal"},
+            {"id": "cdg-tower", "lat": 49.0034516, "lon": 2.5735082, "en": "CDG Tour Sud Control Tower (75m)", "ko": "파리 CDG 남측 관제탑 (75m)", "kind": "station"},
         ],
+        "runwayLandmarks": "cdg-rwy-",
         "ops": [
             {"refMatch": "27R", "dir": "w", "mode": "arrival", "flights": [
                 ("AFR267", "B77W", "Air France", "ICN → CDG", "27R", 0.08, 148),
@@ -271,16 +277,19 @@ AIRPORT_CONFIGS = {
         "bbox": (50.012, 8.515, 50.056, 8.602),
         "tiles": (3, 2),
         "liveryProfile": "fra",
-        "tower": {"lon": 8.5628, "lat": 50.0442, "height": 70},
+        # DFS tower (2009-2011): centroid of OSM way 643536706 (man_made=tower, height=70, start_date=2010)
+        # on the base building way 129836215 "Kontrollturm (340)". 70 m: German Wikipedia ("neuer 70 Meter
+        # hoher Tower"). The previous point (8.5628, 50.0442) was 362 m off, on the Pier A roof.
+        "tower": {"lon": 8.5580596, "lat": 50.0453469, "height": 70},
         "airportLonRange": (8.520, 8.598),
         "airportLatRange": (50.014, 50.054),
         "landmarks": [
-            {"id": "fra-t1", "lat": 50.0494, "lon": 8.5706, "en": "Terminal 1 (Lufthansa Hub)", "ko": "제1터미널 (루프트한자)", "kind": "terminal"},
-            {"id": "fra-t2", "lat": 50.0522, "lon": 8.5872, "en": "Terminal 2", "ko": "제2터미널", "kind": "terminal"},
-            {"id": "fra-tower", "lat": 50.0442, "lon": 8.5628, "en": "DFS Control Tower (70m)", "ko": "프랑크푸르트 관제탑 (70m)", "kind": "station"},
-            {"id": "fra-rwy-c", "lat": 50.0365, "lon": 8.5610, "en": "Runways 07C/25C & 07R/25L", "ko": "중앙·남측 활주로 (07/25)", "kind": "runway"},
-            {"id": "fra-rwy-w", "lat": 50.0250, "lon": 8.5262, "en": "Runway 18 West (Departures)", "ko": "서측 이륙 전용 18 활주로", "kind": "runway"},
+            {"id": "fra-t1", "lat": 50.05019, "lon": 8.572214, "en": "Terminal 1 (Lufthansa Hub)", "ko": "제1터미널 (루프트한자)", "kind": "terminal"},
+            {"id": "fra-t2", "lat": 50.051908, "lon": 8.58825, "en": "Terminal 2", "ko": "제2터미널", "kind": "terminal"},
+            {"id": "fra-t3", "lat": 50.029856, "lon": 8.581275, "en": "Terminal 3", "ko": "제3터미널", "kind": "terminal"},
+            {"id": "fra-tower", "lat": 50.0453469, "lon": 8.5580596, "en": "DFS Control Tower (70m)", "ko": "프랑크푸르트 관제탑 (70m)", "kind": "station"},
         ],
+        "runwayLandmarks": "fra-rwy-",
         "ops": [
             {"refMatch": "25R", "dir": "w", "mode": "arrival", "flights": [
                 ("DLH713", "B748", "Lufthansa", "ICN → FRA", "25R", 0.08, 150),
@@ -305,16 +314,33 @@ AIRPORT_CONFIGS = {
         "bbox": (40.618, -73.816, 40.668, -73.742),
         "tiles": (3, 2),
         "liveryProfile": "jfk",
-        "tower": {"lon": -73.7881, "lat": 40.6442, "height": 98},
+        # OSM node 5561856349 (aeroway=tower, operator=FAA, height=98.4504); 320 ft (98 m) per English
+        # Wikipedia. The previous point (-73.7881, 40.6442) was 604 m off, in the central road loop.
+        "tower": {"lon": -73.7813011, "lat": 40.642514, "height": 98},
         "airportLonRange": (-73.812, -73.746),
         "airportLatRange": (40.620, 40.665),
         "landmarks": [
-            {"id": "jfk-t4", "lat": 40.6438, "lon": -73.7822, "en": "Terminal 4 (Delta / Int'l)", "ko": "제4터미널 (델타·국제선)", "kind": "terminal"},
-            {"id": "jfk-t1", "lat": 40.6426, "lon": -73.7902, "en": "Terminal 1 (KAL / SkyTeam)", "ko": "제1터미널 (대한항공·국제선)", "kind": "terminal"},
-            {"id": "jfk-t5", "lat": 40.6458, "lon": -73.7764, "en": "Terminal 5 (JetBlue / TWA)", "ko": "제5터미널 (제트블루)", "kind": "terminal"},
-            {"id": "jfk-tower", "lat": 40.6442, "lon": -73.7881, "en": "JFK Control Tower (98m)", "ko": "JFK 관제탑 (98m)", "kind": "station"},
-            {"id": "jfk-rwy-31", "lat": 40.6380, "lon": -73.7760, "en": "Runways 13R/31L & 13L/31R", "ko": "활주로 13R/31L · 13L/31R", "kind": "runway"},
-            {"id": "jfk-rwy-22", "lat": 40.6350, "lon": -73.7640, "en": "Runways 04L/22R & 04R/22L", "ko": "활주로 04L/22R · 04R/22L", "kind": "runway"},
+            {"id": "jfk-t4", "lat": 40.643481, "lon": -73.782287, "en": "Terminal 4 (Delta / Int'l)", "ko": "제4터미널 (델타·국제선)", "kind": "terminal"},
+            {"id": "jfk-t1", "lat": 40.643172, "lon": -73.790805, "en": "Terminal 1 (KAL / SkyTeam)", "ko": "제1터미널 (대한항공·국제선)", "kind": "terminal"},
+            {"id": "jfk-t5", "lat": 40.645818, "lon": -73.775824, "en": "Terminal 5 (JetBlue / TWA)", "ko": "제5터미널 (제트블루)", "kind": "terminal"},
+            {"id": "jfk-t8", "lat": 40.647677, "lon": -73.790966, "en": "Terminal 8 (American)", "ko": "제8터미널 (아메리칸)", "kind": "terminal"},
+            {"id": "jfk-tower", "lat": 40.642514, "lon": -73.7813011, "en": "JFK Control Tower (98m)", "ko": "JFK 관제탑 (98m)", "kind": "station"},
+        ],
+        "runwayLandmarks": "jfk-rwy-",
+        # Jamaica Bay, Bergen and Thurston Basins: OSM natural=coastline closed along a box 25% larger than
+        # the scene (scripts/maritime_land.py), drawn as the scene's water with islands as holes.
+        "seaFromCoastline": True,
+        # The tower's base building (OSM way 284907735) is tagged man_made=tower without building=*, so it was
+        # never fetched; its NYC height=84.9 is the whole tower. The baked model draws the tower above it and
+        # the footprint stands as a 14 m base (photo estimate) that blocks stands.
+        "extraBuildings": [
+            {"name": "JFK Tower base building", "kind": "yes", "height": 14, "pts": [
+                [-73.7813537, 40.6426664], [-73.7813303, 40.642633], [-73.7811877, 40.6426941], [-73.7811222, 40.6426071],
+                [-73.7811391, 40.6425998], [-73.7809841, 40.6423866], [-73.7810909, 40.6423414], [-73.7810491, 40.6422848],
+                [-73.7811849, 40.6422295], [-73.7812238, 40.6422823], [-73.7813295, 40.6422417], [-73.7814767, 40.6424443],
+                [-73.7814933, 40.6424372], [-73.7815656, 40.6425329], [-73.7814322, 40.6425904], [-73.7814535, 40.6426242],
+                [-73.7814258, 40.642637], [-73.7817187, 40.6430398], [-73.7816745, 40.6430587], [-73.7813818, 40.6426564],
+                [-73.7813537, 40.6426664]]},
         ],
         "ops": [
             {"refMatch": "31R", "dir": "nw", "mode": "arrival", "flights": [
@@ -413,6 +439,35 @@ def orient_endpoints(p0, p1, direction):
     if direction == "n":
         return (p0, p1) if p0[1] < p1[1] else (p1, p0)
     return (p0, p1) if p0[1] > p1[1] else (p1, p0)
+
+
+def sea_from_coastline(coast_seqs, coord, scene_rect, grow=0.25, eps=0.00004):
+    """Open water (bays, basins) from OSM natural=coastline ways, which keep land on their left.
+
+    The ways are stitched by node id and closed along a box `grow` larger than the scene, as in the
+    maritime scenes (scripts/maritime_land.py). Reversing every chain turns its left side into water, so
+    the same closing step yields the water rings; closed counter-clockwise islands come back as holes.
+    Returns water polygons {pts, closed, holes?} in [lon, lat]."""
+    sys.path.insert(0, str(Path(__file__).resolve().parent))
+    from maritime_land import stitch, coastline_land, point_in_ring, open_ring
+    w, s, e, n = scene_rect
+    gx, gy = (e - w) * grow / 2, (n - s) * grow / 2
+    rect = (w - gx, s - gy, e + gx, n + gy)
+    chains = []
+    for chain in stitch(coast_seqs, False):
+        pts = [coord(nid) for nid in chain]
+        pts = [p for p in pts if p is not None]
+        if len(pts) >= 2:
+            chains.append(list(reversed(pts)))
+    water, islands = coastline_land(chains, rect, default_land=False)
+    out = []
+    for ring in water:
+        holes = [dp_simplify(h, eps) for h in islands if point_in_ring(h[0][0], h[0][1], open_ring(ring))]
+        poly = {"pts": dp_simplify(ring, eps), "closed": True, "kind": "sea"}
+        if holes:
+            poly["holes"] = holes
+        out.append(poly)
+    return out
 
 
 def compile_airport(scene_id: str):
@@ -793,6 +848,13 @@ def compile_airport(scene_id: str):
             span = max((max(lons) - min(lons)) * kx, (max(lats) - min(lats)) * 110574)
             return math.hypot((cx - tlon) * kx, (cy - tlat) * 110574) <= near_m and span < 20
         layers["buildings"] = [b for b in layers["buildings"] if not tower_stub(b)]
+    for extra in cfg.get("extraBuildings", []):
+        layers["buildings"].append({"pts": extra["pts"], "closed": True, "kind": extra.get("kind", "yes"),
+                                    "height": extra["height"], "name": extra["name"]})
+    if cfg.get("seaFromCoastline"):
+        coast_seqs = [nds for nds, tags in ways.values() if tags.get("natural") == "coastline"]
+        layers["water"].extend(sea_from_coastline(
+            coast_seqs, lambda nid: list(nodes[nid][:2]) if nid in nodes else None, (W, S, E, N)))
     prefix = cfg.get("runwayLandmarkPrefix")
     if prefix:
         for r in layers["runways"]:
