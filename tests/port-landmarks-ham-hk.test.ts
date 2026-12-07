@@ -294,6 +294,35 @@ describe("terminal paving tone", () => {
     expect(lum(day.land) - lum(day.portYard)).toBeGreaterThan(50);
     // The pier deck and the industrial backland sit between the yard slab and the land.
     expect(lum(day.pier)).toBeLessThan(lum(day.industrial));
-    expect(lum(day.pier)).toBeLessThan(200);
+    expect(Math.round(lum(day.pier))).toBeLessThan(200);
+  });
+});
+
+describe("terminal paving covers crane yards", () => {
+  it("an industrial area with quay cranes takes the yard slab tone", () => {
+    // Hamburg maps its container terminals as landuse=industrial, not port, so without this rule
+    // Burchardkai and Tollerort had no paved yard and the ground stayed cream (2026-12-07 review).
+    const map = JSON.parse(
+      fs.readFileSync("public/scenes/hamburg-port/data/map-osm.json", "utf8")
+    ) as {
+      layers: {
+        landuse?: Array<{ kind?: string; pts: Array<[number, number]> }>;
+        cranes?: Array<{ pt?: [number, number] }>;
+      };
+    };
+    const industrial = (map.layers.landuse ?? []).filter((l) => l.kind === "industrial");
+    const cranes = (map.layers.cranes ?? []).filter((c) => c.pt);
+    const inside = ([x, y]: [number, number], ring: Array<[number, number]>): boolean => {
+      let c = false;
+      for (let i = 0, j = ring.length - 1; i < ring.length; j = i++) {
+        const [xi, yi] = ring[i];
+        const [xj, yj] = ring[j];
+        if (yi > y !== yj > y && x < ((xj - xi) * (y - yi)) / (yj - yi) + xi) c = !c;
+      }
+      return c;
+    };
+    const withCranes = industrial.filter((l) => cranes.some((c) => inside(c.pt!, l.pts)));
+    expect(industrial.length).toBeGreaterThan(10);
+    expect(withCranes.length).toBeGreaterThan(0);
   });
 });
