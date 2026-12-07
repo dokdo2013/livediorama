@@ -26,10 +26,15 @@ function glowSprite(hex: string): Sprite | null {
   s = makeCanvas(64, 64);
   const ctx = s?.getContext("2d") as CanvasRenderingContext2D | null;
   if (s && ctx) {
+    // Stops pulled in: the old profile still carried 0.3 alpha out to 42% of the sprite radius, so
+    // under `lighter` a row of neighbouring lamps accumulated into one glowing patch rather than a
+    // row of points. The core stays hot and the tail is shorter and weaker (2026-12-07 Singapore
+    // Strait review, third pass: 'a small bright core with a faint warm fringe').
     const g = ctx.createRadialGradient(32, 32, 0, 32, 32, 32);
     g.addColorStop(0, "rgba(255, 255, 255, 1)");
-    g.addColorStop(0.16, hexToRgba(hex, 0.95));
-    g.addColorStop(0.42, hexToRgba(hex, 0.3));
+    g.addColorStop(0.1, hexToRgba(hex, 0.9));
+    g.addColorStop(0.24, hexToRgba(hex, 0.22));
+    g.addColorStop(0.5, hexToRgba(hex, 0.05));
     g.addColorStop(1, hexToRgba(hex, 0));
     ctx.fillStyle = g;
     ctx.fillRect(0, 0, 64, 64);
