@@ -2236,9 +2236,16 @@ export class AirportMapLayer {
     // 2. Warm apron floodlight pools along terminal stands. Every stand gets one: an apron is lit all
     // night at every gate, and a pool every second stand read as "no apron lighting at all" at
     // overview zoom (2026-12-07 Istanbul and Dubai night reviews).
-    for (let i = 0; i < this.parkedStands.length; i++) {
-      const s = this.parkedStands[i];
-      const p = camera.worldToScreen(s.x, s.y, 0);
+    // Pools stand on the apron slabs of the mapped stands, not on the parked-airframe list: that list
+    // comes from boarding bridges, so its points sit against the terminal wall and every pool landed
+    // on the building base instead of on a stand (2026-12-07 Istanbul close review). `standSlabs` is
+    // one per mapped gate/stand outline (361 here) and follows the apron.
+    for (let i = 0; i < this.standSlabs.length; i++) {
+      const slab = this.standSlabs[i];
+      if (slab.length < 3) continue;
+      const cx = slab.reduce((t, q) => t + q[0], 0) / slab.length;
+      const cy = slab.reduce((t, q) => t + q[1], 0) / slab.length;
+      const p = camera.worldToScreen(cx, cy, 0);
       if (p.sx < -80 || p.sx > camera.viewportW + 80 || p.sy < -80 || p.sy > camera.viewportH + 80) {
         continue;
       }
