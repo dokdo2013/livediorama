@@ -197,13 +197,16 @@ export const TERRAIN_MARGIN_FRAC = 0.2;
 function shadeWallFrom(roof: string, cx: number, cy: number, night: number): string {
   const v = hash01(cx * 2.7, cy * 3.9);
   // 0.66-0.96 of the roof tone by day: enough spread to separate neighbours without going dark.
-  const mix = night > 0.5 ? 0.5 + v * 0.26 : 0.66 + v * 0.3;
+  const mix = night > 0.5 ? 0.48 + v * 0.3 : 0.6 + v * 0.4;
   const base = shade(roof, mix);
   // A quarter of the walls take a warm or cool cast, which is what actually breaks a tan skyline
-  // (Korean port cities are concrete grey, brick, and painted render side by side).
+  // (Korean port cities are concrete grey, brick, and painted render side by side). The average is
+  // kept warm: an even cool shift made the facades fight the cream ground and the light ones lost
+  // contrast against it (2026-12-07 Busan review of this change).
   const cast = hash01(cx * 0.4, cy * 5.1);
-  if (cast < 0.18) return tintTowards(base, "#c9a882", 0.22);
-  if (cast < 0.34) return tintTowards(base, "#8fa2b6", 0.2);
+  if (cast < 0.2) return tintTowards(base, "#d3b389", 0.3);
+  if (cast < 0.3) return tintTowards(base, "#8fa2b6", 0.16);
+  if (cast < 0.36) return tintTowards(base, "#efe6d6", 0.24);
   return base;
 }
 
