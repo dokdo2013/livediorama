@@ -114,6 +114,36 @@ const BNCT: CraneLivery = {
   source: "Esri World Imagery 128.8066-128.8197, 35.068: ten blue quay cranes with white machinery houses (2026-12-07 crops)",
 };
 
+const HJNC: CraneLivery = {
+  key: "hjnc",
+  legs: "#9fb4c4",
+  boom: "#9fb4c4",
+  frame: "#9fb4c4",
+  stripe: "#f1f3f3",
+  house: "#f1f3f3",
+  source: "Esri World Imagery 128.8195-128.8290, 35.0765-35.0800 (0.3 m/px, 2026-12-07): eleven pale steel-blue quay cranes with white machinery houses",
+};
+
+const DGT: CraneLivery = {
+  key: "dgt",
+  legs: "#405d97",
+  boom: "#405d97",
+  frame: "#405d97",
+  stripe: "#f5f7f7",
+  house: "#f5f7f7",
+  source: "Esri World Imagery 128.7725-128.7770, 35.0700-35.0740 (0.3 m/px, 2026-12-07): royal-blue quay cranes with white machinery houses",
+};
+
+const BCT: CraneLivery = {
+  key: "bct",
+  legs: "#d2d1c6",
+  boom: "#d2d1c6",
+  frame: "#d2d1c6",
+  stripe: "#b07c70",
+  house: "#f6f6f2",
+  source: "Esri World Imagery 128.7930-128.7995, 35.0630-35.0670 (0.3 m/px, hazy, 2026-12-07): seven off-white quay cranes with white houses; a few rust-red members (medium confidence)",
+};
+
 const HHLA: CraneLivery = {
   key: "hhla",
   legs: "#22579e",
@@ -270,6 +300,24 @@ export const CRANE_POLICIES: Partial<Record<LiveSceneId, SceneCranePolicy>> = {
         livery: PNC,
       },
       {
+        key: "hjnc",
+        name: "HJNC (Terminal 3)",
+        // Quay box from the imagery: pale blue cranes east of PNC's last crane (128.8173) on the north quay.
+        osm: null,
+        ring: [[128.8195, 35.0745], [128.8350, 35.0745], [128.8350, 35.0830], [128.8195, 35.0830]],
+        size: "large",
+        livery: HJNC,
+      },
+      {
+        key: "bct",
+        name: "BCT (Terminal 6)",
+        // Quay box from the imagery: off-white cranes on the 78.6 deg rail west of BNCT (128.7925-128.8050).
+        osm: null,
+        ring: [[128.7925, 35.0620], [128.8050, 35.0640], [128.8050, 35.0700], [128.7925, 35.0680]],
+        size: "large",
+        livery: BCT,
+      },
+      {
         key: "bnct",
         name: "BNCT (Terminal 5)",
         // Quay box from the imagery: blue cranes from 128.8050 to the colour change at 128.8197.
@@ -293,6 +341,7 @@ export const CRANE_POLICIES: Partial<Record<LiveSceneId, SceneCranePolicy>> = {
         osm: "w864163962",
         ring: [[128.75158, 35.08223], [128.76663, 35.06684], [128.76921, 35.06522], [128.77062, 35.06442], [128.77288, 35.065], [128.77914, 35.0822], [128.77911, 35.08297], [128.76475, 35.0953], [128.75561, 35.09422]],
         size: "large",
+        livery: DGT,
       },
     ],
   },

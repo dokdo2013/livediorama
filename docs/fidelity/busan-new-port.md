@@ -33,6 +33,38 @@ not from guesses or berth counts.
   source for the pier's position: removed rather than moved to a guessed place.
 
 
+## Full-scene review round 1 (2026-12-07, production before this PR)
+
+Captures of <https://diorama24.live/?wx=CLR&lang=en&scene=busan-new-port> at 1600 x 1000 (default
+overview day and night, `at=128.808,35.0795,1.05` north quay, `at=128.815,35.0685,1.05` south quay)
+and Esri World Imagery exports of the same areas went to a read-only Claude review. Overall **6/10**:
+land 6, quay cranes 6, yards 6, terrain 6, buildings 4, vessels 7, labels 7, night 5. Findings and
+what was done:
+
+- Overview yards were blank beige slabs and the quays looked craneless: the default overview opened at
+  0.083 px/m, below the 0.1 where merged yard blocks and quay cranes are drawn. `defaultZoomScale`
+  0.78 -> 1.0 (0.107 px/m on 1600 x 1000; the whole port and northern Gadeokdo still fit).
+- Open sea west and south-west of DGT where the imagery shows reclaimed ground: OSM maps it only as
+  two `landuse=construction` areas named 매립지 ([w1184916604](https://www.openstreetmap.org/way/1184916604),
+  [w1184916605](https://www.openstreetmap.org/way/1184916605)); the coastline still runs along the old
+  shore. An Esri crop (128.735-128.800, 35.045-35.100) with the rings overlaid read 80% and 88% filled
+  ground behind dikes, so `scripts/patch_busan_new_port_land.py` adds both as land (grey fill).
+- A green light stood 367 m inside the DGT yard (128.7678, 35.0776; an old shore light the reclamation
+  left inland): sea marks more than 150 m inside the land are dropped (only this one).
+- Back land too sparse (buildings 4/10): the compiler kept only footprints of 70 m or more, so 8 of the
+  Yongwon/Ungdong apartment blocks survived. The patch adds the OSM buildings of 25 m or more outside
+  the container terminals (389, 269 of them apartments), from Overpass; the terminals keep their
+  generated yards untouched (bay count unchanged).
+- Crane paint for the terminals that had none, from 0.3 m/px Esri crops read for sunlit girder colour:
+  HJNC pale steel blue with white houses (11 cranes in two crops, 128.8195-128.8290), DGT royal blue
+  with white houses (4 cranes, 128.7725-128.7770), BCT off-white with a few rust-red members (7 cranes,
+  128.7930-128.7995; hazy, medium confidence). PNIT's crop read pale pink with a blue house roof, which
+  can be its white-and-red paint mixed with the pink containers below; it keeps the photo-based livery.
+- Not changed, checked against imagery: the crane gaps on the south quay (128.8176-128.8210) are in
+  the imagery too (parked cranes in groups); the fairway dashes stop at the BCT shore (zoomed crop).
+- Left: cranes over the deckhouses of two berthed ships (berth solver), Jinudo green from the ESA
+  WorldCover tree/grass classes, no window light at overview zoom, the toast in night captures.
+
 ## Attempts audit (2026-12-07)
 
 - 전체 after: 4.5 (후속 작업 전 운영 재검수) ([PR #61](https://github.com/dokdo2013/livediorama/pull/61)). 기존 부분점수나 과거 점수를 새 전체 점수로 바꾸지 않았습니다.

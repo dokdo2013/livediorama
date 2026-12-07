@@ -88,7 +88,9 @@ export const BUSAN_NEW_PORT_SCENE: SceneManifest = {
   bbox: { minLat: 34.992, minLon: 128.765, maxLat: 35.098, maxLon: 128.882 },
   aisBbox: { minLat: 34.965, minLon: 128.75, maxLat: 35.105, maxLon: 128.89 },
   defaultCenter: { lon: 128.811, lat: 35.056 },
-  defaultZoomScale: 0.78,
+  // 1.0: the default overview lands at about 0.107 px/m on a 1600 x 1000 window, above the 0.1 where
+  // the merged yard blocks and the quay cranes are drawn (0.78 gave 0.083: empty slabs, no cranes).
+  defaultZoomScale: 1.0,
   view: { headingDeg: 346, tiltDeg: 45 },
   weatherStation: "RKPK",
   mapUrl: "/scenes/busan-new-port/data/map-osm.json",
