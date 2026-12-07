@@ -11,6 +11,9 @@ these Blender Python scripts from published real-world dimensions, exported to `
   are in `docs/fidelity/`.
 - `sydney_bridge.py` / `opera_house.py` / `erasmus_bridge.py`: harbour landmarks placed by
   `src/renderer/diorama/harbor-landmarks.ts` (docs/fidelity/sydney-harbour.md, docs/fidelity/rotterdam-port.md).
+- `koehlbrand_bridge.py` / `stonecutters_bridge.py` / `elbphilharmonie.py`: Köhlbrandbrücke pylon (Hamburg), Stonecutters Bridge
+  tower (Hong Kong), both split at the deck like the Busan pylon, and the Elbphilharmonie on its OSM footprint.
+  See `docs/fidelity/hamburg-port.md` and `docs/fidelity/hong-kong-port.md`.
 - `gru.py`: São Paulo/Guarulhos ATC tower (photo-derived, ~48 m estimate). See `docs/fidelity/sao-paulo-gru.md`.
 - `towers_a.py`: Dubai, Heathrow and Haneda ATC towers (photo- and satellite-derived). See `docs/fidelity/airport-towers-dxb-lhr-hnd.md`.
 - `ldm.py`: mesh helpers (boxes, cylinders, lofts, body shells with paint bands) and the exporter.

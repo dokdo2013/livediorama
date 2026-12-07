@@ -413,6 +413,21 @@ export interface BridgeSpanConfig {
   pylonModel?: string;
 }
 
+export interface LandmarkBuildingDef {
+  /** Baked model in public/models (tools/models). */
+  model: string;
+  /** OSM element of the footprint. */
+  osm: string;
+  /** Model origin (lon, lat). */
+  anchor: [number, number];
+  /** Unit vector of the model's +X axis in ground axes (x east, y south). */
+  axis: { east: number; south: number };
+  /** Footprint (lon, lat); mapped buildings whose centre is inside it are replaced. */
+  footprint: [number, number][];
+  /** Overall height of the mesh (m); also the height of its cast shadow. */
+  height: number;
+}
+
 export interface HarborZoneDef {
   key: string;
   lon: number;
@@ -465,6 +480,8 @@ export interface SceneManifest {
   terrainShade?: import("../renderer/diorama/terrain").TerrainShadeConfig;
   /** Ground tone of the open land (default: the palette's land colour). */
   groundCover?: import("../renderer/diorama/terrain").GroundCover;
+  /** Baked architectural landmarks that replace the mapped buildings inside their footprint. */
+  landmarkBuildings?: LandmarkBuildingDef[];
   /** Region pack id (vehicle mixes, liveries, road paint, rooftops). See src/regions. */
   region?: string;
   /** Vertical structure of a multi-level station or terminal. */

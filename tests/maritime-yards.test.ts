@@ -35,8 +35,8 @@ const EXPECTED_BAYS: Record<string, number> = {
   "rotterdam-port": 139,
   "panama-canal": 416,
   "port-of-los-angeles": 4373,
-  "hamburg-port": 2199,
-  "hong-kong-port": 1143,
+  "hamburg-port": 1920,
+  "hong-kong-port": 1085,
 };
 
 const mapOf = (id: string): OsmMapData =>

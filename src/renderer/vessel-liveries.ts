@@ -252,6 +252,12 @@ export const OPERATOR_LIVERIES: ReadonlyArray<{ match: RegExp; livery: Livery }>
     livery: { id: "carnival", hull: "#f4f5f7", house: "#f4f5f7", funnel: "#c8102e", disc: "#1e3a8a", classes: ["cruise", "ferry"] },
   },
   {
+    // Star Ferry (Hong Kong): dark green hull, white two-deck superstructure, near-black boot top.
+    // Fleet names from the zh.wikipedia 天星小輪 fleet list; photo reading in docs/fidelity/hong-kong-port.md.
+    match: /^(?:MORNING|NIGHT|TWINKLING|GOLDEN|WORLD|MERIDIAN|SOLAR|SHINING|DAY|SILVER|NORTHERN|CELESTIAL) STAR$/,
+    livery: { id: "star-ferry", hull: "#1f4a36", boot: "#111614", house: "#f2f2ee", funnel: "#f2f2ee", classes: ["ferry", "small"] },
+  },
+  {
     match: /^AIDA/,
     livery: { id: "aida", hull: "#f3f4f1", house: "#f5f5f3", funnel: "#f5f5f3", disc: "#2f6fc4", classes: ["cruise", "ferry"] },
   },
