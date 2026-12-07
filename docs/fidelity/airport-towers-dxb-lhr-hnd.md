@@ -99,6 +99,8 @@ compared with the before captures, the photos above and the z19 satellite crop.
 | before (main) | 5.5 / 2 (grey stub on the taxiway) | 6.0 / label only | 5.8 / small ring on the road median |
 | final1 (`8e171a0` + colours) | 6.5 / 6.5 | 6.6 / 7 | 6.4 / 6.5 |
 | final2 (`f1032af`) | 6.3 / 6.5 | 6.5 / 7 | 6.3 / 7 |
+| final3 (`65e72a0`, label fallback) | 6.2 / 6.5 | 6.6 / 7 | 6.4 / 7 |
+| final4 (`167cd17`, runway fallback on lettered runways) | 6.5 / 4.5 (before 5) | 7 / 6 (before 6) | 7 / 6 (before 5.5) |
 
 Fixes from final1: runway labels moved from 600 m to 1,100 m in (they sat on the touchdown-zone
 bars); live ADS-B ground targets are kept off tower footprints (HND 87AAEA stood on the podium);
@@ -106,7 +108,11 @@ DXB connector block turned onto the 120° concourse axis; LHR podium made a roun
 Fixes from final2: a crowded terminal, tower or runway label now tries one line up or down (runway
 labels: other points on the same centre line) before it is dropped. final2 found LHR Terminal 5,
 HND Runway A / Runway C / Terminal 2 and the DXB tower label missing in the wide views because the
-old resolver dropped any label whose first spot was taken.
+old resolver dropped any label whose first spot was taken. final3 still lost DXB 12R/30L and HND
+Runway A / C (labels named "Runway A (16R / 34L)" or "12R / 30L" never matched a runway ref); from
+`167cd17` any runway label lying on a mapped centre line slides along it, outside the touchdown zones.
+final4 (ego captures at 3600 x 2056) found every runway and terminal label on its object, all four HND
+runways labelled. Its tower scores are lower than final2 because it judged unzoomed full frames.
 
 Checked and fine in final2 for all three: no floating, no penetration, correct draw order against
 terminals, bridges and aircraft, night cab glow on the cab.
