@@ -326,6 +326,11 @@ export class LiveDioramaApp {
     this.scene = getSceneManifest(detectInitialScene());
     const initTz = getSceneTimezone(this.scene);
     this.timeEngine.setTimezone(initTz.offsetMin, initTz.label);
+    // Every log line is stamped with the scene clock the panel shows, never the host wall clock.
+    this.feed.setClockSource(() => ({
+      text: this.timeEngine.getLocalTimeString(false),
+      epochMs: this.timeEngine.getDisplayEpochMs(),
+    }));
     this.feed.setClock(this.timeEngine.getLocalTimeString(false));
     this.timeEngine.themeMode = detectInitialThemeMode();
     this.projection = new LocalProjection(this.scene.bbox);

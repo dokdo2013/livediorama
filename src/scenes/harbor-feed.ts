@@ -34,7 +34,8 @@ export class HarborEventFeed {
     this.events.unshift({
       id: `sys-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`,
       vesselId: null,
-      time: formatClockShort(displayTimeStr ?? this.lastClock),
+      // The scene clock, not the host clock: in replay the panel shows a recorded moment.
+      time: formatClockShort(displayTimeStr ?? this.now().text),
       key,
       vars,
       kind: "system",
@@ -42,8 +43,25 @@ export class HarborEventFeed {
     if (this.events.length > this.maxEvents) this.events.pop();
   }
 
-  /** The clock text of the last frame, so a system line can share the panel's time zone. */
+  /** The clock text of the last frame, used when no clock source is wired in. */
   private lastClock = "";
+
+  /**
+   * The scene clock itself, so every line is stamped with what the panel shows.
+   *
+   * A system line is written from "now", and "now" has to be the scene clock: in replay the panel
+   * shows a recorded moment, and stamping the host wall clock with the scene offset put lines 4 h 41
+   * min away from the clock (2026-12-07 Grand Central review: clock 05:10 EST, log 00:29).
+   */
+  private clockSource: (() => { text: string; epochMs: number }) | null = null;
+
+  setClockSource(source: () => { text: string; epochMs: number }): void {
+    this.clockSource = source;
+  }
+
+  private now(): { text: string; epochMs: number } {
+    return this.clockSource ? this.clockSource() : { text: this.lastClock, epochMs: Date.now() };
+  }
 
   setClock(displayTimeStr: string): void {
     this.lastClock = displayTimeStr;
