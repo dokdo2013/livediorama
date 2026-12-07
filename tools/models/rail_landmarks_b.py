@@ -333,7 +333,7 @@ def tokyo():
         ("brick", "#b22222", "solid"),   # OSM building:colour #B22222, Fukaya brick facing
         ("stone", "#f2ede2", "solid"),   # Inada granite bands and window dressings
         ("roof", "#3d4147", "solid"),    # OSM roof:colour black, roof:material slate
-        ("dome", "#6d6157", "solid"),    # 2012 copper dome roofs, still brown (photo impression)
+        ("dome", "#4a4f56", "solid"),    # OSM roof:colour black, roof:material slate: dark slate grey
         ("glass", "#2a3540", "glass"),
     ])
     A.walls(m, "stone", A.offset(body, -0.2), 0.0, 1.4)

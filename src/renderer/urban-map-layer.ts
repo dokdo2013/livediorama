@@ -182,6 +182,8 @@ interface ExtrudedUrbanBuilding {
   hallRoof?: HallRoofSpec;
   /** Bus boarding deck drawn with its bays (Busta Shinjuku 4F). */
   busDeck?: boolean;
+  /** A low building standing under a rail viaduct: the viaduct hides it, it is not extruded over the deck. */
+  underViaduct?: boolean;
   /** Shell kept for identity but not extruded: its parts give the massing (no double walls). */
   shellOfParts?: boolean;
 }
@@ -452,6 +454,21 @@ export class UrbanMapLayer {
         return { pts: b.pts, z: b.height, minX: Math.min(...xs), maxX: Math.max(...xs), minY: Math.min(...ys), maxY: Math.max(...ys) };
       });
     this.elevation = new ElevationIndex(segs, decks);
+    // Low buildings under a viaduct (Tokyo's First Avenue arcade under the Shinkansen) would be
+    // painted over the lifted deck by the block pass: mark them so they are not extruded.
+    if (segs.length > 0) {
+      for (const b of this.buildings) {
+        if (b.height >= 12 || b.part || b.mesh || b.hiddenBy) continue;
+        let under = 0;
+        for (const sg of segs) {
+          const mx = (sg.a[0] + sg.b[0]) / 2;
+          const my = (sg.a[1] + sg.b[1]) / 2;
+          if (Math.abs(mx - b.cx) > Math.sqrt(b.area) + 20 || Math.abs(my - b.cy) > Math.sqrt(b.area) + 20) continue;
+          if (pointInPolygon(mx, my, b.pts) && ++under >= 3) break;
+        }
+        if (under >= 3) b.underViaduct = true;
+      }
+    }
   }
 
   private readonly elevation: ElevationIndex;
@@ -1398,6 +1415,7 @@ export class UrbanMapLayer {
       const uy = up.uy * h;
       const pts = b.pts;
       if (pts.length < 3) return;
+      if (b.underViaduct) return;
       if (b.hallRoof) {
         if (mode !== "shadows") drawHallRoof(ctx, pts, b.hallRoof, h, up, night);
         return;
