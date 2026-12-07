@@ -1606,18 +1606,24 @@ export class HarborMapLayer {
     // turned the yard into an even beige carpet in review; a bright core and a quick falloff leave
     // dark gaps between lamps so each mast reads as its own pool (Busan North Port night review).
     if (palette.night > 0.3 && this.yardMasts.length > 0) {
-      const r = 82;
-      // One pool per mast (seeds inside an existing pool add none, see yardMasts), so overlapping
-      // pools are not what made the quay look like a string of blobs: brightness was.
-      const core = `rgba(255, 214, 150, ${0.32 * palette.night})`;
-      const shoulder = `rgba(255, 214, 150, ${0.13 * palette.night})`;
+      // One pool per mast, but at 82 m radius and 0.32 core alpha a row of masts still merged into a
+      // continuous glowing band along the quay, which read as fog rather than lamplight (2026-12-07
+      // Singapore Strait review, after the lamp sprite was already tightened). The wash is cut so each
+      // mast keeps a lit centre and the gaps between masts stay dark, the way a real terminal looks.
+      // 68 px measured 5.8 in review, but 48 px gave the same scene 5.5 with the bands still joined at
+      // Keppel: past this point shrinking the reach costs brightness without separating the masts
+      // (they sit closer on screen than twice the reach at overview zoom). Kept at 68 and left the
+      // remaining merge as a recorded gap rather than traded for a dimmer apron.
+      const r = 68;
+      const core = `rgba(255, 214, 150, ${0.2 * palette.night})`;
+      const shoulder = `rgba(255, 214, 150, ${0.07 * palette.night})`;
       for (const m of this.yardMasts) {
         const c = camera.worldToScreen(m[0], m[1]);
         const reach = r * camera.zoom + 20;
         if (c.sx < -reach || c.sx > camera.viewportW + reach || c.sy < -reach || c.sy > camera.viewportH + reach) continue;
         const g = ctx.createRadialGradient(m[0], m[1], 4, m[0], m[1], r);
         g.addColorStop(0, core);
-        g.addColorStop(0.5, shoulder);
+        g.addColorStop(0.35, shoulder);
         g.addColorStop(1, "rgba(255, 214, 150, 0)");
         ctx.fillStyle = g;
         ctx.beginPath();

@@ -1,6 +1,6 @@
 import { shipCategoryKey } from "../i18n";
 import { quantisePpm, sharedModelSprites, spriteCastFor, type SpriteResult } from "./models/sprites";
-import { drawLampAt, lampLevel } from "./diorama/lights";
+import { drawLampAtFar, lampLevel } from "./diorama/lights";
 import { MIN_SHIP_PX } from "./berth-solver";
 import { SCENE_LIGHTS } from "../design-system/scene-tokens";
 import type { DioramaCamera } from "../core/camera";
@@ -500,11 +500,11 @@ export class VesselRenderer {
           const at = { x: v.x, y: v.y, fx: Math.sin(hr), fy: -Math.cos(hr), length, width: beam, scale: k };
           const deck = Math.max(3, length * 0.07);
           const r = Math.max(0.5, length * 0.012);
-          drawLampAt(ctx, camera, at, -length * 0.22, -beam * 0.5, deck, r, SCENE_LIGHTS.navPort, lamp);
-          drawLampAt(ctx, camera, at, -length * 0.22, beam * 0.5, deck, r, SCENE_LIGHTS.navStarboard, lamp);
-          drawLampAt(ctx, camera, at, -length * 0.18, 0, deck * 2.4, r * 1.2, SCENE_LIGHTS.navWhite, lamp);
-          drawLampAt(ctx, camera, at, -length * 0.5, 0, deck * 0.8, r * 0.9, SCENE_LIGHTS.navWhite, lamp * 0.8);
-          if (length >= 50) drawLampAt(ctx, camera, at, length * 0.42, 0, deck * 1.6, r, SCENE_LIGHTS.navWhite, lamp * 0.9);
+          drawLampAtFar(ctx, camera, at, -length * 0.22, -beam * 0.5, deck, r, SCENE_LIGHTS.navPort, lamp);
+          drawLampAtFar(ctx, camera, at, -length * 0.22, beam * 0.5, deck, r, SCENE_LIGHTS.navStarboard, lamp);
+          drawLampAtFar(ctx, camera, at, -length * 0.18, 0, deck * 2.4, r * 1.2, SCENE_LIGHTS.navWhite, lamp);
+          drawLampAtFar(ctx, camera, at, -length * 0.5, 0, deck * 0.8, r * 0.9, SCENE_LIGHTS.navWhite, lamp * 0.8);
+          if (length >= 50) drawLampAtFar(ctx, camera, at, length * 0.42, 0, deck * 1.6, r, SCENE_LIGHTS.navWhite, lamp * 0.9);
         }
       } else {
       // Lay the hull on the tilted, rotated ground plane.
