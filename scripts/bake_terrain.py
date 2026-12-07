@@ -172,13 +172,24 @@ def smoothstep(e0: float, e1: float, x: np.ndarray) -> np.ndarray:
     return t * t * (3 - 2 * t)
 
 
-def bake(scene_id: str, dem_dir: str, cover_dir: str, out_dir: str) -> dict:
+def bake(scene_id: str, dem_dir: str, cover_dir: str, out_dir: str, margin_m: float = 0.0) -> dict:
     map_path = os.path.join(ROOT, "public", "scenes", scene_id, "data", "map-osm.json")
     with open(map_path, encoding="utf-8") as f:
         bbox = json.load(f)["bbox"]
     min_lat, max_lat, min_lon, max_lon = bbox["minLat"], bbox["maxLat"], bbox["minLon"], bbox["maxLon"]
     d_lat, d_lon = (max_lat - min_lat) * MARGIN_FRAC, (max_lon - min_lon) * MARGIN_FRAC
     min_lat, max_lat, min_lon, max_lon = min_lat - d_lat, max_lat + d_lat, min_lon - d_lon, max_lon + d_lon
+    if margin_m > 0:
+        # A scene that pushes its fetch-box edge off-screen (`landReachM`) draws land well past the
+        # bbox, and the relief has to reach at least as far. This bakes that extra band from the
+        # source tiles at the same resolution; stretching the smaller overlay instead moved every
+        # hill off its ridge (Hong Kong, 2026-12-07).
+        lat0 = (min_lat + max_lat) / 2
+        mLat = EARTH_R * math.pi / 180
+        mLon = mLat * math.cos(math.radians(lat0))
+        dLat, dLon = margin_m / mLat, margin_m / mLon
+        min_lat, max_lat = min_lat - dLat, max_lat + dLat
+        min_lon, max_lon = min_lon - dLon, max_lon + dLon
     lat0 = (min_lat + max_lat) / 2
     m_per_deg_lat = EARTH_R * math.pi / 180
     m_per_deg_lon = m_per_deg_lat * math.cos(math.radians(lat0))
@@ -291,10 +302,11 @@ def main() -> None:
     ap.add_argument("scenes", nargs="+")
     ap.add_argument("--dem-dir", required=True)
     ap.add_argument("--cover-dir", required=True)
+    ap.add_argument("--margin-m", type=float, default=0.0, help="extra band beyond the 20%% bbox margin")
     args = ap.parse_args()
     for sid in args.scenes:
         out_dir = os.path.join(ROOT, "public", "scenes", sid, "data")
-        print(json.dumps(bake(sid, args.dem_dir, args.cover_dir, out_dir)))
+        print(json.dumps(bake(sid, args.dem_dir, args.cover_dir, out_dir, args.margin_m)))
 
 
 if __name__ == "__main__":
