@@ -324,6 +324,7 @@ export const en = {
   provTimetable: "Timetable (official)",
   provRecorded: "Recorded (not live)",
   provSimulated: "Simulated (no live feed)",
+  provSimTuned: "Simulated (live-measured flow)",
   provLiveAisDetail: "Vessels: Open Waters AIS live positions",
   provLiveFerryDetail: "Ferries: Transport for NSW GTFS-RT live positions",
   provRecordedAisDetail: "Vessels: recorded AIS snapshot from {time}, live AIS is empty or unreachable",

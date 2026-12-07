@@ -326,6 +326,7 @@ export const ko: Record<MessageKey, string> = {
   provTimetable: "공식 시간표",
   provRecorded: "녹화 (실시간 아님)",
   provSimulated: "시뮬레이션 (실시간 피드 없음)",
+  provSimTuned: "시뮬레이션 (실측 흐름 반영)",
   provLiveAisDetail: "선박: Open Waters AIS 실시간 위치",
   provLiveFerryDetail: "페리: NSW 교통국 GTFS-RT 실시간 위치",
   provRecordedAisDetail: "선박: {time} 녹화 AIS 스냅샷 (실시간 AIS가 비었거나 연결 안 됨)",
