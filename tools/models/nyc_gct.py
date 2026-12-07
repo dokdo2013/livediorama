@@ -785,7 +785,10 @@ def build_one_vanderbilt():
         ('glass', '#7f8e9b', 'glass'),     # curtain wall (photo lit #8A9BAB-#BAC4C9, shade #5F5A60)
         ('terracotta', '#e2ddd3', 'solid'),  # glazed terracotta spandrels (photo ~#E2DED6)
         ('fin', '#e6eaed', 'solid'),       # crown screens, fins and lobby soffit (photo ~#E8ECEF)
-        ('crown', '#9fb0bd', 'glass'),     # sloped glass crown tops (photo crown glass #7B8697, lit)
+        # Sloped crown glass: in reality the crown's screens are lit and read pale against the dark
+        # sky, and a plain 'glass' slot went nearly black at night, so the crown drew as a jagged
+        # staircase of dark wedges between the pale fin screens (2026-12-07 review).
+        ('crown', '#aebbc7', 'light'),     # sloped glass crown tops (photo crown glass #7B8697, lit)
         ('spire', '#d0d8e0', 'solid'),
     ])
 
