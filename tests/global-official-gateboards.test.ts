@@ -208,25 +208,38 @@ describe("Global Official Airport AODB / FIDS Gateboards (HND, LHR, FRA, DXB)", 
     expect(board.taxiing?.map((t: { ident: string; gate: string }) => `${t.ident}@${t.gate}`)).toEqual(["AUA200@A11"]);
   });
 
-  it("parses Dubai (OMDB) AODB parking positions, gates, EOBT, and merges cleanly with FlightAware", () => {
+  it("parses Dubai (OMDB) A-CDM GST parking positions, gates, off-block/on-block/landing times, and merges with FlightAware", () => {
+    // NOW_UTC = 07:15 UTC == 11:15 GST (Dubai JSON puts GST local time with trailing "Z")
     const flights = [
       {
         flightNumber: "EK 001", airlineCode_iata: "EK", airlineCode_icao: "UAE",
         arrivalDepartureFlag: "D", aircraftTerminal: "3", gateNumber: "A15", aircraftParkingPosition: "A15",
         destination_iata: "LHR", flightRemarksCode: "BOA", flightStatus: "Boarding",
-        scheduledoffblockTime: "2026-12-07T07:45:00Z", estimatedOffBlockTime: "2026-12-07T07:50:00Z",
+        scheduledoffblockTime: "2026-12-07T11:45:00Z", estimatedOffBlockTime: "2026-12-07T11:50:00Z",
       },
       {
         flightNumber: "FZ 997", airlineCode_iata: "FZ", airlineCode_icao: "FDB",
         arrivalDepartureFlag: "D", aircraftTerminal: "2", gateNumber: "", aircraftParkingPosition: "C34  ",
         destination_iata: "SVX", flightRemarksCode: "EST", flightStatus: "Estimated",
-        scheduledoffblockTime: "2026-12-07T08:10:00Z", estimatedOffBlockTime: "2026-12-07T08:10:00Z",
+        scheduledoffblockTime: "2026-12-07T12:10:00Z", estimatedOffBlockTime: "2026-12-07T12:10:00Z",
       },
       {
         flightNumber: "EK 322", airlineCode_iata: "EK", airlineCode_icao: "UAE",
         arrivalDepartureFlag: "D", aircraftTerminal: "3", gateNumber: "B12", aircraftParkingPosition: "B12",
         destination_iata: "ICN", flightRemarksCode: "DEP", flightStatus: "Departed",
-        scheduledoffblockTime: "2026-12-07T07:08:00Z", estimatedOffBlockTime: "2026-12-07T07:10:00Z",
+        scheduledoffblockTime: "2026-12-07T11:08:00Z", actualOffBlockTime: "2026-12-07T11:10:00Z",
+      },
+      {
+        flightNumber: "BS 343", airlineCode_iata: "BS", airlineCode_icao: "UBG",
+        arrivalDepartureFlag: "A", aircraftTerminal: "1", gateNumber: "", aircraftParkingPosition: "C55L ",
+        origin_iata: "DAC", flightRemarksCode: "ARR", flightStatus: "Arrived",
+        actualLandingTime: "2026-12-07T10:55:00Z", actualOnBlockTime: "2026-12-07T11:03:00Z",
+      },
+      {
+        flightNumber: "EK 501", airlineCode_iata: "EK", airlineCode_icao: "UAE",
+        arrivalDepartureFlag: "A", aircraftTerminal: "3", gateNumber: "", aircraftParkingPosition: "B14 ",
+        origin_iata: "BOM", flightRemarksCode: "EST", flightStatus: "Landed",
+        actualLandingTime: "2026-12-07T11:12:00Z", actualOnBlockTime: null,
       },
     ];
     const board = parseDubaiGateboard(flights, NOW_UTC);
@@ -235,15 +248,19 @@ describe("Global Official Airport AODB / FIDS Gateboards (HND, LHR, FRA, DXB)", 
     expect(board.parked.map((p: { ident: string; gate: string }) => `${p.ident}@${p.gate}`)).toEqual([
       "UAE1@A15",
       "FDB997@C34",
+      "UBG343@C55L",
     ]);
-    expect(board.taxiing?.map((t: { ident: string; gate: string }) => `${t.ident}@${t.gate}`)).toEqual(["UAE322@B12"]);
+    expect(board.taxiing?.map((t: { ident: string; direction: string; gate: string }) => `${t.ident}:${t.direction}@${t.gate}`)).toEqual([
+      "UAE322:outbound@B12",
+      "UAE501:inbound@B14",
+    ]);
 
     const merged = mergeGateboards(
       { airport: "OMDB", source: "flightaware", boardAgeSec: 60, parked: [{ ident: "UAE1", iata: "EK1", operator: "EK", registration: "A6-EUX", aircraftType: "A388", terminal: "3", gate: "A15", since: "2026-12-07T06:00:00Z", until: "2026-12-07T08:00:00Z", status: "Boarding" }], matches: 1 },
       board,
     );
     expect(merged.source).toBe("flightaware+dubai");
-    expect(merged.parked).toHaveLength(2);
+    expect(merged.parked).toHaveLength(3);
     expect(merged.parked[0]).toMatchObject({ ident: "UAE1", aircraftType: "A388", registration: "A6-EUX", source: "flightaware+dubai" });
   });
 
