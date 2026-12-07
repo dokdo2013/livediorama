@@ -67,3 +67,13 @@ models `tools/models/panama_canal.py`.
 - 전체 after: 5.0 ([PR #71 검수 요약](https://github.com/dokdo2013/livediorama/pull/71)). 기존 부분점수나 과거 점수를 새 전체 점수로 바꾸지 않았습니다.
 - 시도/막힘: OSM 육지/수면 [PR #22](https://github.com/dokdo2013/livediorama/pull/22), 선박 배치 [PR #36](https://github.com/dokdo2013/livediorama/pull/36), OSM 갑문/Blender 게이트·mula·SRTM 숲 [PR #64](https://github.com/dokdo2013/livediorama/pull/64), 레인 고정/벽 회피·야간 벽 [PR #71](https://github.com/dokdo2013/livediorama/pull/71). 막힘: 기존 원장에 관제동·탱크·철교 누락, #71 후 전체 결함 재검수 없음.
 - 결함/판정: 접근벽 관통 의심은 #71에서 수정, 수정 후 결함 없음 검수는 없음. 7 미달.
+
+## 지형 음영 과장 (2026-12-07, #149)
+
+검수는 파나마의 최대 결함을 지형으로 지목했다: "lumpy, over-exaggerated terrain … like crumpled clay … the real hills are about 200 m but here they look like mountain walls next to a 100 px lake".
+
+- 원인: `scripts/build_panama_canal.py`가 SRTM 경사를 `arctan(gradient * 1.6)`처럼 1.6배 과장하고, 128 평탄값 기준으로 `(shade - flat) * 260`으로 증폭했다. 실측 고도 범위는 0~203 m인데 장면이 6.6 x 7.3 km라 산벽처럼 보였다.
+- 수정 3단계: ① 경사 1.0·대비 190 → 5.75(서쪽·중앙 개선, 동쪽 숲 여전히 산) ② 고도 90 m 초과 감쇠 0.55 → 6.0(산은 사라지고 절반이 평탄) ③ 감쇠 구간 75~135 m·0.52 → 6.0(균형).
+- 운영 확인: `terrain-shade.png` 200, 71,557 B.
+- **검수자 분산:** 같은 방향의 세 빌드를 5.75 / 6.0 / 6.0으로 봤다. 3회에서 멈췄다. 더 조정하면 "덜 눌러라"와 "더 눌러라"가 반복된다.
+- **남은 격차:** land-cover 폴리곤 경계가 하드해 지형이 눌린 뒤 색 블록으로 보인다(별도 작업), "SY PANTAGRUEL  YAWL"처럼 선종이 이름에 붙는 라벨, 패널 밖으로 나간 접기 화살표, 헤더 "PAPTY"(UN/LOCODE PA PTY 공백 누락).
