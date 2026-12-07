@@ -969,9 +969,16 @@ export class LiveDioramaApp {
         const live = list.filter((c) => c.source === "gtfs_rt").length;
         const busLive = list.filter((c) => c.source === "bus_live").length;
         const busTimetable = list.filter((c) => c.source === "bus_timetable").length;
-        const sim = list.length - live - busLive - busTimetable;
+        const timetabled = list.filter((c) => c.source === "rail_timetable");
+        const sim = list.length - live - busLive - busTimetable - timetabled.length;
         if (live > 0) {
           row("live", t("provLiveRailDetail", { n: live, provider: this.corridorStore.liveProvider }));
+        }
+        if (timetabled.length > 0) {
+          row(
+            "timetable",
+            t("provTimetableRailDetail", { n: timetabled.length, provider: timetabled[0].provider ?? "" })
+          );
         }
         if (busLive > 0) {
           row("live", t("provLiveBusDetail", { n: busLive, provider: this.corridorStore.liveProvider }));
@@ -1672,7 +1679,9 @@ export class LiveDioramaApp {
               value:
                 v.source === "gtfs_rt"
                   ? t("provLiveRailValue", { provider: this.corridorStore.liveProvider })
-                  : t("provSimRailValue"),
+                  : v.source === "rail_timetable"
+                    ? t("provTimetableRailValue", { provider: v.provider ?? "" })
+                    : t("provSimRailValue"),
               icon: "id",
             },
           ],

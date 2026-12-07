@@ -41,6 +41,7 @@ export type CatalogSceneId = LiveSceneId | BlueprintSceneId;
 export type ReplaySpeed = 60 | 180 | 360;
 /**
  * Where an entity's data comes from. "replay" is a recorded (real, not live) AIS observation;
+ * "berth_schedule" / "rail_timetable" come from an official published schedule (no live position);
  * "schedule" / "simulated" are drawn by the diorama itself with no live position behind them.
  * See docs/data-provenance.md.
  */
@@ -48,6 +49,7 @@ export type ReplaySpeed = 60 | 180 | 360;
 export type DataSourceOrigin =
   | "ais"
   | "berth_schedule"
+  | "rail_timetable"
   | "replay"
   | "gtfs_rt"
   | "adsb"
@@ -68,6 +70,7 @@ export function provenanceOf(source: DataSourceOrigin | undefined): Provenance {
       return "live";
     case "berth_schedule":
     case "bus_timetable":
+    case "rail_timetable":
       return "timetable";
     case "replay":
       return "recorded";

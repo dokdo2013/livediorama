@@ -8,8 +8,19 @@ export interface LiveRailRecord {
   platform: string;
   etaSec: number;
   delayMin: number;
-  /** gtfs_rt = official GTFS-RT/open feeds; rtt = Realtime Trains (Network Rail); tfl = TfL Unified API */
-  source: "gtfs_rt" | "rtt" | "tfl";
+  /**
+   * gtfs_rt = official GTFS-RT/open feeds; rtt = Realtime Trains (Network Rail); tfl = TfL Unified API;
+   * official_timetable = an official published timetable with no live position (KORAIL via TAGO).
+   */
+  source: "gtfs_rt" | "rtt" | "tfl" | "official_timetable";
+  /** Who published this record (shown on the entity card); defaults to the payload provider. */
+  provider?: string;
+  /**
+   * Only place this train on a corridor whose seed lineCode equals its lineCode (no substring or
+   * operator-family match). Used where sibling lines share a prefix but not a track, e.g. KTX
+   * (Gyeongbu) vs KTX-Eum (Gangneung line).
+   */
+  strictLine?: boolean;
 }
 
 export interface LiveRailPayload {
@@ -39,14 +50,28 @@ export const LIVE_RAIL_SCENES = new Set([
 export const LIVE_RAIL_COVERAGE: Readonly<Record<string, readonly string[] | "all">> = {
   // SBB stationboard lists every departure at Zürich HB (IC/IR/EC/ICE/TGV, S-Bahn, SZU).
   "zurich-hb": "all",
-  // Realtime Trains (St Pancras International: Eurostar, Southeastern HS1, EMR, Thameslink) and
-  // TfL arrivals (Victoria, Piccadilly). LNER runs from King's Cross, which the feed does not query.
-  "london-st-pancras": ["Eurostar", "HS1", "EMR", "Thameslink", "Victoria", "Piccadilly"],
-  // MTA GTFS-RT: Metro-North (both GCT levels) and subway 4/5/6/7. LIRR is not in the feed.
-  "new-york-gct": ["MNR Upper", "MNR Lower", "Lexington 456", "Line 7"],
-  // Seoul real-time subway arrivals: Line 1/4, AREX, GTX-A. KORAIL (KTX/ITX/Mugunghwa) has no feed.
-  "seoul-station": ["Line 1", "Line 4", "AREX Express", "GTX-A"],
-  // ODPT Tokyo Metro (Marunouchi). JR East / JR Central have no open real-time feed here.
+  // Realtime Trains (St Pancras International: Eurostar, Southeastern HS1, EMR, Thameslink; King's
+  // Cross: LNER) and TfL arrivals (Victoria, Piccadilly).
+  "london-st-pancras": ["Eurostar", "LNER", "HS1", "EMR", "Thameslink", "Victoria", "Piccadilly"],
+  // MTA GTFS-RT: Metro-North (both GCT levels), subway 4/5/6/7 and LIRR (Grand Central Madison).
+  "new-york-gct": ["MNR Upper", "MNR Lower", "LIRR Madison", "Lexington 456", "Line 7"],
+  // Seoul real-time subway arrivals (Line 1/4, AREX, GTX-A) and the official KORAIL timetable
+  // (TAGO train info: KTX, KTX-Cheongryong, KTX-Sancheon, KTX-Eum, ITX-Saemaeul, ITX-Maeum, Mugunghwa).
+  "seoul-station": [
+    "Line 1",
+    "Line 4",
+    "AREX Express",
+    "GTX-A",
+    "KTX",
+    "KTX-Cheongryong",
+    "KTX-Sancheon",
+    "KTX-Eum",
+    "ITX-Saemaeul",
+    "ITX-Maeum",
+    "Mugunghwa",
+  ],
+  // ODPT Tokyo Metro (Marunouchi). JR East real-time data exists only under the ODPT Challenge 2026
+  // limited licence (and excludes the Shinkansen); JR Central publishes no open feed. JR stays simulated.
   "tokyo-station": ["Marunouchi Line"],
 };
 

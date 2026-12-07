@@ -40,7 +40,10 @@ export interface CorridorVehicleSeed {
   unloadMs?: number;
   // Motion fields
   speedMps: number;
+  /** simulated | gtfs_rt (live feed) | rail_timetable (official timetable, no live position) */
   source: string;
+  /** Publisher of a live or timetable record (entity card "Source" row). */
+  provider?: string;
   stopRatio: number;
   phaseOffset: number;
   track: [number, number][];
@@ -226,7 +229,8 @@ export class CorridorEntityStore {
         platform: live.platform || ct.base.platform,
         nextStation: live.destination || ct.base.nextStation,
         nextStationKo: live.destination || ct.base.nextStationKo,
-        source: "gtfs_rt",
+        source: live.source === "official_timetable" ? "rail_timetable" : "gtfs_rt",
+        provider: live.provider || provider,
         phaseOffset: nextPhase,
       };
       ct.liveAt = nowMs;
@@ -254,6 +258,7 @@ export class CorridorEntityStore {
       const idx = this.compiled.findIndex((ct, i) => {
         if (usedTracks.has(i) || !this.isCovered(ct.base)) return false;
         const seedLc = (ct.base.lineCode || "").toLowerCase();
+        if (live.strictLine) return seedLc === lc;
         return seedLc === lc || seedLc.includes(lc) || lc.includes(seedLc);
       });
       if (idx >= 0) {
@@ -269,7 +274,7 @@ export class CorridorEntityStore {
       return head.length >= 3 && head !== "line" ? head : "";
     };
     for (let ti = 0; ti < trains.length; ti++) {
-      if (assignedTrains.has(ti)) continue;
+      if (assignedTrains.has(ti) || trains[ti].strictLine) continue;
       const fam = family(trains[ti].lineCode || "");
       if (!fam) continue;
       const idx = this.compiled.findIndex(
