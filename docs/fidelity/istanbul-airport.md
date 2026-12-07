@@ -2,7 +2,7 @@
 
 ## Status
 
-- Before: 0/10, no actual render, URL fell back to Busan North Port. After: **pending image review**, not a completed fidelity score.
+- Before: 0/10, no actual render, URL fell back to Busan North Port. After: **5.5/10** (PR #34 preview review of head 897b1bd: day wide 5.5, pier D close-up 7, night wide 5, tower alone 4.5; TinySFO = 10). Not done.
 - Real `SceneManifest` (`tr-istanbul` region pack), `LiveSceneId`, catalog live entry and OSM bundle now resolve `?scene=istanbul-airport`.
 - Shared AirportMapLayer, static ground/building caches, common stand planner and the `AIRPORT_TOWERS` model table. No new animation loop and no per-frame geometry.
 - Shared `/api/flights?scene=istanbul-airport` allowlist + ADS-B relay scene tuple, LTFM weather, optional AeroAPI airport enrichment. Empty sample-flights asset: no invented movement is labelled live. Actual live reception awaits preview/production validation.
@@ -45,3 +45,4 @@
 - Cargo (Turkish Cargo) and Turkish Technic hangar areas use the common building style; no SmartIST/cargo branding.
 - Terrain: no DEM; Black Sea coast and former quarry lakes come from OSM coastline/water only.
 - No preview image score, no day/night visual regression, no browser GPU shader confirmation or live ADS-B response confirmation in this commit-only subtask. Parent must validate preview and deployment before claiming it is live in production.
+- PR #34 preview review (897b1bd) open defects: tower lacks the real asymmetric twisted tulip surface and round drum podium (podium is the OSM building outline), stem still slender (~7.5:1 vs ~4.5:1); wide-zoom label declutter hides 16L/34R, 17R/35L and piers A/D/F; a live callsign label can sit on the 16R/34L runway label; suspected airframe/structure overlaps at the pier D root and pier F tip; night terminal reads dark.
