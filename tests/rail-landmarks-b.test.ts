@@ -1,7 +1,7 @@
 import fs from "node:fs";
 import { describe, expect, it } from "vitest";
 import { parseLdm } from "../src/renderer/models/ldm";
-import { matchUrbanLandmark, URBAN_LANDMARKS } from "../src/renderer/diorama/urban-landmarks";
+import { landmarkMeshesFor, ZURICH_HB_MESH, LANDESMUSEUM_MESH, TOKYO_MARUNOUCHI_MESH } from "../src/renderer/diorama/urban-landmarks";
 import { ElevationIndex } from "../src/renderer/diorama/rail-structures";
 import type { UrbanMapData } from "../src/renderer/urban-map-layer";
 import type { OsmPolygon } from "../src/types/diorama";
@@ -12,10 +12,12 @@ const bundle = (scene: string): UrbanMapData =>
 const open = (pts: [number, number][]): [number, number][] =>
   pts.length > 2 && pts[0][0] === pts[pts.length - 1][0] && pts[0][1] === pts[pts.length - 1][1] ? pts.slice(0, -1) : pts;
 
+const RAIL_MESHES = [ZURICH_HB_MESH, LANDESMUSEUM_MESH, TOKYO_MARUNOUCHI_MESH];
+
 describe("rail landmark meshes (Zurich HB, Landesmuseum, Tokyo Marunouchi)", () => {
-  for (const lm of URBAN_LANDMARKS) {
-    it(`${lm.model}: placed on the vertex mean of OSM relation ${lm.relation}`, () => {
-      const shell = bundle(lm.scene).layers.buildings!.find((b) => b.relation === lm.relation && !b.part)!;
+  for (const lm of RAIL_MESHES) {
+    it(`${lm.model}: placed on the vertex mean of its OSM outline`, () => {
+      const shell = bundle(lm.scene).layers.buildings!.find((b) => lm.matches(b))!;
       expect(shell).toBeTruthy();
       const ring = open(shell.pts);
       const lon = ring.reduce((a, p) => a + p[0], 0) / ring.length;
@@ -39,16 +41,12 @@ describe("rail landmark meshes (Zurich HB, Landesmuseum, Tokyo Marunouchi)", () 
     });
   }
 
-  it("replaces the station shell and hides its named parts in its own scene only", () => {
+  it("replaces the station shell in its own scene only", () => {
     const zurich = bundle("zurich-hb").layers.buildings!;
     const shell = zurich.find((b) => b.relation === "5708936")!;
-    expect(matchUrbanLandmark("zurich-hb", shell)?.shell).toBe(true);
-    for (const name of ["Südtrakt", "Wannerhalle", "Nordtrakt"]) {
-      const part = zurich.find((b) => b.name === name)!;
-      expect(matchUrbanLandmark("zurich-hb", part)?.shell).toBe(false);
-    }
-    expect(matchUrbanLandmark("tokyo-station", shell)).toBeNull();
-    expect(matchUrbanLandmark("zurich-hb", { name: "Sihlpost" })).toBeNull();
+    expect(landmarkMeshesFor("zurich-hb").some((m) => m.matches(shell))).toBe(true);
+    expect(landmarkMeshesFor("tokyo-station").some((m) => m.matches(shell))).toBe(false);
+    expect(landmarkMeshesFor("zurich-hb").some((m) => m.matches({ name: "Sihlpost" }))).toBe(false);
   });
 });
 

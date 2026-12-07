@@ -334,7 +334,7 @@ export class UrbanMapLayer {
           kind === "transportation" ||
           kind === "terminal" ||
           area > 6500 ||
-          Boolean(lm);
+          Boolean(mesh);
         return {
           pts: ring,
           cx,
@@ -880,14 +880,6 @@ export class UrbanMapLayer {
       ctx.lineJoin = "round";
       // Seoullo 7017 is a former road viaduct, 16 m up (MVRDV; Seoul lists 17 m at its highest).
       // Its branches leave the deck at deck level toward stairs, lifts and buildings.
-      const deckHeight = (b: ProjectedPoly): number =>
-        b.lift !== undefined
-          ? b.lift
-          : isSeoulloName(b.name) || b.seoulloBranch
-          ? SEOULLO.deckHeightM
-          : b.kind === "pedestrian" || b.kind === "footway"
-            ? FOOTBRIDGE_HEIGHT_M
-            : 9;
       const deckWidth = (b: ProjectedPoly): number =>
         isSeoulloName(b.name) ? SEOULLO.widthM : b.kind === "pedestrian" || b.kind === "footway" ? FOOTBRIDGE_WIDTH_M : 10;
       const underRoof = (b: ProjectedPoly): boolean => this.isStationPassage(b);
@@ -922,7 +914,7 @@ export class UrbanMapLayer {
       for (let i = 0; i < this.bridges.length; i++) {
         const b = this.bridges[i];
         const prof = this.bridgeProfiles[i];
-        if (!prof || underRoof(b)) continue;
+        if (!prof || underRoof(b) || b.lift === 0) continue;
         ctx.strokeStyle = shade(palette.bridgeDeck, 0.62);
         ctx.lineWidth = 1.8;
         ctx.beginPath();

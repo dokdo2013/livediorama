@@ -58,7 +58,7 @@ describe("baked urban landmarks", () => {
         expect(model.name).toBe(mesh.model);
         expect(model.min[2]).toBeCloseTo(0, 3);
         expect(Math.abs(model.height - mesh.height)).toBeLessThan(0.6);
-        if (mesh.scene !== "seoul-station") expect(size).toBeLessThan(70 * 1024);
+        expect(size).toBeLessThan((mesh.maxKb ?? 70) * 1024);
         // The outline in the model's own axes (+X = axis, +Y = left of it); the mesh must not leave it.
         const projection = new LocalProjection(map.bbox);
         const o = projection.lonLatToWorld(mesh.anchor.lon, mesh.anchor.lat);
@@ -72,7 +72,7 @@ describe("baked urban landmarks", () => {
           return [dx * ex + dy * sy, dx * sy - dy * ex] as [number, number];
         });
         // Seoul 284's entrance steps stand about 2 m proud of the mapped vestibule face.
-        const slack = mesh.scene === "seoul-station" ? 2.5 : 1.5;
+        const slack = mesh.slackM ?? (mesh.scene === "seoul-station" ? 2.5 : 1.5);
         const xs = local.map((p) => p[0]);
         const ys = local.map((p) => p[1]);
         expect(model.min[0]).toBeGreaterThan(Math.min(...xs) - slack);
