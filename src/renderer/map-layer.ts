@@ -1604,7 +1604,11 @@ export class HarborMapLayer {
       const right = camera.screenRight();
       const night = palette.night > 0.6;
       const litAlpha = Math.min(0.9, palette.night * 0.95);
-      const showWindows = tilted && palette.night > 0.3 && camera.zoom > 0.3;
+      // Lit windows from the wide default view onward: below zoom 0.3 a real window is under a
+      // pixel, so `nightWindowGrid` merges windows into cells about 2 px across (the wide night
+      // view used to show a dark city with no lit window at all).
+      const showWindows = tilted && palette.night > 0.3 && camera.zoom > 0.06;
+      const grid = nightWindowGrid(camera.zoom);
       for (const p of part === "ground" ? [] : prisms) {
         const isStack = p.color !== undefined;
         // Skip blocks outside the baked area.
@@ -1672,14 +1676,14 @@ export class HarborMapLayer {
 
             // Lit windows at night: a stable random subset per wall, one fill per wall.
             if (showWindows && !isStack && len > 9 && p.h > 7) {
-              const cols = Math.min(40, Math.floor(len / 6));
-              const rows = Math.min(30, Math.floor(p.h / 3.3));
+              const cols = Math.min(40, Math.max(1, Math.floor(len / grid.cellM)));
+              const rows = Math.min(30, Math.max(1, Math.floor(p.h / grid.rowM)));
               if (cols > 0 && rows > 0) {
                 const dz = (p.h * hs) / rows;
                 ctx.beginPath();
                 for (let r = 0; r < rows; r++) {
                   for (let col = 0; col < cols; col++) {
-                    if (hash01(a[0] + col * 7.3, a[1] + r * 3.1) > 0.36) continue;
+                    if (hash01(a[0] + col * 7.3, a[1] + r * 3.1) > grid.share) continue;
                     const t0 = (col + 0.22) / cols;
                     const t1 = (col + 0.78) / cols;
                     const z0 = (r + 0.3) * dz;
@@ -1695,7 +1699,7 @@ export class HarborMapLayer {
                     ctx.closePath();
                   }
                 }
-                ctx.fillStyle = `rgba(255, 214, 140, ${litAlpha})`;
+                ctx.fillStyle = `rgba(255, 214, 140, ${litAlpha * grid.alpha})`;
                 ctx.fill();
               }
             }
@@ -3195,4 +3199,22 @@ export function reachLandEdges(
     Math.abs(lat - minLat) < eps ? lat - s * perLat : Math.abs(lat - maxLat) < eps ? lat + n * perLat : lat,
   ];
   return list.map((g) => ({ ...g, pts: g.pts.map(push) }));
+}
+
+
+/**
+ * Window grid for lit night walls at a camera zoom (pixels per metre). Close up a cell is one
+ * window (6 m bay, 3.3 m storey, 36 % lit). Further out a cell grows to stay about 2.2 px wide and
+ * 2 px tall, so each lit cell stands for several windows: a slightly higher share and a softer
+ * alpha keep the city reading as many small lights rather than solid bright walls.
+ */
+export function nightWindowGrid(zoom: number): { cellM: number; rowM: number; share: number; alpha: number } {
+  const z = Math.max(0.01, zoom);
+  if (z > 0.3) return { cellM: 6, rowM: 3.3, share: 0.36, alpha: 1 };
+  return {
+    cellM: Math.max(6, 2.2 / z),
+    rowM: Math.max(3.3, 2.0 / z),
+    share: 0.42,
+    alpha: 0.8,
+  };
 }
