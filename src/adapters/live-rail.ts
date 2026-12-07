@@ -8,7 +8,8 @@ export interface LiveRailRecord {
   platform: string;
   etaSec: number;
   delayMin: number;
-  source: "gtfs_rt";
+  /** gtfs_rt = official GTFS-RT/open feeds; rtt = Realtime Trains (Network Rail); tfl = TfL Unified API */
+  source: "gtfs_rt" | "rtt" | "tfl";
 }
 
 export interface LiveRailPayload {
@@ -16,6 +17,10 @@ export interface LiveRailPayload {
   recordedAt: string;
   provider: string;
   trains: LiveRailRecord[];
+  /** Per-source record counts when a scene merges several feeds (e.g. London St Pancras). */
+  sources?: Record<string, number>;
+  /** Per-source failures; the payload still carries the sources that answered. */
+  sourcesErr?: { source: string; error: string }[];
 }
 
 export const LIVE_RAIL_SCENES = new Set([
