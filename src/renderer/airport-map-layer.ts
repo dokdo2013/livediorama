@@ -1164,10 +1164,12 @@ export class AirportMapLayer {
       for (let i = 0; i < pts.length; i += 2) ctx.rect(pts[i] - r, pts[i + 1] - r, r * 2, r * 2);
       ctx.fill();
     };
-    const r = Math.max(0.5, 1.1 * px);
+    // Reviews read the taxiway lamps as taking over the night scene ("like a circuit board"), so the
+    // lamps stay readable but quieter: smaller, and no haloes beyond a hint of glow.
+    const r = Math.max(0.45, 0.85 * px);
     const a = Math.min(1, (k - 0.45) / 0.35);
-    lamp(this.taxiLamps.edge, `rgba(96, 140, 255, ${(0.95 * a).toFixed(2)})`, `rgba(70, 110, 255, ${(0.16 * a).toFixed(2)})`, r);
-    lamp(this.taxiLamps.centre, `rgba(98, 236, 140, ${(0.95 * a).toFixed(2)})`, `rgba(70, 220, 120, ${(0.14 * a).toFixed(2)})`, r);
+    lamp(this.taxiLamps.edge, `rgba(104, 146, 255, ${(0.72 * a).toFixed(2)})`, `rgba(70, 110, 255, ${(0.09 * a).toFixed(2)})`, r);
+    lamp(this.taxiLamps.centre, `rgba(104, 226, 146, ${(0.72 * a).toFixed(2)})`, `rgba(70, 220, 120, ${(0.08 * a).toFixed(2)})`, r);
   }
 
   /** Concrete slab joints across every apron, aligned with the main runway. */
@@ -2356,12 +2358,31 @@ export class AirportMapLayer {
         ctx.fill();
       };
       band(0, 1, lit ? wallLit : wallDark);
+      // Every terminal (not only the glazed halls) shows lit floors after dark: the reviews read the
+      // plain terminal walls as dead black at night even though the real halls glow.
+      if (!b.glass && b.isTerminal && night > 0.22 && len >= 10) {
+        band(0.18, 0.55, `rgba(255, 219, 158, ${(0.16 + 0.26 * night).toFixed(3)})`);
+      }
       if (b.glass) {
         band(0, 0.13, lit ? t.base : shade(t.base, 0.84));
         band(0.62, 1, lit ? t.fascia : shade(t.fascia, 0.86));
-        // Lit concourse glazing at night
+        // Lit concourse glazing at night: a warm wash plus windows one by one, so a long hall reads
+        // as lit rooms rather than one glowing slab.
         if (night > 0.22 && len >= 14) {
-          band(0.16, 0.58, `rgba(255, 220, 160, ${(0.5 * night).toFixed(2)})`);
+          band(0.16, 0.58, `rgba(255, 220, 160, ${(0.34 * night).toFixed(2)})`);
+          const panes = Math.min(26, Math.max(2, Math.floor(len / 11)));
+          ctx.fillStyle = `rgba(255, 238, 198, ${(0.55 * night).toFixed(2)})`;
+          for (let k = 0; k < panes; k++) {
+            const f0 = 0.18 + (0.38 * k) / panes;
+            const f1 = 0.18 + (0.38 * (k + 1)) / panes - 0.012;
+            ctx.beginPath();
+            ctx.moveTo(a[0] + ex * f0 + ux * 0.2, a[1] + ey * f0 + uy * 0.2);
+            ctx.lineTo(a[0] + ex * f1 + ux * 0.2, a[1] + ey * f1 + uy * 0.2);
+            ctx.lineTo(a[0] + ex * f1 + ux * 0.55, a[1] + ey * f1 + uy * 0.55);
+            ctx.lineTo(a[0] + ex * f0 + ux * 0.55, a[1] + ey * f0 + uy * 0.55);
+            ctx.closePath();
+            ctx.fill();
+          }
         }
         if (detail && len >= 9) {
           const count = Math.floor(len / 7.5);
