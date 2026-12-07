@@ -238,8 +238,11 @@ def bake(scene_id: str, dem_dir: str, cover_dir: str, out_dir: str, margin_m: fl
     # over the flat apron too (2026-12-07 production review: "the plain is greyish taupe, darkened by
     # the hillshade noise everywhere"). Subtracting the low percentile keeps sea-level scenes identical
     # (their low ground is already 0) and leaves a plateau field's plain at 0.
+    # A dead zone on top: a plain still carries tens of metres of rolling ground (and 10 m DEM noise),
+    # which kept hillshade blotches on it even after the offset (2026-12-07 GRU review). 60 m of rise
+    # within the window counts as ground, below that nothing is painted.
     h_low = float(np.percentile(h, 2))
-    relief = smoothstep(10, 45, h - h_low)  # flat quays, yards and the plain get no relief tint
+    relief = smoothstep(60, 120, h - h_low)  # flat quays, yards and the plain get no relief tint
     slope = np.degrees(np.arctan(np.sqrt(dzdx * dzdx + dzdy * dzdy)))
 
     # Land cover on the output grid (pixel centres), lightly feathered so 10 m class edges do not
