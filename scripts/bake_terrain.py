@@ -260,6 +260,10 @@ def bake(scene_id: str, dem_dir: str, cover_dir: str, out_dir: str, margin_m: fl
     # 10 m tree-cover class is scattered street trees, and painting those at 0.24 read as a green
     # camouflage pattern over the blocks (2026-12-07 skyline review). Hills stay green through the
     # relief term.
+    # Airfields get the overlay as shading only (see the airport relief pass): there the cover classes
+    # painted Guarulhos green and its industrial blocks read as farmland (2026-12-07 GRU review). The
+    # green weighting is also relative to the scene, not to sea level: a plateau field sits at 700-1400 m
+    # where `relief` is already 1, so absolute height cannot decide this.
     cover_a = 0.12 + 0.60 * relief
     over(CROP, crop * 0.45)
     over(SCRUB, scrub * cover_a)

@@ -345,7 +345,7 @@ export const en = {
   provScheduleTaxiDetail: "Taxiing: {n} aircraft along OSM taxiways estimated from real departure/arrival times",
   provScheduleTaxiValue: "Official out/on times · OSM taxiway path",
   provGateboardNoneDetail: "Gates: no gate board cached, apron left empty rather than filled with decorative aircraft",
-  provGateboardUnmatchedDetail: "Gates: only the {n} board airframes whose gate matches an OSM gate are parked, other stands stay empty",
+  provGateboardUnmatchedDetail: "Gates: {n} parked airframes from the cached gate board, drawn at their mapped gate; stands without a match stay empty",
   provLiveRailDetail: "{n} trains: {provider} live arrivals, position on the track estimated from ETA",
   provTimetableRailDetail: "{n} trains: {provider}, position on the track estimated from the scheduled time (no live position)",
   provSimRailDetail: "{n} trains: simulated on OSM tracks of lines with no live feed",
