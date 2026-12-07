@@ -154,3 +154,36 @@ building or ship. Follow-ups done in the same PR:
   neighbouring lanes end together.
 - Clearance: roads and bridges carriageway + 6 m, railways 6 m; quay crane keep-out widened to
   8 m seaward - 70 m inland, 36 m along the quay.
+
+## Review round 4 (PR #39 preview, 264d552)
+
+Yard item: Busan North 7.0 -> 7.7, Busan New 7.0 -> 7.6, Singapore 7.2 -> 7.6, Hamburg 5.5
+(first read, Altenwerder close-up). Gantries read as RTG frames across the blocks (red at
+Sinseondae, yellow at Busan New, green at Pasir Panjang), cross aisles line up, and the night
+view of Busan New shows the mast lamps and their pools along the aisles. No stack or machine on
+water, through a quay crane, building, road, railway or ship; no machine off its block. Items
+the reviewer could not settle at this zoom (Busan New east rows next to the rail bundle, a few
+Sinseondae and Gamman rows 30-40 px behind the STS backreach) are inside the tested clearances
+(railway 6 m, crane keep-out 70 m inland). Two readings were checked and left as they are:
+
+- Altenwerder looks like one strip with a wide band to the quay: the ASC blocks run E-W across a
+  380 m strip (imagery: about 22 blocks), and the band is the AGV transfer area. The 4-5 deg
+  skew on screen is the camera; the OSM quay edge runs 357 deg and the blocks 89 deg.
+- Short blocks in a second direction at the north of Pasir Panjang follow the finger piers
+  (25-30 deg on imagery), not the 120 deg coast.
+
+Suggestions left for later: fewer carrier colours per block, longer unbroken lanes at
+Sinseondae, yard tractors in the aisles.
+
+## Evidence (PR #39 preview)
+
+Day close-ups at zoom 1.05 (`wx=CLR`), as captured for the reviews:
+
+- Busan North: <https://pr-39.livediorama.pages.dev/?scene=busan-north-port&at=129.0928,35.103,1.05&theme=day&wx=CLR>
+- Busan New: <https://pr-39.livediorama.pages.dev/?scene=busan-new-port&at=128.801,35.0802,1.05&theme=day&wx=CLR>
+  and night <https://pr-39.livediorama.pages.dev/?scene=busan-new-port&at=128.801,35.0802,1.05&theme=night&wx=CLR>
+- Singapore: <https://pr-39.livediorama.pages.dev/?scene=singapore-strait&at=103.776,1.2715,1.05&theme=day&wx=CLR>
+  and night <https://pr-39.livediorama.pages.dev/?scene=singapore-strait&at=103.776,1.2715,1.05&theme=night&wx=CLR>
+- Rotterdam (Eemhaven depot): <https://pr-39.livediorama.pages.dev/?scene=rotterdam-port&at=4.415,51.886,1.05&theme=day&wx=CLR>
+- Hamburg (Altenwerder): <https://pr-39.livediorama.pages.dev/?scene=hamburg-port&at=9.933,53.504,1.05&theme=day&wx=CLR>
+- Yangshan (own seeds from PR #33, not redrawn): <https://pr-39.livediorama.pages.dev/?scene=shanghai-yangshan&theme=day&wx=CLR>
