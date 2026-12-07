@@ -2445,10 +2445,25 @@ export class HarborMapLayer {
     for (const b of this.sceneLandmarkBuildings) extraLift.push(b.labelOver);
     for (const o of extraLift) for (const id of o?.ids ?? []) liftM.set(id, o!.topM);
     const hsLabel = heightScale(camera.zoom);
+    // A named tower's label belongs on the tower, not at its foot: the Hong Kong review found the
+    // ICC / Bank of China / Central Plaza names sitting on the ground while the 300-480 m towers
+    // rose well above them. The height comes from the building prism that holds the point, so it
+    // follows surveyed OSM heights.
+    const towerTopM = (lm: { id: string; x: number; y: number; kind?: string }): number => {
+      if (lm.kind !== "tower") return 0;
+      // A tower landmark can stand inside more than one footprint (the ICC point also falls in the
+      // Elements podium), so take the tallest prism that holds it, not the first one found.
+      let best = 0;
+      for (const b of this.buildingPrisms) {
+        if (b.h > best && pointInPolygon(lm.x, lm.y, b.ring)) best = b.h;
+      }
+      return best > 40 ? best : 0;
+    };
     for (const lm of this.landmarks) {
       const minor = lm.kind === "park" || lm.kind === "station" || lm.kind === "channel";
       if (minor && camera.zoom < 0.14) continue;
-      const lift = (liftM.get(lm.id) ?? 0) * hsLabel;
+      const own = towerTopM(lm);
+      const lift = Math.max((liftM.get(lm.id) ?? 0), own) * hsLabel;
       const { sx, sy } = camera.worldToScreen(lm.x, lm.y, lift);
       if (sx < -140 || sx > camera.viewportW + 140 || sy < -40 || sy > camera.viewportH + 40) {
         continue;

@@ -75,8 +75,23 @@ cargo ship named "... STAR" keeps its paint. "Polar Star" and other historical n
 
 ## Not done here
 
-Terrain (Victoria Peak, Stonecutters Island), IFC/ICC, the 280-building cap, ship-on-land and
-container overhang cases, and anchorage barges are outside this change.
+Ship-on-land and container overhang cases, and anchorage barges, are outside this change.
+
+Done in PR #104 (2026-12-07):
+
+- Terrain (Victoria Peak, Stonecutters Island, Kowloon hills): Copernicus GLO-30 relief baked with
+  `scripts/bake_terrain.py`, `terrainUrl` on the scene.
+- The 280-building cap: replaced by a per-scene budget (`building_count_budget`) that scales with the
+  clip-box area and mapped building density, up to 1500, with surveyed tall buildings admitted before
+  the size cut. Hong Kong now has 871 buildings.
+- IFC/ICC: OSM `height` and `building:levels` are parsed and kept (`extract_building_height`), so the
+  renderer uses real heights instead of kind defaults. Hong Kong: height on 175 buildings, levels on
+  817, tallest 484 m (ICC).
+
+Preview review of PR #104 (day 6.5, night 6.0, up from 5.5): dense skyline and real hills now read;
+remaining gaps are ICC/IFC2 not standing clear of their neighbours, labels on the ground rather than
+anchored to their towers, flat building colour, and a straight diagonal edge where the terrain
+overlay ends in the south-east.
 
 
 ## Attempts audit (2026-12-07)
