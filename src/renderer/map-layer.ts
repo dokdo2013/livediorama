@@ -1163,14 +1163,17 @@ export class HarborMapLayer {
     camera.applyGroundTransform(ctx);
     if (part !== "blocks") {
 
-    // 1. Shallow coastal water halo around land polygons
+    // 1. Shallow coastal water halo around land polygons. Its width is held near 6 px on screen:
+    // a fixed 42 m band read as coastal shading from the wide view but as a pale beach along every
+    // quay wall close up (Busan North Port review), where harbour basins drop straight to depth.
     ctx.lineJoin = "miter";
     ctx.miterLimit = 3;
     ctx.lineCap = "round";
+    const haloM = coastHaloWidthM(camera.zoom);
     for (const poly of this.landPolygons) {
       this.tracePath(ctx, poly.pts, true);
       ctx.strokeStyle = palette.seaShallow;
-      ctx.lineWidth = 42;
+      ctx.lineWidth = haloM;
       ctx.stroke();
     }
 
@@ -3217,4 +3220,9 @@ export function nightWindowGrid(zoom: number): { cellM: number; rowM: number; sh
     share: 0.42,
     alpha: 0.8,
   };
+}
+
+/** Stroke width in metres of the shallow-water halo (centred on the coast, so half shows). */
+export function coastHaloWidthM(zoom: number): number {
+  return Math.max(8, Math.min(42, 6 / Math.max(0.01, zoom)));
 }
