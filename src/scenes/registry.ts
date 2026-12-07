@@ -571,6 +571,10 @@ export const PANAMA_CANAL_SCENE: SceneManifest = {
   view: { headingDeg: 326, tiltDeg: 45 },
   weatherStation: "MPTO",
   mapUrl: "/scenes/panama-canal/data/map-osm.json",
+  // The OSM land closes along lat 8.9455 (the fetch box), 1.8 km south of the scene bbox but still on
+  // screen: the tilted ground drew it as a ruler-straight coastline with open water beyond it (2026-12-07
+  // review). Push that edge 5 km south, the same fix Singapore Strait uses for its own fetch edge.
+  landReachM: { s: 5000 },
   sampleReplayUrl: "/scenes/panama-canal/data/sample-replay.json",
   channelCoords: [
     [-79.575, 8.968],
