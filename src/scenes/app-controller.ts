@@ -978,8 +978,14 @@ export class LiveDioramaApp {
   /** One row per drawn layer: what it is and where it comes from (docs/data-provenance.md). */
   private getProvenanceRows(): ProvenanceRowView[] {
     const rows: ProvenanceRowView[] = [];
-    const row = (p: Provenance | "none", detail: string): void => {
-      const b = p === "none" ? { variant: "offline" as const, label: t("modeFallbackBadge") } : this.provenanceBadge(p);
+    const row = (p: Provenance | "none" | "tuned", detail: string): void => {
+      const b =
+        p === "none"
+          ? { variant: "offline" as const, label: t("modeFallbackBadge") }
+          : p === "tuned"
+            ? // simulated vehicles whose speed/density follow a live measurement: not "no live feed"
+              { variant: "replay" as const, label: t("provSimTuned") }
+            : this.provenanceBadge(p);
       rows.push({ variant: b.variant, label: b.label, detail });
     };
     const timelapse = this.timeEngine.mode === "replay";
@@ -1051,7 +1057,7 @@ export class LiveDioramaApp {
       if (isVolumeOnlyTraffic(lt) && lt) {
         // MLIT terms art. 5(1): the "not guaranteed by MLIT" notice must be visible wherever the data is used.
         row(
-          "simulated",
+          "tuned",
           `${t("provRoadVolumeDetail", {
             provider: lt.provider,
             pct: typeof lt.volumeRatio === "number" ? Math.round(lt.volumeRatio * 100) : "--",
@@ -1060,7 +1066,7 @@ export class LiveDioramaApp {
         );
       } else {
         row(
-          "simulated",
+          lt?.live ? "tuned" : "simulated",
           lt?.live ? t("provRoadLiveDetail", { provider: lt.provider }) : t("provRoadCurveDetail")
         );
       }
