@@ -56,8 +56,13 @@ describe("Panama Canal locks from OSM lock gates", () => {
     const layer = load(PANAMA_CANAL_SCENE);
     const locks = layer.canalLocks!;
     expect(locks).not.toBeNull();
-    // Miraflores 12 + Pedro Miguel 10 + Cocoli 7 mapped gates.
-    expect(locks.gates).toHaveLength(29);
+    // Miraflores 12 + Pedro Miguel 10 + Cocoli 7 mapped gates, plus Cocoli's unmapped sea-side head.
+    expect(locks.gates).toHaveLength(30);
+    expect(locks.chambers).toHaveLength(9);
+    // No train runs on a mule track.
+    for (const chain of layer.railChains) {
+      expect(chain.pts.every(([x, y]) => locks.onMuleTrack(x, y, 6))).toBe(false);
+    }
     expect(locks.walls.length).toBeGreaterThanOrEqual(7);
     expect(locks.mules.length).toBeGreaterThanOrEqual(12);
     for (const m of locks.mules) {
@@ -143,6 +148,12 @@ describe("LA harbour bridges", () => {
     );
     expect(near.length).toBeGreaterThan(0);
     expect(Math.max(...near.flatMap((c) => c.z))).toBeCloseTo(VINCENT_THOMAS.spec.deckHeightM, 0);
+  });
+
+  it("names the new bridge and lays the Cerritos rail crossing on a deck", () => {
+    const layer = load(PORT_OF_LA_SCENE);
+    expect(layer.landmarks.some((l) => l.id === "lb-gateway" && l.kind === "bridge")).toBe(true);
+    expect((layer as unknown as { railDecks: unknown[] }).railDecks.length).toBeGreaterThan(0);
   });
 
   it("fits the Long Beach International Gateway section to the mapped outline", () => {

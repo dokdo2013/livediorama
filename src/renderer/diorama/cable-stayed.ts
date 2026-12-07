@@ -38,6 +38,10 @@ export interface CableStayedSpec {
   anchorBandM: [number, number];
   /** Half spacing of the two cable planes on the shaft. */
   shaftAnchorHalfWidthM: number;
+  /** Stay cable stroke (default: translucent, so dense fans read as a soft haze). */
+  stayStyle?: { day: string; night: string; widthM: number; minPx: number };
+  /** Coloured flood glow round the pylons at night (default true). */
+  nightGlow?: boolean;
   /** Pylon outline for the flat fallback and the cast shadow (default: the Busan inverted Y). */
   pylonShape?: PylonShape;
 }

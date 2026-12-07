@@ -41,6 +41,11 @@ def main():
             continue
         bridges.append({'pts': pts, 'kind': 'motorway'})
         added += 1
+    # Name the new bridge (it had no label): middle of its main span (src/scenes/la-bridges.ts).
+    lms = [l for l in data['landmarks'] if l['id'] != 'lb-gateway']
+    lms.append({'id': 'lb-gateway', 'lat': 33.76483, 'lon': -118.22125, 'en': 'Long Beach International Gateway',
+                'ko': '롱비치 인터내셔널 게이트웨이', 'kind': 'bridge'})
+    data['landmarks'] = lms
     MAP.write_text(json.dumps(data, separators=(',', ':'), ensure_ascii=False))
     print('deck ways', [w for w, _ in decks], 'added', added, file=sys.stderr)
 

@@ -22,7 +22,7 @@ export type GroundCover = "tropical";
 
 /** Day and night tones of the open ground and of the forest canopy in the tropics. */
 const TROPICAL = {
-  ground: { day: "#9fb07a", night: "#18261f" },
+  ground: { day: "#86a262", night: "#16241c" },
   forest: { day: "#4f7a3e", night: "#102119" },
   scrub: { day: "#7b9656", night: "#15241b" },
   wetland: { day: "#7f9a6a", night: "#142420" },

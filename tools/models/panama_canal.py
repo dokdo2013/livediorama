@@ -18,7 +18,7 @@ CANAL_WALL_TOP_M in src/renderer/diorama/canal-locks.ts).
 import math
 from ldm import Model
 
-WALL_TOP = 5.0
+WALL_TOP = 12.0  # diorama wall height (real walls about 25 m over the lower pool)
 CHAMBER = 33.53
 LEAF = 19.81
 LEAF_T = 2.13
@@ -87,10 +87,11 @@ def mule():
         ('dark', '#3d4248', 'solid'),
         ('glass', '#35414d', 'glass'),
         ('stripe', '#2f5f9a', 'solid'),
+        ('red', '#c4362f', 'solid'),
         ('lamp', '#fff1c4', 'light'),
     ])
     L, W, H = 16.0, 3.3, 4.2
-    z0 = WALL_TOP
+    z0 = 0.0  # on the rails; the runtime lifts it onto the wall top
     m.box('dark', -L / 2 + 0.6, L / 2 - 0.6, -W / 2 + 0.2, W / 2 - 0.2, z0, z0 + 1.0)  # bogies
     m.box('body', -L / 2 + 3.0, L / 2 - 3.0, -W / 2, W / 2, z0 + 1.0, z0 + 3.1, bevel=0.15)  # machinery bay
     for k in (1, -1):
@@ -100,6 +101,7 @@ def mule():
         m.box('glass', gx0, gx1, -W / 2 - 0.03, W / 2 + 0.03, z0 + 2.6, z0 + H - 0.7)
         m.box('dark', x0, x1, -W / 2 + 0.2, W / 2 - 0.2, z0 + H - 0.4, z0 + H)
         m.box('lamp', k * L / 2 - 0.1 * k, k * L / 2 + 0.05 * k, -0.4, 0.4, z0 + 1.6, z0 + 2.0)
+    m.box('red', -L / 2 + 0.01, L / 2 - 0.01, -W / 2 - 0.02, W / 2 + 0.02, z0 + 1.2, z0 + 1.45)
     m.box('stripe', -L / 2 + 0.01, L / 2 - 0.01, -W / 2 - 0.02, W / 2 + 0.02, z0 + 1.45, z0 + 1.75)
     # Towing winch drum on the roof of the machinery bay.
     m.cyl('dark', (-1.4, 0, z0 + 3.7), (1.4, 0, z0 + 3.7), 0.7, seg=12)

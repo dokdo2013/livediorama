@@ -227,6 +227,8 @@ export class HarborMapLayer {
   /** Measured suspension bridge (towers, main cables) when the scene records one. */
   readonly suspension: { spec: SuspensionSpec; layout: SuspensionLayout; model: string | null } | null;
   private readonly terrain: TerrainShade | null;
+  /** Rail segments over mapped water, drawn on a concrete deck with piers. */
+  private railDecks: Pt[][] = [];
   private readonly groundCover: GroundCover | null;
   readonly containerStacks: ContainerStack[];
   readonly channelPts: [number, number][];
@@ -432,8 +434,24 @@ export class HarborMapLayer {
       // Suspended spans at the real deck height; the approach viaducts climb to it.
       liftCableStayedDeck(this.roadChains, this.suspension.layout.section, this.suspension.spec.deckHeightM, 30);
     }
+    // Canal scenes: the towing-locomotive tracks on the lock walls carry mules, not trains.
+    const locks = this.canalLocks;
+    const trainRails = locks
+      ? this.railways.filter((r) => !r.pts.every(([x, y]) => locks.onMuleTrack(x, y, 6)))
+      : this.railways;
+    // Rail lines over mapped water (movable and fixed rail bridges): drawn on a deck, not as a
+    // line painted on the water. Found once here.
+    this.railDecks = [];
+    for (const r of this.railways) {
+      for (let i = 0; i + 1 < r.pts.length; i++) {
+        const [x0, y0] = r.pts[i];
+        const [x1, y1] = r.pts[i + 1];
+        if (Math.hypot(x1 - x0, y1 - y0) < 4) continue;
+        if (this.isWater((x0 + x1) / 2, (y0 + y1) / 2)) this.railDecks.push([[x0, y0], [x1, y1]]);
+      }
+    }
     this.railChains = stitchPolylines(
-      this.railways.map((r) => ({ pts: r.pts, kind: "rail", elevated: false })),
+      trainRails.map((r) => ({ pts: r.pts, kind: "rail", elevated: false })),
       2.5,
       35
     ).map((line) => buildChain(line, 0));
@@ -1117,7 +1135,7 @@ export class HarborMapLayer {
     ctx.shadowColor = palette.night > 0.5 ? "rgba(0,0,0,0.55)" : "rgba(28,55,70,0.22)";
     ctx.shadowBlur = 14;
     ctx.shadowOffsetY = 5;
-    ctx.fillStyle = this.groundCover === "tropical" ? coverTone("ground", palette.night) : palette.land;
+    ctx.fillStyle = this.groundCover === "tropical" ? canopyPattern(ctx, coverTone("ground", palette.night)) : palette.land;
     for (const poly of this.landPolygons) {
       this.tracePath(ctx, poly.pts, true);
       ctx.fill();
@@ -1212,6 +1230,31 @@ export class HarborMapLayer {
     for (const c of this.coastlines) {
       this.tracePath(ctx, c.pts, Boolean(c.closed));
       ctx.stroke();
+    }
+
+    // 7b. Rail bridges: deck slab and shadow under the rails that cross water.
+    if (this.railDecks.length > 0 && camera.zoom > 0.12) {
+      ctx.lineCap = "butt";
+      ctx.strokeStyle = `rgba(8, 18, 28, ${(0.22 * cast.strength).toFixed(3)})`;
+      ctx.lineWidth = 9;
+      ctx.beginPath();
+      for (const [a, b] of this.railDecks) {
+        ctx.moveTo(a[0] + cast.dx * 6, a[1] + cast.dy * 6);
+        ctx.lineTo(b[0] + cast.dx * 6, b[1] + cast.dy * 6);
+      }
+      ctx.stroke();
+      ctx.strokeStyle = shade(palette.bridgeDeck, 0.72);
+      ctx.lineWidth = 8;
+      ctx.beginPath();
+      for (const [a, b] of this.railDecks) {
+        ctx.moveTo(a[0], a[1]);
+        ctx.lineTo(b[0], b[1]);
+      }
+      ctx.stroke();
+      ctx.strokeStyle = palette.bridgeDeck;
+      ctx.lineWidth = 6;
+      ctx.stroke();
+      ctx.lineCap = "round";
     }
 
     // 8. Railways: ballast bed, then rail line with sleeper ticks when close
@@ -2578,8 +2621,9 @@ export class HarborMapLayer {
       const cables = (plane: number): void => {
         if (part !== "upper") return;
         // Translucent so the dense overlap seen along the bridge axis stays a soft haze, not moire.
-        ctx.strokeStyle = night ? "rgba(214, 230, 255, 0.55)" : "rgba(248, 247, 242, 0.68)";
-        ctx.lineWidth = Math.max(0.6, 0.55 * camera.zoom);
+        const style = cs.spec.stayStyle;
+        ctx.strokeStyle = night ? style?.night ?? "rgba(214, 230, 255, 0.55)" : style?.day ?? "rgba(248, 247, 242, 0.68)";
+        ctx.lineWidth = Math.max(style?.minPx ?? 0.6, (style?.widthM ?? 0.55) * camera.zoom);
         ctx.beginPath();
         for (const c of cs.cables[i]) {
           if (c.plane !== plane) continue;
@@ -2687,6 +2731,49 @@ export class HarborMapLayer {
     ctx.save();
     ctx.lineCap = "round";
     cables(farPlane);
+    if (part === "upper") {
+      // Stiffening truss of the suspended spans (green Warren truss under the deck), the side
+      // that faces the viewer; baked with the rest of the overhead layer.
+      const s0 = su.layout.section.start;
+      const s1 = su.layout.section.end;
+      const near = camera.depthOf(t0.x + across.x, t0.y + across.y) > camera.depthOf(t0.x - across.x, t0.y - across.y) ? 1 : -1;
+      const off = su.spec.cableHalfSpreadM * near;
+      const deck = su.spec.deckHeightM;
+      const zTop = (deck - 0.6) * hs;
+      const zBot = (deck - 7) * hs;
+      const at = (f: number, z: number) =>
+        camera.worldToScreen(s0.x + (s1.x - s0.x) * f + across.x * off, s0.y + (s1.y - s0.y) * f + across.y * off, z);
+      const a0 = at(0, zTop);
+      const a1 = at(1, zTop);
+      const b1 = at(1, zBot);
+      const b0 = at(0, zBot);
+      ctx.fillStyle = night ? "rgba(34, 70, 62, 0.92)" : "rgba(50, 138, 106, 0.95)";
+      ctx.beginPath();
+      ctx.moveTo(a0.sx, a0.sy);
+      ctx.lineTo(a1.sx, a1.sy);
+      ctx.lineTo(b1.sx, b1.sy);
+      ctx.lineTo(b0.sx, b0.sy);
+      ctx.closePath();
+      ctx.fill();
+      if (camera.zoom > 0.3) {
+        const len = su.layout.section.length;
+        const n = Math.max(2, Math.round(len / 8));
+        ctx.strokeStyle = night ? "rgba(18, 40, 36, 0.9)" : "rgba(28, 92, 70, 0.95)";
+        ctx.lineWidth = Math.max(0.5, 0.5 * camera.zoom);
+        ctx.beginPath();
+        for (let i = 0; i < n; i++) {
+          const p = at(i / n, i % 2 ? zTop : zBot);
+          const q = at((i + 1) / n, i % 2 ? zBot : zTop);
+          ctx.moveTo(p.sx, p.sy);
+          ctx.lineTo(q.sx, q.sy);
+        }
+        ctx.moveTo(a0.sx, a0.sy);
+        ctx.lineTo(a1.sx, a1.sy);
+        ctx.moveTo(b0.sx, b0.sy);
+        ctx.lineTo(b1.sx, b1.sy);
+        ctx.stroke();
+      }
+    }
     for (const t of towers) {
       const baked =
         ready && su.model
@@ -2778,13 +2865,14 @@ export class HarborMapLayer {
   ): void {
     const cs = this.cableStayed;
     if (!cs || palette.night <= 0.25) return;
+    const glow = cs.spec.nightGlow !== false;
     const hs = heightScale(camera.zoom);
     const h = cs.spec.pylonHeightM * hs;
     ctx.save();
     for (const p of cs.layout.pylons) {
       const top = camera.worldToScreen(p.x, p.y, h);
       if (top.sx < -200 || top.sx > camera.viewportW + 200) continue;
-      if (palette.night > 0.3) {
+      if (glow && palette.night > 0.3) {
         const mid = camera.worldToScreen(p.x, p.y, h * 0.7);
         const r = Math.max(24, h * camera.zoom * camera.lift * 0.32);
         const hue = (205 + Math.sin(nowSec * 0.35) * 30) % 360;

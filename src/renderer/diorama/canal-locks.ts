@@ -16,8 +16,11 @@ import { quantisePpm, sharedModelSprites } from "../models/sprites";
 import type { Pt } from "./geometry";
 import { mixHex } from "./terrain";
 
-/** Wall top above the water / ground plane (m). Keep in step with WALL_TOP in tools/models/panama_canal.py. */
-export const CANAL_WALL_TOP_M = 5;
+/**
+ * Wall top above the water / ground plane (m), a diorama height (the real walls stand about 25 m
+ * over the lower pool). Keep in step with WALL_TOP in tools/models/panama_canal.py.
+ */
+export const CANAL_WALL_TOP_M = 12;
 /** Side wall thickness at the base: 45-55 ft published (Panama Canal Authority). */
 export const CANAL_SIDE_WALL_M = 15;
 
@@ -109,6 +112,10 @@ export class CanalLocks {
   readonly mules: Placed[] = [];
   /** Floodlight poles along the walls. */
   readonly lights: Pt[] = [];
+  /** Every mapped towing-locomotive track (spurs and yards), for keeping trains off them. */
+  readonly allTracks: Pt[][] = [];
+  /** Chamber floors (world rings) with their step index from the sea (0 = lowest pool). */
+  readonly chambers: Array<{ ring: Pt[]; step: number }> = [];
 
   constructor(cfg: CanalLocksConfig, projection: LocalProjection) {
     const w = (p: readonly [number, number]): Pt => {
@@ -116,6 +123,7 @@ export class CanalLocks {
       return [q.x, q.y];
     };
     this.tracks = cfg.muleTracks.filter((t) => t.service === "spur").map((t) => t.pts.map(w));
+    this.allTracks = cfg.muleTracks.map((t) => t.pts.map(w));
 
     for (const [name, site] of Object.entries(cfg.sites)) {
       const lanes: LaneGeom[] = [];
@@ -141,9 +149,27 @@ export class CanalLocks {
           width: site.widthM,
         };
         lanes.push(geom);
-        for (const [x, y] of g) {
-          this.gates.push({ x, y, ux: ax, uy: ay, model: site.gate === "miter" ? MITER_GATE_MODEL : ROLLING_GATE_MODEL });
-        }
+        const model = site.gate === "miter" ? MITER_GATE_MODEL : ROLLING_GATE_MODEL;
+        for (const [x, y] of g) this.gates.push({ x, y, ux: ax, uy: ay, model });
+        // A chamber end with no mapped gate (Cocoli's sea-side head) still has its gate.
+        lane.chambers.forEach((c, step) => {
+          for (const end of [c.a, c.b]) {
+            const [x, y] = w(end);
+            if (!g.some(([gx, gy]) => Math.hypot(gx - x, gy - y) < 30)) this.gates.push({ x, y, ux: ax, uy: ay, model });
+          }
+          const [x0, y0] = w(c.a);
+          const [x1, y1] = w(c.b);
+          const h = site.widthM / 2;
+          this.chambers.push({
+            ring: [
+              [x0 + geom.nx * h, y0 + geom.ny * h],
+              [x1 + geom.nx * h, y1 + geom.ny * h],
+              [x1 - geom.nx * h, y1 - geom.ny * h],
+              [x0 - geom.nx * h, y0 - geom.ny * h],
+            ],
+            step,
+          });
+        });
       }
       this.lanes.push(...lanes);
       this.buildWalls(lanes);
@@ -204,6 +230,11 @@ export class CanalLocks {
     }
   }
 
+  /** True when (x, y) lies within `maxD` metres of a mapped towing track. */
+  onMuleTrack(x: number, y: number, maxD: number): boolean {
+    return nearestOnTracks(this.allTracks, x, y, maxD) !== null;
+  }
+
   /** Model files this layer draws (the static key waits for them). */
   get models(): string[] {
     const names = new Set<string>([...this.gates, ...this.mules].map((p) => p.model));
@@ -226,6 +257,13 @@ export class CanalLocks {
       ctx.closePath();
     };
     ctx.save();
+    // Chamber pools: deeper tone in the sea-side step, lighter toward the lake (the water level
+    // rises step by step), with a dark band where the wall shadows the water.
+    for (const c of this.chambers) {
+      trace(c.ring, 0, 0);
+      ctx.fillStyle = mixHex(night > 0.5 ? "#16314a" : "#5f97ad", night > 0.5 ? "#21456a" : "#8cc3d3", c.step / 2);
+      ctx.fill();
+    }
     // Face: the slab swept from the water up to the top.
     ctx.fillStyle = face;
     for (const ring of this.walls) {
@@ -235,9 +273,12 @@ export class CanalLocks {
       }
     }
     ctx.fillStyle = top;
+    ctx.strokeStyle = mixHex("#f2eee4", "#7a828e", night * 0.8);
+    ctx.lineWidth = 1.2;
     for (const ring of this.walls) {
       trace(ring, up.ux * lift, up.uy * lift);
       ctx.fill();
+      ctx.stroke();
     }
     // Approach and guide walls carry the towing tracks out over the water.
     ctx.lineCap = "butt";
@@ -255,15 +296,18 @@ export class CanalLocks {
     if (night > 0.3) {
       // Sodium floodlights: warm pools on the walls and the chamber water, bright lamp heads.
       ctx.globalCompositeOperation = "lighter";
-      const a = 0.32 * night;
-      for (const [x, y] of this.lights) {
-        const g = ctx.createRadialGradient(x, y, 0, x, y, 60);
+      // Pools on the wall tops; the chamber water between them stays dark with a glint.
+      const a = 0.2 * night;
+      for (const [x0, y0] of this.lights) {
+        const x = x0 + up.ux * lift;
+        const y = y0 + up.uy * lift;
+        const g = ctx.createRadialGradient(x, y, 0, x, y, 30);
         g.addColorStop(0, `rgba(255, 196, 120, ${a.toFixed(3)})`);
         g.addColorStop(0.5, `rgba(255, 170, 90, ${(a * 0.35).toFixed(3)})`);
         g.addColorStop(1, "rgba(255, 170, 90, 0)");
         ctx.fillStyle = g;
         ctx.beginPath();
-        ctx.arc(x, y, 60, 0, Math.PI * 2);
+        ctx.arc(x, y, 30, 0, Math.PI * 2);
         ctx.fill();
       }
       const pole = (CANAL_WALL_TOP_M + 16) * hs;
@@ -306,12 +350,14 @@ export class CanalLocks {
       const c = camera.worldToScreen(p.x, p.y);
       if (c.sx < -120 || c.sx > camera.viewportW + 120 || c.sy < -120 || c.sy > camera.viewportH + 120) continue;
       const v = camera.toScreenGround(p.ux, p.uy);
+      // Mules drawn 1.6x so a 16 m locomotive still reads as a vehicle at diorama scale.
+      const k = p.model === MULE_MODEL ? 1.6 : 1;
       const baked = sprites.get(p.model, {
         angle: Math.atan2(v.y, v.x),
         pitch: camera.pitch,
         lift: camera.lift,
         ppm,
-        scale: [1, 1, hs],
+        scale: [k, k, k * hs],
         night,
         shadow: false,
         nightLift: night ? 0.85 : 0,
@@ -323,7 +369,10 @@ export class CanalLocks {
       }
       ctx.save();
       if (!groundApplied) camera.applyGroundTransform(ctx);
-      ctx.translate(p.x, p.y);
+      if (p.model === MULE_MODEL) {
+        const up = camera.upVector();
+        ctx.translate(p.x + up.ux * CANAL_WALL_TOP_M * hs, p.y + up.uy * CANAL_WALL_TOP_M * hs);
+      } else ctx.translate(p.x, p.y);
       ctx.rotate(-camera.rotation);
       ctx.scale(1, 1 / Math.max(0.08, camera.pitch));
       ctx.drawImage(baked.sprite as CanvasImageSource, -baked.radius, -baked.radius, baked.radius * 2, baked.radius * 2);

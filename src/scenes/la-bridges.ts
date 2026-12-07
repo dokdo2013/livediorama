@@ -26,6 +26,9 @@ export const LB_GATEWAY: CableStayedSpec = {
   cablesPerSide: 20,
   anchorBandM: [100, 152],
   shaftAnchorHalfWidthM: 26,
+  // Crisp white stays as in the photos; at night the stays stay dim (white LED wash on the towers only).
+  stayStyle: { day: "rgba(252, 252, 250, 0.95)", night: "rgba(190, 205, 228, 0.32)", widthM: 0.75, minPx: 1 },
+  nightGlow: false,
   pylonShape: { footingTopM: 5, legBaseHalfSpreadM: 26, joinM: 157, joinHalfSpreadM: 26, crossbeamM: [57, 63], twin: true },
 };
 

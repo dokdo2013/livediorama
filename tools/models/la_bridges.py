@@ -68,8 +68,8 @@ def vtb_tower(name):
     m.box('footing', -9, 9, -16, 16, 0, 5, bevel=0.5)
     for s in (1, -1):
         # Cellular steel leg, slightly tapering, battered a little inward.
-        m.loft('steel', [rect(0, s * (VTB_LEG_Y + 0.8), 5, 2.6, 2.0), rect(0, s * VTB_LEG_Y, VTB_H - 2, 2.0, 1.6)], smooth=False)
-        m.box('trim', -2.3, 2.3, s * VTB_LEG_Y - 1.9, s * VTB_LEG_Y + 1.9, VTB_H - 2, VTB_H, bevel=0.2)
+        m.loft('steel', [rect(0, s * (VTB_LEG_Y + 0.8), 5, 3.6, 2.8), rect(0, s * VTB_LEG_Y, VTB_H - 2, 2.8, 2.2)], smooth=False)
+        m.box('trim', -3.1, 3.1, s * VTB_LEG_Y - 2.5, s * VTB_LEG_Y + 2.5, VTB_H - 2, VTB_H, bevel=0.2)
         # Cable saddle housing on top of the leg.
         m.box('trim', -3.0, 3.0, s * VTB_LEG_Y - 1.4, s * VTB_LEG_Y + 1.4, VTB_H, VTB_H + 1.2, bevel=0.2)
     # Struts: under the deck, at the deck, and the top strut; X bracing in the panels above the deck.
