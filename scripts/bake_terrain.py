@@ -286,8 +286,10 @@ def bake(scene_id: str, dem_dir: str, cover_dir: str, out_dir: str, margin_m: fl
     # take the shade now, and steep ground takes more of it than before, so the ridges read while the
     # plain stays clean.
     steep = smoothstep(1.2, 7.0, slope) * (0.35 + 0.65 * relief)
-    over(SHADE, np.clip(-shade, 0, None) * 3.4 * steep)
-    over(LIGHT, np.clip(shade, 0, None) * 1.5 * steep)
+    # The dead zone removed the plain's noise but also most of the northern relief (2026-12-07 GRU
+    # review at 7.5), so what does clear the threshold is shaded harder: fewer, stronger shapes.
+    over(SHADE, np.clip(-shade, 0, None) * 5.2 * steep)
+    over(LIGHT, np.clip(shade, 0, None) * 2.1 * steep)
 
     # Index contours every 100 m on the hills only, faint: they mark height without banding.
     band = np.floor(h / 100.0)
