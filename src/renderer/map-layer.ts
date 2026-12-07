@@ -1695,6 +1695,9 @@ export class HarborMapLayer {
         // stacks and buildings (a yard block or shed drawn over mapped water is still solid).
         solid: [
           ...[...this.piers, ...this.breakwaters].filter(closed).map((p) => p.pts),
+          // Canal lock walls and their approach walls are solid for the hull solver too.
+          ...(this.canalLocks?.wallRings ?? []),
+          ...(this.canalLocks?.approachWalls ?? []),
           ...this.stackPrisms.map((p) => p.ring),
           ...this.buildingPrisms.map((p) => p.ring),
         ],

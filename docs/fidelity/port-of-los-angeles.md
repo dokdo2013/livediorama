@@ -18,7 +18,9 @@ shared cable-stayed path (`src/renderer/diorama/cable-stayed.ts`), models `tools
   deck works, so the scene fetch had dropped them and only the label stood over the water. They are added to the bridge
   layer and lifted to the deck height over the suspended spans; the approaches climb to it.
 - Estimates (photos): deck surface 62 m (56 m clearance + stiffening truss), cable planes ±10 m, side spans 154 m,
-  suspender spacing 15.2 m, leg sections and four struts with X bracing above the deck.
+  suspender spacing 15.2 m, leg sections and four struts with X bracing above the deck. The green stiffening truss
+  under the deck (the bridge's most visible feature in photos) is drawn as a 6.4 m Warren truss band on the side
+  facing the viewer, over the whole suspended section.
 
 ## Long Beach International Gateway (cable-stayed, opened 5 Oct 2020; replaced the Gerald Desmond Bridge)
 
@@ -28,7 +30,9 @@ shared cable-stayed path (`src/renderer/diorama/cable-stayed.ts`), models `tools
 - Section: the short sides of OSM way [1433959973](https://www.openstreetmap.org/way/1433959973) (`man_made=bridge`,
   "Long Beach International Gateway"), 610.9 m apart against the published 609.6 m. Towers 152.4 m in from each end.
 - Estimates (photos): twin free-standing white columns ±26 m from the axis, deck surface 66 m, deck half width 20 m,
-  20 stays per side per plane, anchorage band 100-152 m.
+  20 stays per side per plane, anchorage band 100-152 m. Stays are opaque white (at least 1 px) by day and dim at night;
+  no coloured flood glow (the tower lighting in photos is a white wash). Label "Long Beach International Gateway" at
+  the middle of the main span.
 - The reference photo `ref-Gerald_Desmond_Bridge.jpg` used by earlier reviews shows the demolished arch bridge and is
   not evidence for this bridge.
 
@@ -39,3 +43,5 @@ Bridge (OSM way [708075741](https://www.openstreetmap.org/way/708075741), `man_m
 ([669441170](https://www.openstreetmap.org/way/669441170), [669441171](https://www.openstreetmap.org/way/669441171))
 are `railway=rail`, `bridge=movable` on the Alameda Corridor. The road crossing next to it is the Commodore Schuyler F.
 Heim Bridge (Terminal Island Freeway, e.g. [184557639](https://www.openstreetmap.org/way/184557639)).
+Rail segments over mapped water (in any harbour scene) are now drawn on a concrete deck slab with a cast shadow instead
+of a bare line on the water. No lift towers are drawn: the bridge type is not recorded in OSM beyond `bridge=movable`.

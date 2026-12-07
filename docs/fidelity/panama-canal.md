@@ -45,12 +45,18 @@ models `tools/models/panama_canal.py`.
 
 ## Approximations
 
-- Wall top 5 m over the water/ground plane (diorama height, not the real 25 m lift); side walls 15 m (base range
-  13.7-16.8 m). Approach/guide walls are drawn as a 9 m concrete band under the mapped towing tracks.
+- Wall top 12 m over the water/ground plane (diorama height; the real walls stand about 25 m over the lower pool);
+  side walls 15 m (base range 13.7-16.8 m). Approach/guide walls are drawn as a 9 m concrete band under the mapped
+  towing tracks. Chamber pools get a lighter tone per step toward the lake (the water level rises step by step).
+- Cocoli's sea-side gate head is not mapped; a rolling gate is drawn at every chamber end without a mapped gate.
+- Rail traffic is kept off the mule tracks (every way within 6 m of a 5 ft towing track is not a train route).
+- Mules are drawn 1.6x their 16 m length so they read as vehicles at diorama scale (red and blue body bands from
+  the Commons photo of a mule at Miraflores).
 - Miter gate machinery housing, floodlight poles (every 55 m on each wall) and the mule body (16 x 3.3 x 4.2 m,
   silver with a blue band) are photo estimates; the mule positions are static (no live mule data exists).
 - Rolling gate: 57.6 m x 10 m box girder (estimate).
-- Ground: tropical ground tone everywhere on land, forest canopy texture on mapped forest. The OSM land polygon
+- Ground: a light canopy texture everywhere on land (the jungle continues past the mapped data), a darker canopy on
+  mapped forest, OSM grass / residential / industrial areas drawn over it. The OSM land polygon
   stopped at the fetch rectangle and the background sea showed north-west of the scene; its north, west and
   north-east edges are pushed 9 km out (inland is jungle on every side but the Pacific).
 - Labels: Miraflores, Pedro Miguel and Cocoli labels sit on the middle of their mapped chambers.
