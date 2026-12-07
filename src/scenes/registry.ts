@@ -37,12 +37,8 @@ export const BUSAN_NORTH_PORT_SCENE: SceneManifest = {
     [129.054, 35.111],
     [129.048, 35.113],
   ],
-  containerYards: [
-    { lon: 129.0815, lat: 35.1068, cols: 7, rows: 3, ang: 0.0 },
-    { lon: 129.0745, lat: 35.1072, cols: 6, rows: 3, ang: 0.0 },
-    { lon: 129.0978, lat: 35.0985, cols: 6, rows: 3, ang: 1.52 },
-    { lon: 129.0772, lat: 35.1202, cols: 5, rows: 2, ang: 0.08 },
-  ],
+  // Container yards are generated from OSM terminal areas and imagery: src/scenes/maritime-yards.ts.
+  containerYards: [],
   // 부산항대교 cable-stayed section (60 + 227 + 540 + 227 + 60 m) fitted symmetrically on the
   // centre line of the two mapped carriageways, inside OSM way 496277561. See
   // docs/fidelity/busan-north-port.md.
@@ -95,15 +91,8 @@ export const BUSAN_NEW_PORT_SCENE: SceneManifest = {
     [128.798, 35.0725],
     [128.826, 35.0745],
   ],
-  containerYards: [
-    // PNIT / PNC / HJNC North Quay yards (strictly north of lat 35.07763 wall)
-    { lon: 128.792, lat: 35.0806, cols: 7, rows: 3, ang: 0.0 },
-    { lon: 128.809, lat: 35.0806, cols: 10, rows: 3, ang: 0.0 },
-    { lon: 128.826, lat: 35.0806, cols: 7, rows: 3, ang: 0.0 },
-    // HPNT / BNCT / BCT South Quay yards (strictly south of angled south quay wall)
-    { lon: 128.825, lat: 35.0672, cols: 7, rows: 3, ang: -0.19 },
-    { lon: 128.812, lat: 35.0650, cols: 7, rows: 3, ang: -0.19 },
-  ],
+  // Container yards are generated from OSM terminal areas and imagery: src/scenes/maritime-yards.ts.
+  containerYards: [],
   extraCranes: [
     // PNIT (T1) North Quay
     [128.787, 35.0779],
@@ -279,11 +268,8 @@ export const ROTTERDAM_PORT_SCENE: SceneManifest = {
     [4.478, 51.9065],
     [4.496, 51.912],
   ],
-  containerYards: [
-    { lon: 4.434, lat: 51.8915, cols: 7, rows: 3, ang: 0.12 },
-    { lon: 4.448, lat: 51.8885, cols: 6, rows: 3, ang: -0.18 },
-    { lon: 4.461, lat: 51.8942, cols: 5, rows: 2, ang: 0.05 },
-  ],
+  // Container yards are generated from OSM terminal areas and imagery: src/scenes/maritime-yards.ts.
+  containerYards: [],
   zones: [
     { key: "zoneRtmErasmus", lon: 4.487, lat: 51.909, radiusM: 750 },
     { key: "zoneRtmWaalhaven", lon: 4.447, lat: 51.8895, radiusM: 1200 },
@@ -485,11 +471,8 @@ export const SINGAPORE_STRAIT_SCENE: SceneManifest = {
     [103.815, 1.246],
     [103.848, 1.252],
   ],
-  containerYards: [
-    { lon: 103.778, lat: 1.274, cols: 8, rows: 3, ang: -0.45 },
-    { lon: 103.792, lat: 1.269, cols: 7, rows: 3, ang: -0.45 },
-    { lon: 103.835, lat: 1.264, cols: 6, rows: 3, ang: 0.05 },
-  ],
+  // Container yards are generated from OSM terminal areas and imagery: src/scenes/maritime-yards.ts.
+  containerYards: [],
   zones: [
     { key: "zoneSgPasirPanjang", lon: 103.782, lat: 1.272, radiusM: 1800 },
     { key: "zoneSgKeppel", lon: 103.835, lat: 1.264, radiusM: 1500 },
@@ -522,11 +505,8 @@ export const PORT_OF_LA_SCENE: SceneManifest = {
     [-118.272, 33.752],
     [-118.250, 33.760],
   ],
-  containerYards: [
-    { lon: -118.251, lat: 33.727, cols: 8, rows: 3, ang: 0.0 },
-    { lon: -118.215, lat: 33.751, cols: 7, rows: 3, ang: 0.0 },
-    { lon: -118.203, lat: 33.735, cols: 6, rows: 3, ang: 0.0 },
-  ],
+  // Container yards are generated from OSM terminal areas and imagery: src/scenes/maritime-yards.ts.
+  containerYards: [],
   zones: [
     { key: "zoneLaPier400", lon: -118.258, lat: 33.735, radiusM: 2200 },
     { key: "zoneLbHarbor", lon: -118.210, lat: 33.744, radiusM: 2200 },
@@ -816,10 +796,8 @@ export const HAMBURG_PORT_SCENE: SceneManifest = {
     [9.968, 53.544],
     [9.988, 53.540],
   ],
-  containerYards: [
-    { lon: 9.932, lat: 53.531, cols: 7, rows: 3, ang: 0.2 },
-    { lon: 9.938, lat: 53.516, cols: 6, rows: 3, ang: 0.0 },
-  ],
+  // Container yards are generated from OSM terminal areas and imagery: src/scenes/maritime-yards.ts.
+  containerYards: [],
   zones: [
     { key: "zoneHamBurchard", lon: 9.934, lat: 53.528, radiusM: 1600 },
     { key: "zoneHamElbe", lon: 9.966, lat: 53.542, radiusM: 1800 },
@@ -883,10 +861,8 @@ export const HONG_KONG_PORT_SCENE: SceneManifest = {
     [114.152, 22.293],
     [114.178, 22.291],
   ],
-  containerYards: [
-    { lon: 114.122, lat: 22.332, cols: 8, rows: 3, ang: -0.6 },
-    { lon: 114.127, lat: 22.326, cols: 7, rows: 3, ang: -0.6 },
-  ],
+  // Container yards are generated from OSM terminal areas and imagery: src/scenes/maritime-yards.ts.
+  containerYards: [],
   zones: [
     { key: "zoneHkVictoria", lon: 114.164, lat: 22.290, radiusM: 1800 },
     { key: "zoneHkKwaiTsing", lon: 114.126, lat: 22.328, radiusM: 2000 },
