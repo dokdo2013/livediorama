@@ -267,7 +267,7 @@ export function normalizeAirportBoard(payload) {
     const list = Array.isArray(payload?.[key]) ? payload[key] : [];
     for (const f of list) {
       const r = normalizeFaFlight(f);
-      if (r) legs.push(r);
+      if (r) legs.push({ ...r, _boardDirection: key.includes("arrivals") ? "arrival" : "departure" });
     }
   }
   return legs;
@@ -511,7 +511,7 @@ export async function lookupIdents(context, idents, apiKey, nowMs = Date.now()) 
  * boardStatePromise: readBoardState(icao) started in parallel with the ADS-B fetch.
  * routeKnown: callsigns the free route database already resolved (looked up last, see lookupCandidates).
  */
-export async function enrichWithFlightAware(context, aircraft, icao, apiKey, boardStatePromise, routeKnown = null) {
+export async function enrichWithFlightAware(context, aircraft, icao, apiKey, boardStatePromise, routeKnown = null, onBoardState = null) {
   const total = aircraft.length;
   const summary = { provider: "FlightAware AeroAPI", matched: 0, total };
   try {
@@ -531,6 +531,8 @@ export async function enrichWithFlightAware(context, aircraft, icao, apiKey, boa
         boardRefresh = `${reason}:paced`;
       }
     }
+    // Share the very same board (including a refresh) with gate occupancy, without fetching again.
+    if (onBoardState) onBoardState(state, nowMs);
     const candidates = lookupCandidates(aircraft, index, nowMs, routeKnown);
     const lookup =
       candidates.length > 0

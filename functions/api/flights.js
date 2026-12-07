@@ -14,6 +14,7 @@
  */
 import { edgeCachedJson, getAllowedScene, jsonError } from "./_guard.js";
 import { enrichWithFlightAware, readBoardState } from "./_flightaware.js";
+import { gateboardFromState } from "./_gateboard.js";
 import { mergeRoutes, resolveRouteDb, ROUTE_DB_SOURCE } from "./_routes.js";
 
 const FEET_TO_M = 0.3048;
@@ -189,7 +190,7 @@ export async function onRequestGet(context) {
   const { lat, lon, dist } = cfg;
   const faKey = (context.env && context.env.FLIGHTAWARE_API_KEY) || "";
   const faAirport = faKey && cfg.faAirport ? cfg.faAirport : "";
-  const cacheKeyUrl = `https://livediorama.internal/flights-v7/${encodeURIComponent(sceneId)}/${faAirport ? "fa" : "adsb"}`;
+  const cacheKeyUrl = `https://livediorama.internal/flights-v8/${encodeURIComponent(sceneId)}/${faAirport ? "fa" : "adsb"}`;
 
   return edgeCachedJson(context, cacheKeyUrl, 15, async () => {
     // Cached airport board state loads in parallel with ADS-B (no AeroAPI call, never throws)
@@ -288,8 +289,11 @@ export async function onRequestGet(context) {
     const routeKnown = new Set();
     for (const a of aircraft) if (db.legs.has(a.icao24)) routeKnown.add(String(a.callsign).toUpperCase());
     let enrichment;
+    let gateboard = gateboardFromState(cfg.faAirport || cfg.weather || null, null, Date.now());
     if (faAirport) {
-      enrichment = await enrichWithFlightAware(context, aircraft, faAirport, faKey, boardPromise, routeKnown);
+      enrichment = await enrichWithFlightAware(context, aircraft, faAirport, faKey, boardPromise, routeKnown, (state, nowMs) => {
+        gateboard = gateboardFromState(faAirport, state, nowMs);
+      });
     } else {
       for (const a of aircraft) a.route = null;
       enrichment = { provider: "VRS standing data", matched: 0, total: aircraft.length };
@@ -309,6 +313,7 @@ export async function onRequestGet(context) {
         ? "Live ADS-B via adsb.fi, adsb.lol & airplanes.live · Flight schedules, gates and routes by FlightAware AeroAPI · Other routes from VRS standing data (community, CC0) via adsb.lol"
         : "Live ADS-B via adsb.fi, adsb.lol & airplanes.live · Routes from VRS standing data (community, CC0) via adsb.lol",
       enrichment,
+      gateboard,
       aircraft,
     };
   });
