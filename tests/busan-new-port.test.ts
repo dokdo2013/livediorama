@@ -4,7 +4,7 @@ import { describe, expect, it } from "vitest";
 import { DioramaCamera } from "../src/core/camera";
 import { LocalProjection } from "../src/core/projection";
 import { YARD_BAY_ZOOM } from "../src/renderer/map-layer";
-import { ShoreIndex, deckhouseUnderCrane, solveShipPoses, type ShipInput } from "../src/renderer/berth-solver";
+import { ShoreIndex, deckhouseUnderCrane, solveShipPoses, superstructureZones, type ShipInput } from "../src/renderer/berth-solver";
 import { getSceneManifest } from "../src/scenes/registry";
 import type { OsmMapData } from "../src/types/diorama";
 
@@ -117,13 +117,23 @@ describe("Berthed ships and quay cranes", () => {
     const r = (plain.heading * Math.PI) / 180;
     const ux = Math.sin(r);
     const uy = -Math.cos(r);
-    // A crane right over the deckhouse of the pose the solver picks without cranes.
-    const crane: [number, number] = [plain.x - ux * 0.69 * 150, 995];
-    expect(deckhouseUnderCrane(plain.x, plain.y, ux, uy, 150, [crane])).toBe(true);
-    const withCranes = solveShipPoses(shore, [ship], { cranes: [crane] }).get("a")!;
+    // One crane right over the bridge of the pose the solver picks without cranes, one over the funnel.
+    const at = (f: number): [number, number] => [plain.x + ux * f * 150, 995];
+    const cranes = [at(0.42), at(-0.62)];
+    expect(deckhouseUnderCrane(plain.x, plain.y, ux, uy, 150, [cranes[0]])).toBe(true);
+    expect(deckhouseUnderCrane(plain.x, plain.y, ux, uy, 150, [cranes[1]])).toBe(true);
+    const withCranes = solveShipPoses(shore, [ship], { cranes }).get("a")!;
     expect(withCranes.how).toBe("berthed");
-    expect(deckhouseUnderCrane(withCranes.x, withCranes.y, ux, uy, 150, [crane])).toBe(false);
-    expect(Math.hypot(withCranes.x - plain.x, withCranes.y - plain.y)).toBeLessThanOrEqual(60);
+    expect(deckhouseUnderCrane(withCranes.x, withCranes.y, ux, uy, 150, cranes)).toBe(false);
+    expect(Math.hypot(withCranes.x - plain.x, withCranes.y - plain.y)).toBeLessThanOrEqual(90);
+  });
+
+  it("uses the superstructure of the baked models: forward bridge and aft funnel on large container ships", () => {
+    expect(superstructureZones(300)).toEqual([
+      [0.37, 0.47],
+      [-0.68, -0.57],
+    ]);
+    expect(superstructureZones(150)).toEqual([[-0.86, -0.52]]);
   });
 
   it("leaves small craft where they are", () => {
@@ -131,5 +141,13 @@ describe("Berthed ships and quay cranes", () => {
     const a = solveShipPoses(shore, [tug]).get("t")!;
     const b = solveShipPoses(shore, [tug], { cranes: [[1000, 995]] }).get("t")!;
     expect(b).toEqual(a);
+  });
+});
+
+describe("Busan New Port zones", () => {
+  it("names the west automated terminal at DGT, not at PNIT", async () => {
+    const { classifyHarborZone } = await import("../src/scenes/registry");
+    expect(classifyHarborZone(128.7745, 35.0765, scene)).toBe("zoneNewWestTerminal");
+    expect(classifyHarborZone(128.790, 35.0775, scene)).toBe("zoneNewNorthTerminal");
   });
 });

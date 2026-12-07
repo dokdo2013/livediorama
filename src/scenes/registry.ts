@@ -148,7 +148,9 @@ export const BUSAN_NEW_PORT_SCENE: SceneManifest = {
   ],
   zones: [
     { key: "zoneNewNorthTerminal", lon: 128.810, lat: 35.0775, radiusM: 2200 },
-    { key: "zoneNewWestTerminal", lon: 128.786, lat: 35.077, radiusM: 1100 },
+    // Dongwon Global Terminal (the west container terminal, automated); PNIT's quay east of 128.783
+    // belongs to the north terminal.
+    { key: "zoneNewWestTerminal", lon: 128.7735, lat: 35.0765, radiusM: 800 },
     { key: "zoneNewSouthTerminal", lon: 128.818, lat: 35.068, radiusM: 1800 },
     { key: "zoneNewFeederPier", lon: 128.855, lat: 35.076, radiusM: 1400 },
     { key: "zoneNewGadeokChannel", lon: 128.796, lat: 35.028, radiusM: 3200 },

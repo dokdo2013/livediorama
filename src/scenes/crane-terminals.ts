@@ -116,12 +116,14 @@ const BNCT: CraneLivery = {
 
 const HJNC: CraneLivery = {
   key: "hjnc",
-  legs: "#9fb4c4",
-  boom: "#9fb4c4",
-  frame: "#9fb4c4",
+  legs: "#7d97ad",
+  boom: "#7d97ad",
+  frame: "#7d97ad",
   stripe: "#f1f3f3",
   house: "#f1f3f3",
-  source: "Esri World Imagery 128.8195-128.8290, 35.0765-35.0800 (0.3 m/px, 2026-12-07): eleven pale steel-blue quay cranes with white machinery houses",
+  // The sunlit girders read #A0B8C8 (east crop) and #7890A5 (west crop); the darker reading keeps
+  // HJNC's steel blue apart from PNC's white legs on screen.
+  source: "Esri World Imagery 128.8195-128.8290, 35.0765-35.0800 (0.3 m/px, 2026-12-07): eleven steel-blue quay cranes with white machinery houses",
 };
 
 const DGT: CraneLivery = {
@@ -136,12 +138,12 @@ const DGT: CraneLivery = {
 
 const BCT: CraneLivery = {
   key: "bct",
-  legs: "#d2d1c6",
-  boom: "#d2d1c6",
-  frame: "#d2d1c6",
-  stripe: "#b07c70",
+  legs: "#e4e3da",
+  boom: "#e4e3da",
+  frame: "#9a4a3e",
+  stripe: "#9a4a3e",
   house: "#f6f6f2",
-  source: "Esri World Imagery 128.7930-128.7995, 35.0630-35.0670 (0.3 m/px, hazy, 2026-12-07): seven off-white quay cranes with white houses; a few rust-red members (medium confidence)",
+  source: "Esri World Imagery 128.7930-128.7995, 35.0630-35.0670 (0.3 m/px, hazy, 2026-12-07): seven off-white quay cranes with white houses and rust-red upper members (medium confidence)",
 };
 
 const HHLA: CraneLivery = {

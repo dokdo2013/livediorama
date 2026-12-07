@@ -89,6 +89,26 @@ Findings and what was done:
 - Left: shadow direction (global sun model), Jinudo green (ESA WorldCover classes), night lighting
   of the yards and back land, DGT berth for the berthed MSC DIANA in the log.
 
+## Full-scene review round 3 (PR #92 preview, 610a4fd)
+
+Captures as before plus PNIT, HJNC, BCT and DGT close-ups at zoom 1.05, with 0.3 m/px Esri crops of
+each quay. Overall **6.5/10** (land 7, cranes 6, yards 7, terrain 7, buildings 5, vessels 5, labels 7,
+night 5). Gone: DGT single crane (nine now), inland light, empty overview yards; PNIT reads white with
+red tops; apartments now stand behind PNC. Findings and what was done:
+
+- Crane still over a berthed ship's deckhouse: the ships are drawn from baked models, and
+  ship-container-large (230 m and over) has its accommodation and bridge forward (0.37-0.47 of the
+  half length toward the bow) and the funnel casing aft (-0.68 to -0.57), not the flat sprite's aft
+  house the solver assumed. The berth solver now keeps crane lanes off the model's superstructure
+  (`superstructureZones`) and may slide up to 90 m.
+- HJNC and BCT paint read like PNC: HJNC uses the darker steel-blue reading (#7d97ad, the west crop's
+  #7890A5) and BCT keeps off-white legs with the rust-red upper members (frame and band #9a4a3e).
+- The activity log put PNIT's ships "near West Automated Terminal": that zone was centred on PNIT
+  (128.786). It now sits on DGT (128.7735, 35.0765, 800 m); PNIT falls in the north terminal zone.
+- Left: no ships at HJNC, BCT and DGT (the berth-schedule feed covers PNIT, PNC, BNCT and HPNT only),
+  the north-east industrial estate (OSM has few buildings there), DGT yard aisles, Jinudo colour,
+  yard floodlighting at night, the reclamation south of DGT's yard.
+
 ## Attempts audit (2026-12-07)
 
 - 전체 after: 4.5 (후속 작업 전 운영 재검수) ([PR #61](https://github.com/dokdo2013/livediorama/pull/61)). 기존 부분점수나 과거 점수를 새 전체 점수로 바꾸지 않았습니다.

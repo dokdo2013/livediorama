@@ -529,15 +529,30 @@ export function nudgeOffLand(
  */
 /** Ships this long or longer carry an aft deckhouse that quay cranes keep clear of. */
 export const DECKHOUSE_MIN_LEN = 120;
-/** Largest slide along the quay to get the deckhouse out from under a crane (m). */
-const CRANE_SLIDE_M = 60;
+/** Largest slide along the quay to get the superstructure out from under a crane (m). */
+const CRANE_SLIDE_M = 90;
 /** Half width of a quay crane's working lane along the quay: portal legs and boom (m). */
 const CRANE_HALF_LANE_M = 14;
 
 /**
- * Where vessel-sprites draws a cargo ship's deckhouse: hull-local 0.52 to 0.86 toward the stern
- * (DECKHOUSE.cargo, from 0.52, length 0.17 of the hull). True when a quay crane's lane along the
- * quay overlaps it (a crane within 120 m of the hull axis, across the quay).
+ * Superstructure of the baked ship models (tools/models/ships.py), as stretches of the hull axis in
+ * half-length fractions (+1 bow, -1 stern). A container ship of 230 m or more uses
+ * ship-container-large: accommodation island and bridge forward (0.37-0.47) and the engine casing with
+ * the funnel aft (-0.67 to -0.58). Shorter ships carry one aft house (feeder, bulk, general cargo:
+ * -0.86 to -0.67; the flat fallback sprite draws it at -0.86 to -0.52).
+ */
+export function superstructureZones(length: number): readonly [number, number][] {
+  return length >= 230
+    ? [
+        [0.37, 0.47],
+        [-0.68, -0.57],
+      ]
+    : [[-0.86, -0.52]];
+}
+
+/**
+ * True when a quay crane's lane along the quay (a crane within 120 m of the hull axis, across the
+ * quay) overlaps the ship's deckhouse or engine casing: cranes work over the cargo bays only.
  */
 export function deckhouseUnderCrane(
   cx: number,
@@ -547,12 +562,14 @@ export function deckhouseUnderCrane(
   hl: number,
   cranes: readonly Pt[]
 ): boolean {
-  const mid = -0.69 * hl;
-  const half = 0.17 * hl;
+  const zones = superstructureZones(hl * 2);
   for (const [x, y] of cranes) {
     const along = (x - cx) * ux + (y - cy) * uy;
     const across = Math.abs(-(x - cx) * uy + (y - cy) * ux);
-    if (across < 120 && Math.abs(along - mid) < half + CRANE_HALF_LANE_M) return true;
+    if (across >= 120) continue;
+    for (const [lo, hi] of zones) {
+      if (along > lo * hl - CRANE_HALF_LANE_M && along < hi * hl + CRANE_HALF_LANE_M) return true;
+    }
   }
   return false;
 }
