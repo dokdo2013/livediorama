@@ -295,6 +295,22 @@ export class CanalLocks {
       ctx.fillStyle = mixHex(night > 0.5 ? "#16314a" : "#5f97ad", night > 0.5 ? "#21456a" : "#8cc3d3", c.step / 2);
       ctx.fill();
     }
+    // Water line on every chamber wall: a bright wet band a little above the chamber's own level, plus a
+    // darker damp band under it. A step in colour alone did not show the level difference (2026-12-07
+    // Panama review at zoom 4.5: "the level difference is only a colour change, not a visible step"), so
+    // each chamber now paints the waterline on the wall that bounds it.
+    for (const c of this.chambers) {
+      const wetH = Math.max(1.5, 2.4 * hs);
+      ctx.strokeStyle = mixHex("#bcd6df", "#2b4a63", night * 0.8);
+      ctx.lineWidth = wetH;
+      trace(c.ring, up.ux * Math.max(1, 1.2 * hs), up.uy * Math.max(1, 1.2 * hs));
+      ctx.stroke();
+      ctx.strokeStyle = mixHex("#8a8578", "#1d2733", night * 0.85);
+      ctx.lineWidth = wetH * 1.3;
+      trace(c.ring, 0, 0);
+      ctx.stroke();
+    }
+
     // Face: the slab swept from the water up to the top.
     ctx.fillStyle = face;
     for (const ring of this.walls) {
