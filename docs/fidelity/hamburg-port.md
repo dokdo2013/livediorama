@@ -86,7 +86,8 @@ touch land in that snapshot (test `hamburg-port-4: without the limit ...`).
 
 Fix (`drawScaleLimits` in `src/renderer/berth-solver.ts`, used by `app-controller.limitDrawScale`
 and `VesselRenderer`): a hull is enlarged only as far as the drawn rectangle stays clear of the
-drawn land and of every other drawn hull; larger ships choose first. A boat with no room is drawn
+drawn land and keeps the same 15 m of clear water (SHIP_GAP) from every other drawn hull as the
+solver keeps between true hulls; larger ships choose first. A boat with no room is drawn
 nearer its real size. Recomputed when the poses change or the zoom crosses a 25 % step, using the
 lower zoom of the step. Tests: every recorded live snapshot of every port, at the house view,
 has no enlarged hull on land or on another hull (`small craft drawn at the house view ...`).

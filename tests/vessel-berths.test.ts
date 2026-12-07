@@ -8,6 +8,7 @@ import { HarborMapLayer } from "../src/renderer/map-layer";
 import { DioramaCamera, HOUSE_VIEW } from "../src/core/camera";
 import {
   MIN_SHIP_PX,
+  SHIP_GAP,
   drawScaleLimits,
   isStopped,
   MAX_FAR_NUDGE,
@@ -255,7 +256,8 @@ describe("vessel berths on the drawn shoreline", () => {
           }
           for (let j = 0; j < i; j++) {
             if (!grownHull && hulls[j].o.hl <= ships[j].length / 2 + 1e-6) continue;
-            if (obbsOverlap(h.o, hulls[j].o)) bad.push(`z${zoom.toFixed(3)} ${h.id} overlaps ${hulls[j].id}`);
+            // Enlarged hulls keep the same clear water as true hulls (SHIP_GAP).
+            if (obbsOverlap(h.o, hulls[j].o, SHIP_GAP / 2 - 0.5)) bad.push(`z${zoom.toFixed(3)} ${h.id} within ${SHIP_GAP} m of ${hulls[j].id}`);
           }
         });
       }

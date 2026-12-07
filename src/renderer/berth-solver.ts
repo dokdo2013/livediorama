@@ -764,7 +764,9 @@ export function drawScaleLimits(
     for (let t = need; t > 1.02; t = t > 1.25 ? t / 1.18 : 1) {
       const o: Obb = { ...base, hl: base.hl * t, hb: base.hb * t };
       if (shore.hullHitsLand(o)) continue;
-      if (near.some((b) => obbsOverlap(o, b, 0.5))) continue;
+      // The same clear water as between true hulls (SHIP_GAP): a gap of a metre or two is under
+      // a pixel far out and the boats read as one heap.
+      if (near.some((b) => obbsOverlap(o, b, SHIP_GAP / 2))) continue;
       k = t;
       break;
     }
