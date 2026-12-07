@@ -181,6 +181,7 @@ layers = {
     "parks": [],
     "buildings": [],
     "gates": [],
+    "remoteStands": [],
 }
 
 for nid, (lon, lat, tags) in nodes.items():
@@ -307,6 +308,90 @@ for wid, (nds, tags) in ways.items():
                 if tags.get("name:en") or tags.get("name"):
                     b["name"] = tags.get("name:en") or tags.get("name")
                 layers["buildings"].append(b)
+
+# 3. Extract real OSM remote & cargo parking_position stands (ref >= 300: e.g. 361-376, 501-517, 601-647, 701-711)
+# Kept in a separate remoteStands layer so passenger terminal jet-bridge gate planning stays untouched.
+import re as _re
+_COS_LAT = math.cos(math.radians(37.46))
+
+def _compass_deg(p0, p1):
+    dx = (p1[0] - p0[0]) * _COS_LAT * 111320.0
+    dy = (p1[1] - p0[1]) * 111320.0
+    if math.hypot(dx, dy) < 1e-3:
+        return None
+    return round((math.degrees(math.atan2(dx, dy)) + 360.0) % 360.0, 1)
+
+def _nearest_taxi_vec(lon, lat):
+    best_d = float("inf")
+    best_pt = None
+    for tw in layers["taxiways"]:
+        for p in tw["pts"]:
+            dx = (lon - p[0]) * _COS_LAT * 111320.0
+            dy = (lat - p[1]) * 111320.0
+            d = math.hypot(dx, dy)
+            if d < best_d:
+                best_d = d
+                best_pt = p
+    return best_pt, best_d
+
+_gate_refs = {g["ref"] for g in layers["gates"] if g.get("ref")}
+_remote_by_ref = {}
+
+# Prefer OSM parking_position ways (shortest lead-in segment gives exact nose-in stop point & heading)
+for wid, (nds, tags) in ways.items():
+    if tags.get("aeroway") != "parking_position":
+        continue
+    ref = (tags.get("ref") or "").strip()
+    m = _re.match(r"^(\d+)", ref)
+    if not m or int(m.group(1)) < 300 or ref in _gate_refs:
+        continue
+    pts = [list(nodes[n][:2]) for n in nds if n in nodes]
+    if len(pts) < 2:
+        continue
+    # Walk back ~15m from the nose-in stop point pts[-1] for stable heading
+    hdg = _compass_deg(pts[-2], pts[-1]) or _compass_deg(pts[0], pts[-1])
+    if hdg is None:
+        continue
+    # Center the airframe ~22m behind the nose stop bar along the parking line
+    rad = math.radians(hdg)
+    cx = pts[-1][0] - (math.sin(rad) * 22.0) / (_COS_LAT * 111320.0)
+    cy = pts[-1][1] - (math.cos(rad) * 22.0) / 111320.0
+    # Prefer the shorter specific lead-in way when OSM has both short & long lead-ins for the same ref
+    way_len = sum(
+        math.hypot((pts[i][0] - pts[i - 1][0]) * _COS_LAT * 111320.0, (pts[i][1] - pts[i - 1][1]) * 111320.0)
+        for i in range(1, len(pts))
+    )
+    prev = _remote_by_ref.get(ref)
+    if prev is None or way_len < prev[0]:
+        kind = "cargo" if int(m.group(1)) >= 600 else "remote"
+        _remote_by_ref[ref] = (way_len, {"pt": [round(cx, 5), round(cy, 5)], "ref": ref, "headingDeg": hdg, "kind": kind})
+
+# Add node-only parking_positions (Cargo Terminal 601-647, 701-711, 831-834, 901)
+for nid, (lon, lat, tags) in nodes.items():
+    if tags.get("aeroway") != "parking_position":
+        continue
+    ref = (tags.get("ref") or "").strip()
+    m = _re.match(r"^(\d+)", ref)
+    if not m or int(m.group(1)) < 300 or ref in _gate_refs or ref in _remote_by_ref:
+        continue
+    hdg = None
+    raw_dir = (tags.get("direction") or "").strip()
+    if raw_dir:
+        try:
+            hdg = round(float(raw_dir.split(";")[0]) % 360.0, 1)
+        except ValueError:
+            hdg = None
+    if hdg is None:
+        # Face away from the nearest taxiway centerline (nose-in toward cargo terminal/apron edge)
+        tpt, td = _nearest_taxi_vec(lon, lat)
+        if tpt is not None and td > 3.0:
+            hdg = _compass_deg(tpt, [lon, lat])
+    if hdg is None:
+        hdg = 144.0 if int(m.group(1)) >= 600 else 150.0
+    kind = "cargo" if int(m.group(1)) >= 600 else "remote"
+    _remote_by_ref[ref] = (0.0, {"pt": [lon, lat], "ref": ref, "headingDeg": hdg, "kind": kind})
+
+layers["remoteStands"] = [v[1] for _, v in sorted(_remote_by_ref.items(), key=lambda kv: kv[0])]
 
 # T2 South Remote Apron / De-icing Pad (OSM parking_position 367-373, taxilanes RA/RB/RC/RF):
 # OSM maps the taxilanes and remote stand lines inside the T2 courtyard without an enclosing aeroway=apron polygon.
