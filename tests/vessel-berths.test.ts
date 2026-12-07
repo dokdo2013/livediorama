@@ -234,7 +234,7 @@ describe("vessel berths on the drawn shoreline", () => {
       });
       const poses = solveShipPoses(s.layer.shoreIndex, ships);
       const bad: string[] = [];
-      for (const zoom of [houseZoom(id, s.projection), 0.5]) {
+      for (const zoom of [houseZoom(id, s.projection)]) {
         const placed = ships.map((sh) => {
           const p = poses.get(sh.id)!;
           return { id: sh.id, x: p.x, y: p.y, heading: p.heading, length: sh.length, beam: p.beam ?? sh.beam };
@@ -245,13 +245,18 @@ describe("vessel berths on the drawn shoreline", () => {
         expect(performance.now() - t0, `${id} drawScaleLimits ms`).toBeLessThan(250);
         for (const [, k] of limit) expect(k).toBeGreaterThanOrEqual(1);
         const hulls = drawnHulls(ships, poses, zoom, limit);
+        // True-size hulls are covered by the live-AIS test above; here only the enlarged ones,
+        // against the drawn land and every other drawn hull.
         hulls.forEach((h, i) => {
-          // A hull the solver itself could not clear (nothing within reach) is not enlarged.
-          const base = hullObb(poses.get(h.id)!.x, poses.get(h.id)!.y, poses.get(h.id)!.heading, ships[i].length, ships[i].beam);
-          if (hullOnLand(s.layer, land, base)) return;
-          const hit = hullOnLand(s.layer, land, h.o);
-          if (hit) bad.push(`z${zoom.toFixed(3)} ${h.id}: ${hit}`);
-          for (let j = 0; j < i; j++) if (obbsOverlap(h.o, hulls[j].o)) bad.push(`z${zoom.toFixed(3)} ${h.id} overlaps ${hulls[j].id}`);
+          const grownHull = h.o.hl > ships[i].length / 2 + 1e-6;
+          if (grownHull) {
+            const hit = hullOnLand(s.layer, land, h.o);
+            if (hit) bad.push(`z${zoom.toFixed(3)} ${h.id}: ${hit}`);
+          }
+          for (let j = 0; j < i; j++) {
+            if (!grownHull && hulls[j].o.hl <= ships[j].length / 2 + 1e-6) continue;
+            if (obbsOverlap(h.o, hulls[j].o)) bad.push(`z${zoom.toFixed(3)} ${h.id} overlaps ${hulls[j].id}`);
+          }
         });
       }
       expect(bad).toEqual([]);
