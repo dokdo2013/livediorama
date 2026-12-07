@@ -1217,9 +1217,12 @@ export class AirportMapLayer {
         // (2026-12-07 GRU review). A brightness lift brings the overlay's mid-tone back toward white, so
         // only the darker side of the hillshade lands, and a slight blur calms the flat-ground speckle.
         ctx.globalCompositeOperation = "multiply";
-        ctx.globalAlpha = palette.night > 0.5 ? 0.85 : 0.42;
+        ctx.globalAlpha = palette.night > 0.5 ? 0.85 : 0.62;
         if (typeof ctx.filter === "string") {
-          ctx.filter = palette.night > 0.5 ? "saturate(0) brightness(1.06)" : "saturate(0) brightness(1.22) blur(1px)";
+          // Contrast lifts the ridge shading while the brightness lift keeps the plain's mid-tone near
+          // white, so the hills read as shapes instead of smudges without darkening the flat ground.
+          ctx.filter =
+            palette.night > 0.5 ? "saturate(0) contrast(1.15) brightness(1.05)" : "saturate(0) contrast(1.55) brightness(1.42) blur(1px)";
         }
         ctx.drawImage(this.terrainImage, wb.minX - mx, wb.minY - my, wb.width + 2 * mx, wb.height + 2 * my);
         if (typeof ctx.filter === "string") ctx.filter = "none";
