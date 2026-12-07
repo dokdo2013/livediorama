@@ -131,6 +131,7 @@ describe("FlightAware AeroAPI enrichment", () => {
     expect(fa.BOARD_TTL_SEC).toBe(7200);
     expect(fa.DAILY_LOOKUP_CAP).toBe(180);
     expect(fa.LOOKUPS_PER_REQUEST).toBe(3);
+    expect(fa.FA_BOARD_TIMEOUT_MS).toBeGreaterThanOrEqual(8000);
     expect(fa.BOARD_DAILY_CAP).toBe(fa.boardDailyCapFor(faScenes.length));
     expect(fa.BOARD_DAILY_CAP).toBeGreaterThanOrEqual(6);
     expect(fa.worstCaseMonthlyUsd()).toBeLessThanOrEqual(90);
