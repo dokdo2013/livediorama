@@ -295,12 +295,27 @@ def terrain_shade(cache):
     gy, gx = np.gradient(elev, px)
     # Light from the north-west, 45 degrees up (the usual map convention).
     az, alt = math.radians(315), math.radians(45)
-    slope = np.arctan(np.hypot(gx, gy) * 1.6)
+    # 1.6 and 260 exaggerated a low tropical basin into crumpled mountains: review read the relief as
+    # 'lumpy, over-exaggerated terrain … like crumpled clay' with mountain walls beside a 100 px lake,
+    # where the real hills are around 200 m (Cerro Ancon). Slope gain 1.0 and contrast 190 keep the
+    # ridges readable without turning the canal into a valley (2026-12-07 Panama review).
+    slope = np.arctan(np.hypot(gx, gy))
     aspect = np.arctan2(-gx, gy)
     shade = np.sin(alt) * np.cos(slope) + np.cos(alt) * np.sin(slope) * np.cos(az - aspect)
     flat = math.sin(alt)
     # 128 = flat ground; darker / lighter than that is relief.
-    g = np.clip(128 + (shade - flat) * 260, 0, 255).astype(np.uint8)
+    # Damped by elevation: the first pass still read as 'mountainous' where forest sits over the east
+    # ridges, because the same contrast was applied to the highest ground. Above 90 m the shade gain
+    # falls off to 0.55, which keeps the ridges legible without modelling a mountain wall on a tropical
+    # basin whose real relief is about 200 m (2026-12-07 Panama review).
+    # Review of the first damped bake: 'damping above 90 m doesn't show up as flatter tops … the east
+    # still reads as 400-800 m relief'. The east ridges sit mostly in 60-90 m, so the ramp starts lower
+    # and bites harder: full strength by 120 m, floor 0.45.
+    # The review of the 55-120 m ramp: the fake mountains were gone but 'the terrain is now close to
+    # flat in about half the frame', with Ancon Hill no longer standing out. Splitting the difference
+    # restores low-frequency modelling without the alpine creases.
+    damp = 1.0 - 0.48 * np.clip((elev - 75) / 60, 0, 1)
+    g = np.clip(128 + (shade - flat) * 190 * damp, 0, 255).astype(np.uint8)
     img = Image.fromarray(g, 'L')
     img = img.resize((max(64, img.width // 2), max(64, img.height // 2)), Image.LANCZOS)
     buf = io.BytesIO()
