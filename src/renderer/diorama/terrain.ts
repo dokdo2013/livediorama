@@ -21,11 +21,16 @@ export interface TerrainShadeConfig {
 export type GroundCover = "tropical";
 
 /** Day and night tones of the open ground and of the forest canopy in the tropics. */
+// Night tones were within a few levels of the map's own `land` (#1C2635) and `roadMajor` (#465061),
+// so a tropical scene at night was one flat dark mass with the airfield only visible through its
+// runway lights (2026-07 Istanbul review: measured forest (37,45,58) and road (37,45,58), identical).
+// The cover tones are pushed apart at night: forest the darkest, scrub and ground clearly lighter,
+// so land cover reads as shapes instead of one wash.
 const TROPICAL = {
-  ground: { day: "#86a262", night: "#16241c" },
-  forest: { day: "#4f7a3e", night: "#102119" },
-  scrub: { day: "#7b9656", night: "#15241b" },
-  wetland: { day: "#7f9a6a", night: "#142420" },
+  ground: { day: "#86a262", night: "#1E3226" },
+  forest: { day: "#4f7a3e", night: "#0A1710" },
+  scrub: { day: "#7b9656", night: "#1B2E24" },
+  wetland: { day: "#7f9a6a", night: "#142C28" },
 };
 
 const rgb = (hex: string): [number, number, number] => {
