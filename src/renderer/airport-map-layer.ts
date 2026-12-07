@@ -195,8 +195,9 @@ export const AIRPORT_TOWERS: Readonly<Record<string, { main: AirportTowerModel; 
     // Tour Sud, OSM way 52667314 (10.9 x 10.5 m). 75 m: French Wikipedia ("La tour sud, haute de 75 m");
     // OSM height=80 is unsourced, the photo scale gives ~72 m to the saucer. tools/models/cdg.py,
     // docs/fidelity/paris-cdg.md
+    // Staffed cab: warm glass and the shared red obstruction lamp at night (preview review: tower lost at night).
     main: {
-      model: "landmark-cdg-tower", height: 75, shadowWidth: 11, cabZ: 60,
+      model: "landmark-cdg-tower", height: 75, shadowWidth: 11, lit: true, cabZ: 60,
       detail: ["75m · Glass shaft, tulip cab, 22m saucer (photo-derived)", "75m · 유리 기둥, 튤립형 관제실, 22m 원반 지붕 (사진 기반 근사)"],
       fallback: [
         { box: [10.9, 10.9, 0, 55], colors: { top: "#9fb0aa", sideLit: "#8c9d97", sideDark: "#6f7f7a" } },
@@ -210,7 +211,7 @@ export const AIRPORT_TOWERS: Readonly<Record<string, { main: AirportTowerModel; 
     // Wikipedia. Raw shaft, blue DFS banner, open stair, "container" technical floor on a V strut, glazed
     // pavilion and round cab. tools/models/fra.py, docs/fidelity/frankfurt-airport.md
     main: {
-      model: "landmark-fra-tower", height: 70, shadowWidth: 7, cabZ: 65.5,
+      model: "landmark-fra-tower", height: 70, shadowWidth: 7, lit: true, cabZ: 65.5,
       detail: ["70m · Concrete shaft, DFS banner, container technical floor", "70m · 콘크리트 기둥, DFS 현수막, 컨테이너형 기계층"],
       fallback: [
         { box: [6, 6, 0, 51.5], colors: { top: "#c9c7c1", sideLit: "#c9c7c1", sideDark: "#a3a19b" } },
@@ -224,7 +225,7 @@ export const AIRPORT_TOWERS: Readonly<Record<string, { main: AirportTowerModel; 
     // 1994: square shaft, glazed mid cab and three-tier hull, solid box arm, octagonal cab, radome.
     // tools/models/jfk.py, docs/fidelity/new-york-jfk.md
     main: {
-      model: "landmark-jfk-tower", height: 98, shadowWidth: 13, cabZ: 92,
+      model: "landmark-jfk-tower", height: 98, shadowWidth: 13, lit: true, cabZ: 92,
       detail: ["98m (320ft) · Pei Cobb Freed, glazed hull and box arm", "98m (320ft) · 페이 코브 프리드 설계, 유리 선체형 층과 상자형 팔"],
       fallback: [
         { box: [13, 13, 0, 89.5], colors: { top: "#d4d2cb", sideLit: "#d4d2cb", sideDark: "#aeaca5" } },
