@@ -8,6 +8,11 @@
  *   2. Per-callsign   GET /flights/{ident}?max_pages=1           (≤ LOOKUPS_PER_REQUEST per poll,
  *      positive cache LOOKUP_TTL_SEC, negative cache NEGATIVE_TTL_SEC, paced daily cap)
  *
+ * Route database first (2026-12-07): origin/destination for most aircraft now come from the free
+ * VRS standing-data route table (_routes.js, $0). AeroAPI stays the source of gates, terminals,
+ * times and status; individual lookups go to callsigns the route table could not resolve first
+ * (lookupCandidates). Nothing here spends more: the caps below alone fix the worst case.
+ *
  * Board freshness (2026-12-07): one board only lists the ~15 most recent / next movements per
  * direction, so at a hub like KSFO a board fetched 2 h ago matches almost none of the aircraft in the
  * air now (measured: fresh board 15 of 33 airline callsigns, the 2 h old cached one 3). A board is
@@ -323,10 +328,12 @@ export function attachRoutes(aircraft, index, extraLegsByIdent, nowMs = Date.now
 }
 
 /**
- * Callsigns worth an individual lookup: airline-style, not matched by the board,
- * nearest the field first (on ground / lowest altitude).
+ * Callsigns worth an individual lookup: airline-style, not matched by the board, nearest the field
+ * first (on ground / lowest altitude). Callsigns whose origin/destination the free route database
+ * already gave (`routeKnown`, a Set of callsigns) go after every unknown one: a lookup then only
+ * adds gates, times and status for them. The paced caps are unchanged, so this only reorders spend.
  */
-export function lookupCandidates(aircraft, index, nowMs = Date.now()) {
+export function lookupCandidates(aircraft, index, nowMs = Date.now(), routeKnown = null) {
   const seen = new Set();
   const list = [];
   for (const a of aircraft) {
@@ -334,9 +341,10 @@ export function lookupCandidates(aircraft, index, nowMs = Date.now()) {
     if (!isAirlineCallsign(cs) || seen.has(cs)) continue;
     if (matchAircraft(a, index, nowMs)) continue;
     seen.add(cs);
-    list.push({ ident: cs, rank: a.onGround ? -1 : Number(a.altitudeM) || 0 });
+    const known = routeKnown && routeKnown.has(cs) ? 1 : 0;
+    list.push({ ident: cs, known, rank: a.onGround ? -1 : Number(a.altitudeM) || 0 });
   }
-  list.sort((x, y) => x.rank - y.rank);
+  list.sort((x, y) => x.known - y.known || x.rank - y.rank);
   return list.map((x) => x.ident);
 }
 
@@ -501,8 +509,9 @@ export async function lookupIdents(context, idents, apiKey, nowMs = Date.now()) 
  * Enriches aircraft in place. Never throws; returns the `enrichment` summary with key-free
  * diagnostics (board size/age/status, lookup counters, first error).
  * boardStatePromise: readBoardState(icao) started in parallel with the ADS-B fetch.
+ * routeKnown: callsigns the free route database already resolved (looked up last, see lookupCandidates).
  */
-export async function enrichWithFlightAware(context, aircraft, icao, apiKey, boardStatePromise) {
+export async function enrichWithFlightAware(context, aircraft, icao, apiKey, boardStatePromise, routeKnown = null) {
   const total = aircraft.length;
   const summary = { provider: "FlightAware AeroAPI", matched: 0, total };
   try {
@@ -522,7 +531,7 @@ export async function enrichWithFlightAware(context, aircraft, icao, apiKey, boa
         boardRefresh = `${reason}:paced`;
       }
     }
-    const candidates = lookupCandidates(aircraft, index, nowMs);
+    const candidates = lookupCandidates(aircraft, index, nowMs, routeKnown);
     const lookup =
       candidates.length > 0
         ? await lookupIdents(context, candidates, apiKey, nowMs)

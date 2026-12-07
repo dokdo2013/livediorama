@@ -268,11 +268,13 @@ export const AircraftCardRoute: StoryObj = {
         scheduled: t("flightTimeScheduled", null, loc),
         estimated: t("flightTimeEstimated", null, loc),
         actual: t("flightTimeActual", null, loc),
+        communityRouteSource: t("flightRouteSourceCommunity", null, loc),
       },
       loc === "ko" ? "ko-KR" : "en-GB"
     );
     const rowMeta: Record<FlightRouteRowId, { term: string; icon: IconName; mono?: boolean }> = {
       route: { term: t("busRoute", null, loc), icon: "track" },
+      routeSource: { term: t("flightRouteSource", null, loc), icon: "info" },
       departure: { term: t("flightDeparture", null, loc), icon: "clock", mono: true },
       originGate: { term: t("flightOriginGate", null, loc), icon: "destination" },
       arrival: { term: t("flightArrival", null, loc), icon: "clock", mono: true },

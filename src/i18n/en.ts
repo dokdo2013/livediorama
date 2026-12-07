@@ -128,7 +128,7 @@ export const en = {
   aboutAisCredit:
     "Maritime: Open Waters AIS, official Busan terminal berth schedules (New Port PNIT/PNC/HPNT/BNCT, North Port BPT/Hutchison), and TfNSW Sydney Ferries GTFS-RT.",
   aboutAviationCredit:
-    "Aviation: Live ADS-B (adsb.fi / adsb.lol / airplanes.live) enriched with FlightAware AeroAPI routes, gates, and schedules.",
+    "Aviation: Live ADS-B (adsb.fi / adsb.lol / airplanes.live) enriched with FlightAware AeroAPI routes, gates, and schedules, plus origin and destination from the community VRS standing-data route database.",
   aboutRailTrafficCredit:
     "Rail & Road: SBB Open Transport Data, TfL Live Rail & Road, MTA GTFS-RT, Seoul Open Data / TOPIS, Korea ITS, ODPT Tokyo, and TomTom Traffic Flow.",
   aboutJpRoadCredit:
@@ -259,6 +259,8 @@ export const en = {
   flightTimeScheduled: "Sched",
   flightTimeEstimated: "Est",
   flightTimeActual: "Actual",
+  flightRouteSource: "Route source",
+  flightRouteSourceCommunity: "Community route database (VRS standing data), not live schedule data",
   ferryFeedSource: "Transport for NSW GTFS-RT",
   logAdsbLive: "Connected to live ADS-B feed ({n} aircraft near airfield)",
   logAdsbFallback: "Live ADS-B empty or unreachable: showing a simulated runway pattern (no callsigns)",

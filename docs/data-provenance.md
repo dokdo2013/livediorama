@@ -46,16 +46,16 @@ feed is empty or failing; never drawn together with live entities of the same la
 
 | Scene | live | official-timetable | synthetic (fallback only) |
 | --- | --- | --- | --- |
-| incheon-airport | ADS-B + FlightAware route | none | 14 runway-pattern movements, no identifiers |
-| san-francisco-airport | ADS-B + FlightAware route | none | 12 |
-| london-heathrow | ADS-B + FlightAware route | none | 10 |
-| dubai-airport | ADS-B + FlightAware route | none | 10 |
-| tokyo-haneda | ADS-B + FlightAware route | none | 11 |
-| paris-cdg | ADS-B + FlightAware route | none | 10 |
-| frankfurt-airport | ADS-B + FlightAware route | none | 9 |
-| new-york-jfk | ADS-B + FlightAware route | none | 9 |
-| singapore-changi | ADS-B + FlightAware route | none | none (live only) |
-| sao-paulo-gru | ADS-B + FlightAware route | none | none (live only) |
+| incheon-airport | ADS-B + FlightAware / community route DB | none | 14 runway-pattern movements, no identifiers |
+| san-francisco-airport | ADS-B + FlightAware / community route DB | none | 12 |
+| london-heathrow | ADS-B + FlightAware / community route DB | none | 10 |
+| dubai-airport | ADS-B + FlightAware / community route DB | none | 10 |
+| tokyo-haneda | ADS-B + FlightAware / community route DB | none | 11 |
+| paris-cdg | ADS-B + FlightAware / community route DB | none | 10 |
+| frankfurt-airport | ADS-B + FlightAware / community route DB | none | 9 |
+| new-york-jfk | ADS-B + FlightAware / community route DB | none | 9 |
+| singapore-changi | ADS-B + FlightAware / community route DB | none | none (live only) |
+| sao-paulo-gru | ADS-B + FlightAware / community route DB | none | none (live only) |
 
 Airports draw no road vehicles.
 
@@ -139,3 +139,15 @@ good copy (up to 3 min old) before the sample simulation is used.
 
 Removed identifiers: 85 invented flight callsigns with airlines and routes, train numbers
 (KTX #101, Nozomi 21, Yamanote 1102G, LNER #1S10, ...) and coach numbers (#101 ...).
+
+### Aircraft routes (2026-12-07)
+
+Origin and destination on the aircraft card come from FlightAware AeroAPI when it matches
+(`route.routeSource: "flightaware"`), otherwise from the community VRS standing-data route table
+(CC0, via adsb.lol; `"vrs-standing-data"`). The table is not schedule data, so a route is kept only
+when the live position lies within max(80 km, 10% of the leg) of one leg and the track and climb or
+descent fit its direction; multi-leg rows that stay ambiguous are dropped. Community routes carry no
+gate, time or status and the card shows a "Route source: community route database" row.
+`/api/flights` reports `enrichment.routeMatched` (any route) and `enrichment.faMatched`
+(FlightAware gates/times/status) separately.
+

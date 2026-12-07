@@ -1944,6 +1944,7 @@ export class LiveDioramaApp {
       ac.route?.estimatedIn ?? "",
       ac.route?.actualOut ?? "",
       ac.route?.gateDestination ?? "",
+      ac.route?.routeSource ?? "",
     ].join("|");
     if (!force && key === this.lastVesselCardRenderKey) return;
     this.lastVesselCardRenderKey = key;
@@ -1965,12 +1966,14 @@ export class LiveDioramaApp {
         scheduled: t("flightTimeScheduled"),
         estimated: t("flightTimeEstimated"),
         actual: t("flightTimeActual"),
+        communityRouteSource: t("flightRouteSourceCommunity"),
       },
       getLang() === "ko" ? "ko-KR" : "en-GB",
       ac.registration
     );
     const routeFieldMeta: Record<FlightRouteRowId, { term: string; icon: IconName; mono?: boolean }> = {
       route: { term: t("busRoute"), icon: "track" },
+      routeSource: { term: t("flightRouteSource"), icon: "info" },
       departure: { term: t("flightDeparture"), icon: "clock", mono: true },
       originGate: { term: t("flightOriginGate"), icon: "destination" },
       arrival: { term: t("flightArrival"), icon: "clock", mono: true },

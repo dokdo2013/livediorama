@@ -130,7 +130,7 @@ export const ko: Record<MessageKey, string> = {
   aboutAisCredit:
     "해상·항만: Open Waters AIS, 부산항 공식 선석표(신항 PNIT·PNC·HPNT·BNCT, 북항 BPT·허치슨), 시드니 TfNSW 페리 GTFS-RT.",
   aboutAviationCredit:
-    "항공: 실시간 ADS-B(adsb.fi · adsb.lol · airplanes.live) 및 FlightAware AeroAPI 노선·게이트·운항 정보.",
+    "항공: 실시간 ADS-B(adsb.fi · adsb.lol · airplanes.live) 및 FlightAware AeroAPI 노선·게이트·운항 정보, 커뮤니티 노선 DB(VRS standing data)의 출도착 공항.",
   aboutRailTrafficCredit:
     "철도·도로: 스위스 SBB, 런던 TfL 철도·도로, 뉴욕 MTA GTFS-RT, 서울 열린데이터광장·TOPIS, 국가교통정보센터 ITS, 도쿄 ODPT, TomTom Traffic Flow.",
   aboutJpRoadCredit:
@@ -261,6 +261,8 @@ export const ko: Record<MessageKey, string> = {
   flightTimeScheduled: "예정",
   flightTimeEstimated: "예상",
   flightTimeActual: "실제",
+  flightRouteSource: "노선 출처",
+  flightRouteSourceCommunity: "커뮤니티 노선 DB(VRS standing data), 실시간 운항 정보 아님",
   ferryFeedSource: "NSW 교통국 GTFS-RT",
   logAdsbLive: "실시간 ADS-B 피드 연결됨 (공항 인근 {n}대)",
   logAdsbFallback: "실시간 ADS-B가 비었거나 연결 안 됨: 시뮬레이션 활주로 패턴 표시 (편명 없음)",

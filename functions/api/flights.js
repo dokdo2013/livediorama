@@ -2,8 +2,11 @@
  * Cloudflare Pages Function: /api/flights?scene=<aviation_scene_id>
  * Viewport-only, scene-allowlisted, edge-coalesced live ADS-B aggregator (15s TTL).
  * Rejects arbitrary global lat/lon queries so paid/free ADS-B quotas cannot be scraped externally.
- * When env.FLIGHTAWARE_API_KEY is set, each aircraft gains a `route` object (origin/destination,
- * gates, terminals, times) from FlightAware AeroAPI (see _flightaware.js for the budget math).
+ * Each airline callsign is first resolved against the free VRS standing-data route table
+ * (_routes.js: origin/destination only, checked against the live position). When
+ * env.FLIGHTAWARE_API_KEY is set, FlightAware AeroAPI adds gates, terminals, times and status and
+ * wins where it matches (see _flightaware.js for the budget math). `route.routeSource` says which:
+ * "flightaware", "flightaware+vrs-standing-data" or "vrs-standing-data".
  * Enrichment never blocks positions: failures leave `route: null`.
  * When env.RELAY_URL + env.RELAY_SECRET are set, positions come from a home-egress relay first, because
  * the feeds refuse Cloudflare egress (see loadFromRelay); direct feeds are tried only if it fails.
@@ -11,6 +14,7 @@
  */
 import { edgeCachedJson, getAllowedScene, jsonError } from "./_guard.js";
 import { enrichWithFlightAware, readBoardState } from "./_flightaware.js";
+import { mergeRoutes, resolveRouteDb, ROUTE_DB_SOURCE } from "./_routes.js";
 
 const FEET_TO_M = 0.3048;
 const KT_TO_MPS = 0.514444;
@@ -185,7 +189,7 @@ export async function onRequestGet(context) {
   const { lat, lon, dist } = cfg;
   const faKey = (context.env && context.env.FLIGHTAWARE_API_KEY) || "";
   const faAirport = faKey && cfg.faAirport ? cfg.faAirport : "";
-  const cacheKeyUrl = `https://livediorama.internal/flights-v6/${encodeURIComponent(sceneId)}/${faAirport ? "fa" : "adsb"}`;
+  const cacheKeyUrl = `https://livediorama.internal/flights-v7/${encodeURIComponent(sceneId)}/${faAirport ? "fa" : "adsb"}`;
 
   return edgeCachedJson(context, cacheKeyUrl, 15, async () => {
     // Cached airport board state loads in parallel with ADS-B (no AeroAPI call, never throws)
@@ -279,12 +283,22 @@ export async function onRequestGet(context) {
     }
 
     const aircraft = [...byHex.values()].slice(0, 120);
-    let enrichment = null;
+    // Free route table first (cached; at most ROUTE_FETCHES_PER_REQUEST new callsigns per poll)
+    const db = await resolveRouteDb(context, sceneId, aircraft);
+    const routeKnown = new Set();
+    for (const a of aircraft) if (db.legs.has(a.icao24)) routeKnown.add(String(a.callsign).toUpperCase());
+    let enrichment;
     if (faAirport) {
-      enrichment = await enrichWithFlightAware(context, aircraft, faAirport, faKey, boardPromise);
+      enrichment = await enrichWithFlightAware(context, aircraft, faAirport, faKey, boardPromise, routeKnown);
     } else {
       for (const a of aircraft) a.route = null;
+      enrichment = { provider: "VRS standing data", matched: 0, total: aircraft.length };
     }
+    const counts = mergeRoutes(aircraft, db.legs);
+    enrichment.routeMatched = counts.routeMatched;
+    enrichment.faMatched = counts.faMatched;
+    enrichment.routeSources = { flightaware: counts.faMatched, [ROUTE_DB_SOURCE]: counts.dbMatched };
+    enrichment.routeDb = db.stats;
 
     return {
       recordedAt: new Date().toISOString(),
@@ -292,8 +306,8 @@ export async function onRequestGet(context) {
       sourcesErr,
       relayAgeSec,
       attribution: faAirport
-        ? "Live ADS-B via adsb.fi, adsb.lol & airplanes.live · Flight schedules and routes by FlightAware AeroAPI"
-        : "Live ADS-B via adsb.fi, adsb.lol & airplanes.live",
+        ? "Live ADS-B via adsb.fi, adsb.lol & airplanes.live · Flight schedules, gates and routes by FlightAware AeroAPI · Other routes from VRS standing data (community, CC0) via adsb.lol"
+        : "Live ADS-B via adsb.fi, adsb.lol & airplanes.live · Routes from VRS standing data (community, CC0) via adsb.lol",
       enrichment,
       aircraft,
     };
