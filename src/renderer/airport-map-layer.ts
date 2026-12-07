@@ -941,17 +941,14 @@ export class AirportMapLayer {
   }
 
   /**
-   * Scene surface finishes read off Esri imagery (docs/fidelity/incheon-airport.md,
-   * docs/fidelity/sfo-control-tower.md). Other airports keep the shared house tones.
+   * Terminal roof finishes read off Esri imagery (docs/fidelity/incheon-airport.md). Other
+   * airports keep the shared house tones; the apron is the shared neutral concrete (#58).
    */
   private sceneSurface(
     m: (day: string, night: string) => string
-  ): Partial<Record<"apron" | "apronEdge" | "roof" | "roofBand" | "panel" | "skylight" | "concourseRoof" | "concourseBand", string>> {
+  ): Partial<Record<"roof" | "roofBand" | "panel" | "skylight" | "concourseRoof" | "concourseBand", string>> {
     if (this.sceneId === "incheon-airport") {
       return {
-        // Concrete apron, light beige (#d2c6aa in the imagery, toned toward the house greys).
-        apron: m("#D5CDB8", "#253044"),
-        apronEdge: m("#BDB49E", "#34445C"),
         // T1 and T2: blue-grey metal roof (#9ca6b8, panels #7c8698 to #c8d0dc) with a mint glazed
         // rim (#8ccfc0) along the airside arc.
         roof: m("#A7AFBD", "#3A4C64"),
@@ -962,10 +959,6 @@ export class AirportMapLayer {
         concourseRoof: m("#C4D6CF", "#3A5458"),
         concourseBand: m("#9FBCB0", "#2F4A4E"),
       };
-    }
-    if (this.sceneId === "san-francisco-airport") {
-      // Light grey concrete aprons (imagery), not the warm house apron.
-      return { apron: m("#D3D1CB", "#253044"), apronEdge: m("#B9B7B0", "#34445C") };
     }
     return {};
   }
