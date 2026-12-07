@@ -16,13 +16,13 @@
 
 const KST_OFFSET_MS = 9 * 3600 * 1000; // Korea and Japan: UTC+9, no DST
 
-/** "2026-12-07 10:17" or 202612070640 (YYYYMMDDHHMI) as KST/JST -> epoch ms, or null. */
+/** "2026-12-07 10:17", "2026-12-07 09:52:24.0" or 202612070640 (YYYYMMDDHHMI) as KST/JST -> epoch ms, or null. */
 export function parseKstStamp(raw) {
   const s = String(raw ?? "").trim();
-  let m = s.match(/^(\d{4})-(\d{2})-(\d{2})[ T](\d{2}):(\d{2})/);
+  let m = s.match(/^(\d{4})-(\d{2})-(\d{2})[ T](\d{2}):(\d{2})(?::(\d{2}))?/);
   if (!m) m = s.match(/^(\d{4})(\d{2})(\d{2})(\d{2})(\d{2})$/);
   if (!m) return null;
-  return Date.UTC(+m[1], +m[2] - 1, +m[3], +m[4], +m[5]) - KST_OFFSET_MS;
+  return Date.UTC(+m[1], +m[2] - 1, +m[3], +m[4], +m[5], +(m[6] || 0)) - KST_OFFSET_MS;
 }
 
 /** KST/JST calendar date "YYYYMMDD" for an epoch ms. */
@@ -176,6 +176,75 @@ export function parseTagoTimetable(items, nowMs, terminal, peer) {
       bay: terminal.bayEn,
       bayKo: terminal.bayKo,
     });
+  }
+  return out;
+}
+
+/* ------------------------------------------------------------------ */
+/* Seoul: city buses at the Express Bus Terminal median-lane stop      */
+/* ------------------------------------------------------------------ */
+
+/**
+ * Seoul TOPIS arrival service (data.go.kr 15000314, ws.bus.go.kr arrive/getLowArrInfoByStId, http only;
+ * https times out). One call returns every route at the stop. Dev account quota: 1,000 calls/day per operation.
+ * stId found with arrive/getArrInfoByRouteAll (routes 142/143/148/360 list arsId 22020 as stId 121000020),
+ * measured 2026-12-07: 37 routes.
+ */
+export const SEOUL_CITY_STOP = {
+  stId: "121000020",
+  arsId: "22020",
+  en: "Express Bus Terminal (median bus lane)",
+  ko: "고속터미널(중앙차로)",
+};
+
+export const CITY_ARRIVAL_WINDOW = { beforeMs: 20 * 60_000, afterMs: 2 * 60_000 };
+const CITY_IDLE = /출발대기|운행종료|회차대기/;
+
+/** ws.bus.go.kr JSON: msgHeader.headerCd "0" = ok; msgBody.itemList is an array or null. */
+export function seoulBusItems(json) {
+  const cd = json?.msgHeader?.headerCd;
+  if (!(cd === "0" || cd === 0 || cd === "4")) return null; // 4 = no data
+  const list = json?.msgBody?.itemList;
+  return Array.isArray(list) ? list : list && typeof list === "object" ? [list] : [];
+}
+
+/** getLowArrInfoByStId items -> live arrival records (first and second bus of every route). */
+export function parseSeoulCityArrivals(items, nowMs, stop = SEOUL_CITY_STOP) {
+  const out = [];
+  const seen = new Set();
+  for (const r of items || []) {
+    const rtNm = String(r?.rtNm || "").trim();
+    if (!rtNm) continue;
+    const madeMs = parseKstStamp(r.mkTm) ?? nowMs;
+    for (const n of [1, 2]) {
+      const sec = Number(r[`traTime${n}`]);
+      const msg = String(r[`arrmsg${n}`] || "");
+      if (!Number.isFinite(sec) || sec <= 0 || CITY_IDLE.test(msg)) continue;
+      const atMs = madeMs + sec * 1000;
+      if (!inWindow(atMs, nowMs, CITY_ARRIVAL_WINDOW)) continue;
+      const veh = String(r[`vehId${n}`] || r[`plainNo${n}`] || `${n}`).trim();
+      const id = `seoul-city-${String(r.busRouteId || rtNm)}-${veh}`.slice(0, 64);
+      if (seen.has(id)) continue;
+      seen.add(id);
+      out.push({
+        id,
+        kind: "arrival",
+        terminal: "seoul-city",
+        source: "live",
+        atMs,
+        operator: "Seoul City Bus",
+        operatorKo: "서울 시내버스",
+        routeName: `Seoul bus ${rtNm}`,
+        routeNameKo: `${rtNm}번`,
+        destination: stop.en,
+        destinationKo: stop.ko,
+        busClass: "general",
+        bay: `${stop.en} stop ${stop.arsId}`,
+        bayKo: `${stop.ko} 정류소 ${stop.arsId}`,
+        locationKo: String(r[`stationNm${n}`] || "").trim(),
+        speedMps: 7,
+      });
+    }
   }
   return out;
 }
