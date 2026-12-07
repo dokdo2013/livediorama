@@ -324,19 +324,20 @@ export class CanalLocks {
       ctx.lineWidth = 1.6;
       for (const t of this.tracks) this.stroke(ctx, t, up.ux * lift, up.uy * lift);
     }
-    // Water line on every chamber wall: a bright wet band a little above the chamber's own level, plus a
-    // darker damp band under it. A step in colour alone did not show the level difference (2026-12-07
-    // Panama review at zoom 4.5: "the level difference is only a colour change, not a visible step"), so
-    // each chamber now paints the waterline on the wall that bounds it.
+    // Step reveal inside each chamber: a darker inner face on the lower chamber side and a bright
+    // coping band on the upper, so the drop between two chambers reads as a step in the wall rather than
+    // as two shades of blue water. Drawn at the wall top and pulled inward, because a stroke at water
+    // level is the same colour as the water there and disappears (2026-07 Panama review, three passes).
     for (const c of this.chambers) {
-      const wetH = Math.max(1.5, 2.4 * hs);
-      ctx.strokeStyle = mixHex("#bcd6df", "#2b4a63", night * 0.8);
-      ctx.lineWidth = wetH;
-      trace(c.ring, up.ux * Math.max(1, 1.2 * hs), up.uy * Math.max(1, 1.2 * hs));
+      const bandW = Math.max(2.0, 3.0 * hs);
+      const inward = bandW * 0.9;
+      ctx.strokeStyle = mixHex("#f0ece1", "#6f7783", night * 0.8);
+      ctx.lineWidth = bandW;
+      trace(c.ring, up.ux * lift + up.ux * inward, up.uy * lift + up.uy * inward);
       ctx.stroke();
-      ctx.strokeStyle = mixHex("#8a8578", "#1d2733", night * 0.85);
-      ctx.lineWidth = wetH * 1.3;
-      trace(c.ring, 0, 0);
+      ctx.strokeStyle = mixHex("#6b675e", "#151d28", night * 0.85);
+      ctx.lineWidth = bandW * 0.7;
+      trace(c.ring, up.ux * lift - up.ux * inward, up.uy * lift - up.uy * inward);
       ctx.stroke();
     }
 
