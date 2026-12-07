@@ -3076,7 +3076,17 @@ export class LiveDioramaApp {
         wxOverride: this.wxOverride,
       });
       // Ship names last: above cranes, sheds, bridge pylons and weather.
-      this.vesselRenderer.drawLabels(this.ctx, palette, mapLayer.landmarkLabelRects, cam);
+      this.vesselRenderer.drawLabels(
+        this.ctx,
+        palette,
+        mapLayer.landmarkLabelRects,
+        cam,
+        hudObstacleRects(
+          [this.hudTopLeft, this.hudTopRight, this.hudBottomCenter, this.hudBottomRight],
+          cam.viewportW,
+          cam.viewportH
+        ).map((r) => ({ x1: r.left, y1: r.top, x2: r.right, y2: r.bottom }))
+      );
       if (this.inspect) {
         if (nowMs > this.inspectUntilMs) this.inspect = null;
         else drawCallout(this.ctx, cam, palette, this.inspect, nowSec);

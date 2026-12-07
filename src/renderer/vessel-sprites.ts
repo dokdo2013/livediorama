@@ -391,8 +391,9 @@ export class VesselRenderer {
     for (const v of vessels) {
       const { sx, sy } = camera.worldToScreen(v.x, v.y);
       const { length, beam, cat } = getEffectiveDimensions(v);
-      const scaleLen = Math.max(15, length * camera.zoom);
-      const scaleBeam = Math.max(6.2, Math.min(scaleLen * 0.44, beam * camera.zoom));
+      // Small craft keep a readable minimum, but not so large that a marina clump of boats overlaps.
+      const scaleLen = Math.max(10, length * camera.zoom);
+      const scaleBeam = Math.max(4.4, Math.min(scaleLen * 0.44, beam * camera.zoom));
       const margin = Math.max(120, scaleLen * 0.8 + 40);
       if (
         sx < -margin ||
@@ -610,10 +611,17 @@ export class VesselRenderer {
     ctx: CanvasRenderingContext2D,
     palette: ResolvedMapPalette,
     avoid: ReadonlyArray<{ x1: number; y1: number; x2: number; y2: number }> = [],
-    view?: { viewportW: number; viewportH: number }
+    view?: { viewportW: number; viewportH: number },
+    panels: ReadonlyArray<{ x1: number; y1: number; x2: number; y2: number }> = []
   ): void {
     const labelFont = '600 11px "IBM Plex Sans", "IBM Plex Sans KR", sans-serif';
     let pending = this.pendingLabels;
+    // HUD panels sit over the canvas: a ship hidden behind one gets no label, and the others'
+    // labels keep out from under them.
+    if (panels.length) {
+      pending = pending.filter((c) => !panels.some((p) => c.ax >= p.x1 && c.ax <= p.x2 && c.ay >= p.y1 && c.ay <= p.y2));
+      avoid = [...avoid, ...panels];
+    }
     if (view) {
       // A ship whose hull point is off screen gets no label (it would pin to the edge with no
       // ship under it). Labels of ships on screen slide in from the edge rather than being cut.

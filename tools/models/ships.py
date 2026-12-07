@@ -322,35 +322,43 @@ def small_craft(name="ship-small", L=15.0, B=4.4, D=1.3):
 
 
 def roro():
-    """Ro-ro freight ferry (DFDS Seaways class): bridge and accommodation forward, open
-    trailer deck aft, stern ramp. Belgia Seaways: 195 m x 26 m."""
+    """Ro-ro freight ferry (DFDS Seaways class): enclosed freight decks, bridge and accommodation forward,
+    a few trailers on the weather deck aft, stern ramp. Belgia Seaways: 195 m x 26 m."""
     L, B, D = 195.0, 26.0, 9.0
     m = Model("ship-roro", SLOTS)
-    h = Hull(m, L, B, D, bow=0.20, stern=0.05, sheer=1.4, stern_cut=0.12)
-    # Closed freight decks (two tiers of hull side) under an open weather deck
-    # Slab-sided freight decks up to the weather deck: the ro-ro silhouette (DFDS: white upper hull)
-    m.box("house", -L / 2 + 2, L / 2 - 0.20 * L, -B / 2 + 0.2, B / 2 - 0.2, D - 0.2, D + 6.0)
-    m.box("band", -L / 2 + 2, L / 2 - 0.20 * L, -B / 2 + 0.15, B / 2 - 0.15, D + 2.2, D + 3.0)       # rubbing strake / hull band
-    m.box("deck", -L / 2 + 2.5, L / 2 - 0.21 * L, -B / 2 + 0.6, B / 2 - 0.6, D + 6.0, D + 6.3)
-    hx1 = L / 2 - 0.20 * L
-    top = house(m, hx1 - 26, hx1, B / 2 - 0.8, D + 6.0, 3, deck_h=2.8)
-    bridge(m, hx1 - 12, hx1 + 0.5, B / 2 + 0.6, top)
-    funnel(m, hx1 - 22, top, 7.0, 2.2, y=-B * 0.28)
-    funnel(m, hx1 - 22, top, 7.0, 2.2, y=B * 0.28)
-    # Trailers on the weather deck, in lanes
+    h = Hull(m, L, B, D, bow=0.16, stern=0.05, sheer=1.4, stern_cut=0.12)
+    # Slab-sided, fully enclosed freight decks (two tiers) up to the weather deck: the tall white
+    # box that reads as a ro-ro from above and from the side (DFDS: white upper hull).
+    hx1 = L / 2 - 0.16 * L
+    fz = D + 12.0
+    hb = B / 2 - 0.15
+    m.box("house", -L / 2 + 1.5, hx1, -hb, hb, D - 0.2, fz)
+    m.box("band", -L / 2 + 1.5, hx1, -hb - 0.05, hb + 0.05, D + 0.4, D + 1.6)                 # hull band
+    for i in range(14):                                                                        # freight-deck vents
+        xv = -L / 2 + 8 + i * 9.5
+        if xv + 5 > hx1 - 4:
+            break
+        for s in (1, -1):
+            m.box("dark", xv, xv + 5.0, s * (hb - 0.02), s * (hb + 0.08), D + 7.4, D + 8.6)
+    m.box("hatch", -L / 2 + 2.0, hx1 - 0.5, -hb + 0.5, hb - 0.5, fz, fz + 0.3)                # grey weather deck
+    # Full-width accommodation and bridge at the bow end of the box, bridge wings overhanging.
+    top = house(m, hx1 - 24, hx1, hb, fz, 3, deck_h=2.8)
+    bridge(m, hx1 - 10, hx1 + 0.5, B / 2 + 1.0, top)
+    funnel(m, hx1 - 21, top, 6.0, 2.2, y=-B * 0.30)
+    funnel(m, hx1 - 21, top, 6.0, 2.2, y=B * 0.30)
+    # A few trailers on the aft half of the weather deck, in lanes
     rnd = random.Random(19)
-    lanes = 7
-    x = -L / 2 + 6
-    while x + 13.6 < hx1 - 30:
+    lanes = 6
+    x = -L / 2 + 8
+    while x + 13.6 < -L * 0.05:
         for i in range(lanes):
-            if rnd.random() < 0.35:
+            if rnd.random() < 0.55:
                 continue
-            y = (i - (lanes - 1) / 2) * 3.3
-            # Trailers: low box bodies with a gap underneath for the running gear.
-            m.box("dark", x + 1.0, x + 12.6, y - 1.1, y + 1.1, D + 6.3, D + 7.3)
-            m.box(f"c{rnd.randint(0, 5)}", x, x + 13.6, y - 1.25, y + 1.25, D + 7.3, D + 6.3 + 4.0)
+            y = (i - (lanes - 1) / 2) * 3.6
+            m.box("dark", x + 1.0, x + 12.6, y - 1.1, y + 1.1, fz + 0.3, fz + 1.2)
+            m.box(f"c{rnd.randint(0, 5)}", x, x + 13.6, y - 1.25, y + 1.25, fz + 1.2, fz + 4.1)
         x += 14.6
-    m.box("dark", -L / 2 - 0.3, -L / 2 + 0.3, -B * 0.36, B * 0.36, 1.4, D + 5.5)          # stern ramp
+    m.box("dark", -L / 2 + 0.8, -L / 2 + 1.6, -B * 0.38, B * 0.38, 1.4, fz - 1.0)            # stern ramp
     mooring_gear(m, h, L)
     return finish(m, L, B, D, "ship")
 
