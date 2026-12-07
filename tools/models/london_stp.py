@@ -350,9 +350,48 @@ def build_hotel():
     # Clock tower at the east end on Euston Road (OSM east tip), west tower at the Midland Road end.
     tower(-5.8, -97.5, 9.0, CLOCK_TOWER_TOP, CLOCK_TOWER_TOP - 34.0, True)
     tower(-36.0, 38.0, 10.0, WEST_TOWER_TOP, WEST_TOWER_TOP - 16.0, False)
-    # Spirelets and gabled bays along the Euston Road front (photo rhythm, heights estimated).
-    for y in (-72.0, -46.0, -20.0):
-        tower(-10.0, y, 5.0, HOTEL_RIDGE + 9.0, HOTEL_EAVES + 4.0, False)
+    # Spirelets and gabled bays along the Euston Road front. The real frontage reads as a near-
+    # continuous rhythm of gabled bays with a spirelet between them (Wikimedia "St Pancras
+    # Renaissance London Hotel" front elevation, read 2026-12-07: five tall gables across the 150 m
+    # front, spirelets on the piers); the model had only three, 26 m apart, so at overview zoom the
+    # roof read as one flat slab (2026-12-07 review of the 4/10 station score).
+    for y in (-88.0, -66.0, -44.0, -22.0, 0.0):
+        tower(-10.0, y, 4.2, HOTEL_RIDGE + 10.5, HOTEL_EAVES + 3.6, False)
+    # Gable faces between the spirelets: a triangular slope rising over the eaves line, which is what
+    # makes the Gothic frontage legible from above rather than only at street level.
+    # Brick, not slate: a slate gable matched the roof behind it and read as a dormer instead of a
+    # gable wall (2026-12-07 review of this change). The real front is red brick with stone trim, and
+    # the face stands upright in the wall plane at the front edge of the range.
+    for y in (-77.0, -55.0, -33.0, -11.0):
+        y0, y1 = y - 6.6, y + 6.6
+        # The front face of the range sits at the westernmost notch of the outline (x = -12.6).
+        bottom = [(-12.6, y0, HOTEL_EAVES - 0.4), (-12.6, y1, HOTEL_EAVES - 0.4)]
+        ridge = [(-12.6, y, HOTEL_RIDGE + 6.2)]
+        # The gable is a vertical wall panel, not a lofted slope: lofting a triangle from two base
+        # points to one apex gives it a normal tilted toward the sky, so it caught the light like a
+        # roof face and read as a brighter pennant on the wall (2026-12-07 review: 'the gable faces
+        # are #b5452f where the wall below is #7a2e25'). A thin prism in the wall plane shades with
+        # the facade instead.
+        # A triangular prism lying in the wall plane: two thin faces at x = -12.7 and -12.1, so the
+        # front face points west like the facade and shades with it, while the outline stays a gable.
+        # The gable wall sits just proud of the facade, so its front face is a vertical plane exactly
+        # parallel to the wall and shades in the same tone. A lofted triangle recalculates its normals
+        # and picked up sky light, which made it a brighter red pennant than the wall (review of this
+        # change: gable #b5452f against wall #7a2e25 at 7 -> 6.5).
+        m.loft('brick', [
+            [(-12.55, y0, HOTEL_EAVES - 0.4), (-12.55, y1, HOTEL_EAVES - 0.4), (-12.55, y, HOTEL_RIDGE + 5.6)],
+            [(-12.25, y0, HOTEL_EAVES - 0.4), (-12.25, y1, HOTEL_EAVES - 0.4), (-12.25, y, HOTEL_RIDGE + 5.6)],
+        ], cap_start=False, cap_end=False, smooth=False, close=True)
+        # A cross-ridge running back into the roof from each apex. Without it the triangle read as a
+        # pennant lying on the roof slope rather than a gable with a roof behind it (same review).
+        apex = ridge[0]
+        back = [(apex[0] + 5.4, y, HOTEL_RIDGE + 1.8)]
+        m.loft('slate', [[apex, back[0], (apex[0], apex[1], HOTEL_RIDGE + 1.8)]],
+               cap_start=False, cap_end=True, smooth=False)
+        # Stone coping along the two slopes: the real front has an Ancaster stone edge on every gable.
+        for sx in (y0, y1):
+            m.loft('stone', [[(-12.7, sx, HOTEL_EAVES - 0.4), (-12.7, y, HOTEL_RIDGE + 6.2)]],
+                   cap_start=False, cap_end=False, smooth=False, close=False)
     return m
 
 
