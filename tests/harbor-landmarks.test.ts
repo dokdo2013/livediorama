@@ -254,3 +254,22 @@ describe("Sydney Ferries livery", () => {
     expect(shipModel("passenger", 70, 1, "FRESHWATER", 13).name).toBe("ship-ferry");
   });
 });
+
+describe("night floodlight lift", () => {
+  it("keeps the default port lift but lets a pale landmark ask for less", () => {
+    // The Busan passenger terminal review measured the white roof at 146-156 luminance against
+    // about 59 for the ground; the per-landmark lift is what fixes that without dimming the rest.
+    const list = HARBOR_LANDMARKS["busan-north-port"] ?? [];
+    const bpt = list.find((l) => l.id === "bpt-intl-passenger-terminal");
+    expect(bpt).toBeTruthy();
+    expect(bpt!.nightLift).toBeLessThan(0.5);
+    expect(bpt!.nightLift).toBeGreaterThan(0);
+    // Every other landmark keeps the shared default by leaving the field unset.
+    for (const [scene, defs] of Object.entries(HARBOR_LANDMARKS)) {
+      for (const d of defs) {
+        if (scene === "busan-north-port" && d.id === "bpt-intl-passenger-terminal") continue;
+        expect(d.nightLift ?? 0.8, `${scene}/${d.id}`).toBe(0.8);
+      }
+    }
+  });
+});

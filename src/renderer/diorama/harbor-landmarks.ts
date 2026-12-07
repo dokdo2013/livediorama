@@ -55,6 +55,12 @@ export interface HarborLandmark {
   labelOver?: { readonly ids: readonly string[]; readonly topM: number };
   /** At night the model's glass glows from lit interiors (buildings), on top of `nightColors`. */
   lit?: boolean;
+  /**
+   * How strongly the port floodlights lift the whole model at night (0..1, default 0.8). A pale
+   * building lit this much reads as a glowing slab against the dark surroundings, so a white-roofed
+   * landmark such as the Busan passenger terminal uses a lower value.
+   */
+  nightLift?: number;
   /** Largest sprite edge in pixels for a long building (default: the shared baker's 1024). */
   maxPx?: number;
 }
@@ -239,7 +245,11 @@ export const HARBOR_LANDMARKS: Readonly<Record<string, readonly HarborLandmark[]
       // lit halls (no night photograph was found, so the lighting is an assumption).
       lit: true,
       maxPx: 2048,
-      nightColors: { skin: "#cfd4da", roof: "#a9b0b7", fin: "#dde2e8", louvre: "#b3bbc2" },
+      // Review of the first model: at night the roof sampled 146-156 luminance against about 59 for
+      // the ground, so the terminal read as a glowing slab. The floodlight lift is halved and the
+      // pale skin and silver roof are toned down; the glass keeps its warm interior glow.
+      nightLift: 0.35,
+      nightColors: { skin: "#8d949b", roof: "#6f767d", fin: "#a3aab1", louvre: "#7b828a" },
       shadows: bptShadows(),
       glows: [
         { at: [10, 40, 14], r: 110, rgb: "255, 214, 160", alpha: 0.12 },

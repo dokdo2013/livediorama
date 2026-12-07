@@ -2671,7 +2671,7 @@ export class HarborMapLayer {
           scale: [1, 1, hs],
           night,
           shadow: false,
-          nightLift: night ? 0.8 : 0,
+          nightLift: night ? (p.def.nightLift ?? 0.8) : 0,
           colors: night ? p.def.nightColors : undefined,
           livery: night ? "floodlit" : "",
           lit: night && p.def.lit === true,
