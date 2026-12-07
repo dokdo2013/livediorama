@@ -2,11 +2,19 @@
  * Cloudflare Pages Function: /api/rail?scene=<rail_scene_id>
  * Live keyless official public rail telemetry (edge-coalesced 25s TTL, viewport-only guarded):
  * - zurich-hb: Swiss Transport Open Data (SBB live stationboard, platforms, delays)
- * - london-st-pancras: Transport for London (TfL Unified API live King's Cross St Pancras arrivals)
+ * - london-st-pancras: Realtime Trains (National Rail main line at St Pancras International, STP)
+ *   + Transport for London (TfL Unified API, keyed, King's Cross St Pancras Underground arrivals).
+ *   Partial results with sourcesErr instead of 502 when one source fails.
  * - new-york-gct: Official MTA GTFS-RT binary protobuf (Subway 4/5/6/7 + Metro-North Grand Central)
  */
 import { edgeCachedJson, getAllowedScene, jsonError } from "./_guard.js";
 import { iterateFields, readStr } from "./_gtfsrt.js";
+import {
+  mergeStPancras,
+  parseRttLocationLineUp,
+  parseTflArrivals,
+  sourceErrorReason,
+} from "./_uk_rail.js";
 
 function parseMtaGtfsRt(bytes, stopPrefixes, routeMap, providerTag) {
   const nowSec = Math.floor(Date.now() / 1000);
@@ -125,46 +133,128 @@ async function fetchZurichSbb() {
   };
 }
 
-async function fetchLondonTfl() {
-  const res = await fetch("https://api.tfl.gov.uk/StopPoint/940GZZLUKSX/Arrivals", {
+// ---------------------------------------------------------------------------
+// London St Pancras: TfL Underground (keyed) + Realtime Trains (National Rail main line).
+//
+// Quota math (per Cloudflare edge colo; the edge cache is colo-local):
+// - TfL Unified API "500 Requests per min" product (env TFL_APP_KEY). The whole /api/rail
+//   response is edge-cached 25 s => <= 2.4 req/min per colo, far under 500/min. Without a key
+//   TfL caps anonymous callers at 50 req/min per shared Cloudflare egress IP, which is what
+//   produced the 502s.
+// - Realtime Trains NG free tier (env RTT_API_TOKEN, a refresh token): 10/min, 100/hour,
+//   1000/day, 10000/week. Line-up is cached RTT_TTL_SEC = 150 s => 24 calls/hour, plus one
+//   access-token exchange per ~20 min token life (~3/hour) => ~27/hour, ~648/day, ~4.5k/week.
+//   Failures are negatively cached RTT_ERR_TTL_SEC = 60 s so a 429 never turns into a retry storm.
+// ---------------------------------------------------------------------------
+const RTT_TTL_SEC = 150;
+const RTT_ERR_TTL_SEC = 60;
+const RTT_BASE = "https://data.rtt.io";
+let rttAccessMemo = null; // { token, expMs } per isolate
+
+async function cacheGetJson(key) {
+  try {
+    const hit = await caches.default.match(new Request(key, { method: "GET" }));
+    return hit ? await hit.json() : null;
+  } catch {
+    return null;
+  }
+}
+
+function cachePutJson(context, key, value, ttlSec) {
+  try {
+    const p = caches.default.put(
+      new Request(key, { method: "GET" }),
+      new Response(JSON.stringify(value), {
+        headers: { "Content-Type": "application/json", "Cache-Control": `public, max-age=${Math.max(1, Math.floor(ttlSec))}` },
+      })
+    );
+    if (context?.waitUntil) context.waitUntil(p);
+  } catch {
+    /* cache is best effort */
+  }
+}
+
+async function rttAccessToken(context, refreshToken) {
+  const now = Date.now();
+  if (rttAccessMemo && rttAccessMemo.expMs - 60_000 > now) return rttAccessMemo.token;
+  const key = "https://livediorama.internal/rtt-access-token-v1";
+  const cached = await cacheGetJson(key);
+  if (cached?.token && cached.expMs - 60_000 > now) {
+    rttAccessMemo = cached;
+    return cached.token;
+  }
+  const res = await fetch(`${RTT_BASE}/api/get_access_token`, {
+    headers: { Authorization: `Bearer ${refreshToken}`, Accept: "application/json", "User-Agent": "LiveDiorama/1.0 (https://diorama24.live)" },
+    signal: AbortSignal.timeout(5000),
+  });
+  if (!res.ok) throw new Error(`rtt_token_${res.status}`);
+  const data = await res.json();
+  const token = String(data?.token || "");
+  if (!token) throw new Error("rtt_token_empty");
+  const expMs = Date.parse(String(data?.validUntil || "")) || now + 10 * 60_000;
+  rttAccessMemo = { token, expMs };
+  cachePutJson(context, key, rttAccessMemo, (expMs - now) / 1000 - 60);
+  return token;
+}
+
+async function fetchStPancrasRtt(context) {
+  const refreshToken = context.env?.RTT_API_TOKEN;
+  if (!refreshToken) throw new Error("rtt_key_missing");
+  const key = "https://livediorama.internal/rtt-stp-lineup-v1";
+  const cached = await cacheGetJson(key);
+  if (cached && Array.isArray(cached.trains)) return cached.trains;
+  if (cached && cached.err) throw new Error(cached.err);
+  try {
+    const token = await rttAccessToken(context, refreshToken);
+    const from = new Date(Date.now() - 10 * 60_000).toISOString().replace(/\.\d{3}Z$/, "Z");
+    const res = await fetch(
+      `${RTT_BASE}/gb-nr/location?code=STP&timeFrom=${encodeURIComponent(from)}&timeWindow=70`,
+      {
+        headers: { Authorization: `Bearer ${token}`, Accept: "application/json", "User-Agent": "LiveDiorama/1.0 (https://diorama24.live)" },
+        signal: AbortSignal.timeout(5500),
+      }
+    );
+    if (res.status === 401) rttAccessMemo = null;
+    let trains = [];
+    if (res.status === 204) trains = [];
+    else if (!res.ok) throw new Error(`rtt_${res.status}`);
+    else trains = parseRttLocationLineUp(await res.json(), Date.now());
+    cachePutJson(context, key, { trains }, RTT_TTL_SEC);
+    return trains;
+  } catch (err) {
+    const reason = sourceErrorReason("rtt", err);
+    cachePutJson(context, key, { err: reason }, RTT_ERR_TTL_SEC);
+    throw new Error(reason);
+  }
+}
+
+async function fetchStPancrasTfl(context) {
+  const appKey = context.env?.TFL_APP_KEY;
+  const url = `https://api.tfl.gov.uk/StopPoint/940GZZLUKSX/Arrivals${appKey ? `?app_key=${encodeURIComponent(appKey)}` : ""}`;
+  const res = await fetch(url, {
     headers: { "User-Agent": "LiveDiorama/1.0 (https://diorama24.live)", Accept: "application/json" },
     signal: AbortSignal.timeout(5500),
   });
   if (!res.ok) throw new Error(`tfl_${res.status}`);
-  const list = await res.json();
-  if (!Array.isArray(list)) return { provider: "Transport for London (TfL)", trains: [] };
-  list.sort((a, b) => (a.timeToStation ?? 9999) - (b.timeToStation ?? 9999));
-  const seen = new Set();
-  const trains = [];
-  for (const item of list) {
-    const vid = String(item.vehicleId || item.id || "");
-    const lineName = String(item.lineName || item.lineId || "Tube").trim();
-    const key = `${lineName}-${vid}`;
-    if (seen.has(key)) continue;
-    seen.add(key);
-    const dest = String(item.destinationName || item.towards || "London")
-      .replace(/\s*Underground Station$/i, "")
-      .trim();
-    const lc = /victoria/i.test(lineName)
-      ? "Victoria"
-      : /piccadilly/i.test(lineName)
-        ? "Piccadilly"
-        : "Thameslink";
-    trains.push({
-      id: `tfl-${item.id || key}`,
-      lineCode: lc,
-      name: `TfL ${lineName} #${vid.slice(0, 4)} (${dest})`,
-      destination: dest,
-      platform: String(item.platformName || "King's Cross St Pancras").trim(),
-      etaSec: Math.max(0, Math.round(Number(item.timeToStation || 0))),
-      delayMin: 0,
-      source: "gtfs_rt",
-    });
-    if (trains.length >= 10) break;
-  }
+  return parseTflArrivals(await res.json());
+}
+
+/** Never throws: each source failure is reported in sourcesErr and the rest is still returned. */
+async function fetchLondonStPancras(context) {
+  const [rtt, tfl] = await Promise.allSettled([fetchStPancrasRtt(context), fetchStPancrasTfl(context)]);
+  const rail = rtt.status === "fulfilled" ? rtt.value : [];
+  const tube = tfl.status === "fulfilled" ? tfl.value : [];
+  const sourcesErr = [];
+  if (rtt.status === "rejected") sourcesErr.push({ source: "rtt", error: sourceErrorReason("rtt", rtt.reason) });
+  if (tfl.status === "rejected") sourcesErr.push({ source: "tfl", error: sourceErrorReason("tfl", tfl.reason) });
+  const names = [];
+  if (rtt.status === "fulfilled") names.push("Realtime Trains (realtimetrains.co.uk, Network Rail)");
+  if (tfl.status === "fulfilled") names.push("TfL Unified API");
   return {
-    provider: "Transport for London (TfL Live)",
-    trains,
+    provider: names.length ? `${names.join(" + ")} Live` : "St Pancras live sources unavailable",
+    trains: mergeStPancras(rail, tube),
+    sources: { rtt: rail.length, tfl: tube.length },
+    sourcesErr,
   };
 }
 
@@ -344,7 +434,7 @@ export async function onRequestGet(context) {
     return await edgeCachedJson(context, cacheKeyUrl, railTtl, async () => {
       let result;
       if (cfg.railFeed === "sbb-zurich") result = await fetchZurichSbb();
-      else if (cfg.railFeed === "tfl-stpancras") result = await fetchLondonTfl();
+      else if (cfg.railFeed === "tfl-stpancras") result = await fetchLondonStPancras(context);
       else if (cfg.railFeed === "mta-gct") result = await fetchNycMta();
       else if (cfg.railFeed === "seoul-metro") result = await fetchSeoulMetro(context.env?.SEOUL_API_KEY);
       else if (cfg.railFeed === "tokyo-odpt") result = await fetchTokyoOdpt(context.env?.ODPT_API_KEY);
@@ -355,6 +445,8 @@ export async function onRequestGet(context) {
         recordedAt: new Date().toISOString(),
         provider: result.provider,
         trains: result.trains,
+        ...(result.sources ? { sources: result.sources } : {}),
+        ...(result.sourcesErr ? { sourcesErr: result.sourcesErr } : {}),
       };
     });
   } catch {
