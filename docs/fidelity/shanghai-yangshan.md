@@ -97,3 +97,10 @@ Remaining: Phases I-III quay cranes drawn much smaller than Phase IV; east yard 
 and touch one L-shaped building; containers turn uniformly dark at night and the tunnel dash is too
 bright; a dangling ramp end and an isolated pier line (OSM data); terminal labels over containers;
 no vessels.
+
+
+## Attempts audit (2026-12-07)
+
+- 전체 after: 6.0 (5.5~6.5) ([PR #33 검수](shanghai-yangshan.md#pr-33-preview-review-2026-12-07)). 기존 부분점수나 과거 점수를 새 전체 점수로 바꾸지 않았습니다.
+- 시도/막힘: OSM 실제 씬 구현 [PR #29](https://github.com/dokdo2013/livediorama/pull/29), 위성 판독 크레인·야드/암반 언덕·수면 경계 [PR #33](https://github.com/dokdo2013/livediorama/pull/33), 터널/야간 조명·라벨 렌더링 [후속 기록](shanghai-yangshan.md#follow-up-2026-12-07-bridge-reclamation-phase-iv-night-labels). 막힘: [PR #33 검수](shanghai-yangshan.md)의 크레인 스케일·불규칙 야드·고가 램프 끝·야간 단색·AIS 미수신.
+- 결함/판정: 동쪽 L자 건물/야드 겹침 등 기존 원장 잔여, 7 미달.

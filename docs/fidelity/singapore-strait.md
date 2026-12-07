@@ -31,3 +31,10 @@ PSA quay cranes are green with white machinery houses in all three dated photos 
 - Pasir Panjang and Keppel labels moved from the water onto the terminal land.
 - "Singapore Strait TSS" removed: the traffic separation scheme lies south of the southern islands,
   outside this scene's box, and the label sat on the Keppel approach.
+
+
+## Attempts audit (2026-12-07)
+
+- 전체 after: 5.5 ([PR #61 운영 재검수](https://github.com/dokdo2013/livediorama/pull/61)). 기존 부분점수나 과거 점수를 새 전체 점수로 바꾸지 않았습니다.
+- 시도/막힘: OSM 육지/수면 복구 [PR #22](https://github.com/dokdo2013/livediorama/pull/22), 공용 크레인 분류 [PR #24](https://github.com/dokdo2013/livediorama/pull/24), 선박 배치 [PR #36](https://github.com/dokdo2013/livediorama/pull/36), 야드 생성 [PR #39](https://github.com/dokdo2013/livediorama/pull/39), DEM/육지 경계/라벨 [PR #61](https://github.com/dokdo2013/livediorama/pull/61). 막힘: [Keppel 조사](singapore-strait.md)의 영상 날짜 차이·은퇴 야드, [야드 기록](maritime-yards.md#not-done)의 Keppel 제외, 후속 전체 재채점 없음.
+- 결함/판정: 기준 부유 컨테이너는 후속 [야드 부분 검수](maritime-yards.md#review-round-4-pr-39-preview-264d552)에서 해소, 전체 7 미달.

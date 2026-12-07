@@ -46,3 +46,10 @@
 - Terrain: no DEM; Black Sea coast and former quarry lakes come from OSM coastline/water only.
 - No preview image score, no day/night visual regression, no browser GPU shader confirmation or live ADS-B response confirmation in this commit-only subtask. Parent must validate preview and deployment before claiming it is live in production.
 - PR #34 preview review (897b1bd) open defects: tower lacks the real asymmetric twisted tulip surface and round drum podium (podium is the OSM building outline), stem still slender (~7.5:1 vs ~4.5:1); wide-zoom label declutter hides 16L/34R, 17R/35L and piers A/D/F; a live callsign label can sit on the 16R/34L runway label; suspected airframe/structure overlaps at the pier D root and pier F tip; night terminal reads dark.
+
+
+## Attempts audit (2026-12-07)
+
+- 전체 after: 5.5 ([PR #34 검수](istanbul-airport.md#status)). 기존 부분점수나 과거 점수를 새 전체 점수로 바꾸지 않았습니다.
+- 시도/막힘: OSM 실제 씬/게이트 기반 스탠드·라벨, Blender 튤립 관제탑, 공용 도장·ADS-B 연결 [PR #34](https://github.com/dokdo2013/livediorama/pull/34), 공용 야간 벽/창 [PR #73](https://github.com/dokdo2013/livediorama/pull/73). 막힘: [검수](istanbul-airport.md#remaining-fidelity-gaps)의 꼬인 튤립·원형 기단/지붕 미복원·겹침 의심, #73 후 재점수 없음.
+- 결함/판정: pier D/F 기체/구조물 겹침 의심 [잔여 검수](istanbul-airport.md#remaining-fidelity-gaps). 7 미달.

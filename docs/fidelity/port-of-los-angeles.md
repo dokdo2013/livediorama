@@ -45,3 +45,10 @@ are `railway=rail`, `bridge=movable` on the Alameda Corridor. The road crossing 
 Heim Bridge (Terminal Island Freeway, e.g. [184557639](https://www.openstreetmap.org/way/184557639)).
 Rail segments over mapped water (in any harbour scene) are now drawn on a concrete deck slab with a cast shadow instead
 of a bare line on the water. No lift towers are drawn: the bridge type is not recorded in OSM beyond `bridge=movable`.
+
+
+## Attempts audit (2026-12-07)
+
+- 전체 after: 6.2 ([PR #71 검수 요약](https://github.com/dokdo2013/livediorama/pull/71)). 기존 부분점수나 과거 점수를 새 전체 점수로 바꾸지 않았습니다.
+- 시도/막힘: OSM 육지/수면 [PR #22](https://github.com/dokdo2013/livediorama/pull/22), 선박 모델/배치 [PR #36](https://github.com/dokdo2013/livediorama/pull/36), 야드 [PR #39](https://github.com/dokdo2013/livediorama/pull/39), OSM 상판 복구·Blender 두 교량 [PR #64](https://github.com/dokdo2013/livediorama/pull/64). 막힘: 기존 원장의 STS 크레인 부재·야드 과포화, [교량 기록](port-of-los-angeles.md#cerritos-channel)의 가동교 상판만 구현.
+- 결함/판정: 교량/선박 부분점수는 완료 근거 아님. 전체 7 미달.

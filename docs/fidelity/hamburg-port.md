@@ -70,3 +70,10 @@ surveyed stack plan.
 Speicherstadt brick colours, Landungsbrücken dome building, HADAG ferries, ship-on-land cases
 (BERLIN EXPRESS, ELBE BARGE 14), Eurogate crane classification and label collisions are outside this
 change.
+
+
+## Attempts audit (2026-12-07)
+
+- 전체 after: 5.0 ([기존 PR 검수 요약 원장](https://github.com/dokdo2013/livediorama/blob/ecfdf0e984feac826b316287ebc505f9704d428a/docs/fidelity/ledger.md)). 기존 부분점수나 과거 점수를 새 전체 점수로 바꾸지 않았습니다.
+- 시도/막힘: OSM 육지/수면 [PR #22](https://github.com/dokdo2013/livediorama/pull/22), 크레인 분류 [PR #24](https://github.com/dokdo2013/livediorama/pull/24), 선박 충돌 [PR #36](https://github.com/dokdo2013/livediorama/pull/36), 야드 [PR #39](https://github.com/dokdo2013/livediorama/pull/39), Blender 교량/엘프필하모니·야드 통로 [PR #68](https://github.com/dokdo2013/livediorama/pull/68), 이름표 높이 [PR #74](https://github.com/dokdo2013/livediorama/pull/74). 막힘: [Not done](hamburg-port.md#not-done-here)의 선박 육지 위·크레인 분류·슈파이허슈타트 색; #74 후 전체 재검수 없음.
+- 결함/판정: 선박 육지 위/겹침이 [기존 원장 검수](https://github.com/dokdo2013/livediorama/blob/ecfdf0e984feac826b316287ebc505f9704d428a/docs/fidelity/ledger.md)에 남음. 7 미달.
