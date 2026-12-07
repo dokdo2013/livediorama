@@ -350,9 +350,19 @@ def build_hotel():
     # Clock tower at the east end on Euston Road (OSM east tip), west tower at the Midland Road end.
     tower(-5.8, -97.5, 9.0, CLOCK_TOWER_TOP, CLOCK_TOWER_TOP - 34.0, True)
     tower(-36.0, 38.0, 10.0, WEST_TOWER_TOP, WEST_TOWER_TOP - 16.0, False)
-    # Spirelets and gabled bays along the Euston Road front (photo rhythm, heights estimated).
-    for y in (-72.0, -46.0, -20.0):
-        tower(-10.0, y, 5.0, HOTEL_RIDGE + 9.0, HOTEL_EAVES + 4.0, False)
+    # Spirelets and gabled bays along the Euston Road front. The real frontage reads as a near-
+    # continuous rhythm of gabled bays with a spirelet between them (Wikimedia "St Pancras
+    # Renaissance London Hotel" front elevation, read 2026-12-07: five tall gables across the 150 m
+    # front, spirelets on the piers); the model had only three, 26 m apart, so at overview zoom the
+    # roof read as one flat slab (2026-12-07 review of the 4/10 station score).
+    for y in (-88.0, -66.0, -44.0, -22.0, 0.0):
+        tower(-10.0, y, 4.2, HOTEL_RIDGE + 10.5, HOTEL_EAVES + 3.6, False)
+    # Gable faces between the spirelets: a triangular slope rising over the eaves line, which is what
+    # makes the Gothic frontage legible from above rather than only at street level.
+    for y in (-77.0, -55.0, -33.0, -11.0):
+        bottom = [(-12.6 , y - 6.6, HOTEL_EAVES - 0.4), (-12.6, y + 6.6, HOTEL_EAVES - 0.4)]
+        ridge = [(-12.6, y, HOTEL_RIDGE + 6.2)]
+        m.loft('slate', [[bottom[0], bottom[1], ridge[0]]], cap_start=False, cap_end=True, smooth=False)
     return m
 
 
