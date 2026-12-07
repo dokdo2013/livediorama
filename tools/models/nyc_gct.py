@@ -374,8 +374,10 @@ def build_gct():
     tdir = (1.0, 0.0)
     for k in (-1, 0, 1):
         ax = GCT_CX + k * GCT_ARCH_DX
-        prof = _arch_profile(9.1, 6.0, 24.3, seg=8)
-        _facade_prism(m, 'stone', (ax, y0), tdir, south, _arch_profile(11.0, 6.0, 25.3, seg=8), 0.0, 0.25)
+        # Sill above the granite balustrade band (GCT_Z_BASE 8.4): a sill at 6.0 let the glazing
+        # hang below the base ledge in the model review.
+        prof = _arch_profile(9.1, 9.6, 24.3, seg=8)
+        _facade_prism(m, 'stone', (ax, y0), tdir, south, _arch_profile(11.0, 9.6, 25.3, seg=8), 0.0, 0.25)
         _facade_prism(m, 'glass', (ax, y0), tdir, south, prof, 0.25, 0.4)
     # Six columns a side, in pairs (photo: pair spacing about 3.8 m = 0.045 x pavilion width):
     # pair after the centre arch, the narrow-bay pair pattern repeated toward the outer arch, and an
