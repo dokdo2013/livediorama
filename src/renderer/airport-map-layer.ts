@@ -1228,12 +1228,16 @@ export class AirportMapLayer {
       // 6. Airport access roads
       ctx.lineCap = "round";
       ctx.lineJoin = "round";
+      // Night access roads keep the scene palette's warm dusk road, which measured brighter than the
+      // terminal itself and made the road loops the brightest thing on an airport night frame
+      // (2026-12-07 Dubai review). Darkened toward the airfield asphalt so the building reads first.
+      const roadNight = t.k > 0.45;
       for (const r of this.roads) {
         this.tracePoly(ctx, r, false);
-        ctx.strokeStyle = palette.roadCasing;
+        ctx.strokeStyle = roadNight ? shade(palette.roadCasing, 0.42) : palette.roadCasing;
         ctx.lineWidth = 18;
         ctx.stroke();
-        ctx.strokeStyle = palette.roadMajor;
+        ctx.strokeStyle = roadNight ? shade(palette.roadMajor, 0.34) : palette.roadMajor;
         ctx.lineWidth = 13.5;
         ctx.stroke();
       }
