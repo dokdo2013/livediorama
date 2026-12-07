@@ -100,12 +100,13 @@ blocks are reefer blocks (mostly white).
 
 ## Counts and cost (tests/maritime-yards.test.ts)
 
-Bays per scene (deterministic): Busan North 1,019; Busan New 2,372; Singapore 3,871; Rotterdam
-134; Panama 443; Los Angeles 4,393; Hamburg 2,307; Hong Kong 1,143. Generation on the CI runner:
+Bays per scene (deterministic): Busan North 1,002; Busan New 2,335; Singapore 3,838; Rotterdam
+134; Panama 443; Los Angeles 4,377; Hamburg 2,217; Hong Kong 1,143. Generation on the CI runner:
 Singapore about 280 ms (Pasir Panjang about 210 ms in quay mode), others under 100 ms. The test
 caps generation at 2.5 s per scene and a block-layer bake at 60,000 draw calls and 1.5 s of script
 time (Singapore at zoom 0.8: about 28,400 calls). No bay corner is on the water, none touches a
-building, railway or mapped road, and no two bays share ground.
+building, railway or mapped road, no two bays share ground, and no bay stands in a quay crane's
+footprint (5 m seaward to 55 m inland, 28 m along the quay).
 
 ## Review round 1 (PR #39 preview, 2026-12-07)
 
@@ -121,6 +122,14 @@ the same PR:
 - Mixed directions at quay-mode tile seams (Pasir Panjang, Balboa): each tile now snaps to the
   bearings read from imagery (120/28 deg, 140/39 deg).
 - Night pools under the masts were faint: radius 82 m, stronger alpha.
+
+## Review round 2 (PR #39 preview, 368b9ae)
+
+Yard item: Busan North 7.0, Busan New 7.0, Singapore 7.0, Rotterdam 6.0 (Eemhaven depot now
+captured; Waalhaven empty), Yangshan 5.5. Remaining finding fixed: stacks still touching STS legs
+at a few berths (Busan New 25 bays, Singapore 4, LA 17, Hamburg 11). Every planned quay crane now
+adds a keep-out box (8 m seaward to 60 m inland, 32 m along the quay) to the generator's obstacle
+raster; a test checks the footprint on all eight scenes.
 
 ## Not done
 

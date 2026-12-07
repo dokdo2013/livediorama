@@ -29,13 +29,13 @@ const PORTS: LiveSceneId[] = [
 
 /** Generated bays per scene (exact: the generator is deterministic). */
 const EXPECTED_BAYS: Record<string, number> = {
-  "busan-north-port": 1019,
-  "busan-new-port": 2372,
-  "singapore-strait": 3871,
+  "busan-north-port": 1002,
+  "busan-new-port": 2335,
+  "singapore-strait": 3838,
   "rotterdam-port": 134,
   "panama-canal": 443,
-  "port-of-los-angeles": 4393,
-  "hamburg-port": 2307,
+  "port-of-los-angeles": 4377,
+  "hamburg-port": 2217,
   "hong-kong-port": 1143,
 };
 
@@ -226,6 +226,33 @@ describe.each(PORTS)("%s yards", (id) => {
       }
     });
     expect(hits).toBe(0);
+  });
+
+  it("keeps the ground under every quay crane free (legs, backreach and the lane behind)", () => {
+    const { layer } = layerOf(id);
+    // STS footprint: 5 m on the water side of the base to 55 m inland (30.5 m gauge, 22 m
+    // backreach), 28 m along the quay. Harbour cranes get the same box.
+    const hits: string[] = [];
+    for (const c of layer.cranes) {
+      if (c.kind === "heritage") continue;
+      const ix = -c.dx;
+      const iy = -c.dy;
+      const ax = -iy;
+      const ay = ix;
+      for (const p of layer.yardBayPrisms) {
+        if (Math.hypot(p.cx - c.x, p.cy - c.y) > 90) continue;
+        const inside = p.ring.some((q) => {
+          const rx = q[0] - c.x;
+          const ry = q[1] - c.y;
+          const along = rx * ix + ry * iy;
+          const side = rx * ax + ry * ay;
+          return along > -5 && along < 55 && Math.abs(side) < 14;
+        });
+        if (inside) hits.push(`${c.x.toFixed(0)},${c.y.toFixed(0)}`);
+      }
+    }
+    console.log(`${id}: bays under cranes ${hits.length}`);
+    expect(hits.slice(0, 5)).toEqual([]);
   });
 
   it("stacks 1 to 5 tiers and mixes line colours", () => {

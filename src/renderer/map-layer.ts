@@ -580,7 +580,20 @@ export class HarborMapLayer {
         ...this.landPolygons.map((l) => l.pts),
         ...this.piers.filter((p) => p.closed).map((p) => p.pts),
       ],
-      buildings: this.buildings.filter((b) => b.pts.length >= 3).map((b) => b.pts),
+      buildings: [
+        ...this.buildings.filter((b) => b.pts.length >= 3).map((b) => b.pts),
+        // Quay cranes: legs (30.5 m gauge), backreach and the lane behind stay clear of stacks.
+        ...this.cranes
+          .filter((c) => c.kind !== "heritage")
+          .map((c): Pt[] => {
+            const ix = -c.dx;
+            const iy = -c.dy;
+            const ax = -iy;
+            const ay = ix;
+            const at = (along: number, side: number): Pt => [c.x + ix * along + ax * side, c.y + iy * along + ay * side];
+            return [at(-8, -16), at(60, -16), at(60, 16), at(-8, 16)];
+          }),
+      ],
       lines: [
         ...this.roads.map((r) => ({ pts: r.pts, half: ROAD_WIDTH_M(r.kind) / 2 + 3 })),
         ...this.bridges.map((r) => ({ pts: r.pts, half: ROAD_WIDTH_M(r.kind) / 2 + 3 })),
