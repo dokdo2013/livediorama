@@ -121,6 +121,7 @@ export interface GateboardAircraft {
   since: string;
   until: string;
   status: string | null;
+  source?: string | null;
 }
 
 /** `gateboard` on /api/flights: cached board occupancy, never an extra API request. */

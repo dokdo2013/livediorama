@@ -15,6 +15,7 @@
 import { edgeCachedJson, getAllowedScene, jsonError } from "./_guard.js";
 import { enrichWithFlightAware, readBoardState } from "./_flightaware.js";
 import { gateboardFromState } from "./_gateboard.js";
+import { fetchIncheonOfficialGateboard, mergeGateboards } from "./_incheon_flights.js";
 import { mergeRoutes, resolveRouteDb, ROUTE_DB_SOURCE } from "./_routes.js";
 
 const FEET_TO_M = 0.3048;
@@ -190,11 +191,14 @@ export async function onRequestGet(context) {
   const { lat, lon, dist } = cfg;
   const faKey = (context.env && context.env.FLIGHTAWARE_API_KEY) || "";
   const faAirport = faKey && cfg.faAirport ? cfg.faAirport : "";
-  const cacheKeyUrl = `https://livediorama.internal/flights-v8/${encodeURIComponent(sceneId)}/${faAirport ? "fa" : "adsb"}`;
+  const dataGoKey = (context.env && context.env.DATA_GO_KR_KEY) || "";
+  const useIcnOfficial = sceneId === "incheon-airport" && Boolean(dataGoKey);
+  const cacheKeyUrl = `https://livediorama.internal/flights-v9/${encodeURIComponent(sceneId)}/${faAirport ? "fa" : "adsb"}${useIcnOfficial ? "-icn" : ""}`;
 
   return edgeCachedJson(context, cacheKeyUrl, 15, async () => {
-    // Cached airport board state loads in parallel with ADS-B (no AeroAPI call, never throws)
+    // Cached airport board state + optional Incheon official passenger board load in parallel with ADS-B
     const boardPromise = faAirport ? readBoardState(faAirport) : null;
+    const icnOfficialPromise = useIcnOfficial ? fetchIncheonOfficialGateboard(context, dataGoKey, Date.now()) : null;
     const byHex = new Map();
     const sourcesOk = [];
     const sourcesErr = {};
@@ -298,19 +302,28 @@ export async function onRequestGet(context) {
       for (const a of aircraft) a.route = null;
       enrichment = { provider: "VRS standing data", matched: 0, total: aircraft.length };
     }
+    if (icnOfficialPromise) {
+      const icnOfficial = await icnOfficialPromise;
+      if (icnOfficial && icnOfficial.parked.length > 0) {
+        gateboard = mergeGateboards(gateboard, icnOfficial);
+      }
+    }
     const counts = mergeRoutes(aircraft, db.legs);
     enrichment.routeMatched = counts.routeMatched;
     enrichment.faMatched = counts.faMatched;
     enrichment.routeSources = { flightaware: counts.faMatched, [ROUTE_DB_SOURCE]: counts.dbMatched };
     enrichment.routeDb = db.stats;
 
+    const hasIcnOfficial = gateboard?.source === "incheon" || gateboard?.source === "flightaware+incheon";
     return {
       recordedAt: new Date().toISOString(),
       sourcesOk,
       sourcesErr,
       relayAgeSec,
       attribution: faAirport
-        ? "Live ADS-B via adsb.fi, adsb.lol & airplanes.live · Flight schedules, gates and routes by FlightAware AeroAPI · Other routes from VRS standing data (community, CC0) via adsb.lol"
+        ? hasIcnOfficial
+          ? "Live ADS-B via adsb.fi, adsb.lol & airplanes.live · Official Incheon Airport (IIAC / data.go.kr) & FlightAware AeroAPI gates/routes · Other routes from VRS standing data (CC0)"
+          : "Live ADS-B via adsb.fi, adsb.lol & airplanes.live · Flight schedules, gates and routes by FlightAware AeroAPI · Other routes from VRS standing data (community, CC0) via adsb.lol"
         : "Live ADS-B via adsb.fi, adsb.lol & airplanes.live · Routes from VRS standing data (community, CC0) via adsb.lol",
       enrichment,
       gateboard,

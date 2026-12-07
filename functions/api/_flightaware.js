@@ -259,6 +259,75 @@ export function pickBestLeg(legs, nowMs = Date.now()) {
 }
 
 const BOARD_KEYS = ["arrivals", "departures", "scheduled_arrivals", "scheduled_departures"];
+export const MAX_ROLLING_BOARD_LEGS = 240;
+const ROLLING_PAST_MS = 6 * 3600 * 1000;
+const ROLLING_FUTURE_MS = 12 * 3600 * 1000;
+
+function legAnchorMs(r) {
+  const vals = [r?.actualIn, r?.actualOut, r?._actualOn, r?._actualOff, r?.estimatedIn, r?.estimatedOut, r?.scheduledIn, r?.scheduledOut]
+    .map(ms)
+    .filter((t) => Number.isFinite(t));
+  return vals.length > 0 ? vals[0] : NaN;
+}
+
+function boardLegKey(r) {
+  const dir = r?._boardDirection || "";
+  const ident = r?._ident || "";
+  const sched = r?.scheduledOut || r?.scheduledIn || r?.actualOut || r?.actualIn || "";
+  const dayHour = sched ? String(sched).slice(0, 13) : "";
+  return `${dir}|${ident}|${dayHour}`;
+}
+
+function mergeSingleLeg(older, newer) {
+  const out = { ...older };
+  for (const [k, v] of Object.entries(newer)) {
+    if (v !== null && v !== undefined && v !== "") out[k] = v;
+  }
+  return out;
+}
+
+/**
+ * Merges newly fetched legs into previously cached board legs so every paid AeroAPI
+ * board ($0.020) and per-callsign lookup ($0.005) accumulates across the rolling window
+ * instead of discarding still-parked aircraft from earlier fetches ($0 extra API calls).
+ */
+export function mergeBoardLegs(prevLegs, freshLegs, nowMs = Date.now(), maxLegs = MAX_ROLLING_BOARD_LEGS) {
+  const byKey = new Map();
+  const ingest = (list, isFresh) => {
+    for (const leg of list || []) {
+      if (!leg || typeof leg !== "object" || !leg._ident) continue;
+      const anchor = legAnchorMs(leg);
+      if (Number.isFinite(anchor)) {
+        if (nowMs - anchor > ROLLING_PAST_MS) continue;
+        if (anchor - nowMs > ROLLING_FUTURE_MS) continue;
+      }
+      const key = boardLegKey(leg);
+      const prev = byKey.get(key);
+      byKey.set(key, prev ? (isFresh ? mergeSingleLeg(prev, leg) : mergeSingleLeg(leg, prev)) : leg);
+    }
+  };
+  ingest(prevLegs, false);
+  ingest(freshLegs, true);
+  const merged = [...byKey.values()];
+  merged.sort((a, b) => legScore(a, nowMs) - legScore(b, nowMs));
+  return merged.slice(0, maxLegs);
+}
+
+/**
+ * Extracts legs from paid /flights/{ident} lookups that arrive at or depart from `icao`,
+ * tagging `_boardDirection` so they also enrich the airport's rolling board & gateboard ($0 extra).
+ */
+export function legsForAirportFromLookup(legs, icao) {
+  if (!icao || !Array.isArray(legs)) return [];
+  const target = String(icao).trim().toUpperCase();
+  const out = [];
+  for (const leg of legs) {
+    if (!leg || typeof leg !== "object") continue;
+    if (leg.destination?.icao === target) out.push({ ...leg, _boardDirection: "arrival" });
+    if (leg.origin?.icao === target) out.push({ ...leg, _boardDirection: "departure" });
+  }
+  return out;
+}
 
 /** Flattens an /airports/{id}/flights response into normalized legs. */
 export function normalizeAirportBoard(payload) {
@@ -434,7 +503,9 @@ async function refreshBoard(context, icao, apiKey, prev, nowMs) {
     if (!res.ok) {
       next = { legs: prev.legs || [], fetchedAt: prev.fetchedAt || 0, failedAt: nowMs, status: faErrorTag(res) };
     } else {
-      next = { legs: normalizeAirportBoard(await res.json()), fetchedAt: nowMs, failedAt: 0, status: "ok" };
+      const freshLegs = normalizeAirportBoard(await res.json());
+      const mergedLegs = mergeBoardLegs(prev?.legs || [], freshLegs, nowMs);
+      next = { legs: mergedLegs, fetchedAt: nowMs, failedAt: 0, status: "ok" };
     }
   } catch (err) {
     next = { legs: prev.legs || [], fetchedAt: prev.fetchedAt || 0, failedAt: nowMs, status: faErrorTag(null, err) };
@@ -451,6 +522,7 @@ async function refreshBoard(context, icao, apiKey, prev, nowMs) {
 export async function lookupIdents(context, idents, apiKey, nowMs = Date.now()) {
   const cache = caches.default;
   const out = new Map();
+  const allLegs = [];
   const misses = [];
   const stats = { cached: 0, live: 0, failed: 0, deferred: 0, errors: {} };
   for (const ident of idents.slice(0, 40)) {
@@ -460,6 +532,8 @@ export async function lookupIdents(context, idents, apiKey, nowMs = Date.now()) 
     else {
       stats.cached++;
       out.set(ident, cached?.leg ?? null);
+      if (Array.isArray(cached?.legs)) allLegs.push(...cached.legs);
+      else if (cached?.leg) allLegs.push(cached.leg);
     }
   }
   const budget = await reserveBudget(
@@ -491,18 +565,19 @@ export async function lookupIdents(context, idents, apiKey, nowMs = Date.now()) 
         const leg = pickBestLeg(legs, nowMs);
         stats.live++;
         out.set(ident, leg);
-        cachePutJson(context, cache, key, { leg }, leg ? LOOKUP_TTL_SEC : NEGATIVE_TTL_SEC);
+        allLegs.push(...legs);
+        cachePutJson(context, cache, key, { leg, legs }, leg ? LOOKUP_TTL_SEC : NEGATIVE_TTL_SEC);
       } catch (err) {
         stats.failed++;
         const tag = faErrorTag(res && !res.ok ? res : null, err);
         stats.errors[tag] = (stats.errors[tag] || 0) + 1;
         out.set(ident, null);
         // transient failures (429 / 5xx / timeouts) are retried sooner than "no such flight"
-        cachePutJson(context, cache, key, { leg: null }, res && res.status === 404 ? NEGATIVE_TTL_SEC : 300);
+        cachePutJson(context, cache, key, { leg: null, legs: [] }, res && res.status === 404 ? NEGATIVE_TTL_SEC : 300);
       }
     })
   );
-  return { legs: out, stats };
+  return { legs: out, allLegs, stats };
 }
 
 /**
@@ -531,13 +606,29 @@ export async function enrichWithFlightAware(context, aircraft, icao, apiKey, boa
         boardRefresh = `${reason}:paced`;
       }
     }
-    // Share the very same board (including a refresh) with gate occupancy, without fetching again.
-    if (onBoardState) onBoardState(state, nowMs);
     const candidates = lookupCandidates(aircraft, index, nowMs, routeKnown);
     const lookup =
       candidates.length > 0
         ? await lookupIdents(context, candidates, apiKey, nowMs)
-        : { legs: new Map(), stats: null };
+        : { legs: new Map(), allLegs: [], stats: null };
+    // Recycle paid /flights/{ident} lookup legs touching this airport into the rolling board ($0 extra).
+    const extraBoardLegs = legsForAirportFromLookup(lookup.allLegs, icao);
+    if (extraBoardLegs.length > 0) {
+      const prevLen = state.legs.length;
+      const mergedLegs = mergeBoardLegs(state.legs, extraBoardLegs, nowMs);
+      state = {
+        ...state,
+        legs: mergedLegs,
+        fetchedAt: state.fetchedAt || nowMs,
+        status: state.status === "empty" ? "ok" : state.status,
+      };
+      index = indexLegs(state.legs);
+      if (mergedLegs.length > prevLen || (lookup.stats && lookup.stats.live > 0)) {
+        cachePutJson(context, caches.default, boardKey(icao), state, BOARD_STORE_SEC);
+      }
+    }
+    // Share the complete rolling board (board refresh + recycled paid lookups) with gate occupancy.
+    if (onBoardState) onBoardState(state, nowMs);
     summary.matched = attachRoutes(aircraft, index, lookup.legs, nowMs);
     summary.airline = coverage.airline;
     summary.boardSize = state.legs.length;

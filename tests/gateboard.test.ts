@@ -57,9 +57,9 @@ describe("FlightAware gateboard occupancy", () => {
     expect(parked[0].until).toBe(at(0.5));
   });
 
-  it("limits unique occupied gates to 40", () => {
-    const legs = Array.from({ length: 60 }, (_, i) => departure({ _ident: `TEST${i}`, registration: `REG${i}`, gateOrigin: String(i) }));
-    expect(parkedAtGates(legs, NOW)).toHaveLength(40);
+  it("limits unique occupied gates to 120", () => {
+    const legs = Array.from({ length: 150 }, (_, i) => departure({ _ident: `TEST${i}`, registration: `REG${i}`, gateOrigin: String(i) }));
+    expect(parkedAtGates(legs, NOW)).toHaveLength(120);
   });
 
   it("keeps normalized board direction private and emits a complete public schema", () => {

@@ -145,12 +145,16 @@ async function fetchTomTomSegment(lat, lon, apiKey) {
 }
 
 async function fetchTomTomFlow(cfg, apiKey) {
-  const centre = await fetchTomTomSegment(cfg.lat, cfg.lon, apiKey);
-  if (centre) return aggregateTomTom([centre]);
+  // When arterial trafficProbes are configured (e.g. water-centred ports like LA where the scene
+  // centre returns 0/0), query the probes first so we never waste a paid TomTom call on water.
   const probes = Array.isArray(cfg.trafficProbes) ? cfg.trafficProbes.slice(0, 3) : [];
-  if (probes.length === 0) return null;
-  const samples = await Promise.all(probes.map(([la, lo]) => fetchTomTomSegment(la, lo, apiKey)));
-  return aggregateTomTom(samples);
+  if (probes.length > 0) {
+    const samples = await Promise.all(probes.map(([la, lo]) => fetchTomTomSegment(la, lo, apiKey)));
+    const agg = aggregateTomTom(samples);
+    if (agg) return agg;
+  }
+  const centre = await fetchTomTomSegment(cfg.lat, cfg.lon, apiKey);
+  return centre ? aggregateTomTom([centre]) : null;
 }
 
 async function fetchSeoulTopis(cfg, apiKey) {
