@@ -308,6 +308,20 @@ for wid, (nds, tags) in ways.items():
                     b["name"] = tags.get("name:en") or tags.get("name")
                 layers["buildings"].append(b)
 
+# T2 South Remote Apron / De-icing Pad (OSM parking_position 367-373, taxilanes RA/RB/RC/RF):
+# OSM maps the taxilanes and remote stand lines inside the T2 courtyard without an enclosing aeroway=apron polygon.
+layers["aprons"].append({
+    "pts": [
+        [126.44138, 37.46326],
+        [126.43807, 37.46698],
+        [126.43374, 37.46456],
+        [126.43705, 37.46084],
+        [126.44138, 37.46326],
+    ],
+    "closed": True,
+    "name": "T2 South Remote Apron (367-373)",
+})
+
 # Main ATC tower: OSM node 3955261484 (aeroway=tower), 100.4 m per the Incheon Airport official blog.
 # Apron tower: OSM node 14418350840. Runway labels sit on each centreline, 450 m in from the threshold
 # of the first designator; the cargo label on the mean of the named cargo terminal buildings.

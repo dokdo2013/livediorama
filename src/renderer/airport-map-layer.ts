@@ -1871,7 +1871,6 @@ export class AirportMapLayer {
     const night = palette.night > 0.35;
     const ppm = quantisePpm(Math.min(8, Math.max(0.6, camera.zoom * 2)));
     const order = [...this.parkedStands].sort((a, b) => camera.depthOf(a.x, a.y) - camera.depthOf(b.x, b.y));
-    const gateBadges: Array<{ sx: number; sy: number; text: string }> = [];
     for (const s of order) {
       // Decorative stands yield to live ADS-B ground aircraft on the same spot.
       if (s.decorative && this.liveGroundPoints.length > 0) {
@@ -1894,45 +1893,70 @@ export class AirportMapLayer {
       if (!baked) continue;
       const sz = baked.radius * 2 * camera.zoom;
       ctx.drawImage(baked.sprite as CanvasImageSource, p.sx - sz / 2, p.sy - sz / 2, sz, sz);
-      if (s.aircraft && camera.zoom >= 0.42) {
-        const label = s.aircraft.iata || s.aircraft.ident;
-        const gateTag = s.gateRef ?? s.aircraft.gate;
-        gateBadges.push({ sx: p.sx, sy: p.sy - Math.min(26, sz * 0.24), text: gateTag ? `${label} · ${gateTag}` : label });
-      }
     }
-    if (gateBadges.length > 0) {
-      const ov = sceneOverlay(palette.night, palette.dusk);
-      ctx.save();
-      ctx.font = '600 10px "IBM Plex Mono", monospace';
-      ctx.textAlign = "center";
-      ctx.textBaseline = "middle";
-      const placed: Array<[number, number, number, number]> = [];
-      for (const b of gateBadges) {
-        const tw = ctx.measureText(b.text).width;
-        const bw = tw + 14;
-        const bh = 16;
-        const x0 = b.sx - bw / 2;
-        const y0 = b.sy - bh / 2;
-        if (placed.some(([ax0, ay0, ax1, ay1]) => x0 < ax1 + 4 && x0 + bw + 4 > ax0 && y0 < ay1 + 3 && y0 + bh + 3 > ay0)) {
-          continue;
-        }
-        placed.push([x0, y0, x0 + bw, y0 + bh]);
-        ctx.fillStyle = ov.panel;
-        ctx.strokeStyle = ov.accent;
-        ctx.lineWidth = 1;
-        ctx.beginPath();
-        ctx.roundRect(x0, y0, bw, bh, 4);
-        ctx.fill();
-        ctx.stroke();
-        ctx.fillStyle = ov.accent;
-        ctx.beginPath();
-        ctx.arc(x0 + 6, b.sy, 2.2, 0, Math.PI * 2);
-        ctx.fill();
-        ctx.fillStyle = ov.textPrimary;
-        ctx.fillText(b.text, b.sx + 3.5, b.sy + 0.3);
-      }
-      ctx.restore();
+  }
+
+  /**
+   * Compact FlightAware live gate callsign pills drawn in the overhead layer (above terminals
+   * and boarding bridges so building roofs never clip a gate pill).
+   */
+  private drawLiveGateBadges(
+    ctx: CanvasRenderingContext2D,
+    camera: DioramaCamera,
+    palette: ResolvedMapPalette,
+    avoidLabels: readonly LabelCandidate[]
+  ): void {
+    if (camera.zoom < 0.42) return;
+    const badges: Array<{ sx: number; sy: number; text: string }> = [];
+    for (const s of this.parkedStands) {
+      if (!s.aircraft) continue;
+      const p = camera.worldToScreen(s.x, s.y, 10);
+      if (p.sx < -120 || p.sx > camera.viewportW + 120 || p.sy < -60 || p.sy > camera.viewportH + 60) continue;
+      const label = s.aircraft.iata || s.aircraft.ident;
+      const gateTag = s.gateRef ?? s.aircraft.gate;
+      badges.push({
+        sx: p.sx,
+        sy: p.sy - Math.max(14, Math.min(26, (s.heavy ? 24 : 18) * camera.zoom)),
+        text: gateTag ? `${label} · ${gateTag}` : label,
+      });
     }
+    if (badges.length === 0) return;
+    const ov = sceneOverlay(palette.night, palette.dusk);
+    ctx.save();
+    ctx.font = '600 10px "IBM Plex Mono", monospace';
+    ctx.textAlign = "center";
+    ctx.textBaseline = "middle";
+    const placed: Array<[number, number, number, number]> = avoidLabels.map((l) => [
+      l.px - l.width / 2 - 3,
+      l.py - l.height / 2 - 2,
+      l.px + l.width / 2 + 3,
+      l.py + l.height / 2 + 2,
+    ]);
+    for (const b of badges) {
+      const tw = ctx.measureText(b.text).width;
+      const bw = tw + 14;
+      const bh = 16;
+      const x0 = b.sx - bw / 2;
+      const y0 = b.sy - bh / 2;
+      if (placed.some(([ax0, ay0, ax1, ay1]) => x0 < ax1 + 4 && x0 + bw + 4 > ax0 && y0 < ay1 + 3 && y0 + bh + 3 > ay0)) {
+        continue;
+      }
+      placed.push([x0, y0, x0 + bw, y0 + bh]);
+      ctx.fillStyle = ov.panel;
+      ctx.strokeStyle = ov.accent;
+      ctx.lineWidth = 1;
+      ctx.beginPath();
+      ctx.roundRect(x0, y0, bw, bh, 4);
+      ctx.fill();
+      ctx.stroke();
+      ctx.fillStyle = ov.accent;
+      ctx.beginPath();
+      ctx.arc(x0 + 6, b.sy, 2.2, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.fillStyle = ov.textPrimary;
+      ctx.fillText(b.text, b.sx + 3.5, b.sy + 0.3);
+    }
+    ctx.restore();
   }
 
   private traceMiniPlane(ctx: CanvasRenderingContext2D, sz: number): void {
@@ -2409,6 +2433,7 @@ export class AirportMapLayer {
     planned?: readonly LabelCandidate[]
   ): void {
     const placed = planned ?? this.planOverheadLabels(ctx, camera);
+    this.drawLiveGateBadges(ctx, camera, palette, placed);
     ctx.save();
     ctx.font = '600 12px "IBM Plex Sans", "IBM Plex Sans KR", sans-serif';
     ctx.textAlign = "center";
