@@ -1573,7 +1573,13 @@ export class HarborMapLayer {
       this.shore = new ShoreIndex({
         land: this.landPolygons.map((p) => p.pts),
         water: this.waterPolygons.map((p) => ({ pts: p.pts, holes: p.holes })),
-        solid: [...this.piers, ...this.breakwaters].filter(closed).map((p) => p.pts),
+        // Closed piers and breakwaters, plus everything standing on the ground: container
+        // stacks and buildings (a yard block or shed drawn over mapped water is still solid).
+        solid: [
+          ...[...this.piers, ...this.breakwaters].filter(closed).map((p) => p.pts),
+          ...this.stackPrisms.map((p) => p.ring),
+          ...this.buildingPrisms.map((p) => p.ring),
+        ],
         // Open piers and breakwaters are stroked 10 m and 18 m wide in drawStatic.
         lines: [
           ...this.piers.filter((p) => !closed(p)).map((p) => ({ pts: p.pts, halfWidth: 5 })),

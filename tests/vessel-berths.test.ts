@@ -79,9 +79,13 @@ function shipsAt(s: Scene, progress: number): ShipInput[] {
 
 /** Independent drawn-surface oracle (no spatial index). */
 function drawnLand(layer: HarborMapLayer): (x: number, y: number) => boolean {
-  const solid = [...layer.piers, ...layer.breakwaters].filter((p) => p.closed && p.pts.length >= 3);
+  const solid = [
+    ...[...layer.piers, ...layer.breakwaters].filter((p) => p.closed && p.pts.length >= 3).map((p) => p.pts),
+    ...layer.stackPrisms.map((p) => p.ring),
+    ...layer.buildingPrisms.map((p) => p.ring),
+  ];
   return (x, y) => {
-    if (solid.some((p) => pointInPolygon(x, y, p.pts))) return true;
+    if (solid.some((p) => pointInPolygon(x, y, p))) return true;
     for (const w of layer.waterPolygons) {
       if (pointInPolygon(x, y, w.pts) && !(w.holes ?? []).some((h) => pointInPolygon(x, y, h))) return false;
     }
@@ -142,12 +146,22 @@ describe("vessel berths on the drawn shoreline", () => {
     });
   }
 
-  const LIVE = ["busan-north-port", "busan-new-port", "port-of-los-angeles", "panama-canal", "rotterdam-port", "hamburg-port"] as const;
-  for (const id of LIVE) {
-    it(`${id}: recorded live AIS, every hull clear of land and of each other`, () => {
+  const LIVE = [
+    ["busan-north-port", ""],
+    ["busan-new-port", ""],
+    ["port-of-los-angeles", ""],
+    ["port-of-los-angeles", "-2"],
+    ["panama-canal", ""],
+    ["panama-canal", "-2"],
+    ["rotterdam-port", ""],
+    ["rotterdam-port", "-2"],
+    ["hamburg-port", ""],
+  ] as const;
+  for (const [id, snap] of LIVE) {
+    it(`${id}${snap}: recorded live AIS, every hull clear of land and of each other`, () => {
       const s = sceneOf(id);
       const land = drawnLand(s.layer);
-      const raw = JSON.parse(fs.readFileSync(path.join(ROOT, "tests/fixtures/live-ais", `${id}.json`), "utf8"));
+      const raw = JSON.parse(fs.readFileSync(path.join(ROOT, "tests/fixtures/live-ais", `${id}${snap}.json`), "utf8"));
       const ships: ShipInput[] = normalizeGeoJsonVessels(raw).map((v) => {
         const p = s.projection.lonLatToWorld(v.lon, v.lat);
         const d = getEffectiveDimensions(v);
@@ -227,7 +241,11 @@ describe("vessel berths on the drawn shoreline", () => {
       const fresh = new ShoreIndex({
         land: s.layer.landPolygons.map((p) => p.pts),
         water: s.layer.waterPolygons.map((p) => ({ pts: p.pts, holes: p.holes })),
-        solid: [...s.layer.piers, ...s.layer.breakwaters].filter((p) => p.closed && p.pts.length >= 3).map((p) => p.pts),
+        solid: [
+          ...[...s.layer.piers, ...s.layer.breakwaters].filter((p) => p.closed && p.pts.length >= 3).map((p) => p.pts),
+          ...s.layer.stackPrisms.map((p) => p.ring),
+          ...s.layer.buildingPrisms.map((p) => p.ring),
+        ],
         lines: [
           ...s.layer.piers.filter((p) => !(p.closed && p.pts.length >= 3)).map((p) => ({ pts: p.pts, halfWidth: 5 })),
           ...s.layer.breakwaters.filter((p) => !(p.closed && p.pts.length >= 3)).map((p) => ({ pts: p.pts, halfWidth: 9 })),

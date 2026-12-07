@@ -632,8 +632,11 @@ function solveStopped(shore: ShoreIndex, s: ShipInput, placed: readonly Obb[], r
       }
     }
   }
-  // Reported inside the land and no wall to lie along: the nearest clear water, further out.
-  return solveFree(shore, s, shore.isLand(s.x, s.y) ? Math.max(maxNudge, 450) : maxNudge, placed);
+  // No wall to lie along: the nearest clear water (further out from inside the land); failing
+  // that, the same channel search as a moving ship (lock chambers narrower than the hull).
+  const free = solveFree(shore, s, shore.isLand(s.x, s.y) ? Math.max(maxNudge, 450) : maxNudge, placed);
+  if (free.how !== "kept" || !shore.hullHitsLand(hullObb(s.x, s.y, s.heading, s.length, s.beam))) return free;
+  return solveMoving(shore, s, maxNudge, placed);
 }
 
 function solveFree(shore: ShoreIndex, s: ShipInput, maxNudge: number, others: readonly Obb[]): ShipPose {
