@@ -1209,9 +1209,15 @@ export class AirportMapLayer {
         // painted Guarulhos green and its industrial blocks read as farmland (2026-12-07 GRU review).
         // An airfield keeps its own land use on top: the relief is applied as shading (multiply at day,
         // a little stronger at night) rather than as a new ground colour.
+        // The bake tints its cover classes (WorldCover forest/scrub/cropland), and multiplying a green
+        // overlay still turns beige ground green: Guarulhos' industrial blocks read as farmland
+        // (2026-12-07 GRU review). The relief is used for its shading, so the overlay is desaturated
+        // before it lands and only luminance survives.
         ctx.globalCompositeOperation = "multiply";
-        ctx.globalAlpha = palette.night > 0.5 ? 0.85 : 0.55;
+        ctx.globalAlpha = palette.night > 0.5 ? 0.85 : 0.45;
+        if (typeof ctx.filter === "string") ctx.filter = "saturate(0)";
         ctx.drawImage(this.terrainImage, wb.minX - mx, wb.minY - my, wb.width + 2 * mx, wb.height + 2 * my);
+        if (typeof ctx.filter === "string") ctx.filter = "none";
         ctx.globalCompositeOperation = "source-over";
         ctx.globalAlpha = 1;
       }
