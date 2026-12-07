@@ -232,7 +232,14 @@ def bake(scene_id: str, dem_dir: str, cover_dir: str, out_dir: str, margin_m: fl
     illum = (-dzdx * lx - dzdy * ly + lz) / norm
     shade = illum - lz  # 0 on flat ground
 
-    relief = smoothstep(10, 45, h)  # flat quays, yards and the city get no relief tint
+    # Relief is measured against the scene's own low ground, not against the sea. An absolute height
+    # threshold made every pixel of a plateau field count as relief (GRU sits at 700-1400 m, so
+    # `smoothstep(10, 45, h)` was 1 everywhere) and the tint, the cover and the contours were painted
+    # over the flat apron too (2026-12-07 production review: "the plain is greyish taupe, darkened by
+    # the hillshade noise everywhere"). Subtracting the low percentile keeps sea-level scenes identical
+    # (their low ground is already 0) and leaves a plateau field's plain at 0.
+    h_low = float(np.percentile(h, 2))
+    relief = smoothstep(10, 45, h - h_low)  # flat quays, yards and the plain get no relief tint
     slope = np.degrees(np.arctan(np.sqrt(dzdx * dzdx + dzdy * dzdy)))
 
     # Land cover on the output grid (pixel centres), lightly feathered so 10 m class edges do not
