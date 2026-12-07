@@ -907,8 +907,10 @@ export class AirportMapLayer {
       k,
       land: m("#C8C2AE", "#1C2635"),
       grass: m("#7F9440", "#182C2B"),
-      apron: m("#E3BE9F", "#253044"),
-      apronEdge: m("#C9A283", "#34445C"),
+      // Real aprons are neutral grey concrete, not warm salmon: Esri World Imagery concrete
+      // samples at SFO/ICN/DXB/LHR average #939E90-#A4A799, with R≈G≈B.
+      apron: m("#D2D0C8", "#253044"),
+      apronEdge: m("#B4B2A9", "#34445C"),
       asphalt: m("#66686A", "#1A2433"),
       shoulder: m("#7F807E", "#222E40"),
       parking: m("#8A8B88", "#1E2838"),
@@ -1167,8 +1169,8 @@ export class AirportMapLayer {
     ctx.rotate(this.runways[0]?.angRad ?? 0);
     ctx.lineWidth = Math.max(0.5, px);
     for (const [offset, color] of [
-      [0, night > 0.5 ? "rgba(140,170,210,0.07)" : "rgba(255,244,232,0.22)"],
-      [Math.max(0.6, px), night > 0.5 ? "rgba(0,0,0,0.12)" : "rgba(122,84,58,0.13)"],
+      [0, night > 0.5 ? "rgba(140,170,210,0.07)" : "rgba(255,255,252,0.20)"],
+      [Math.max(0.6, px), night > 0.5 ? "rgba(0,0,0,0.12)" : "rgba(92,92,94,0.14)"],
     ] as const) {
       ctx.strokeStyle = color;
       ctx.beginPath();
