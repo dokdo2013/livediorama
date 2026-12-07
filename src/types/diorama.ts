@@ -345,6 +345,16 @@ export interface OsmPolygon {
   busStation?: boolean;
   /** Shell kept for identity but not extruded: its `building:part` volumes give the massing. */
   shellOfParts?: boolean;
+  /** One per-platform bay of a train shed roof (ridge over the platform, strip width in metres). */
+  hallRoof?: { ridge: [[number, number], [number, number]]; width: number; platform?: string };
+  /** Bus boarding deck on its OSM outline (Busta Shinjuku 4F). */
+  busDeck?: boolean;
+  /** Bridge deck height override in metres (0 = street-level road bridge over a rail cutting). */
+  lift?: number;
+  /** Height of the viaduct deck a platform stands on, metres. */
+  elev?: number;
+  /** OSM element the feature was added from by scripts/rail_landmarks_b.py. */
+  source?: string;
 }
 
 export interface OsmCrane {

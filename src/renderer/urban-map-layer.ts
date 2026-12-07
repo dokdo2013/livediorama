@@ -38,6 +38,14 @@ import { quantisePpm, sharedModelSprites } from "./models/sprites";
 import type { ShadowCast } from "./diorama/sun";
 import { overTrackBuildings } from "./diorama/over-track";
 import { heightAt, planBridgeProfiles, type BridgeProfile } from "./diorama/bridge-profile";
+import {
+  drawBusDeck,
+  drawHallRoof,
+  drawLiftedTrack,
+  drawViaducts,
+  ElevationIndex,
+  type HallRoofSpec,
+} from "./diorama/rail-structures";
 import { GENERIC_REGION, type RegionStyle } from "../regions";
 import type { InspectTarget } from "./map-layer";
 import type { GeoBBox, LandmarkDef, OsmPolygon } from "../types/diorama";
@@ -47,6 +55,8 @@ export interface UrbanTrackFeature {
   kind?: string;
   layer?: number;
   name?: string;
+  /** Viaduct deck height in metres for OSM layer >= 1 tracks (scripts/rail_landmarks_b.py). */
+  elev?: number;
 }
 
 export interface UrbanSignalFeature {
@@ -90,6 +100,10 @@ interface ProjectedPoly {
   level?: string;
   /** OSM `covered=yes` on bridges: a roofed walkway. */
   covered?: boolean;
+  /** Deck height override in metres (0 = a road bridge at street level over a rail cutting). */
+  lift?: number;
+  /** Height of the viaduct deck a track or platform stands on (OSM layer >= 1), metres. */
+  elev?: number;
   /** Unnamed footbridge of the Seoullo deck network (stair, lift and building links). */
   seoulloBranch?: boolean;
   /** Inner rings of a multipolygon area (lock islands in a canal), cut out when filled. */
@@ -148,6 +162,10 @@ interface ExtrudedUrbanBuilding {
   children?: ExtrudedUrbanBuilding[];
   /** Owning shell of a `building:part` volume. */
   parent?: ExtrudedUrbanBuilding;
+  /** One per-platform bay of a train shed (Zurich Gleishalle). */
+  hallRoof?: HallRoofSpec;
+  /** Bus boarding deck drawn with its bays (Busta Shinjuku 4F). */
+  busDeck?: boolean;
   /** Shell kept for identity but not extruded: its parts give the massing (no double walls). */
   shellOfParts?: boolean;
 }
@@ -257,6 +275,8 @@ export class UrbanMapLayer {
           level: "level" in item && typeof item.level === "string" ? item.level : undefined,
           covered: "covered" in item ? Boolean(item.covered) : undefined,
           holes: "holes" in item && item.holes ? item.holes.map((ring) => toWorld(ring)) : undefined,
+          lift: "lift" in item && typeof item.lift === "number" ? item.lift : undefined,
+          elev: "elev" in item && typeof item.elev === "number" ? item.elev : undefined,
         }));
 
     this.water = projectPolys(data.layers.water);
@@ -313,7 +333,8 @@ export class UrbanMapLayer {
           kind === "train_station" ||
           kind === "transportation" ||
           kind === "terminal" ||
-          area > 6500;
+          area > 6500 ||
+          Boolean(mesh);
         return {
           pts: ring,
           cx,
@@ -334,6 +355,10 @@ export class UrbanMapLayer {
           canopy: Boolean(b.canopy),
           shellOfParts: Boolean(b.shellOfParts),
           holes: b.holes ? b.holes.map((ring) => openRing(toWorld(ring))) : undefined,
+          hallRoof: b.hallRoof
+            ? { ridge: [toWorld([b.hallRoof.ridge[0]])[0], toWorld([b.hallRoof.ridge[1]])[0]], width: b.hallRoof.width }
+            : undefined,
+          busDeck: Boolean(b.busDeck),
         };
       });
     this.replacesSeoul284 = this.buildings.some((b) => b.mesh === SEOUL284_MESH);
@@ -352,7 +377,8 @@ export class UrbanMapLayer {
         this.buildings.map((b) => b.pts),
         [...this.surfaceTracks, ...this.platforms].map((t) => t.pts)
       );
-      this.buildings.forEach((b, i) => (b.overTrack = flags[i]));
+      // A baked landmark is a solid building: it covers what stands inside it in the block pass.
+      this.buildings.forEach((b, i) => (b.overTrack = flags[i] && !b.mesh && !b.hiddenBy));
       this.overTrackCount = flags.filter(Boolean).length;
     }
 
@@ -385,7 +411,7 @@ export class UrbanMapLayer {
         .map((r) => ({ pts: r.pts, kind: r.kind, elevated: false })),
       ...this.bridges
         .filter((b) => driveKinds.has(b.kind))
-        .map((b) => ({ pts: b.pts, kind: b.kind, elevated: true })),
+        .map((b) => ({ pts: b.pts, kind: b.kind, elevated: b.lift !== 0 })),
     ]).map((line) => buildChain(line, line.kind === "primary" ? 10 : 8));
     this.crosswalks = region.road.crosswalks
       ? findCrosswalks(this.roads.map((r) => ({ pts: r.pts, width: ROAD_WIDTH_M[r.kind] ?? 12 })))
@@ -395,6 +421,36 @@ export class UrbanMapLayer {
       const p = projection.lonLatToWorld(lm.lon, lm.lat);
       return { ...lm, x: p.x, y: p.y };
     });
+
+    // Decks vehicles stand on: viaduct tracks (OSM layer >= 1, `elev`) and bus decks.
+    const segs: { a: Pt; b: Pt; z: number }[] = [];
+    for (const t of this.surfaceTracks) {
+      if (!t.elev) continue;
+      for (let i = 0; i + 1 < t.pts.length; i++) segs.push({ a: t.pts[i], b: t.pts[i + 1], z: t.elev });
+    }
+    const decks = this.buildings
+      .filter((b) => b.busDeck)
+      .map((b) => {
+        const xs = b.pts.map((p) => p[0]);
+        const ys = b.pts.map((p) => p[1]);
+        return { pts: b.pts, z: b.height, minX: Math.min(...xs), maxX: Math.max(...xs), minY: Math.min(...ys), maxY: Math.max(...ys) };
+      });
+    this.elevation = new ElevationIndex(segs, decks);
+  }
+
+  private readonly elevation: ElevationIndex;
+
+  /**
+   * Height in metres of the deck a vehicle at this ground point stands on: a viaduct track or a bus
+   * deck. 0 at street level. Static grid lookup, cheap enough per car segment per frame.
+   */
+  vehicleLift(wx: number, wy: number): number {
+    return this.elevation.empty ? 0 : this.elevation.at(wx, wy);
+  }
+
+  /** True when this scene has raised decks, so surface vehicles need a per-point lift. */
+  get hasRaisedDecks(): boolean {
+    return !this.elevation.empty;
   }
 
   /**
@@ -578,6 +634,23 @@ export class UrbanMapLayer {
       }
     }
 
+    // Street-level bridges (roads over a rail cutting or a river at grade): road surface, in the
+    // ground pass so decks and buildings drawn later cover them.
+    ctx.lineCap = "butt";
+    for (const b of this.bridges) {
+      if (b.lift !== 0) continue;
+      const foot = b.kind === "footway" || b.kind === "pedestrian" || b.kind === "steps";
+      const rw = foot ? FOOTBRIDGE_WIDTH_M : ROAD_WIDTH_M[b.kind] ?? 12;
+      this.tracePoly(ctx, b.pts, false);
+      ctx.strokeStyle = palette.roadCasing;
+      ctx.lineWidth = rw + 1.6;
+      ctx.stroke();
+      ctx.strokeStyle = foot ? shade(palette.pier, 0.97) : rw >= 15 ? palette.roadMajor : palette.roadMinor;
+      ctx.lineWidth = rw;
+      ctx.stroke();
+    }
+    ctx.lineCap = "round";
+
     // Regional road paint: median bus lanes and zebra crossings
     const busLane = this.region.road.busLane;
     if (busLane && camera.zoom > 0.3) {
@@ -603,12 +676,15 @@ export class UrbanMapLayer {
       });
     }
 
-    // 6. Surface railway ballast + dual steel rails (Seoul Station)
-    if (this.surfaceTracks.length > 0) {
+    // 6. Surface railway ballast + dual steel rails (Seoul Station). Viaduct tracks (Tokyo) are
+    // drawn after the ground tracks, lifted onto their brick viaduct.
+    const groundTracks = this.surfaceTracks.filter((t) => !t.elev);
+    const raisedTracks = this.surfaceTracks.filter((t) => t.elev);
+    if (groundTracks.length > 0) {
       // Ballast bed
       ctx.strokeStyle = palette.night > 0.45 ? "#263142" : "#BFB5A3";
       ctx.lineWidth = 6.2;
-      for (const tr of this.surfaceTracks) {
+      for (const tr of groundTracks) {
         this.tracePoly(ctx, tr.pts, false);
         ctx.stroke();
       }
@@ -617,7 +693,7 @@ export class UrbanMapLayer {
       ctx.setLineDash([2.2, 4.2]);
       ctx.strokeStyle = palette.night > 0.45 ? "#39485E" : "#8E8473";
       ctx.lineWidth = 4.4;
-      for (const tr of this.surfaceTracks) {
+      for (const tr of groundTracks) {
         this.tracePoly(ctx, tr.pts, false);
         ctx.stroke();
       }
@@ -625,14 +701,23 @@ export class UrbanMapLayer {
       // Steel rail spine
       ctx.strokeStyle = palette.night > 0.45 ? "#7C93B0" : "#5F5E5A";
       ctx.lineWidth = 1.6;
-      for (const tr of this.surfaceTracks) {
+      for (const tr of groundTracks) {
         this.tracePoly(ctx, tr.pts, false);
         ctx.stroke();
       }
     }
 
+    if (raisedTracks.length > 0) {
+      const up = camera.upVector();
+      drawViaducts(ctx, raisedTracks.map((t) => ({ pts: t.pts, elev: t.elev ?? 0 })), up, palette.night);
+      for (const tr of raisedTracks) drawLiftedTrack(ctx, tr.pts, up, tr.elev ?? 0, palette.night);
+    }
+
     // 7. Platforms (elevated concrete island with canopy accent)
+    const pfUp = camera.upVector();
     for (const pf of this.platforms) {
+      ctx.save();
+      if (pf.elev) ctx.translate(pfUp.ux * pf.elev, pfUp.uy * pf.elev);
       if (pf.closed && pf.pts.length >= 3) {
         this.tracePoly(ctx, pf.pts, true);
         ctx.fillStyle = palette.pier;
@@ -646,6 +731,7 @@ export class UrbanMapLayer {
         ctx.lineWidth = 7;
         ctx.stroke();
       }
+      ctx.restore();
     }
 
     // 8. 2.5D Extruded Buildings (sorted back-to-front by camera depth)
@@ -694,15 +780,18 @@ export class UrbanMapLayer {
       const canopyH = 6;
       ctx.save();
       camera.applyGroundTransform(ctx);
+      const shed = this.buildings.some((b) => b.hallRoof);
       for (const pf of this.platforms) {
         if (!pf.closed || pf.pts.length < 4 || !numbered(pf)) continue;
+        // A platform under a train shed (Zurich Gleishalle) has the shed roof, not a canopy of its own.
+        if (shed) continue;
         const [cx, cy] = centroid(pf.pts);
         const c = camera.worldToScreen(cx, cy);
         if (c.sx < -300 || c.sx > camera.viewportW + 300 || c.sy < -300 || c.sy > camera.viewportH + 300) continue;
         ctx.beginPath();
         pf.pts.forEach((p, i) => {
-          const x = p[0] + (cx - p[0]) * 0.06 + up.ux * canopyH;
-          const y = p[1] + (cy - p[1]) * 0.06 + up.uy * canopyH;
+          const x = p[0] + (cx - p[0]) * 0.06 + up.ux * (canopyH + (pf.elev ?? 0));
+          const y = p[1] + (cy - p[1]) * 0.06 + up.uy * (canopyH + (pf.elev ?? 0));
           if (i === 0) ctx.moveTo(x, y);
           else ctx.lineTo(x, y);
         });
@@ -714,29 +803,6 @@ export class UrbanMapLayer {
         ctx.stroke();
       }
       ctx.restore();
-      // Platform numbers
-      if (camera.zoom >= 0.55) {
-        ctx.save();
-        ctx.font = '700 10px "IBM Plex Sans", sans-serif';
-        ctx.textAlign = "center";
-        ctx.textBaseline = "middle";
-        for (const pf of this.platforms) {
-          if (!pf.closed || !numbered(pf)) continue;
-          const [cx, cy] = centroid(pf.pts);
-          const p = camera.worldToScreen(cx, cy, canopyH);
-          if (p.sx < 0 || p.sx > camera.viewportW || p.sy < 0 || p.sy > camera.viewportH) continue;
-          const label = pf.ref || pf.name;
-          const text = label.split(";").map(Number).sort((a, b) => a - b).join("·");
-          const w = ctx.measureText(text).width + 10;
-          ctx.fillStyle = "#0E4DA4";
-          ctx.beginPath();
-          ctx.roundRect(p.sx - w / 2, p.sy - 8, w, 16, 4);
-          ctx.fill();
-          ctx.fillStyle = "#ffffff";
-          ctx.fillText(text, p.sx, p.sy + 0.5);
-        }
-        ctx.restore();
-      }
     }
 
     // Rail track signals (red / amber / green LEDs)
@@ -744,7 +810,7 @@ export class UrbanMapLayer {
       ctx.save();
       for (let i = 0; i < this.signals.length; i += 2) {
         const s = this.signals[i];
-        const p = camera.worldToScreen(s.x, s.y, 4.5);
+        const p = camera.worldToScreen(s.x, s.y, 4.5 + this.vehicleLift(s.x, s.y));
         if (p.sx < -12 || p.sx > camera.viewportW + 12 || p.sy < -12 || p.sy > camera.viewportH + 12) {
           continue;
         }
@@ -767,12 +833,44 @@ export class UrbanMapLayer {
     }
   }
 
+  /**
+   * Platform number badges. Drawn with the overhead layer, after the over-track roofs and train
+   * sheds, so a shed roof never hides the number of the platform under it.
+   */
+  private drawPlatformBadges(ctx: CanvasRenderingContext2D, camera: DioramaCamera): void {
+    if (this.domain !== "rail" || camera.zoom < 0.55) return;
+    const numbered = (pf: ProjectedPoly): boolean => /^\d/.test(pf.ref ?? "") || /^\d/.test(pf.name ?? "");
+    const shed = this.buildings.some((b) => b.hallRoof);
+    const badgeH = shed ? 8 : 6;
+    ctx.save();
+    ctx.font = '700 10px "IBM Plex Sans", sans-serif';
+    ctx.textAlign = "center";
+    ctx.textBaseline = "middle";
+    for (const pf of this.platforms) {
+      if (!pf.closed || !numbered(pf)) continue;
+      const [cx, cy] = centroid(pf.pts);
+      const p = camera.worldToScreen(cx, cy, badgeH + (pf.elev ?? 0));
+      if (p.sx < 0 || p.sx > camera.viewportW || p.sy < 0 || p.sy > camera.viewportH) continue;
+      const label = pf.ref || pf.name;
+      const text = label.split(";").map(Number).sort((a, b) => a - b).join("·");
+      const w = ctx.measureText(text).width + 10;
+      ctx.fillStyle = "#0E4DA4";
+      ctx.beginPath();
+      ctx.roundRect(p.sx - w / 2, p.sy - 8, w, 16, 4);
+      ctx.fill();
+      ctx.fillStyle = "#ffffff";
+      ctx.fillText(text, p.sx, p.sy + 0.5);
+    }
+    ctx.restore();
+  }
+
   /** Overhead pedestrian skybridges (Seoullo 7017) & non-overlapping landmark labels. */
   drawOverhead(
     ctx: CanvasRenderingContext2D,
     camera: DioramaCamera,
     palette: ResolvedMapPalette
   ): void {
+    this.drawPlatformBadges(ctx, camera);
     // Elevated bridges / skygardens lifted in 2.5D
     if (this.bridges.length > 0) {
       const up = camera.upVector();
@@ -790,7 +888,7 @@ export class UrbanMapLayer {
       // Bridge shadow on ground
       ctx.strokeStyle = "rgba(10, 18, 28, 0.22)";
       for (const b of this.bridges) {
-        if (underRoof(b)) continue;
+        if (underRoof(b) || b.lift === 0) continue;
         const w = isSeoulloName(b.name) ? SEOULLO.widthM : b.kind === "pedestrian" || b.kind === "footway" ? 7 : 11;
         this.tracePoly(ctx, b.pts, false);
         ctx.lineWidth = w + 2;
@@ -816,7 +914,7 @@ export class UrbanMapLayer {
       for (let i = 0; i < this.bridges.length; i++) {
         const b = this.bridges[i];
         const prof = this.bridgeProfiles[i];
-        if (!prof || underRoof(b)) continue;
+        if (!prof || underRoof(b) || b.lift === 0) continue;
         ctx.strokeStyle = shade(palette.bridgeDeck, 0.62);
         ctx.lineWidth = 1.8;
         ctx.beginPath();
@@ -844,7 +942,7 @@ export class UrbanMapLayer {
       // Lifted bridge deck
       for (let bi = 0; bi < this.bridges.length; bi++) {
         const b = this.bridges[bi];
-        if (underRoof(b)) continue;
+        if (underRoof(b) || b.lift === 0) continue;
         const isSkygarden = b.kind === "pedestrian" || b.kind === "footway";
         const isSeoulloDeck = isSeoulloName(b.name) || Boolean(b.seoulloBranch);
         const w = deckWidth(b);
@@ -893,12 +991,21 @@ export class UrbanMapLayer {
     for (const lm of this.landmarks) {
       // The baked old-station mesh is much taller than the 18 m label lift used elsewhere.
       // Lift the label clear of the dome and lantern so it does not hide them.
-      const lift = lm.id === "culture-station-284" ? SEOUL284.height + 14 : this.labelLiftAt(lm.x, lm.y);
+      const deck = this.buildings.find((b) => b.busDeck && pointInPolygon(lm.x, lm.y, b.pts));
+      const lift =
+        lm.id === "culture-station-284"
+          ? SEOUL284.height + 14
+          : deck
+            ? deck.height + 12
+            : Math.max(this.labelLiftAt(lm.x, lm.y), this.vehicleLift(lm.x, lm.y) + 12);
       const p = camera.worldToScreen(lm.x, lm.y, lift);
       if (p.sx < 40 || p.sx > camera.viewportW - 40 || p.sy < 40 || p.sy > camera.viewportH - 40) {
         continue;
       }
-      const text = pickLocale(lm.en, lm.ko);
+      // A below-ground station (its name carries the floor, "(B2)") is marked as such, so its chip
+      // over the street does not read as a building on the surface.
+      const below = /\(B\d\)/.test(lm.en);
+      const text = (below ? "▼ " : "") + pickLocale(lm.en, lm.ko);
       const tw = ctx.measureText(text).width + 14;
       candidates.push({
         id: lm.id,
@@ -965,7 +1072,7 @@ export class UrbanMapLayer {
    */
   underBuilding(wx: number, wy: number, minHeightM = 6, skipSeeThrough = false): boolean {
     for (const b of this.buildings) {
-      if (b.overTrack || b.canopy) continue;
+      if (b.overTrack || b.canopy || b.busDeck) continue;
       if (skipSeeThrough && this.seeThrough(b)) continue;
       if (b.height < minHeightM) continue;
       const reach = Math.sqrt(b.area) * 0.75 + 4;
@@ -1001,6 +1108,7 @@ export class UrbanMapLayer {
       if (b.canopy) continue;
       if (b.overTrack && !includeRoofed) continue;
       if (skipSeeThrough && this.seeThrough(b)) continue;
+      if (b.busDeck && wz > b.height) continue;
       if (b.height < 6) continue;
       // Only a building nearer to the viewer than the point can stand in front of it.
       if (camera.depthOf(b.cx, b.cy) <= depth) continue;
@@ -1018,7 +1126,8 @@ export class UrbanMapLayer {
    * a building, or a nearer building's silhouette covers it.
    */
   hiddenByBuildings(camera: DioramaCamera, wx: number, wy: number): boolean {
-    return this.underBuilding(wx, wy) || this.occludedByBuilding(camera, wx, wy);
+    const z = this.vehicleLift(wx, wy);
+    return this.underBuilding(wx, wy) || this.occludedByBuilding(camera, wx, wy, z + 2);
   }
 
   /**
@@ -1030,7 +1139,8 @@ export class UrbanMapLayer {
    * not visible either.
    */
   labelHiddenByBuildings(camera: DioramaCamera, wx: number, wy: number): boolean {
-    return this.underBuilding(wx, wy, 6, true) || this.occludedByBuilding(camera, wx, wy, 2, true, true);
+    const z = this.vehicleLift(wx, wy);
+    return this.underBuilding(wx, wy, 6, true) || this.occludedByBuilding(camera, wx, wy, z + 2, true, true);
   }
 
   /** A glazed landmark roof (or a volume hidden inside one): what stands under it stays visible. */
@@ -1150,6 +1260,10 @@ export class UrbanMapLayer {
       const uy = up.uy * h;
       const pts = b.pts;
       if (pts.length < 3) return;
+      if (b.hallRoof) {
+        if (mode !== "shadows") drawHallRoof(ctx, pts, b.hallRoof, h, up, night);
+        return;
+      }
 
       // Ground cast shadow
       if (mode !== "bodies") {
@@ -1174,6 +1288,10 @@ export class UrbanMapLayer {
       if (b.mesh && b.meshAt && this.meshReady(b.mesh)) {
         // The baked landmark keeps this back-to-front slot, so blocks in front still cover it.
         this.drawLandmarkMesh(ctx, camera, palette, b.mesh, b.meshAt);
+        return;
+      }
+      if (b.busDeck) {
+        drawBusDeck(ctx, pts, h, up, view, night);
         return;
       }
 
@@ -1420,6 +1538,7 @@ export class UrbanMapLayer {
       // Floodlit heritage landmark: windows glow at night like other lit models.
       lit: palette.night > 0.35 && mesh.lit !== false,
       shadow: false,
+      maxPx: 2048,
     });
     if (!baked) return;
     ctx.save();

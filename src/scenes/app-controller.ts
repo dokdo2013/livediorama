@@ -383,7 +383,9 @@ export class LiveDioramaApp {
     this.camera.fitDefault(center.x, center.y, 0.88, this.scene.defaultZoomScale ?? 1.12);
     // Deep link to an exact view: ?at=lon,lat,zoom (zoom in pixels per meter, optional).
     const at = detectInitialAt();
-    if (at && !this.atApplied) {
+    // The deep link is re-applied for the first 20 s: the scene load resets the camera more than once
+    // (map, then live feeds), and the second reset used to drop the requested zoom.
+    if (at && (!this.atApplied || performance.now() < 20_000)) {
       this.atApplied = true;
       const p = this.projection.lonLatToWorld(at.lon, at.lat);
       this.camera.fitDefault(p.x, p.y, 0.88, this.scene.defaultZoomScale ?? 1.12);
@@ -2963,6 +2965,15 @@ export class LiveDioramaApp {
           }
           return false;
         };
+        // Trains on a viaduct and buses on a raised deck are drawn on top of it: the screen offset of
+        // the deck height under each car (0 at street level, nothing for below-ground vehicles).
+        const deckLift = urban.hasRaisedDecks
+          ? (v: RenderedCorridorVehicle, x: number, y: number) => {
+              if (isBelow(v)) return null;
+              const z = urban.vehicleLift(x, y);
+              return z > 0 ? { dx: 0, dy: -z * this.camera.lift * this.camera.zoom, alpha: 1 } : null;
+            }
+          : undefined;
         // Underground trains show through open ground only; buildings cover them.
         if (!pulled) {
           this.corridorRenderer.draw(this.ctx, this.camera, corridors, palette, {
@@ -2983,6 +2994,7 @@ export class LiveDioramaApp {
             only: isSheltered,
             append: !pulled,
             skipLabels: true,
+            offsetOf: deckLift,
           });
         }
         this.blockLayer.draw(this.ctx, this.camera, this.dpr, staticKey, nowMs, (bakeCtx, bakeCamera) =>
@@ -2996,6 +3008,7 @@ export class LiveDioramaApp {
           nowSec,
           only: surfaceOnly,
           append: !pulled,
+          offsetOf: deckLift,
           // Labels are drawn once, in the final overlay below, so they are never clipped by
           // the over-track roofs or the deck that are painted after the bodies.
           skipLabels: true,
@@ -3053,7 +3066,7 @@ export class LiveDioramaApp {
             this.camera.viewportH
           ),
           // A pulled-out station level moves its train labels with the train, not the ground.
-          offsetOf: pulled && levels ? (v, x, y) => levels.trainPlacement(this.camera, v.lineCode, x, y) : undefined,
+          offsetOf: pulled && levels ? (v, x, y) => levels.trainPlacement(this.camera, v.lineCode, x, y) : deckLift,
         });
         this.atmosphere.draw(this.ctx, this.camera, palette, this.weather, nowSec, {
           reducedMotion: prefersReducedMotion,

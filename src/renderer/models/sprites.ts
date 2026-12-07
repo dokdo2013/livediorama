@@ -37,6 +37,11 @@ export interface SpriteRequest {
   nightLift?: number;
   /** Cache key for the livery (colors are not hashed per frame). */
   livery?: string;
+  /**
+   * Largest sprite edge in pixels (default 1024). Large architectural landmarks pass up to 2048 so
+   * a 300 m building keeps its facade detail at close zoom; they are baked without supersampling.
+   */
+  maxPx?: number;
 }
 
 export interface SpriteResult {
@@ -301,6 +306,7 @@ export class ModelSprites {
       req.shadow === false ? "no-shadow" : "shadow",
       req.night ? `${req.lit ? 2 : 1}.${Math.round((req.nightLift ?? 0) * 20)}` : 0,
       scale.map((s) => s.toFixed(2)).join("x"),
+      req.maxPx ?? 0,
     ].join("|");
     const hit = this.cache.get(key);
     if (hit) {
@@ -391,9 +397,11 @@ export class ModelSprites {
     const gl = this.gl;
     const radius = spriteRadius(model, scale);
     let ppm = req.ppm;
-    if (radius * 2 * ppm > MAX_SPRITE_PX) ppm = MAX_SPRITE_PX / (radius * 2);
+    const cap = Math.min(MAX_SPRITE_PX * SUPERSAMPLE, Math.max(MAX_SPRITE_PX, req.maxPx ?? MAX_SPRITE_PX));
+    if (radius * 2 * ppm > cap) ppm = cap / (radius * 2);
     const outPx = Math.max(8, Math.ceil(radius * 2 * ppm));
-    const glPx = outPx * SUPERSAMPLE;
+    // The GL canvas is MAX_SPRITE_PX * SUPERSAMPLE wide: a larger sprite is rendered 1:1.
+    const glPx = outPx * Math.max(1, Math.min(SUPERSAMPLE, Math.floor((MAX_SPRITE_PX * SUPERSAMPLE) / outPx)));
 
     let buffer = this.buffers.get(model.name);
     if (!buffer) {

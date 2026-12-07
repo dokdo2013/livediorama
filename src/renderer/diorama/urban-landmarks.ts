@@ -17,7 +17,7 @@ export interface UrbanLandmarkMesh extends LandmarkPlacement {
   /** Scene id whose map carries the outline. */
   scene: string;
   /** True for the OSM building this mesh replaces. */
-  matches: (building: { name?: string; nameKo?: string }) => boolean;
+  matches: (building: { name?: string; nameKo?: string; relation?: string; part?: boolean }) => boolean;
   /** Inspector line under the building name. */
   detail: [en: string, ko: string];
   /**
@@ -27,6 +27,13 @@ export interface UrbanLandmarkMesh extends LandmarkPlacement {
   seeThrough?: boolean;
   /** Glass glows at night (floodlit heritage building or lit offices). */
   lit?: boolean;
+  /**
+   * Shipped mesh size limit in KB. A single tower stays small; a 300 m station building whose facade
+   * is the point of the mesh (Zurich HB, Tokyo Marunouchi) needs a bigger file.
+   */
+  maxKb?: number;
+  /** How far the mesh may stand proud of the outline (cornices, turrets, steps), metres. */
+  slackM?: number;
 }
 
 const byName =
@@ -38,6 +45,7 @@ const byName =
 
 export const SEOUL284_MESH: UrbanLandmarkMesh = {
   ...SEOUL284,
+  maxKb: 140,
   model: SEOUL284_MODEL,
   scene: "seoul-station",
   matches: isSeoul284Footprint,
@@ -150,6 +158,60 @@ export const ONE_VANDERBILT_MESH: UrbanLandmarkMesh = {
   lit: true,
 };
 
+const byRelation =
+  (relation: string) =>
+  (b: { relation?: string; part?: boolean }): boolean =>
+    b.relation === relation && !b.part;
+
+/** Zurich HB station building (OSM relation 5708936). tools/models/rail_landmarks_b.py */
+export const ZURICH_HB_MESH: UrbanLandmarkMesh = {
+  model: "landmark-zurich-hb",
+  scene: "zurich-hb",
+  anchor: { lon: 8.540239, lat: 47.3776745 },
+  axis: { east: 0.964217, south: 0.265115 },
+  height: 33.2,
+  matches: byRelation("5708936"),
+  maxKb: 300,
+  slackM: 3,
+  detail: [
+    "Station building 1871 (Wanner) · sandstone · hall 131 x 43 m, 26 m high · heights approximate",
+    "1871년 역사(바너) · 사암 · 대합실 131 x 43 m, 높이 26 m · 높이 근사",
+  ],
+};
+
+/** Swiss National Museum (1898). tools/models/rail_landmarks_b.py */
+export const LANDESMUSEUM_MESH: UrbanLandmarkMesh = {
+  model: "landmark-landesmuseum",
+  scene: "zurich-hb",
+  anchor: { lon: 8.5399443, lat: 47.3791769 },
+  axis: { east: 0.998241, south: -0.059287 },
+  height: 44,
+  matches: byRelation("4281153"),
+  maxKb: 160,
+  slackM: 3.5,
+  detail: [
+    "Landesmuseum 1898 (Gull) · tuff · 25 m (OSM) · tower approximate",
+    "스위스 국립박물관 1898(굴) · 응회암 · 25 m(OSM) · 탑 높이 근사",
+  ],
+};
+
+/** Tokyo Station Marunouchi building (1914). tools/models/rail_landmarks_b.py */
+export const TOKYO_MARUNOUCHI_MESH: UrbanLandmarkMesh = {
+  model: "landmark-tokyo-marunouchi",
+  scene: "tokyo-station",
+  anchor: { lon: 139.766029, lat: 35.6813252 },
+  axis: { east: 0.244323, south: -0.969694 },
+  height: 37.5,
+  matches: byRelation("4856156"),
+  maxKb: 340,
+  slackM: 3,
+  detail: [
+    "Marunouchi building 1914 (Tatsuno), restored 2012 · red brick, domes 36 m (OSM building:part)",
+    "마루노우치 역사 1914(다쓰노), 2012 복원 · 붉은 벽돌, 돔 36 m(OSM building:part)",
+  ],
+  lit: true,
+};
+
 export const URBAN_LANDMARK_MESHES: readonly UrbanLandmarkMesh[] = [
   SEOUL284_MESH,
   GCT_MESH,
@@ -159,6 +221,9 @@ export const URBAN_LANDMARK_MESHES: readonly UrbanLandmarkMesh[] = [
   STP_SHED_MESH,
   MIDLAND_GRAND_MESH,
   KINGS_CROSS_MESH,
+  ZURICH_HB_MESH,
+  LANDESMUSEUM_MESH,
+  TOKYO_MARUNOUCHI_MESH,
 ];
 
 /** Meshes that can replace a building in this scene. */
