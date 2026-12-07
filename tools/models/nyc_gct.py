@@ -498,7 +498,7 @@ def _met_z(floor):
 
 def build_metlife():
     m = Model('landmark-nyc-metlife', [
-        ('concrete', '#cac5b7', 'solid'),  # light-tan precast Mo-Sai (photo sunlit #A9ABAD-#B0AFAA)
+        ('concrete', '#e2ded0', 'solid'),  # light-tan precast Mo-Sai (photo sunlit #A9ABAD-#B0AFAA)
         ('recess', '#5d6065', 'dark'),     # recessed mechanical colonnades and crown band (photo #6E7075/#4F5155)
         ('glass', '#3a4048', 'glass'),     # windows (photo #3A4048)
         ('roof', '#8c8e90', 'solid'),
