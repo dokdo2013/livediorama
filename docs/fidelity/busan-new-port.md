@@ -33,6 +33,98 @@ not from guesses or berth counts.
   source for the pier's position: removed rather than moved to a guessed place.
 
 
+## Full-scene review round 1 (2026-12-07, production before this PR)
+
+Captures of <https://diorama24.live/?wx=CLR&lang=en&scene=busan-new-port> at 1600 x 1000 (default
+overview day and night, `at=128.808,35.0795,1.05` north quay, `at=128.815,35.0685,1.05` south quay)
+and Esri World Imagery exports of the same areas went to a read-only Claude review. Overall **6/10**:
+land 6, quay cranes 6, yards 6, terrain 6, buildings 4, vessels 7, labels 7, night 5. Findings and
+what was done:
+
+- Overview yards were blank beige slabs and the quays looked craneless: the default overview opened at
+  0.083 px/m, below the 0.1 where merged yard blocks and quay cranes are drawn. `defaultZoomScale`
+  0.78 -> 1.0 (0.107 px/m on 1600 x 1000; the whole port and northern Gadeokdo still fit).
+- Open sea west and south-west of DGT where the imagery shows reclaimed ground: OSM maps it only as
+  two `landuse=construction` areas named 매립지 ([w1184916604](https://www.openstreetmap.org/way/1184916604),
+  [w1184916605](https://www.openstreetmap.org/way/1184916605)); the coastline still runs along the old
+  shore. An Esri crop (128.735-128.800, 35.045-35.100) with the rings overlaid read 80% and 88% filled
+  ground behind dikes, so `scripts/patch_busan_new_port_land.py` adds both as land (grey fill).
+- A green light stood 367 m inside the DGT yard (128.7678, 35.0776; an old shore light the reclamation
+  left inland): sea marks more than 150 m inside the land are dropped (only this one).
+- Back land too sparse (buildings 4/10): the compiler kept only footprints of 70 m or more, so 8 of the
+  Yongwon/Ungdong apartment blocks survived. The patch adds the OSM buildings of 25 m or more outside
+  the container terminals (389, 269 of them apartments), from Overpass; the terminals keep their
+  generated yards untouched (bay count unchanged).
+- Crane paint for the terminals that had none, from 0.3 m/px Esri crops read for sunlit girder colour:
+  HJNC pale steel blue with white houses (11 cranes in two crops, 128.8195-128.8290), DGT royal blue
+  with white houses (4 cranes, 128.7725-128.7770), BCT off-white with a few rust-red members (7 cranes,
+  128.7930-128.7995; hazy, medium confidence). PNIT's crop read pale pink with a blue house roof, which
+  can be its white-and-red paint mixed with the pink containers below; it keeps the photo-based livery.
+- Not changed, checked against imagery: the crane gaps on the south quay (128.8176-128.8210) are in
+  the imagery too (parked cranes in groups); the fairway dashes stop at the BCT shore (zoomed crop).
+- Left: cranes over the deckhouses of two berthed ships (berth solver), Jinudo green from the ESA
+  WorldCover tree/grass classes, no window light at overview zoom, the toast in night captures.
+
+## Full-scene review round 2 (PR #92 preview, ddf9dd9)
+
+Same captures plus a DGT close-up (`at=128.765,35.075,0.5`). Overall still **6/10** (land 7, cranes 5,
+yards 6, terrain 7, buildings 4, vessels 6, labels 7, night 5). Of the round-1 bugs the inland green
+light, the sea over the DGT reclamation, the empty overview yards and the night toast are gone.
+Findings and what was done:
+
+- Back land still empty at the overview: buildings are drawn only above 0.11 px/m and the overview
+  sat at 0.107. `defaultZoomScale` 1.0 -> 1.06 (0.113 px/m); a test holds it above 0.11.
+- DGT showed one crane: four new 0.5 m/px crops along the quay (128.770-128.782, 35.0635-35.0875;
+  the export stretches each box to the image aspect, so latitudes come from the overlaps between
+  crops) read nine blue cranes with white houses at 128.7747, 35.0722-35.0805; south of 35.0716 the
+  quay is caissons, and the new pier at the north end has rails only. The three old points are
+  replaced by the nine.
+- A quay crane over a berthed ship's deckhouse (south quay): the berth solver now slides a ship of
+  120 m or more up to 60 m along the quay so no crane lane (28 m) covers the deckhouse that
+  vessel-sprites draws (hull 0.52-0.86 toward the stern), before falling back to the nearest clear
+  spot (all port scenes).
+- Reviewer misreads, checked: "HJNC painted like PNC" and "PNIT without red top" pointed at PNC
+  cranes (the north close-up centred on 128.808 shows only PNC); round 3 adds PNIT, HJNC, BCT and
+  DGT close-ups.
+- Left: shadow direction (global sun model), Jinudo green (ESA WorldCover classes), night lighting
+  of the yards and back land, DGT berth for the berthed MSC DIANA in the log.
+
+## Full-scene review round 3 (PR #92 preview, 610a4fd)
+
+Captures as before plus PNIT, HJNC, BCT and DGT close-ups at zoom 1.05, with 0.3 m/px Esri crops of
+each quay. Overall **6.5/10** (land 7, cranes 6, yards 7, terrain 7, buildings 5, vessels 5, labels 7,
+night 5). Gone: DGT single crane (nine now), inland light, empty overview yards; PNIT reads white with
+red tops; apartments now stand behind PNC. Findings and what was done:
+
+- Crane still over a berthed ship's deckhouse: the ships are drawn from baked models, and
+  ship-container-large (230 m and over) has its accommodation and bridge forward (0.37-0.47 of the
+  half length toward the bow) and the funnel casing aft (-0.68 to -0.57), not the flat sprite's aft
+  house the solver assumed. The berth solver now keeps crane lanes off the model's superstructure
+  (`superstructureZones`) and may slide up to 90 m.
+- HJNC and BCT paint read like PNC: HJNC uses the darker steel-blue reading (#7d97ad, the west crop's
+  #7890A5) and BCT keeps off-white legs with the rust-red upper members (frame and band #9a4a3e).
+- The activity log put PNIT's ships "near West Automated Terminal": that zone was centred on PNIT
+  (128.786). It now sits on DGT (128.7735, 35.0765, 800 m); PNIT falls in the north terminal zone.
+- Left: no ships at HJNC, BCT and DGT (the berth-schedule feed covers PNIT, PNC, BNCT and HPNT only),
+  the north-east industrial estate (OSM has few buildings there), DGT yard aisles, Jinudo colour,
+  yard floodlighting at night, the reclamation south of DGT's yard.
+
+## Full-scene review round 4 (PR #92 preview, e752505)
+
+Same eight captures and crops. Overall **7/10** (land 7, cranes 7.5, yards 6.5, terrain 7, buildings 5,
+vessels 7, labels 7.5, night 5). Gone: crane over a deckhouse (EDISON clear, PRESIDENT JQ ADAMS about
+12 px clear), the PNIT ships logged at the west terminal, HJNC paint like PNC, BCT paint like HJNC.
+Still open:
+
+- Shadows fall south (global sun model, all scenes; not changed here).
+- DGT yard reads as one slab without aisles; the quay steps back into water south of the yard and the
+  reclamation and islet south-west of DGT are sea (OSM coastline).
+- Jinudo green (ESA WorldCover classes), the north-east industrial estate empty (few OSM buildings),
+  a paving seam where BCT meets BNCT, the fairway dashes ending at the BCT quay wall, no cranes on
+  HJNC's east third, dark yards at night, no ships at HJNC, BCT and DGT (berth feed).
+- Reviewer note left as is: PNIT's crop reads pink-red lattice with a blue house roof, which may be
+  the pink containers below; PNIT keeps its photo-based white and red.
+
 ## Attempts audit (2026-12-07)
 
 - 전체 after: 4.5 (후속 작업 전 운영 재검수) ([PR #61](https://github.com/dokdo2013/livediorama/pull/61)). 기존 부분점수나 과거 점수를 새 전체 점수로 바꾸지 않았습니다.

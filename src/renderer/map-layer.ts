@@ -1830,7 +1830,8 @@ export class HarborMapLayer {
    * other), moving ships at their AIS position unless the hull would cross land.
    */
   solveVesselPoses(ships: readonly ShipInput[]): Map<string, ShipPose> {
-    return solveShipPoses(this.shoreIndex, ships);
+    const cranes = this.cranes.filter((c) => c.kind === "sts").map((c): [number, number] => [c.x, c.y]);
+    return solveShipPoses(this.shoreIndex, ships, { cranes });
   }
 
   /** All block shadows as one path and one fill, so overlapping shadows do not double-darken. */
