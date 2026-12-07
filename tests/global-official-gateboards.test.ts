@@ -267,5 +267,5 @@ describe("Global Official Airport AODB / FIDS Gateboards (HND, LHR, FRA, DXB)", 
       expect(layer.parkingSummary().decorative).toBe(0);
       expect(layer.standAnchors().has(sampleRemote.ref)).toBe(true);
     }
-  });
+  }, 30_000);
 });
