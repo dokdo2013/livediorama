@@ -37,7 +37,7 @@ import {
   type RoofCell,
   compassToWorldRad,
 } from "./diorama/airfield";
-import { resolveNonOverlappingLabels, type LabelCandidate } from "./vessel-sprites";
+import type { LabelCandidate } from "./vessel-sprites";
 import type { GeoBBox, LandmarkDef, OsmPolygon } from "../types/diorama";
 
 export interface AirportRunwayFeature {
@@ -105,6 +105,9 @@ export interface AirportTowerModel {
   cabZ?: number;
   /** Radius (m) of the warm glow the lit building throws on the ground at night. */
   nightHalo?: number;
+  /** Ground radius (m) kept clear of parked aircraft, when the model's base reaches past the shaft
+   * (Heathrow's cable anchors, Haneda's podium). Defaults to 0.6 x shadowWidth, at least 9 m. */
+  clearance?: number;
   /** Plan semi-axes (m): other labels are moved off the model's screen box. */
   footprint?: readonly [number, number];
   /** Low-detail stand-in while the model loads or without WebGL: [width, depth, z0, z1] boxes. */
@@ -231,6 +234,65 @@ export const AIRPORT_TOWERS: Readonly<Record<string, { main: AirportTowerModel; 
         { box: [13, 13, 0, 89.5], colors: { top: "#d4d2cb", sideLit: "#d4d2cb", sideDark: "#aeaca5" } },
         { box: [34, 22, 73.5, 86], colors: { top: "#e4e4e0", sideLit: "#2a3644", sideDark: "#222c38" } },
         { box: [12, 12, 89.5, 95.1], colors: { top: "#c9c9c5", sideLit: "#2a3644", sideDark: "#222c38" } },
+      ],
+    },
+  },
+  "london-heathrow": {
+    // OSM node 12886892988, 87 m (285 ft) NATS tower, 2007. Three cable pairs to ground anchors
+    // 25-34 m out (satellite). docs/fidelity/airport-towers-dxb-lhr-hnd.md
+    main: {
+      model: "landmark-lhr-tower",
+      height: 87,
+      detail: ["87m · Cable-stayed white shaft, red drum, teal cab (photo-derived)", "87m · 케이블로 지지한 흰 기둥, 붉은 드럼, 청록 관제실 (사진 기반 근사)"],
+      shadowWidth: 8,
+      clearance: 37,
+      lit: true,
+      cabZ: 79,
+      fallback: [
+        { box: [38, 36, 0, 15], colors: { top: "#9da3a8", sideLit: "#3e9c8c", sideDark: "#2f776b" } },
+        { box: [5, 5, 15, 65.5], colors: { top: "#e8eaec", sideLit: "#e8eaec", sideDark: "#c2c6c9" } },
+        { box: [9, 9, 65.5, 70.2], colors: { top: "#e04a2f", sideLit: "#e04a2f", sideDark: "#b03a24" } },
+        { box: [15.5, 15.5, 70.2, 73.5], colors: { top: "#7d848b", sideLit: "#7d848b", sideDark: "#62686e" } },
+        { box: [15, 15, 73.5, 85], colors: { top: "#9da3a8", sideLit: "#24504e", sideDark: "#1c3e3c" } },
+      ],
+    },
+  },
+  "tokyo-haneda": {
+    // OSM way 319515856 (13.4 m shaft), 115.7 m per MLIT. Podium 38 x 24 m (satellite).
+    // docs/fidelity/airport-towers-dxb-lhr-hnd.md
+    main: {
+      model: "landmark-hnd-tower",
+      height: 115.7,
+      detail: ["115.7m (MLIT) · White cylinder, stepped three-ring head, dark cab", "115.7m (국토교통성) · 흰 원통, 3단 계단형 머리, 짙은 관제실"],
+      shadowWidth: 16,
+      clearance: 27,
+      lit: true,
+      cabZ: 106,
+      fallback: [
+        { box: [38, 26, 0, 12], colors: { top: "#d7d8d9", sideLit: "#e4e5e6", sideDark: "#bfc1c3" } },
+        { box: [16, 16, 12, 83.5], colors: { top: "#e4e6e8", sideLit: "#e4e6e8", sideDark: "#bec2c6" } },
+        { box: [27, 27, 83.5, 99.8], colors: { top: "#eef0f1", sideLit: "#eef0f1", sideDark: "#c9ccce" } },
+        { box: [18, 18, 99.8, 108.5], colors: { top: "#eef0f1", sideLit: "#1e282c", sideDark: "#161e21" } },
+        { box: [21, 21, 108.5, 111.7], colors: { top: "#eef0f1", sideLit: "#eef0f1", sideDark: "#c9ccce" } },
+      ],
+    },
+  },
+  "dubai-airport": {
+    // OSM node 4481230343 on the Concourse B-C connector, 87 m (Wikipedia, Bechtel) taken to the
+    // mast tip. docs/fidelity/airport-towers-dxb-lhr-hnd.md
+    main: {
+      model: "landmark-dxb-tower",
+      height: 87,
+      detail: ["87m · Navy shaft in a cage of four silver ribs, two-level cab (photo-derived)", "87m · 은색 갈비대 4개 속 남색 기둥, 2단 관제실 (사진 기반 근사)"],
+      shadowWidth: 20,
+      clearance: 16,
+      lit: true,
+      cabZ: 70.5,
+      fallback: [
+        { box: [30, 27, 0, 9.6], colors: { top: "#e2e4e4", sideLit: "#2c6e86", sideDark: "#22566a" } },
+        { box: [11.4, 11.4, 9.6, 61], colors: { top: "#24325a", sideLit: "#24325a", sideDark: "#1b2645" } },
+        { box: [15, 15, 61, 72.6], colors: { top: "#e6e8e8", sideLit: "#2f4a48", sideDark: "#243a38" } },
+        { box: [16.2, 16.2, 72.6, 75.5], colors: { top: "#d0d3d5", sideLit: "#d0d3d5", sideDark: "#a8abad" } },
       ],
     },
   },
@@ -596,7 +658,9 @@ export class AirportMapLayer {
     // Build realistic docked turnaround aircraft spaced cleanly across terminal gates
     this.parkedStands = this.buildParkedStands();
     this.groundOccupied = this.parkedStands.flatMap((s) => standFootprints(s));
-    this.groundObstacles = this.buildings.map((b) => b.pts);
+    // Live ground targets are hidden where their airframe would stand on a control tower or its
+    // podium/anchors too (Haneda review: an ADS-B target drawn across the tower podium).
+    this.groundObstacles = [...this.buildings.map((b) => b.pts), ...this.towerFootprints()];
     this.standSlabs = this.stands.map((st) => planStandSlab(st, this.taxiways));
     this.standPaint = this.stands.map((stand) =>
       planApronPaint(stand, this.taxiways, this.aprons, this.buildings.map((b) => b.pts)));
@@ -709,7 +773,7 @@ export class AirportMapLayer {
       }
       return pts;
     };
-    const mainR = Math.max(9, (this.towerModel?.shadowWidth ?? 21) * 0.6);
+    const mainR = this.towerModel?.clearance ?? Math.max(9, (this.towerModel?.shadowWidth ?? 21) * 0.6);
     out.push(ring(this.towerPos[0], this.towerPos[1], mainR));
     for (const t of this.extraTowers) out.push(ring(t.x, t.y, Math.max(9, (t.shadowWidth ?? 16) * 0.6)));
     // A scene can name a tower in its landmark table without listing it in
@@ -2002,6 +2066,8 @@ export class AirportMapLayer {
     const hitsModel = (id: string, x: number, y: number, w: number, h: number): boolean =>
       modelBoxes.some((m) => m.id !== id && x - w / 2 < m.x2 && x + w / 2 > m.x1 && y - h / 2 < m.y2 && y + h / 2 > m.y1);
     const centre = camera.screenToWorld(W / 2, H / 2);
+    // Fallback spots per label, tried in order when the first spot is taken.
+    const alts = new Map<string, Array<{ sx: number; sy: number }>>();
     for (const lm of this.landmarks) {
       const extra = this.extraTowers.find((t) => t.id === lm.id);
       const z =
@@ -2018,20 +2084,30 @@ export class AirportMapLayer {
       if (lm.kind === "runway") {
         // A runway label named exactly after its runway follows the view along the centre line,
         // so a long runway whose midpoint is off screen is still named where it is visible.
-        const rw = this.runways.find((r) => r.ref && lm.en === `Runway ${r.ref}`);
+        const named = this.runways.find((r) => r.ref && lm.en === `Runway ${r.ref}`);
+        // A label placed on a mapped centre line (any name) keeps that runway for its fallback spots.
+        const rw = named ?? this.runways.find((r) => segmentDistance(lm.x, lm.y, r.start, r.end) < 60);
         if (rw) {
-          let best: { sx: number; sy: number } | null = null;
-          let bestD = Infinity;
+          const along: Array<{ q: { sx: number; sy: number }; d: number }> = [];
           for (let i = 1; i < 32; i++) {
             const f = i / 32;
+            // Fallback spots of a placed label stay off the touchdown-zone bars at both ends.
+            if (!named && (f < 0.22 || f > 0.78)) continue;
             const wx = rw.start[0] + (rw.end[0] - rw.start[0]) * f;
             const wy = rw.start[1] + (rw.end[1] - rw.start[1]) * f;
             const q = camera.worldToScreen(wx, wy, z);
             if (!onScreen(q)) continue;
-            const d = Math.hypot(wx - centre.wx, wy - centre.wy);
-            if (d < bestD) { bestD = d; best = q; }
+            along.push({ q, d: named ? Math.hypot(wx - centre.wx, wy - centre.wy) : Math.hypot(wx - lm.x, wy - lm.y) });
           }
-          if (best) p = best;
+          along.sort((a, b) => a.d - b.d);
+          if (along.length) {
+            if (named || !onScreen(p)) {
+              p = along[0].q;
+              along.shift();
+            }
+            // Taken spot: slide along the same centre line, never off it.
+            alts.set(lm.id, along.map((a) => a.q));
+          }
         }
       }
       if (!onScreen(p)) continue;
@@ -2042,6 +2118,13 @@ export class AirportMapLayer {
         const foot = camera.worldToScreen(lm.x, lm.y, 0);
         const alt = { sx: foot.sx, sy: foot.sy + 16 };
         if (onScreen(alt) && !hitsModel(lm.id, alt.sx, alt.sy, tw, 19)) p = alt;
+      }
+      if (lm.kind !== "runway") {
+        // A terminal or tower name crowded by another: one line above or below its spot, not dropped.
+        const near = [-22, 22, -40, 40]
+          .map((dy) => ({ sx: p.sx, sy: p.sy + dy }))
+          .filter((q) => onScreen(q) && !hitsModel(lm.id, q.sx, q.sy, tw, 19));
+        alts.set(lm.id, near);
       }
       candidates.push({
         id: lm.id,
@@ -2055,7 +2138,20 @@ export class AirportMapLayer {
       });
     }
 
-    const placed = resolveNonOverlappingLabels(candidates, 8);
+    // Highest priority first; a label whose spot is taken tries its fallback spots before it is dropped.
+    const placed: LabelCandidate[] = [];
+    const boxes: Array<[number, number, number, number]> = [];
+    const pad = 8;
+    for (const c of [...candidates].sort((a, b) => b.priority - a.priority)) {
+      const spot = [{ sx: c.px, sy: c.py }, ...(alts.get(c.id) ?? [])].find((q) => {
+        const x1 = q.sx - c.width / 2 - pad, x2 = q.sx + c.width / 2 + pad;
+        const y1 = q.sy - c.height / 2 - pad, y2 = q.sy + c.height / 2 + pad;
+        return !boxes.some((b) => x1 < b[2] && x2 > b[0] && y1 < b[3] && y2 > b[1]);
+      });
+      if (!spot) continue;
+      boxes.push([spot.sx - c.width / 2 - pad, spot.sy - c.height / 2 - pad, spot.sx + c.width / 2 + pad, spot.sy + c.height / 2 + pad]);
+      placed.push({ ...c, px: spot.sx, py: spot.sy });
+    }
     ctx.textAlign = "center";
     ctx.textBaseline = "middle";
     // Plain text with a halo: no box, so labels do not cover the model underneath.
@@ -2408,4 +2504,13 @@ export class AirportMapLayer {
     }
     if (closed) ctx.closePath();
   }
+}
+
+/** Distance from a point to the segment a-b (world metres). */
+function segmentDistance(x: number, y: number, a: readonly number[], b: readonly number[]): number {
+  const dx = b[0] - a[0];
+  const dy = b[1] - a[1];
+  const l2 = dx * dx + dy * dy;
+  const t = l2 > 0 ? Math.max(0, Math.min(1, ((x - a[0]) * dx + (y - a[1]) * dy) / l2)) : 0;
+  return Math.hypot(x - a[0] - dx * t, y - a[1] - dy * t);
 }
