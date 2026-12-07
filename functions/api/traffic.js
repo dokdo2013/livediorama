@@ -78,11 +78,14 @@ async function fetchSeoulTopis(cfg, apiKey) {
  */
 const ITS_RAW_TTL_SEC = 5400;
 const ITS_MAX_AGE_MS = 150 * 60 * 1000;
+const ITS_STALE_TTL_SEC = 9000; // last good payload, used only when a refresh fails
+const ITS_RETRY_SEC = 900;
 
 async function fetchKoreaIts(context, sceneId, cfg, apiKey) {
   if (!apiKey || !cfg.itsBbox) return null;
   const [minX, minY, maxX, maxY] = String(cfg.itsBbox).split(",");
   const rawKey = new Request(`https://livediorama.internal/its-raw-v1/${encodeURIComponent(sceneId)}`, { method: "GET" });
+  const staleKey = new Request(`https://livediorama.internal/its-stale-v1/${encodeURIComponent(sceneId)}`, { method: "GET" });
   let raw = null;
   try {
     const hit = await caches.default.match(rawKey);
@@ -94,20 +97,39 @@ async function fetchKoreaIts(context, sceneId, cfg, apiKey) {
     const url =
       `https://openapi.its.go.kr:9443/trafficInfo?apiKey=${encodeURIComponent(apiKey)}` +
       `&type=all&minX=${minX}&maxX=${maxX}&minY=${minY}&maxY=${maxY}&getType=json`;
+    let fresh = null;
     try {
       const res = await fetch(url, { headers: { Accept: "application/json" }, signal: AbortSignal.timeout(20000) });
-      if (!res.ok) return null;
-      raw = await res.text();
+      if (res.ok) fresh = await res.text();
     } catch {
-      return null;
+      fresh = null;
     }
-    if (parseItsTraffic(raw, Date.now(), ITS_MAX_AGE_MS).length > 0) {
-      context.waitUntil(
+    if (fresh && parseItsTraffic(fresh, Date.now(), ITS_MAX_AGE_MS).length > 0) {
+      raw = fresh;
+      const put = (key, ttl) =>
         caches.default.put(
-          rawKey,
-          new Response(raw, { headers: { "Content-Type": "application/json", "Cache-Control": `public, max-age=${ITS_RAW_TTL_SEC}` } })
-        )
+          key,
+          new Response(raw, { headers: { "Content-Type": "application/json", "Cache-Control": `public, max-age=${ttl}` } })
+        );
+      context.waitUntil(Promise.all([put(rawKey, ITS_RAW_TTL_SEC), put(staleKey, ITS_STALE_TTL_SEC)]).catch(() => {}));
+    } else {
+      // ITS timed out or returned nothing usable: reuse the last good payload. parseItsTraffic still
+      // drops link speeds older than ITS_MAX_AGE_MS, so a stale copy never masquerades as live.
+      try {
+        const st = await caches.default.match(staleKey);
+        raw = st ? await st.text() : null;
+      } catch {
+        raw = null;
+      }
+      // Throttle retries after a failure (quota): park the stale copy (or an empty marker) in the
+      // fresh slot for ITS_RETRY_SEC, so a failing upstream costs at most 4 calls/hour per scene.
+      const parked = raw || "{}";
+      context.waitUntil(
+        caches.default
+          .put(rawKey, new Response(parked, { headers: { "Content-Type": "application/json", "Cache-Control": `public, max-age=${ITS_RETRY_SEC}` } }))
+          .catch(() => {})
       );
+      if (!raw) return null;
     }
   }
   const samples = parseItsTraffic(raw, Date.now(), ITS_MAX_AGE_MS);
