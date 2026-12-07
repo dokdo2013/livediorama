@@ -11,7 +11,9 @@ import * as ferries from "../functions/api/_ferries.js";
 // @ts-ignore -- JS module without declarations
 import { seoulArrivalEtaSec } from "../functions/api/rail.js";
 // @ts-ignore -- JS module without declarations
-import { cleanCallsign as serverCallsign, cleanRegistration } from "../functions/api/flights.js";
+import { cleanCallsign as serverCallsign, cleanRegistration, describeRelayError, relayCoords, relaySignatureMessage } from "../functions/api/flights.js";
+// @ts-ignore -- JS module without declarations
+import { SCENE_ALLOWLIST } from "../functions/api/_guard.js";
 import {
   describeFlightRoute,
   formatGateLine,
@@ -121,11 +123,61 @@ describe("FlightAware AeroAPI enrichment", () => {
     expect(fa.isAirlineCallsign("BAW12A")).toBe(true);
   });
 
-  it("keeps the worst-case monthly AeroAPI spend under the $90 budget", () => {
+  it("keeps the worst-case monthly AeroAPI spend under the $90 budget for every FA airport scene", () => {
+    const faScenes = Object.values(SCENE_ALLOWLIST as Record<string, { faAirport?: string }>).filter(
+      (c) => c.faAirport
+    );
+    expect(fa.FA_AIRPORTS).toBe(faScenes.length);
     expect(fa.BOARD_TTL_SEC).toBe(7200);
+    expect(fa.DAILY_LOOKUP_CAP).toBe(180);
     expect(fa.LOOKUPS_PER_REQUEST).toBe(3);
-    expect(fa.worstCaseMonthlyUsd()).toBe(88.97);
+    expect(fa.BOARD_DAILY_CAP).toBe(fa.boardDailyCapFor(faScenes.length));
+    expect(fa.BOARD_DAILY_CAP).toBeGreaterThanOrEqual(6);
     expect(fa.worstCaseMonthlyUsd()).toBeLessThanOrEqual(90);
+    // 10 airports: 10 × 10 × 31 × $0.02 = $62.00 + 180 × 31 × $0.005 = $27.90
+    expect(fa.boardDailyCapFor(10)).toBe(10);
+    expect(fa.worstCaseMonthlyUsd(10, 10, 180)).toBe(89.9);
+    // an 11th airport lowers the board cap instead of breaking the budget
+    expect(fa.boardDailyCapFor(11)).toBe(9);
+    expect(fa.worstCaseMonthlyUsd(11, 9, 180)).toBe(89.28);
+    // the old 2 h board TTL + 190/day lookups no longer fits 10 airports
+    expect(fa.worstCaseMonthlyUsd(10, 12, 190)).toBeGreaterThan(90);
+  });
+
+  it("releases daily caps gradually over the UTC day", () => {
+    const midnight = Date.parse("2026-12-07T00:00:00Z");
+    expect(fa.pacedAllowance(148, midnight, 12)).toBe(12);
+    expect(fa.pacedAllowance(148, midnight + 6 * 3600e3, 12)).toBe(49);
+    expect(fa.pacedAllowance(148, midnight + 86399e3, 12)).toBe(148);
+    expect(fa.pacedAllowance(12, midnight, 2)).toBe(2);
+    expect(fa.pacedAllowance(12, midnight + 12 * 3600e3, 2)).toBe(8);
+  });
+
+  it("refreshes the airport board when stale, or early when it no longer matches the sky", () => {
+    const fetchedAt = NOW - 40 * 60e3;
+    const low = { airline: 20, matched: 3 };
+    const good = { airline: 20, matched: 12 };
+    expect(fa.boardRefreshReason({ fetchedAt: 0 }, good, NOW)).toBe("missing");
+    expect(fa.boardRefreshReason({ fetchedAt: NOW - 7200e3 }, good, NOW)).toBe("stale");
+    expect(fa.boardRefreshReason({ fetchedAt }, low, NOW)).toBe("low_coverage");
+    expect(fa.boardRefreshReason({ fetchedAt }, good, NOW)).toBe("");
+    // not before BOARD_MIN_REFRESH_SEC, not for a near-empty sky, not while backing off a failure
+    expect(fa.boardRefreshReason({ fetchedAt: NOW - 10 * 60e3 }, low, NOW)).toBe("");
+    expect(fa.boardRefreshReason({ fetchedAt }, { airline: 2, matched: 0 }, NOW)).toBe("");
+    expect(fa.boardRefreshReason({ fetchedAt: 0, failedAt: NOW - 60e3 }, low, NOW)).toBe("");
+    expect(fa.boardRefreshReason({ fetchedAt: 0, failedAt: NOW - 1000e3 }, low, NOW)).toBe("missing");
+  });
+
+  it("measures board coverage over airline callsigns only", () => {
+    const index = fa.indexLegs(fa.normalizeAirportBoard({ departures: [faFlight({})] }));
+    const cov = fa.boardCoverage(
+      [{ callsign: "KAL081" }, { callsign: "AAR111" }, { callsign: "HL1234" }, { callsign: "71BE2A" }],
+      index,
+      NOW
+    );
+    expect(cov).toEqual({ airline: 2, matched: 1 });
+    expect(fa.faErrorTag({ status: 429 }, null)).toBe("http_429");
+    expect(fa.faErrorTag(null, { name: "TimeoutError" })).toBe("TimeoutError");
   });
 });
 
@@ -335,5 +387,23 @@ describe("ADS-B callsign cleaning (/api/flights)", () => {
     expect(serverCallsign("aar7@@@@")).toBe("AAR7");
     expect(cleanRegistration(" d-aima ")).toBe("D-AIMA");
     expect(cleanRegistration("@@@@@@")).toBe("");
+  });
+});
+
+describe("ADS-B relay client helpers", () => {
+  it("signs the scene together with its exact coordinate strings", () => {
+    const c = relayCoords({ lat: 37.46, lon: 126.442, dist: 24 });
+    expect(c).toEqual({ lat: "37.4600", lon: "126.4420", dist: "24" });
+    expect(relaySignatureMessage("1796600000", "incheon-airport", c.lat, c.lon, c.dist)).toBe(
+      "1796600000\nincheon-airport\n37.4600\n126.4420\n24"
+    );
+  });
+
+  it("describes relay failures with the per-feed causes", () => {
+    expect(describeRelayError(502, { error: "stale", errors: { "adsb.fi": "http_429", "adsb.lol": "daily_cap" } })).toBe(
+      "http_502 stale adsb.fi=http_429 adsb.lol=daily_cap"
+    );
+    expect(describeRelayError(0, null, "TimeoutError")).toBe("TimeoutError");
+    expect(describeRelayError(403, { error: "forbidden" })).toBe("http_403 forbidden");
   });
 });

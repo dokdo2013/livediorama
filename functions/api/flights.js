@@ -5,11 +5,12 @@
  * When env.FLIGHTAWARE_API_KEY is set, each aircraft gains a `route` object (origin/destination,
  * gates, terminals, times) from FlightAware AeroAPI (see _flightaware.js for the budget math).
  * Enrichment never blocks positions: failures leave `route: null`.
- * When env.RELAY_URL + env.RELAY_SECRET are set, a home-egress relay fills in when the feeds refuse
- * Cloudflare egress (see fetchViaRelay).
+ * When env.RELAY_URL + env.RELAY_SECRET are set, positions come from a home-egress relay first, because
+ * the feeds refuse Cloudflare egress (see loadFromRelay); direct feeds are tried only if it fails.
+ * sourcesErr carries the reason of every failed source (relay errors include the per-feed causes).
  */
 import { edgeCachedJson, getAllowedScene, jsonError } from "./_guard.js";
-import { enrichWithFlightAware, loadAirportBoard } from "./_flightaware.js";
+import { enrichWithFlightAware, readBoardState } from "./_flightaware.js";
 
 const FEET_TO_M = 0.3048;
 const KT_TO_MPS = 0.514444;
@@ -88,13 +89,41 @@ function normalizeAdsbExchangeLike(data, feedTag) {
  * Tunnel on an always-on home host). Workers egress is refused by the free feeds (measured
  * 2026-12-07 from a Worker: adsb.fi 403, airplanes.live 403, adsb.lol 429 after the shared-IP daily
  * quota, OpenSky api and auth hosts both time out, so an OpenSky account would not help either).
- * The relay only serves the 8 aviation scenes, checks an HMAC of `${ts}\n${scene}` with
- * env.RELAY_SECRET (+-120 s), serialises upstream calls to <= 1 req/s and caches 10 s per scene.
- * With this function's 15 s edge cache the relay sees at most 8 calls per 15 s per colo.
+ * The relay keeps every recently requested scene warm in a background poller (adsb.fi, adsb.lol
+ * fallback) and answers from that cache at once. The request signs the scene and its coordinates:
+ * HMAC-SHA256(env.RELAY_SECRET, relaySignatureMessage(...)), +-120 s.
  */
-async function fetchViaRelay(env, sceneId) {
+export function relaySignatureMessage(ts, sceneId, lat, lon, dist) {
+  return `${ts}\n${sceneId}\n${lat}\n${lon}\n${dist}`;
+}
+
+/** Relay query coordinates as the exact strings that are signed. */
+export function relayCoords(cfg) {
+  return { lat: cfg.lat.toFixed(4), lon: cfg.lon.toFixed(4), dist: String(Math.round(cfg.dist)) };
+}
+
+/**
+ * sourcesErr text for the relay: HTTP status (or abort/network error name) plus the per-feed errors
+ * the relay reported, e.g. "http_502 adsb.fi=http_429 adsb.lol=daily_cap".
+ */
+export function describeRelayError(status, body, errName) {
+  const head = status ? `http_${status}` : String(errName || "error").slice(0, 40);
+  const parts = [head];
+  if (body && typeof body === "object") {
+    if (typeof body.error === "string" && body.error) parts.push(body.error.slice(0, 20));
+    const errs = body.errors && typeof body.errors === "object" ? body.errors : {};
+    for (const [k, v] of Object.entries(errs).slice(0, 3)) parts.push(`${String(k).slice(0, 16)}=${String(v).slice(0, 24)}`);
+  }
+  return parts.join(" ");
+}
+
+export const RELAY_TIMEOUT_MS = 7000;
+export const RELAY_RETRY_TIMEOUT_MS = 3000;
+
+async function fetchViaRelay(env, sceneId, cfg, timeoutMs) {
   const base = String(env.RELAY_URL || "").replace(/\/+$/, "");
   const ts = String(Math.floor(Date.now() / 1000));
+  const { lat, lon, dist } = relayCoords(cfg);
   const key = await crypto.subtle.importKey(
     "raw",
     new TextEncoder().encode(String(env.RELAY_SECRET)),
@@ -102,12 +131,47 @@ async function fetchViaRelay(env, sceneId) {
     false,
     ["sign"]
   );
-  const mac = await crypto.subtle.sign("HMAC", key, new TextEncoder().encode(`${ts}\n${sceneId}`));
+  const mac = await crypto.subtle.sign(
+    "HMAC",
+    key,
+    new TextEncoder().encode(relaySignatureMessage(ts, sceneId, lat, lon, dist))
+  );
   const sig = [...new Uint8Array(mac)].map((x) => x.toString(16).padStart(2, "0")).join("");
-  return fetch(`${base}/v1/adsb?scene=${encodeURIComponent(sceneId)}`, {
+  const qs = `scene=${encodeURIComponent(sceneId)}&lat=${lat}&lon=${lon}&dist=${dist}`;
+  return fetch(`${base}/v1/adsb?${qs}`, {
     headers: { "X-Relay-Ts": ts, "X-Relay-Sig": sig, Accept: "application/json" },
-    signal: AbortSignal.timeout(8000),
+    signal: AbortSignal.timeout(timeoutMs),
   });
+}
+
+/**
+ * Relay call with one short retry for a cold scene (503) or a network error. Never throws.
+ * Returns { data } on success or { error } with a sourcesErr string.
+ */
+async function loadFromRelay(env, sceneId, cfg) {
+  let lastError = "error";
+  for (const timeoutMs of [RELAY_TIMEOUT_MS, RELAY_RETRY_TIMEOUT_MS]) {
+    let retry = false;
+    try {
+      const res = await fetchViaRelay(env, sceneId, cfg, timeoutMs);
+      let body = null;
+      try {
+        body = await res.json();
+      } catch {
+        body = null;
+      }
+      if (res.ok && body && (Array.isArray(body.ac) || Array.isArray(body.aircraft))) return { data: body };
+      lastError = describeRelayError(res.status, body);
+      retry = res.status === 503;
+    } catch (err) {
+      const name = String((err && err.name) || "error");
+      lastError = describeRelayError(0, null, name);
+      retry = name !== "TimeoutError" && name !== "AbortError";
+    }
+    if (!retry) break;
+    await new Promise((r) => setTimeout(r, 1500));
+  }
+  return { error: lastError };
 }
 
 export async function onRequestGet(context) {
@@ -121,55 +185,61 @@ export async function onRequestGet(context) {
   const { lat, lon, dist } = cfg;
   const faKey = (context.env && context.env.FLIGHTAWARE_API_KEY) || "";
   const faAirport = faKey && cfg.faAirport ? cfg.faAirport : "";
-  const cacheKeyUrl = `https://livediorama.internal/flights-v5/${encodeURIComponent(sceneId)}/${faAirport ? "fa" : "adsb"}`;
+  const cacheKeyUrl = `https://livediorama.internal/flights-v6/${encodeURIComponent(sceneId)}/${faAirport ? "fa" : "adsb"}`;
 
   return edgeCachedJson(context, cacheKeyUrl, 15, async () => {
-    // Airport board loads in parallel with ADS-B (edge-cached for BOARD_TTL_SEC, never throws)
-    const boardPromise = faAirport ? loadAirportBoard(context, faAirport, faKey).catch(() => []) : null;
+    // Cached airport board state loads in parallel with ADS-B (no AeroAPI call, never throws)
+    const boardPromise = faAirport ? readBoardState(faAirport) : null;
     const byHex = new Map();
     const sourcesOk = [];
     const sourcesErr = {};
+    let relayAgeSec = null;
     const noteErr = (tag, res, err) => {
       sourcesErr[tag] = res ? `http_${res.status}` : String((err && err.name) || "error").slice(0, 40);
     };
 
-    // 1. Primary: opendata.adsb.fi
-    try {
-      const res = await fetch(
-        `https://opendata.adsb.fi/api/v2/lat/${lat.toFixed(4)}/lon/${lon.toFixed(4)}/dist/${Math.round(dist)}`,
-        {
-          headers: { "User-Agent": "LiveDiorama/1.0 (https://diorama24.live)", Accept: "application/json" },
-          signal: AbortSignal.timeout(4000),
+    // 1. Egress relay (home IP) first: the feeds refuse Workers egress directly
+    const env = context.env || {};
+    let relayOk = false;
+    if (env.RELAY_URL && env.RELAY_SECRET) {
+      const r = await loadFromRelay(env, sceneId, cfg);
+      if (r.data) {
+        const tag = String(r.data.source || "relay");
+        for (const a of normalizeAdsbExchangeLike(r.data, tag)) byHex.set(a.icao24, a);
+        sourcesOk.push(`relay:${tag}`);
+        relayOk = true;
+        relayAgeSec = typeof r.data.ageSec === "number" ? r.data.ageSec : null;
+        const errs = r.data.errors && typeof r.data.errors === "object" ? r.data.errors : {};
+        for (const [k, v] of Object.entries(errs).slice(0, 3)) {
+          sourcesErr[`relay:${String(k).slice(0, 16)}`] = String(v).slice(0, 24);
         }
-      );
-      if (res.ok) {
-        const parsed = normalizeAdsbExchangeLike(await res.json(), "adsb.fi");
-        for (const a of parsed) byHex.set(a.icao24, a);
-        sourcesOk.push("adsb.fi");
-      } else noteErr("adsb.fi", res);
-    } catch (err) {
-      noteErr("adsb.fi", null, err);
+      } else {
+        sourcesErr.relay = r.error;
+      }
     }
 
-    // 2. Egress relay (home IP) when the direct adsb.fi call is refused at the Workers edge
-    const env = context.env || {};
-    if (byHex.size < 3 && env.RELAY_URL && env.RELAY_SECRET) {
+    // 2. Direct feeds only when the relay is missing or failed
+    if (!relayOk) {
       try {
-        const res = await fetchViaRelay(env, sceneId);
+        const res = await fetch(
+          `https://opendata.adsb.fi/api/v2/lat/${lat.toFixed(4)}/lon/${lon.toFixed(4)}/dist/${Math.round(dist)}`,
+          {
+            headers: { "User-Agent": "LiveDiorama/1.0 (https://diorama24.live)", Accept: "application/json" },
+            signal: AbortSignal.timeout(4000),
+          }
+        );
         if (res.ok) {
-          const data = await res.json();
-          const tag = String(data?.source || "relay");
-          const parsed = normalizeAdsbExchangeLike(data, tag);
-          for (const a of parsed) if (!byHex.has(a.icao24)) byHex.set(a.icao24, a);
-          sourcesOk.push(`relay:${tag}`);
-        } else noteErr("relay", res);
+          const parsed = normalizeAdsbExchangeLike(await res.json(), "adsb.fi");
+          for (const a of parsed) byHex.set(a.icao24, a);
+          sourcesOk.push("adsb.fi");
+        } else noteErr("adsb.fi", res);
       } catch (err) {
-        noteErr("relay", null, err);
+        noteErr("adsb.fi", null, err);
       }
     }
 
     // 3. adsb.lol direct
-    if (byHex.size < 3) {
+    if (!relayOk && byHex.size < 3) {
       try {
         const res = await fetch(
           `https://api.adsb.lol/v2/point/${lat.toFixed(4)}/${lon.toFixed(4)}/${Math.round(dist)}`,
@@ -189,7 +259,7 @@ export async function onRequestGet(context) {
     }
 
     // 4. airplanes.live (free community ADS-B, same readsb v2 schema, radius in nm, max 250)
-    if (byHex.size < 3) {
+    if (!relayOk && byHex.size < 3) {
       try {
         const res = await fetch(
           `https://api.airplanes.live/v2/point/${lat.toFixed(4)}/${lon.toFixed(4)}/${Math.min(250, Math.round(dist))}`,
@@ -220,6 +290,7 @@ export async function onRequestGet(context) {
       recordedAt: new Date().toISOString(),
       sourcesOk,
       sourcesErr,
+      relayAgeSec,
       attribution: faAirport
         ? "Live ADS-B via adsb.fi, adsb.lol & airplanes.live · Flight schedules and routes by FlightAware AeroAPI"
         : "Live ADS-B via adsb.fi, adsb.lol & airplanes.live",

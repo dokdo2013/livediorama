@@ -1,11 +1,22 @@
 /**
  * FlightAware AeroAPI (v4) hybrid enrichment for live ADS-B aircraft.
  *
- * Positions stay on the free 15 s ADS-B chain (adsb.fi → adsb.lol → OpenSky). AeroAPI only adds
- * schedule/route context (origin, destination, gates, terminals, times, registration, type):
- *   1. Airport board  GET /airports/{ICAO}/flights?max_pages=1   (one result set, cached BOARD_TTL_SEC)
+ * Positions stay on the free 15 s ADS-B chain (relay → adsb.fi → adsb.lol → airplanes.live). AeroAPI
+ * only adds schedule/route context (origin, destination, gates, terminals, times, registration, type):
+ *   1. Airport board  GET /airports/{ICAO}/flights?max_pages=1   (one result set: up to 15 each of
+ *      arrivals, departures, scheduled arrivals and scheduled departures)
  *   2. Per-callsign   GET /flights/{ident}?max_pages=1           (≤ LOOKUPS_PER_REQUEST per poll,
- *      positive cache LOOKUP_TTL_SEC, negative cache NEGATIVE_TTL_SEC, global daily cap)
+ *      positive cache LOOKUP_TTL_SEC, negative cache NEGATIVE_TTL_SEC, paced daily cap)
+ *
+ * Board freshness (2026-12-07): one board only lists the ~15 most recent / next movements per
+ * direction, so at a hub like KSFO a board fetched 2 h ago matches almost none of the aircraft in the
+ * air now (measured: fresh board 15 of 33 airline callsigns, the 2 h old cached one 3). A board is
+ * therefore refreshed when it is BOARD_TTL_SEC old, or earlier (but not before BOARD_MIN_REFRESH_SEC)
+ * when it matches fewer than LOW_COVERAGE_RATIO of the airline callsigns in view. Both paths draw on
+ * one per-airport daily board cap that is released gradually over the UTC day (pacedAllowance), so
+ * the monthly worst case is fixed by the caps alone and early refreshes cannot drain a day's budget
+ * in the morning. Individual lookups are paced the same way (before, 3 lookups × every 15 s poll ×
+ * every scene used up the 190/day cap within minutes after 00:00 UTC, leaving 0 matches all day).
  *
  * ---------------------------------------------------------------------------------------------
  * Budget (AeroAPI Standard tier: $100/month minimum, per-query fees counted against it).
@@ -13,37 +24,109 @@
  * one result set = up to 15 records, max_pages=1 bills exactly one set):
  *   GET /airports/{id}/flights  $0.020 / result set
  *   GET /flights/{ident}        $0.005 / result set
- * Worst case: all 8 airport scenes open 24 h/day for a 31-day month (2,678,400 s).
- *   Boards:   8 airports × ceil(2,678,400 / 7,200 s) = 8 × 372 = 2,976 sets × $0.020 = $59.52
- *   Lookups:  190/day cap × 31 days                 = 5,890 sets × $0.005 = $29.45
- *   Total worst case                                                       = $88.97  (≤ $90 target)
+ * Worst case: every FlightAware airport scene open 24 h/day for a 31-day month. The lookup cap is
+ * fixed; the per-airport board cap is derived from the number of `faAirport` scenes in the allowlist
+ * so that adding an airport lowers it instead of breaking the budget (boardDailyCapFor):
+ *   Lookups:  180/day cap × 31 days               = 5,580 sets × $0.005 = $27.90
+ *   Boards:   10 airports × 10/day cap × 31 days  = 3,100 sets × $0.020 = $62.00
+ *   Total worst case (10 airports, 2026-12-07)                          = $89.90  (≤ $90 target)
+ *   (11 airports → 9 boards/day each → $89.28)
  * Caveat: caches.default is per Cloudflare data centre. The arithmetic above holds per colo; a
  * strictly global ceiling needs a shared store (KV / Durable Object), which this project does not
- * bind yet. The per-colo daily cap below still prevents runaway spend in any single colo.
+ * bind yet. The per-colo daily caps below still prevent runaway spend in any single colo.
  * ---------------------------------------------------------------------------------------------
  */
 
+import { SCENE_ALLOWLIST } from "./_guard.js";
+
 export const AEROAPI_BASE = "https://aeroapi.flightaware.com/aeroapi";
+export const MONTHLY_BUDGET_USD = 90;
+export const FA_AIRPORTS = Object.values(SCENE_ALLOWLIST).filter((c) => c && c.faAirport).length;
 export const BOARD_TTL_SEC = 7200;
-export const BOARD_FAIL_TTL_SEC = 900;
+export const BOARD_MIN_REFRESH_SEC = 1800;
+export const BOARD_BURST = 2;
+export const BOARD_FAIL_BACKOFF_SEC = 900;
+export const BOARD_STORE_SEC = 6 * 3600;
+export const LOW_COVERAGE_RATIO = 0.4;
+export const LOW_COVERAGE_MIN_AIRLINE = 4;
 export const LOOKUP_TTL_SEC = 7200;
 export const NEGATIVE_TTL_SEC = 1800;
 export const LOOKUPS_PER_REQUEST = 3;
-export const DAILY_LOOKUP_CAP = 190;
+export const DAILY_LOOKUP_CAP = 180;
+export const LOOKUP_BURST = 12;
 export const FA_TIMEOUT_MS = 4000;
 
 export const FA_PRICE_BOARD_USD = 0.02;
 export const FA_PRICE_LOOKUP_USD = 0.005;
 
+/** Largest per-airport daily board cap that keeps the 31-day worst case within the budget. */
+export function boardDailyCapFor(airports, dailyLookupCap = DAILY_LOOKUP_CAP, budgetUsd = MONTHLY_BUDGET_USD) {
+  const left = budgetUsd - dailyLookupCap * 31 * FA_PRICE_LOOKUP_USD;
+  if (airports <= 0) return 0;
+  return Math.max(0, Math.floor(left / (airports * 31 * FA_PRICE_BOARD_USD) + 1e-9));
+}
+
+export const BOARD_DAILY_CAP = boardDailyCapFor(FA_AIRPORTS);
+
 /** Worst-case monthly spend for the constants above (kept here so tests pin the budget). */
 export function worstCaseMonthlyUsd(
-  airports = 8,
-  boardTtlSec = BOARD_TTL_SEC,
+  airports = FA_AIRPORTS,
+  boardDailyCap = BOARD_DAILY_CAP,
   dailyLookupCap = DAILY_LOOKUP_CAP,
   days = 31
 ) {
-  const boards = airports * Math.ceil((days * 86400) / boardTtlSec);
+  const boards = airports * boardDailyCap * days;
   return Number((boards * FA_PRICE_BOARD_USD + dailyLookupCap * days * FA_PRICE_LOOKUP_USD).toFixed(2));
+}
+
+/**
+ * How much of a daily cap may be used by `nowMs`: the cap is released linearly over the UTC day plus
+ * a small burst, never more than the cap itself.
+ */
+export function pacedAllowance(cap, nowMs, burst) {
+  const dayFrac = (((nowMs % 86400000) + 86400000) % 86400000) / 86400000;
+  return Math.min(cap, Math.floor(cap * dayFrac) + burst);
+}
+
+/** Airline callsigns in view and how many of them the board index matches. */
+export function boardCoverage(aircraft, index, nowMs = Date.now()) {
+  let airline = 0;
+  let matched = 0;
+  for (const a of aircraft || []) {
+    if (!isAirlineCallsign(a?.callsign)) continue;
+    airline++;
+    const cs = normalizeIdent(a.callsign);
+    if (index && index.byIdent.has(cs) && pickBestLeg(index.byIdent.get(cs), nowMs)) matched++;
+  }
+  return { airline, matched };
+}
+
+/**
+ * Why the airport board should be refetched now ("missing" | "stale" | "low_coverage"), or "" to
+ * keep the cached one. state: { fetchedAt, failedAt } in ms (0 = never).
+ */
+export function boardRefreshReason(state, coverage, nowMs = Date.now()) {
+  const failedAt = Number(state?.failedAt) || 0;
+  if (failedAt && nowMs - failedAt < BOARD_FAIL_BACKOFF_SEC * 1000) return "";
+  const fetchedAt = Number(state?.fetchedAt) || 0;
+  if (!fetchedAt) return "missing";
+  const ageSec = (nowMs - fetchedAt) / 1000;
+  if (ageSec >= BOARD_TTL_SEC) return "stale";
+  if (
+    ageSec >= BOARD_MIN_REFRESH_SEC &&
+    coverage &&
+    coverage.airline >= LOW_COVERAGE_MIN_AIRLINE &&
+    coverage.matched < coverage.airline * LOW_COVERAGE_RATIO
+  ) {
+    return "low_coverage";
+  }
+  return "";
+}
+
+/** Short, key-free description of a failed AeroAPI call (http_429, TimeoutError, ...). */
+export function faErrorTag(res, err) {
+  if (res) return `http_${res.status}`;
+  return String((err && err.name) || "error").slice(0, 40);
 }
 
 /* ------------------------------- pure helpers ------------------------------- */
@@ -257,7 +340,7 @@ export function lookupCandidates(aircraft, index, nowMs = Date.now()) {
 
 /* ------------------------- Workers-side fetch + cache ------------------------- */
 
-const isolateDaily = { day: "", count: 0 };
+const isolateCounters = new Map(); // budget key -> count (per isolate, survives cache misses)
 
 function utcDay(nowMs = Date.now()) {
   return new Date(nowMs).toISOString().slice(0, 10);
@@ -293,99 +376,164 @@ async function aeroGet(path, apiKey) {
   return res;
 }
 
-export async function loadAirportBoard(context, icao, apiKey) {
+/**
+ * Reserves up to `want` units of a paced daily cap (per colo cache + per isolate counter).
+ * Returns { grant, used, allowance }.
+ */
+async function reserveBudget(context, name, cap, burst, want, nowMs = Date.now()) {
+  const day = utcDay(nowMs);
+  const key = `https://livediorama.internal/fa-budget-v2/${name}/${day}`;
+  const allowance = pacedAllowance(cap, nowMs, burst);
+  if (want <= 0) return { grant: 0, used: 0, allowance };
   const cache = caches.default;
-  const key = `https://livediorama.internal/fa-board-v1/${encodeURIComponent(icao)}`;
-  const cached = await cacheGetJson(cache, key);
-  if (cached !== undefined) return Array.isArray(cached?.legs) ? cached.legs : [];
-  try {
-    const res = await aeroGet(`/airports/${encodeURIComponent(icao)}/flights?max_pages=1`, apiKey);
-    if (!res.ok) throw new Error(`fa_board_${res.status}`);
-    const legs = normalizeAirportBoard(await res.json());
-    cachePutJson(context, cache, key, { legs }, BOARD_TTL_SEC);
-    return legs;
-  } catch {
-    cachePutJson(context, cache, key, { legs: [] }, BOARD_FAIL_TTL_SEC);
-    return [];
-  }
-}
-
-async function reserveLookups(context, want) {
-  if (want <= 0) return 0;
-  const cache = caches.default;
-  const day = utcDay();
-  const key = `https://livediorama.internal/fa-budget-v1/${day}`;
   const stored = await cacheGetJson(cache, key);
-  const storedCount = Number(stored?.count) || 0;
-  if (isolateDaily.day !== day) {
-    isolateDaily.day = day;
-    isolateDaily.count = 0;
-  }
-  const used = Math.max(storedCount, isolateDaily.count);
-  const grant = Math.max(0, Math.min(want, DAILY_LOOKUP_CAP - used));
+  const used = Math.max(Number(stored?.count) || 0, isolateCounters.get(key) || 0);
+  const grant = Math.max(0, Math.min(want, allowance - used));
   if (grant > 0) {
-    isolateDaily.count = used + grant;
+    if (isolateCounters.size > 64) isolateCounters.clear();
+    isolateCounters.set(key, used + grant);
     cachePutJson(context, cache, key, { count: used + grant }, 90000);
   }
-  return grant;
+  return { grant, used: used + grant, allowance };
+}
+
+function boardKey(icao) {
+  return `https://livediorama.internal/fa-board-v2/${encodeURIComponent(icao)}`;
+}
+
+/** Cached board state { legs, fetchedAt, failedAt, status } (no AeroAPI call). Never throws. */
+export async function readBoardState(icao) {
+  try {
+    const cached = await cacheGetJson(caches.default, boardKey(icao));
+    if (cached && Array.isArray(cached.legs)) return cached;
+  } catch {
+    /* fall through */
+  }
+  return { legs: [], fetchedAt: 0, failedAt: 0, status: "empty" };
+}
+
+/** Fetches a fresh board; on failure keeps the previous legs and records the failure. */
+async function refreshBoard(context, icao, apiKey, prev, nowMs) {
+  let next;
+  try {
+    const res = await aeroGet(`/airports/${encodeURIComponent(icao)}/flights?max_pages=1`, apiKey);
+    if (!res.ok) {
+      next = { legs: prev.legs || [], fetchedAt: prev.fetchedAt || 0, failedAt: nowMs, status: faErrorTag(res) };
+    } else {
+      next = { legs: normalizeAirportBoard(await res.json()), fetchedAt: nowMs, failedAt: 0, status: "ok" };
+    }
+  } catch (err) {
+    next = { legs: prev.legs || [], fetchedAt: prev.fetchedAt || 0, failedAt: nowMs, status: faErrorTag(null, err) };
+  }
+  cachePutJson(context, caches.default, boardKey(icao), next, BOARD_STORE_SEC);
+  return next;
 }
 
 /**
  * Resolves legs for unmatched callsigns: cached results first (free), then at most
- * LOOKUPS_PER_REQUEST live /flights/{ident} calls within the daily cap.
+ * LOOKUPS_PER_REQUEST live /flights/{ident} calls within the paced daily cap.
+ * Returns { legs: Map<ident, leg|null>, stats }.
  */
 export async function lookupIdents(context, idents, apiKey, nowMs = Date.now()) {
   const cache = caches.default;
   const out = new Map();
   const misses = [];
+  const stats = { cached: 0, live: 0, failed: 0, deferred: 0, errors: {} };
   for (const ident of idents.slice(0, 40)) {
     const key = `https://livediorama.internal/fa-ident-v1/${encodeURIComponent(ident)}`;
     const cached = await cacheGetJson(cache, key);
     if (cached === undefined) misses.push(ident);
-    else out.set(ident, cached?.leg ?? null);
+    else {
+      stats.cached++;
+      out.set(ident, cached?.leg ?? null);
+    }
   }
-  const grant = await reserveLookups(context, Math.min(LOOKUPS_PER_REQUEST, misses.length));
-  const todo = misses.slice(0, grant);
+  const budget = await reserveBudget(
+    context,
+    "lookups",
+    DAILY_LOOKUP_CAP,
+    LOOKUP_BURST,
+    Math.min(LOOKUPS_PER_REQUEST, misses.length),
+    nowMs
+  );
+  const todo = misses.slice(0, budget.grant);
+  stats.deferred = misses.length - todo.length;
+  stats.usedToday = budget.used;
+  stats.allowance = budget.allowance;
   await Promise.all(
     todo.map(async (ident) => {
       const key = `https://livediorama.internal/fa-ident-v1/${encodeURIComponent(ident)}`;
+      let res = null;
       try {
-        const res = await aeroGet(
+        res = await aeroGet(
           `/flights/${encodeURIComponent(ident)}?ident_type=designator&max_pages=1`,
           apiKey
         );
-        if (!res.ok) throw new Error(`fa_ident_${res.status}`);
+        if (!res.ok) throw new Error("fa_ident");
         const data = await res.json();
         const legs = (Array.isArray(data?.flights) ? data.flights : [])
           .map(normalizeFaFlight)
           .filter(Boolean);
         const leg = pickBestLeg(legs, nowMs);
+        stats.live++;
         out.set(ident, leg);
         cachePutJson(context, cache, key, { leg }, leg ? LOOKUP_TTL_SEC : NEGATIVE_TTL_SEC);
-      } catch {
+      } catch (err) {
+        stats.failed++;
+        const tag = faErrorTag(res && !res.ok ? res : null, err);
+        stats.errors[tag] = (stats.errors[tag] || 0) + 1;
         out.set(ident, null);
-        cachePutJson(context, cache, key, { leg: null }, NEGATIVE_TTL_SEC);
+        // transient failures (429 / 5xx / timeouts) are retried sooner than "no such flight"
+        cachePutJson(context, cache, key, { leg: null }, res && res.status === 404 ? NEGATIVE_TTL_SEC : 300);
       }
     })
   );
-  return out;
+  return { legs: out, stats };
 }
 
 /**
- * Enriches aircraft in place. Never throws; returns the `enrichment` summary.
+ * Enriches aircraft in place. Never throws; returns the `enrichment` summary with key-free
+ * diagnostics (board size/age/status, lookup counters, first error).
+ * boardStatePromise: readBoardState(icao) started in parallel with the ADS-B fetch.
  */
-export async function enrichWithFlightAware(context, aircraft, icao, apiKey, boardPromise) {
+export async function enrichWithFlightAware(context, aircraft, icao, apiKey, boardStatePromise) {
   const total = aircraft.length;
+  const summary = { provider: "FlightAware AeroAPI", matched: 0, total };
   try {
-    const legs = await (boardPromise ?? loadAirportBoard(context, icao, apiKey));
     const nowMs = Date.now();
-    const index = indexLegs(legs);
+    let state = await (boardStatePromise ?? readBoardState(icao));
+    let index = indexLegs(state.legs);
+    const coverage = boardCoverage(aircraft, index, nowMs);
+    const reason = boardRefreshReason(state, coverage, nowMs);
+    let boardRefresh = null;
+    if (reason) {
+      const budget = await reserveBudget(context, `board-${icao}`, BOARD_DAILY_CAP, BOARD_BURST, 1, nowMs);
+      if (budget.grant > 0) {
+        state = await refreshBoard(context, icao, apiKey, state, nowMs);
+        index = indexLegs(state.legs);
+        boardRefresh = reason;
+      } else {
+        boardRefresh = `${reason}:paced`;
+      }
+    }
     const candidates = lookupCandidates(aircraft, index, nowMs);
-    const extra = candidates.length > 0 ? await lookupIdents(context, candidates, apiKey, nowMs) : new Map();
-    const matched = attachRoutes(aircraft, index, extra, nowMs);
-    return { provider: "FlightAware AeroAPI", matched, total };
-  } catch {
+    const lookup =
+      candidates.length > 0
+        ? await lookupIdents(context, candidates, apiKey, nowMs)
+        : { legs: new Map(), stats: null };
+    summary.matched = attachRoutes(aircraft, index, lookup.legs, nowMs);
+    summary.airline = coverage.airline;
+    summary.boardSize = state.legs.length;
+    summary.boardAgeSec = state.fetchedAt ? Math.round((nowMs - state.fetchedAt) / 1000) : null;
+    summary.boardStatus = state.status || "ok";
+    summary.boardRefresh = boardRefresh;
+    summary.lookups = lookup.stats;
+    if (state.status && state.status !== "ok") summary.error = `board_${state.status}`;
+    else if (lookup.stats && lookup.stats.failed > 0) summary.error = `lookup_${Object.keys(lookup.stats.errors)[0]}`;
+    return summary;
+  } catch (err) {
     for (const a of aircraft) if (a.route === undefined) a.route = null;
-    return { provider: "FlightAware AeroAPI", matched: 0, total, error: "enrichment_unavailable" };
+    summary.error = `enrichment_unavailable:${faErrorTag(null, err)}`;
+    return summary;
   }
 }

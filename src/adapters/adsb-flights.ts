@@ -38,7 +38,22 @@ export interface FlightEnrichmentSummary {
   provider: string;
   matched: number;
   total: number;
+  /** Key-free diagnostics (server side, 2026-12-07) */
   error?: string;
+  airline?: number;
+  boardSize?: number;
+  boardAgeSec?: number | null;
+  boardStatus?: string;
+  boardRefresh?: string | null;
+  lookups?: {
+    cached: number;
+    live: number;
+    failed: number;
+    deferred: number;
+    usedToday?: number;
+    allowance?: number;
+    errors: Record<string, number>;
+  } | null;
 }
 
 export interface AircraftRecord {
@@ -66,6 +81,8 @@ export interface AircraftRecord {
 export interface LiveFlightsPayload {
   recordedAt: string;
   sourcesOk?: string[];
+  sourcesErr?: Record<string, string>;
+  relayAgeSec?: number | null;
   attribution: string;
   enrichment?: FlightEnrichmentSummary | null;
   aircraft: AircraftRecord[];
