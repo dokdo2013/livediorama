@@ -232,7 +232,17 @@ def bake(scene_id: str, dem_dir: str, cover_dir: str, out_dir: str, margin_m: fl
     illum = (-dzdx * lx - dzdy * ly + lz) / norm
     shade = illum - lz  # 0 on flat ground
 
-    relief = smoothstep(10, 45, h)  # flat quays, yards and the city get no relief tint
+    # Relief is measured against the scene's own low ground, not against the sea. An absolute height
+    # threshold made every pixel of a plateau field count as relief (GRU sits at 700-1400 m, so
+    # `smoothstep(10, 45, h)` was 1 everywhere) and the tint, the cover and the contours were painted
+    # over the flat apron too (2026-12-07 production review: "the plain is greyish taupe, darkened by
+    # the hillshade noise everywhere"). Subtracting the low percentile keeps sea-level scenes identical
+    # (their low ground is already 0) and leaves a plateau field's plain at 0.
+    # A dead zone on top: a plain still carries tens of metres of rolling ground (and 10 m DEM noise),
+    # which kept hillshade blotches on it even after the offset (2026-12-07 GRU review). 60 m of rise
+    # within the window counts as ground, below that nothing is painted.
+    h_low = float(np.percentile(h, 2))
+    relief = smoothstep(60, 120, h - h_low)  # flat quays, yards and the plain get no relief tint
     slope = np.degrees(np.arctan(np.sqrt(dzdx * dzdx + dzdy * dzdy)))
 
     # Land cover on the output grid (pixel centres), lightly feathered so 10 m class edges do not
@@ -270,9 +280,16 @@ def bake(scene_id: str, dem_dir: str, cover_dir: str, out_dir: str, margin_m: fl
     over(FOREST, forest * cover_a)
     green = np.clip(forest + scrub, 0, 1)
     over(TINT, relief * (0.18 + 0.22 * smoothstep(40, 260, h)) * (1 - green))
-    steep = relief * smoothstep(2, 10, slope)
-    over(SHADE, np.clip(-shade, 0, None) * 2.2 * steep)
-    over(LIGHT, np.clip(shade, 0, None) * 1.1 * steep)
+    # Slope, not height, decides where the shading lands: a plateau field (GRU sits at 700-1400 m) had
+    # `relief` already at 1, so its flat apron got the same hillshade strength as the Cantareira ridges
+    # and the whole plain read as dusty grey noise (2026-12-07 production review). Only real slopes
+    # take the shade now, and steep ground takes more of it than before, so the ridges read while the
+    # plain stays clean.
+    steep = smoothstep(1.2, 7.0, slope) * (0.35 + 0.65 * relief)
+    # The dead zone removed the plain's noise but also most of the northern relief (2026-12-07 GRU
+    # review at 7.5), so what does clear the threshold is shaded harder: fewer, stronger shapes.
+    over(SHADE, np.clip(-shade, 0, None) * 5.2 * steep)
+    over(LIGHT, np.clip(shade, 0, None) * 2.1 * steep)
 
     # Index contours every 100 m on the hills only, faint: they mark height without banding.
     band = np.floor(h / 100.0)
