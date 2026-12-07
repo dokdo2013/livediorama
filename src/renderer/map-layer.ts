@@ -2459,6 +2459,20 @@ export class HarborMapLayer {
         continue;
       }
 
+      // At the wide overview the container stacks and sheds now draw under these names, and a halo
+      // alone does not separate a terminal name from rows of coloured containers (Busan New Port
+      // overview review). A soft pill behind the text keeps it legible there; close up the map is
+      // calm enough to leave the plain halo.
+      if (camera.zoom < 0.2) {
+        const pad = 4;
+        ctx.save();
+        ctx.globalAlpha = 0.82;
+        ctx.fillStyle = palette.labelHalo;
+        ctx.beginPath();
+        ctx.roundRect(sx - tw / 2 - pad, sy - 9, tw + pad * 2, 18, 4);
+        ctx.fill();
+        ctx.restore();
+      }
       ctx.lineWidth = 3.5;
       ctx.strokeStyle = palette.labelHalo;
       ctx.strokeText(label, sx, sy);
