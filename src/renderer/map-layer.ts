@@ -2449,9 +2449,9 @@ export class HarborMapLayer {
       const fontSize = lm.kind === "bridge" || lm.kind === "island" ? 12 : 11;
       ctx.font = `600 ${fontSize}px "IBM Plex Sans", "IBM Plex Sans KR", sans-serif`;
       const tw = ctx.measureText(label).width;
-      // Pills need a little more room than plain text, so neighbouring terminals keep a visible gap.
-      const halfW = tw / 2 + (pill ? 8 : 4);
-      const box: [number, number, number, number] = [sx - halfW, sy - 8, sx + halfW, sy + 8];
+      // The collision box stays the plain-text size: an inflated box made BNCT drop out entirely
+      // between BCT and HPNT on the south row (Busan New Port overview review).
+      const box: [number, number, number, number] = [sx - tw / 2 - 4, sy - 8, sx + tw / 2 + 4, sy + 8];
       const overlaps = placedBoxes.some(
         (b) => box[0] < b[2] && box[2] > b[0] && box[1] < b[3] && box[3] > b[1]
       );
