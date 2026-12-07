@@ -52,25 +52,36 @@ def build():
     # Core body: stem, swelling bud, waist and the trumpet flare that carries the cab.
     m.loft('shaft', [ring(z, r) for z, r in BODY])
 
-    # Six twisted petal ribs climb the stem and spread over the flare, ending flush with the lip.
-    petals, steps = 6, 10
-    for k in range(petals):
-        a0 = k * math.tau / petals
-        secs = []
-        for s in range(steps + 1):
-            t = s / steps
-            z = 18 + t * (72 - 18)
-            a = a0 + 0.7 * t                    # ~40 degrees of twist over the height
-            r = body_r(z) + 0.25
-            half = 0.10 + 0.22 * t              # ribs widen as the flare opens
-            th = 0.30 + 0.25 * t
-            dx = lean(z)
-            sec = []
-            for da, dr in ((-half, 0.0), (half, 0.0), (half * 0.8, th), (-half * 0.8, th)):
-                rr = r + dr
-                sec.append((dx + rr * math.cos(a + da), rr * math.sin(a + da), z))
-            secs.append(sec)
-        m.loft('petal', secs)
+    # Petals: ONE closed shell whose radius varies with the angle, giving six lobes and six grooves
+    # in the silhouette. Detached individual lobes were tried twice and failed both times (a lobe
+    # standing clear of the core showed background straight through the shell, and a narrowed tip
+    # self-intersected into a floating fragment — 2026-12-07 model review). A single closed loft
+    # cannot have a gap, and the groove depth is what makes the outline read as petals.
+    petals = 6
+    twist = 0.7                      # ~40 degrees of twist from stem to lip
+    steps = 7
+    secs = []
+    for s in range(steps + 1):
+        t = s / steps
+        # The shell runs past the slab edge (74.5 m) so the rim stands above it like a petal cup.
+        z = t * 73.2
+        # Groove depth has to read in the outline but the crown must stay inside the scene's width
+        # budget (the scene test caps the model at 22 m across for a 90 m tower).
+        groove = 0.08 + 0.30 * t
+        proud = 0.15 + 0.45 * t      # the shell stands off the core near the lip, inside the width cap
+        sec = []
+        n = petals * 7
+        for i in range(n):
+            a = twist * t + i * math.tau / n
+            # A pointed crest and a narrow groove: cos alone gives a sinusoidal ripple that reads as
+            # a smooth blob at low angular resolution, so the profile is shaped for lobes.
+            ph = petals * (a - twist * t) % math.tau
+            lobe = 1.0 - 1.7 * min(abs(ph), abs(ph - math.tau)) / math.pi
+            r = body_r(z) + proud + groove * lobe
+            sec.append((lean(z) + r * math.cos(a), r * math.sin(a), z))
+        secs.append(sec)
+    m.loft('petal', secs)
+
 
     # Cab stack on the flare: equipment ring, lower glazed tier, white eave, grey band,
     # upper glazed tier (outward-sloped), roof disc, antenna deck and mast.
