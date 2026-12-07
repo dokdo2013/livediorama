@@ -639,9 +639,9 @@ export function planStands(input: StandInput, stats?: StandStats): StandPlan[] {
   };
   // Wall-mounted and linked bridges start at the terminal gate or its rotunda,
   // not at the airframe centre, so the parked stand inherits the ref of the
-  // mapped gate node its bridge starts from. Indexed once: a live gateboard
-  // looks each stand's label up, and a linear scan per candidate would repeat
-  // over every gate node at every airport.
+  // mapped gate node its bridge starts from. The ref-bearing nodes are collected
+  // once (an airport has at most a few hundred gates), so this stays a short
+  // scan per candidate and never re-reads the gate input.
   const refGates: { pt: Pt; ref: string }[] = [];
   for (const g of gates) {
     const ref = Array.isArray(g) ? undefined : (g as GateNode).ref?.trim();
