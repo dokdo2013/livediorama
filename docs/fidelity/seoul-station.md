@@ -182,3 +182,10 @@ tube, and the 284 mansard still read as charcoal.
   and the 284 front/back decision for north and south views.
 - `tests/seoullo.test.ts`: the 284 roof luminance must now exceed 125 (PR15 value about 111).
 - Workbench: strict typecheck clean, 13 files / 125 tests pass, production build clean.
+
+
+## Attempts audit (2026-12-07)
+
+- 전체 after: 6.0 ([기준 검수 PR #18](baseline-2026-12-07.md#seoul-station)). 기존 부분점수나 과거 점수를 새 전체 점수로 바꾸지 않았습니다.
+- 시도/막힘: OSM relation 복원 [본역 기록](seoul-station-main.md), Blender 문화역284 [조사](seoul-station.md), 서울로 데크·야간 LED 및 가림 순서 [PR #18](https://github.com/dokdo2013/livediorama/pull/18). 막힘: [검수](baseline-2026-12-07.md#seoul-station)의 야간 대비·수목 라벨 가림·입면/높이.
+- 결함/판정: 수목/열차 라벨 가림·북익/deck 순서 재확인 [기준 검수](baseline-2026-12-07.md#seoul-station). 7 미달.

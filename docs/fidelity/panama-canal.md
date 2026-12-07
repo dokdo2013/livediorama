@@ -60,3 +60,10 @@ models `tools/models/panama_canal.py`.
   stopped at the fetch rectangle and the background sea showed north-west of the scene; its north, west and
   north-east edges are pushed 9 km out (inland is jungle on every side but the Pacific).
 - Labels: Miraflores, Pedro Miguel and Cocoli labels sit on the middle of their mapped chambers.
+
+
+## Attempts audit (2026-12-07)
+
+- 전체 after: 5.0 ([PR #71 검수 요약](https://github.com/dokdo2013/livediorama/pull/71)). 기존 부분점수나 과거 점수를 새 전체 점수로 바꾸지 않았습니다.
+- 시도/막힘: OSM 육지/수면 [PR #22](https://github.com/dokdo2013/livediorama/pull/22), 선박 배치 [PR #36](https://github.com/dokdo2013/livediorama/pull/36), OSM 갑문/Blender 게이트·mula·SRTM 숲 [PR #64](https://github.com/dokdo2013/livediorama/pull/64), 레인 고정/벽 회피·야간 벽 [PR #71](https://github.com/dokdo2013/livediorama/pull/71). 막힘: 기존 원장에 관제동·탱크·철교 누락, #71 후 전체 결함 재검수 없음.
+- 결함/판정: 접근벽 관통 의심은 #71에서 수정, 수정 후 결함 없음 검수는 없음. 7 미달.

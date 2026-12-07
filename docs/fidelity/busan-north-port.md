@@ -59,3 +59,10 @@
 - BPT calls missing from the berth plan (outside its day window) and every Hutchison call without bitts use a typical berth centre; Hutchison lengths and all beams are size estimates (no length in the source).
 - Gamman 1 A/B are placed west/east halves of Gamman 1; which half is A was not confirmed.
 - Ships that also appear in AIS are dropped in the client by normalized name (`entities.ts`), so the schedule only fills in ships with no AIS fix.
+
+
+## Attempts audit (2026-12-07)
+
+- 전체 after: 4.5 (후속 작업 전 운영 재검수) ([PR #61](https://github.com/dokdo2013/livediorama/pull/61)). 기존 부분점수나 과거 점수를 새 전체 점수로 바꾸지 않았습니다.
+- 시도/막힘: OSM 경간·좌표 교정과 Blender 분할 주탑/가림 순서 [PR #21](https://github.com/dokdo2013/livediorama/pull/21), 공용 크레인 분류·모델 [PR #24](https://github.com/dokdo2013/livediorama/pull/24), 공용 선박 배치 [PR #36](https://github.com/dokdo2013/livediorama/pull/36), 야드 생성 [PR #39](https://github.com/dokdo2013/livediorama/pull/39), DEM 지형·라벨 [PR #61](https://github.com/dokdo2013/livediorama/pull/61). 막힘: [교량 자체 검수](busan-north-port.md#preview-review-headless-chromium--swiftshader-on-the-workbench-image-reading-reviewer)의 밤 대비·하부 탭, 전체 씬의 후속 점수·동적 관통 재검수 없음.
+- 결함/판정: 동적 관통은 기존 [기준 검수](baseline-2026-12-07.md#busan-north-port)에서 미검증. 7 미달, 후속 전체 재검수 없음.

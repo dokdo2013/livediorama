@@ -20,3 +20,10 @@
 
 - Workbench strict typecheck, all 80 tests (including two new tower tests), production build passed. First `npm ci` attempt failed because this repository has no lockfile; used `npm install` in isolated workbench instead, without adding a lockfile to the clone.
 - Photo and satellite read via an image-capable reviewer. No before/after preview screenshot or measured scene FPS yet. Parent task must inspect PR preview near `?scene=san-francisco-airport&theme=day&wx=CLR&at=-122.3838566,37.6160311,2.5`, including night, rotation, fallback replacement, podium intersection and depth ordering before claiming visual completion. Runtime sprite bake and static invalidation have type/test coverage, not browser integration proof.
+
+
+## Attempts audit (2026-12-07)
+
+- 전체 after: 6.5 (잠정 전체) ([기준 검수](baseline-2026-12-07.md#san-francisco-airport)). 기존 부분점수나 과거 점수를 새 전체 점수로 바꾸지 않았습니다.
+- 시도/막힘: 공용 곡선 유도선/포장 [PR #7](https://github.com/dokdo2013/livediorama/pull/7), OSM 위치·Blender 신관제탑 [PR #10](https://github.com/dokdo2013/livediorama/pull/10), 탑승교/기체 충돌 필터·모델 실크기 [PR #11](https://github.com/dokdo2013/livediorama/pull/11), 공용 스탠드 [PR #31](https://github.com/dokdo2013/livediorama/pull/31). 막힘: [기준 검수](baseline-2026-12-07.md#san-francisco-airport)의 T1 접촉 후보·게이트 완전성·지면/랜드사이드, 타워 부분점수는 전체에 대입 불가.
+- 결함/판정: T1 접촉 후보, 최종 무회귀 검수는 새 점수 없음. 7 미달.

@@ -36,3 +36,10 @@
 - The deck height is the OSM estimate (10 m). Bay positions and the waiting hall follow the
   proportions of the official map, not a survey. The access ramps around Miraina Tower are drawn
   at street level, not as climbing ramps; a bus entering the deck appears on it without climbing.
+
+
+## Attempts audit (2026-12-07)
+
+- 전체 after: 3.5 낮·밤 ([기존 PR 검수 요약 원장](https://github.com/dokdo2013/livediorama/blob/ecfdf0e984feac826b316287ebc505f9704d428a/docs/fidelity/ledger.md)). 기존 부분점수나 과거 점수를 새 전체 점수로 바꾸지 않았습니다.
+- 시도/막힘: 사진 기반 버스/철도 도장·라벨 [PR #26](https://github.com/dokdo2013/livediorama/pull/26), relation/건물 및 지하선 분리 [PR #28](https://github.com/dokdo2013/livediorama/pull/28), 공식 평면 기반 데크·베이·차량 lift와 교량 지상화 [PR #63](https://github.com/dokdo2013/livediorama/pull/63). 막힘: [씬 기록](shinjuku-busta.md#approximations)의 고가 진입램프 미구현·예시 점유, 기존 원장 검수의 근접 배율 부족.
+- 결함/판정: 데크 근접 미검증, 전체 7 미달 [기존 원장 검수 요약](https://github.com/dokdo2013/livediorama/blob/ecfdf0e984feac826b316287ebc505f9704d428a/docs/fidelity/ledger.md).

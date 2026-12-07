@@ -43,3 +43,10 @@ PR #50 preview (head 5a39814), wide / tower close-up (`at=8.5580596,50.0453469,2
 
 - No stair landing detail or lattice platform on the cab roof; the old 1956 tower inside the base building is not modelled.
 - Forest, apron colours, closed-polygon bridges and the Lufthansa livery are outside this change.
+
+
+## Attempts audit (2026-12-07)
+
+- 전체 after: 6.5 ([PR #50 검수](frankfurt-airport.md#preview-review)). 기존 부분점수나 과거 점수를 새 전체 점수로 바꾸지 않았습니다.
+- 시도/막힘: OSM 위치/라벨 복구, Blender DFS 관제탑 교체 [PR #50](https://github.com/dokdo2013/livediorama/pull/50), 공용 스탠드/관제탑 충돌 차단 [PR #31](https://github.com/dokdo2013/livediorama/pull/31), 도장 [PR #23](https://github.com/dokdo2013/livediorama/pull/23), 야간 벽/창 [PR #73](https://github.com/dokdo2013/livediorama/pull/73). 막힘: [검수](frankfurt-airport.md#preview-review)의 작은 컨테이너·V지지대/현수막·격납고 접촉 미확인, 후속 전체 재검수 없음.
+- 결함/판정: 격납고 접촉 미확인 [검수](frankfurt-airport.md#preview-review), 전체 7 미달.

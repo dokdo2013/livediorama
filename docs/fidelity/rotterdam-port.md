@@ -49,3 +49,10 @@
 
 - Willemsbrug (red, two portal pylons) is still a flat deck.
 - Bascule span joints and the counterweight basement are not drawn.
+
+
+## Attempts audit (2026-12-07)
+
+- 전체 after: 6.0 ([기준 검수](baseline-2026-12-07.md#rotterdam-port)). 기존 부분점수나 과거 점수를 새 전체 점수로 바꾸지 않았습니다.
+- 시도/막힘: OSM 육지/수면 [PR #22](https://github.com/dokdo2013/livediorama/pull/22), 크레인 분류/Blender [PR #24](https://github.com/dokdo2013/livediorama/pull/24), 선박 충돌 배치 [PR #36](https://github.com/dokdo2013/livediorama/pull/36), 야드 [PR #39](https://github.com/dokdo2013/livediorama/pull/39), Blender 에라스뮈스교·라벨 [PR #66](https://github.com/dokdo2013/livediorama/pull/66), 라벨 높이 [PR #69](https://github.com/dokdo2013/livediorama/pull/69). 막힘: [잔여](rotterdam-port.md#open-items)의 Willemsbrug·개폐부, 후속 전체 점수/충돌 재검수 없음.
+- 결함/판정: 기준 크레인 중첩/선박 안벽 걸침; 공용 수정 후 전체 재검수 없음. 7 미달.

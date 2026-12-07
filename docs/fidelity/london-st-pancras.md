@@ -111,3 +111,10 @@ https://www.openstreetmap.org/relation/3297055 (API read 2026-12-07).
 - The Barlow roof profile and its glazed share are photo estimates.
 - The gasholder frames north of the canal are not modelled (OSM maps the Gasholder Apartments as
   buildings only).
+
+
+## Attempts audit (2026-12-07)
+
+- 전체 after: 미검수 (#70 이후 전체 after 없음) ([PR #70](https://github.com/dokdo2013/livediorama/pull/70)). 기존 부분점수나 과거 점수를 새 전체 점수로 바꾸지 않았습니다.
+- 시도/막힘: 사진 기반 도장 [PR #26](https://github.com/dokdo2013/livediorama/pull/26), OSM relation·지하선 분리 [PR #28](https://github.com/dokdo2013/livediorama/pull/28), Blender 셰드/호텔/킹스크로스·투명 지붕 공용 렌더러·운하 [PR #70](https://github.com/dokdo2013/livediorama/pull/70). 막힘: [씬 기록](london-st-pancras.md)의 이전 전체 6, 모델 검수 이후 전체 after 검수 없음.
+- 결함/판정: Blender 모델 검수만 있음, 전체 씬 결함 없음은 미확인.

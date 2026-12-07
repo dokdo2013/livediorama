@@ -74,3 +74,10 @@ Baked Blender landmarks placed by `src/renderer/diorama/harbor-landmarks.ts` (ta
 - Bridge night lighting colours and the exact deck steel depth are not confirmed.
 - Opera House shell geometry is a readable approximation, not Utzon's spherical-geometry layout.
 - RiverCats, Emerald-class and other Sydney Ferries classes keep the generic ferry paint (no MMSI list read).
+
+
+## Attempts audit (2026-12-07)
+
+- 전체 after: 5.5 ([기준 검수](baseline-2026-12-07.md#sydney-harbour)). 기존 부분점수나 과거 점수를 새 전체 점수로 바꾸지 않았습니다.
+- 시도/막힘: OSM 육지/수면 [PR #22](https://github.com/dokdo2013/livediorama/pull/22), 크레인 오분류 교정 [PR #24](https://github.com/dokdo2013/livediorama/pull/24), 선박 충돌/모델 [PR #36](https://github.com/dokdo2013/livediorama/pull/36), Blender 하버브리지·오페라하우스·페리 [PR #66](https://github.com/dokdo2013/livediorama/pull/66), 이름표 높이/셸 흰색 [PR #69](https://github.com/dokdo2013/livediorama/pull/69). 막힘: #69가 인용한 이름표 가림은 수정됐으나 후속 전체 재점수/선박 건물 충돌 재검수 없음.
+- 결함/판정: 기준 OVATION 부두 건물 위; 후속 전체 결함 재검수 없음. 7 미달.

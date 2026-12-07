@@ -191,3 +191,10 @@ train. The scene now opens with the station levels pulled out as a light preview
 trains sit beside the headhouse, and the city stays readable. The first press of Levels, a tab or a
 level step turns it into the normal levels view. `?levels=0` opens the plain surface view and
 `?levels=1` opens the preview on any multi-level station.
+
+
+## Attempts audit (2026-12-07)
+
+- 전체 after: 미검수 (#70 이후 전체 after 없음) ([PR #70](https://github.com/dokdo2013/livediorama/pull/70)). 기존 부분점수나 과거 점수를 새 전체 점수로 바꾸지 않았습니다.
+- 시도/막힘: 사진 기반 도장 [PR #26](https://github.com/dokdo2013/livediorama/pull/26), OSM relation/building:part·지하선/가림 순서 [PR #28](https://github.com/dokdo2013/livediorama/pull/28), Blender 네 랜드마크/층 분리 기본뷰 [PR #70](https://github.com/dokdo2013/livediorama/pull/70). 막힘: #70이 인용한 이전 전체 4.5, [모델 검수](new-york-gct.md#model-review)의 시설 점수는 전체 아님; #70 이후 전체 검수 없음.
+- 결함/판정: Blender 모델 검수만 있음, 전체 씬 결함 없음은 미확인.

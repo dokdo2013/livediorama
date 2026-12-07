@@ -31,3 +31,10 @@ not from guesses or berth counts.
 - DGT label moved from open water (128.7815, 35.075) onto the terminal land (128.765, 35.080).
 - The "Feeder Pier" label sat on open water east of the Gadeok bridge with no land within 400 m and no
   source for the pier's position: removed rather than moved to a guessed place.
+
+
+## Attempts audit (2026-12-07)
+
+- 전체 after: 4.5 (후속 작업 전 운영 재검수) ([PR #61](https://github.com/dokdo2013/livediorama/pull/61)). 기존 부분점수나 과거 점수를 새 전체 점수로 바꾸지 않았습니다.
+- 시도/막힘: 공용 크레인 모델/운영사색 [PR #24](https://github.com/dokdo2013/livediorama/pull/24), 공용 선박 배치 [PR #36](https://github.com/dokdo2013/livediorama/pull/36), 야드 생성 [PR #39](https://github.com/dokdo2013/livediorama/pull/39), 위성 판독 크레인·DEM 지형·라벨 [PR #61](https://github.com/dokdo2013/livediorama/pull/61). 막힘: [야드 검수](maritime-yards.md#review-round-4-pr-39-preview-264d552)는 부분점수만, [크레인 조사](busan-new-port.md)의 위성 날짜·일부 도장 미확정, 후속 전체 재검수 없음.
+- 결함/판정: 후속 전체 씬 결함 검수 없음. 7 미달.

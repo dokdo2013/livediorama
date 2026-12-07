@@ -77,3 +77,10 @@ cargo ship named "... STAR" keeps its paint. "Polar Star" and other historical n
 
 Terrain (Victoria Peak, Stonecutters Island), IFC/ICC, the 280-building cap, ship-on-land and
 container overhang cases, and anchorage barges are outside this change.
+
+
+## Attempts audit (2026-12-07)
+
+- 전체 after: 5.5 ([기존 PR 검수 요약 원장](https://github.com/dokdo2013/livediorama/blob/ecfdf0e984feac826b316287ebc505f9704d428a/docs/fidelity/ledger.md)). 기존 부분점수나 과거 점수를 새 전체 점수로 바꾸지 않았습니다.
+- 시도/막힘: OSM 육지/수면 [PR #22](https://github.com/dokdo2013/livediorama/pull/22), 선박 충돌 [PR #36](https://github.com/dokdo2013/livediorama/pull/36), 야드 [PR #39](https://github.com/dokdo2013/livediorama/pull/39), 위성 크레인/Blender 스톤커터스교·스타페리 [PR #68](https://github.com/dokdo2013/livediorama/pull/68), 이름표 높이 [PR #74](https://github.com/dokdo2013/livediorama/pull/74). 막힘: [Not done](hong-kong-port.md#not-done-here)의 지형·IFC/ICC·건물 상한·선박/컨테이너 겹침 사례가 이 작업 밖, 후속 전체 재검수 없음.
+- 결함/판정: 후속 씬 전체 결함 없음 검수는 없음. 7 미달.
