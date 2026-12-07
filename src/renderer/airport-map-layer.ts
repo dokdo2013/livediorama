@@ -37,7 +37,7 @@ import {
   type RoofCell,
   compassToWorldRad,
 } from "./diorama/airfield";
-import { resolveNonOverlappingLabels, type LabelCandidate } from "./vessel-sprites";
+import type { LabelCandidate } from "./vessel-sprites";
 import type { GeoBBox, LandmarkDef, OsmPolygon } from "../types/diorama";
 
 export interface AirportRunwayFeature {
@@ -2066,6 +2066,8 @@ export class AirportMapLayer {
     const hitsModel = (id: string, x: number, y: number, w: number, h: number): boolean =>
       modelBoxes.some((m) => m.id !== id && x - w / 2 < m.x2 && x + w / 2 > m.x1 && y - h / 2 < m.y2 && y + h / 2 > m.y1);
     const centre = camera.screenToWorld(W / 2, H / 2);
+    // Fallback spots per label, tried in order when the first spot is taken.
+    const alts = new Map<string, Array<{ sx: number; sy: number }>>();
     for (const lm of this.landmarks) {
       const extra = this.extraTowers.find((t) => t.id === lm.id);
       const z =
@@ -2084,18 +2086,21 @@ export class AirportMapLayer {
         // so a long runway whose midpoint is off screen is still named where it is visible.
         const rw = this.runways.find((r) => r.ref && lm.en === `Runway ${r.ref}`);
         if (rw) {
-          let best: { sx: number; sy: number } | null = null;
-          let bestD = Infinity;
+          const along: Array<{ q: { sx: number; sy: number }; d: number }> = [];
           for (let i = 1; i < 32; i++) {
             const f = i / 32;
             const wx = rw.start[0] + (rw.end[0] - rw.start[0]) * f;
             const wy = rw.start[1] + (rw.end[1] - rw.start[1]) * f;
             const q = camera.worldToScreen(wx, wy, z);
             if (!onScreen(q)) continue;
-            const d = Math.hypot(wx - centre.wx, wy - centre.wy);
-            if (d < bestD) { bestD = d; best = q; }
+            along.push({ q, d: Math.hypot(wx - centre.wx, wy - centre.wy) });
           }
-          if (best) p = best;
+          along.sort((a, b) => a.d - b.d);
+          if (along.length) {
+            p = along[0].q;
+            // Taken spot: slide along the same centre line, never off it.
+            alts.set(lm.id, along.slice(1).map((a) => a.q));
+          }
         }
       }
       if (!onScreen(p)) continue;
@@ -2106,6 +2111,13 @@ export class AirportMapLayer {
         const foot = camera.worldToScreen(lm.x, lm.y, 0);
         const alt = { sx: foot.sx, sy: foot.sy + 16 };
         if (onScreen(alt) && !hitsModel(lm.id, alt.sx, alt.sy, tw, 19)) p = alt;
+      }
+      if (lm.kind !== "runway") {
+        // A terminal or tower name crowded by another: one line above or below its spot, not dropped.
+        const near = [-22, 22, -40, 40]
+          .map((dy) => ({ sx: p.sx, sy: p.sy + dy }))
+          .filter((q) => onScreen(q) && !hitsModel(lm.id, q.sx, q.sy, tw, 19));
+        alts.set(lm.id, near);
       }
       candidates.push({
         id: lm.id,
@@ -2119,7 +2131,20 @@ export class AirportMapLayer {
       });
     }
 
-    const placed = resolveNonOverlappingLabels(candidates, 8);
+    // Highest priority first; a label whose spot is taken tries its fallback spots before it is dropped.
+    const placed: LabelCandidate[] = [];
+    const boxes: Array<[number, number, number, number]> = [];
+    const pad = 8;
+    for (const c of [...candidates].sort((a, b) => b.priority - a.priority)) {
+      const spot = [{ sx: c.px, sy: c.py }, ...(alts.get(c.id) ?? [])].find((q) => {
+        const x1 = q.sx - c.width / 2 - pad, x2 = q.sx + c.width / 2 + pad;
+        const y1 = q.sy - c.height / 2 - pad, y2 = q.sy + c.height / 2 + pad;
+        return !boxes.some((b) => x1 < b[2] && x2 > b[0] && y1 < b[3] && y2 > b[1]);
+      });
+      if (!spot) continue;
+      boxes.push([spot.sx - c.width / 2 - pad, spot.sy - c.height / 2 - pad, spot.sx + c.width / 2 + pad, spot.sy + c.height / 2 + pad]);
+      placed.push({ ...c, px: spot.sx, py: spot.sy });
+    }
     ctx.textAlign = "center";
     ctx.textBaseline = "middle";
     // Plain text with a halo: no box, so labels do not cover the model underneath.
