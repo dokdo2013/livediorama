@@ -248,7 +248,7 @@ def bake(scene_id: str, dem_dir: str, cover_dir: str, out_dir: str) -> dict:
     # Green is weighted by relief: on a flat, dense old city (Hong Kong's Kowloon and Central) the
     # 10 m tree-cover class is scattered street trees, and painting those at full alpha read as a
     # green camouflage pattern over the blocks (2026-12-07 Hong Kong skyline review). Hills stay green.
-    cover_a = 0.24 + 0.55 * relief
+    cover_a = 0.12 + 0.60 * relief
     over(CROP, crop * 0.45)
     over(SCRUB, scrub * cover_a)
     over(FOREST, forest * cover_a)
@@ -264,6 +264,15 @@ def bake(scene_id: str, dem_dir: str, cover_dir: str, out_dir: str) -> dict:
     edge[:, 1:] |= band[:, 1:] != band[:, :-1]
     edge[1:, :] |= band[1:, :] != band[:-1, :]
     over(CONTOUR, edge * 0.22 * smoothstep(60, 110, h))
+
+    # Fade the overlay out toward the image edge. The renderer draws it over the bbox grown by
+    # MARGIN_FRAC, but the scene's land polygons run past that, so an overlay that ended at full
+    # alpha left a straight relief cut across the land (2026-12-07 Hong Kong skyline review).
+    # Full strength at the bbox edge, zero at the image edge: the margin band fades instead of cutting.
+    yy, xx = np.mgrid[0:oh, 0:ow]
+    edge = np.minimum(np.minimum((xx + 0.5) / ow, 1 - (xx + 0.5) / ow),
+                      np.minimum((yy + 0.5) / oh, 1 - (yy + 0.5) / oh))
+    a = a * smoothstep(0.0, MARGIN_FRAC / (1 + 2 * MARGIN_FRAC), edge)
 
     out = np.zeros((oh, ow, 4), dtype=np.uint8)
     safe = np.where(a > 1e-4, a, 1)
