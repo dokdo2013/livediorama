@@ -326,6 +326,7 @@ export class LiveDioramaApp {
     this.scene = getSceneManifest(detectInitialScene());
     const initTz = getSceneTimezone(this.scene);
     this.timeEngine.setTimezone(initTz.offsetMin, initTz.label);
+    this.feed.setClock(this.timeEngine.getLocalTimeString(false));
     this.timeEngine.themeMode = detectInitialThemeMode();
     this.projection = new LocalProjection(this.scene.bbox);
     this.camera = new DioramaCamera(this.projection.worldBounds);
@@ -602,6 +603,7 @@ export class LiveDioramaApp {
     this.scene = getSceneManifest(sceneId);
     const tz = getSceneTimezone(this.scene);
     this.timeEngine.setTimezone(tz.offsetMin, tz.label);
+    this.feed.setClock(this.timeEngine.getLocalTimeString(false));
     this.selectedId = null;
     this.hoveredId = null;
     this.followingId = null;
@@ -3809,7 +3811,7 @@ export class LiveDioramaApp {
 
     if (nowMs - this.lastEventObserveMs > 2200 && vessels.length > 0) {
       this.lastEventObserveMs = nowMs;
-      this.feed.observe(vessels, this.timeEngine.getKstTimeString(false), this.scene);
+      this.feed.observe(vessels, this.timeEngine.getLocalTimeString(false), this.scene);
     }
 
     if (nowMs - this.lastHudSyncMs > 750) {
