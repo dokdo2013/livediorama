@@ -2836,12 +2836,26 @@ export class LiveDioramaApp {
           airport.drawStatic(bakeCtx, bakeCamera, palette, cast, "blocks")
         );
         airport.drawProps(this.ctx, this.camera, palette, nowSec);
+        // Place names first (off the HUD panels), so flight tags can keep off them and off the panels.
+        const hudRects = hudObstacleRects(
+          [this.hudTopLeft, this.hudTopRight, this.hudBottomCenter, this.hudBottomRight],
+          this.camera.viewportW,
+          this.camera.viewportH
+        );
+        const placeLabels = airport.planOverheadLabels(this.ctx, this.camera, hudRects);
         this.aircraftRenderer.draw(this.ctx, this.camera, airport.safeGroundTraffic(flights), palette, cast, {
           selectedId: this.selectedId,
           hoveredId: this.hoveredId,
           nowSec,
+          avoid: placeLabels.map((l) => ({
+            left: l.px - l.width / 2 - 4,
+            top: l.py - l.height / 2 - 3,
+            right: l.px + l.width / 2 + 4,
+            bottom: l.py + l.height / 2 + 3,
+          })),
+          obstacles: hudRects,
         });
-        airport.drawOverhead(this.ctx, this.camera, palette);
+        airport.drawOverhead(this.ctx, this.camera, palette, placeLabels);
         this.atmosphere.draw(this.ctx, this.camera, palette, this.weather, nowSec, {
           reducedMotion: prefersReducedMotion,
           wxOverride: this.wxOverride,

@@ -2050,11 +2050,16 @@ export class AirportMapLayer {
     };
   }
 
-  drawOverhead(
+  /**
+   * Place the runway, terminal and tower names for this frame, kept off the given screen obstacles
+   * (HUD panels, in CSS pixels). Planned before the aircraft are drawn so flight tags can keep off
+   * these names; `drawOverhead` then paints exactly this placement.
+   */
+  planOverheadLabels(
     ctx: CanvasRenderingContext2D,
     camera: DioramaCamera,
-    palette: ResolvedMapPalette
-  ): void {
+    obstacles: readonly { left: number; top: number; right: number; bottom: number }[] = []
+  ): LabelCandidate[] {
     const candidates: LabelCandidate[] = [];
     ctx.save();
     ctx.font = '600 12px "IBM Plex Sans", "IBM Plex Sans KR", sans-serif';
@@ -2145,10 +2150,16 @@ export class AirportMapLayer {
 
     // Highest priority first; a label whose spot is taken tries its fallback spots before it is dropped.
     const placed: LabelCandidate[] = [];
-    const boxes: Array<[number, number, number, number]> = [];
+    // HUD panels count as taken space, so a name is never drawn half under the side panel.
+    const boxes: Array<[number, number, number, number]> = obstacles.map((o) => [o.left, o.top, o.right, o.bottom]);
     const pad = 8;
+    // A long name near the screen edge slides inward so it is never cut by the edge.
+    const inView = (c: LabelCandidate, q: { sx: number; sy: number }) => ({
+      sx: Math.max(c.width / 2 + 4, Math.min(W - c.width / 2 - 4, q.sx)),
+      sy: Math.max(c.height / 2 + 4, Math.min(H - c.height / 2 - 4, q.sy)),
+    });
     for (const c of [...candidates].sort((a, b) => b.priority - a.priority)) {
-      const spot = [{ sx: c.px, sy: c.py }, ...(alts.get(c.id) ?? [])].find((q) => {
+      const spot = [{ sx: c.px, sy: c.py }, ...(alts.get(c.id) ?? [])].map((q) => inView(c, q)).find((q) => {
         const x1 = q.sx - c.width / 2 - pad, x2 = q.sx + c.width / 2 + pad;
         const y1 = q.sy - c.height / 2 - pad, y2 = q.sy + c.height / 2 + pad;
         return !boxes.some((b) => x1 < b[2] && x2 > b[0] && y1 < b[3] && y2 > b[1]);
@@ -2157,6 +2168,19 @@ export class AirportMapLayer {
       boxes.push([spot.sx - c.width / 2 - pad, spot.sy - c.height / 2 - pad, spot.sx + c.width / 2 + pad, spot.sy + c.height / 2 + pad]);
       placed.push({ ...c, px: spot.sx, py: spot.sy });
     }
+    ctx.restore();
+    return placed;
+  }
+
+  drawOverhead(
+    ctx: CanvasRenderingContext2D,
+    camera: DioramaCamera,
+    palette: ResolvedMapPalette,
+    planned?: readonly LabelCandidate[]
+  ): void {
+    const placed = planned ?? this.planOverheadLabels(ctx, camera);
+    ctx.save();
+    ctx.font = '600 12px "IBM Plex Sans", "IBM Plex Sans KR", sans-serif';
     ctx.textAlign = "center";
     ctx.textBaseline = "middle";
     // Plain text with a halo: no box, so labels do not cover the model underneath.

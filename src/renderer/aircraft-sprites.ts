@@ -8,6 +8,7 @@ import type { RenderedAircraft } from "../core/aviation-entities";
 import type { ResolvedMapPalette } from "./palette";
 import type { ShadowCast } from "./diorama/sun";
 import { resolveNonOverlappingLabels, type LabelCandidate } from "./vessel-sprites";
+import { dodgeLabelFromRects, type LabelObstacle } from "./corridor-sprites";
 
 interface AircraftHitTarget {
   id: string;
@@ -283,6 +284,36 @@ function isHeavyWidebody(aircraftType: string): boolean {
  * - Draws subtle airborne approach/departure trails, touchdown smoke puffs, dual landing beams,
  *   red anti-collision beacon, and port/starboard wingtip navigation strobes.
  */
+/** Most a flight tag may slide to clear a place name or panel before it is dropped (px). */
+export const TAG_MAX_SHIFT_PX = 48;
+
+/**
+ * Flight tags must not sit on a runway, terminal or tower name, or under a HUD panel: the reviews
+ * read "Runway A (16R / 34L)" over "JAL110" as "34L)110". Each tag takes the smallest nudge that
+ * clears every blocker and every tag already kept, within TAG_MAX_SHIFT_PX of its aircraft;
+ * otherwise it is dropped. Selected and hovered tags stay where they are.
+ */
+export function keepTagsClear<T extends { px: number; py: number; width: number; height: number; isSelected: boolean; priority: number }>(
+  tags: readonly T[],
+  blockers: readonly LabelObstacle[],
+  viewportW: number,
+  viewportH: number
+): T[] {
+  if (blockers.length === 0) return [...tags];
+  const kept: T[] = [];
+  const box = (t: T): LabelObstacle => ({ left: t.px - t.width / 2, top: t.py - t.height / 2, right: t.px + t.width / 2, bottom: t.py + t.height / 2 });
+  for (const t of [...tags].sort((a, b) => b.priority - a.priority)) {
+    if (t.isSelected || t.priority >= 900) {
+      kept.push(t);
+      continue;
+    }
+    const moved = dodgeLabelFromRects(t, [...blockers, ...kept.map(box)], viewportW, viewportH, 2);
+    if (!moved || Math.hypot(moved.px - t.px, moved.py - t.py) > TAG_MAX_SHIFT_PX) continue;
+    kept.push(moved);
+  }
+  return kept;
+}
+
 export class AircraftSpriteRenderer {
   private hitTargets: AircraftHitTarget[] = [];
 
@@ -296,6 +327,10 @@ export class AircraftSpriteRenderer {
       selectedId: string | null;
       hoveredId: string | null;
       nowSec: number;
+      /** Screen boxes (CSS px) of runway, terminal and tower names: a flight tag keeps off them. */
+      avoid?: readonly LabelObstacle[];
+      /** HUD panels (CSS px): a flight tag is nudged out from under them or dropped. */
+      obstacles?: readonly LabelObstacle[];
     }
   ): void {
     this.hitTargets = [];
@@ -625,7 +660,12 @@ export class AircraftSpriteRenderer {
       });
     }
 
-    const placed = resolveNonOverlappingLabels(candidates, 4);
+    const placed = keepTagsClear(
+      resolveNonOverlappingLabels(candidates, 4),
+      [...(opts.avoid ?? []), ...(opts.obstacles ?? [])],
+      camera.viewportW,
+      camera.viewportH
+    );
     ctx.save();
     ctx.font = '600 11.5px "IBM Plex Sans", "IBM Plex Sans KR", sans-serif';
     ctx.textAlign = "center";
