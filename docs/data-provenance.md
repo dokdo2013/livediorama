@@ -72,7 +72,12 @@ Airports draw no road vehicles.
 | panama-canal | Open Waters AIS | none | none | road vehicles (time-of-day curve) |
 | hamburg-port | Open Waters AIS | none | none | road vehicles |
 | hong-kong-port | Open Waters AIS | none | none | road vehicles |
-| shanghai-yangshan | Open Waters AIS (coverage not guaranteed) | none | none | road vehicles |
+| shanghai-yangshan | none: no public AIS receiver covers the area (0 vessels over 24 h, wide bbox) | none | none | road vehicles |
+
+When live AIS has no vessel and no recorded snapshot exists, no ships are drawn and the panel
+says so ("No live data"). Scenes in `NO_PUBLIC_AIS_COVERAGE` (`src/adapters/openwaters-ais.ts`,
+currently shanghai-yangshan) say "No AIS coverage: the public AIS receiver network does not
+cover this area" instead. Sample ships are never used to fill an empty harbour.
 
 Removed: 54 invented vessels (placeholder MMSI 350000000 + n) in hamburg-port, hong-kong-port,
 panama-canal, port-of-los-angeles, singapore-strait and sydney-harbour.
@@ -84,7 +89,7 @@ panama-canal, port-of-los-angeles, singapore-strait and sydney-harbour.
 | seoul-station | Seoul real-time subway: Line 1, Line 4, AREX, GTX-A | KTX, KTX-Cheongryong, KTX-Sancheon, KTX-Eum, ITX-Saemaeul, ITX-Maeum, Mugunghwa (no open KORAIL position feed); road vehicles |
 | zurich-hb | SBB stationboard: all lines | only while the feed is down; road vehicles |
 | new-york-gct | MTA GTFS-RT: Metro-North, subway 4/5/6/7 | LIRR (not in the feed); road vehicles |
-| london-st-pancras | TfL arrivals: Victoria, Piccadilly | Eurostar, LNER, EMR, Southeastern, Thameslink; road vehicles |
+| london-st-pancras | Realtime Trains (St Pancras International): Eurostar, Southeastern HS1, EMR, Thameslink; TfL arrivals: Victoria, Piccadilly | LNER (runs from King's Cross, not queried); road vehicles |
 | tokyo-station | ODPT Tokyo Metro: Marunouchi (API key pending, 0 trains) | Shinkansen and JR lines; Marunouchi while ODPT is empty; road vehicles (time-of-day curve) |
 
 Live train positions along the track are estimated from the feed's ETA; the card says so.

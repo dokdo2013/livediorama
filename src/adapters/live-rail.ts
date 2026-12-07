@@ -39,8 +39,9 @@ export const LIVE_RAIL_SCENES = new Set([
 export const LIVE_RAIL_COVERAGE: Readonly<Record<string, readonly string[] | "all">> = {
   // SBB stationboard lists every departure at Zürich HB (IC/IR/EC/ICE/TGV, S-Bahn, SZU).
   "zurich-hb": "all",
-  // TfL arrivals for King's Cross St Pancras: tube lines only (no Eurostar/LNER/EMR/Thameslink).
-  "london-st-pancras": ["Victoria", "Piccadilly"],
+  // Realtime Trains (St Pancras International: Eurostar, Southeastern HS1, EMR, Thameslink) and
+  // TfL arrivals (Victoria, Piccadilly). LNER runs from King's Cross, which the feed does not query.
+  "london-st-pancras": ["Eurostar", "HS1", "EMR", "Thameslink", "Victoria", "Piccadilly"],
   // MTA GTFS-RT: Metro-North (both GCT levels) and subway 4/5/6/7. LIRR is not in the feed.
   "new-york-gct": ["MNR Upper", "MNR Lower", "Lexington 456", "Line 7"],
   // Seoul real-time subway arrivals: Line 1/4, AREX, GTX-A. KORAIL (KTX/ITX/Mugunghwa) has no feed.

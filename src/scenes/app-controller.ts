@@ -9,7 +9,7 @@ import {
 } from "../core/corridor-entities";
 import { AviationEntityStore, type RenderedAircraft } from "../core/aviation-entities";
 import { describeFlightRoute, type FlightRouteRowId } from "../core/flight-route";
-import { OpenWatersAisAdapter } from "../adapters/openwaters-ais";
+import { NO_PUBLIC_AIS_COVERAGE, OpenWatersAisAdapter } from "../adapters/openwaters-ais";
 import { loadSampleReplay } from "../adapters/replay-adapter";
 import { fetchHarborWeather } from "../adapters/weather-metar";
 import { fetchBerthSchedule } from "../adapters/berth-schedule";
@@ -742,7 +742,7 @@ export class LiveDioramaApp {
       if (this.vesselStore.replayVessels.length > 0) {
         this.feed.pushSystem("logAisRecordedFallback", { time: this.formatRecordedAt() });
       } else {
-        this.feed.pushSystem("logAisNoData");
+        this.feed.pushSystem(NO_PUBLIC_AIS_COVERAGE.has(this.scene.id) ? "logAisNoCoverage" : "logAisNoData");
       }
     }
     if (changed || vesselsSeen > 0) this.renderDynamicHud(true);
@@ -860,6 +860,7 @@ export class LiveDioramaApp {
     if (this.vesselStore.liveVessels.size > 0) return { variant: "live", label: t("modeLiveBadge") };
     if (this.vesselStore.showsRecordedFallback()) return { variant: "replay", label: t("modeRecordedBadge") };
     if (this.vesselStore.berthVessels.length > 0) return { variant: "replay", label: t("modeTimetableBadge") };
+    if (NO_PUBLIC_AIS_COVERAGE.has(this.scene.id)) return { variant: "offline", label: t("modeNoAisCoverageBadge") };
     return { variant: "stale", label: t("modeFallbackBadge") };
   }
 
@@ -900,7 +901,7 @@ export class LiveDioramaApp {
       } else if (this.vesselStore.showsRecordedFallback()) {
         row("recorded", t("provRecordedAisDetail", { time: this.formatRecordedAt() }));
       } else {
-        row("none", t("provNoAisDetail"));
+        row("none", t(NO_PUBLIC_AIS_COVERAGE.has(this.scene.id) ? "provNoAisCoverageDetail" : "provNoAisDetail"));
       }
       if (this.vesselStore.berthVessels.length > 0) row("timetable", t("provBerthDetail"));
     } else if (this.isAviationScene()) {

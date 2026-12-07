@@ -331,6 +331,9 @@ export const en = {
   modeSimulatedBadge: "SIMULATED",
   modeTimetableBadge: "OFFICIAL TIMETABLE",
   logCorridorReadyBus: "{n} simulated coaches ready on OSM roads (no live coach position feed exists)",
+  provNoAisCoverageDetail: "Vessels: no live AIS reception here, the public AIS receiver network does not cover this area",
+  logAisNoCoverage: "No live AIS reception: the public AIS receiver network does not cover this area (no sample ships shown)",
+  modeNoAisCoverageBadge: "NO AIS COVERAGE",
 } as const;
 
 export type MessageKey = keyof typeof en;
