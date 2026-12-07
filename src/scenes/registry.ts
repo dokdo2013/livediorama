@@ -466,6 +466,9 @@ export const SAO_PAULO_GRU_SCENE: SceneManifest = {
   view: { headingDeg: 6, tiltDeg: 45 },
   weatherStation: "SBGR",
   mapUrl: "/scenes/sao-paulo-gru/data/map-osm.json",
+  // Copernicus GLO-30 relief: the Cantareira ridge and the São Paulo plateau north of the field,
+  // baked once with scripts/bake_terrain.py (2026-12-07 GRU review: "no mountain range at all").
+  terrainUrl: "/scenes/sao-paulo-gru/data/terrain.webp",
   sampleReplayUrl: "/scenes/sao-paulo-gru/data/sample-flights.json",
   sampleFlightsUrl: "/scenes/sao-paulo-gru/data/sample-flights.json",
   channelCoords: [],

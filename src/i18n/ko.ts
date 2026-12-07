@@ -347,7 +347,7 @@ export const ko: Record<MessageKey, string> = {
   provScheduleTaxiDetail: "유도로 이동: 실제 출·도착 시각 기반 OSM 유도로 경로 추정 {n}대",
   provScheduleTaxiValue: "공식 출·도착 시각 · OSM 유도로 경로",
   provGateboardNoneDetail: "주기장: 게이트보드 없음, 장식 항공기 없이 빈 주기장",
-  provGateboardUnmatchedDetail: "주기장: 게이트보드 {n}대 중 OSM 게이트와 맞는 것만 주기, 나머지 스탠드는 빈 상태",
+  provGateboardUnmatchedDetail: "주기장: 게이트보드 {n}대를 지도 게이트에 맞춰 주기, 짝이 없는 스탠드는 비워 둠",
   provLiveRailDetail: "열차 {n}편: {provider} 실시간 도착 정보, 선로 위 위치는 도착 예정 시각으로 추정",
   provTimetableRailDetail: "열차 {n}편: {provider}, 선로 위 위치는 계획 시각으로 추정 (실시간 위치 없음)",
   provSimRailDetail: "열차 {n}편: 실시간 피드가 없는 노선의 OSM 선로 위 시뮬레이션",
