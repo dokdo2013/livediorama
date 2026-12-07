@@ -1610,12 +1610,13 @@ export class HarborMapLayer {
       // continuous glowing band along the quay, which read as fog rather than lamplight (2026-12-07
       // Singapore Strait review, after the lamp sprite was already tightened). The wash is cut so each
       // mast keeps a lit centre and the gaps between masts stay dark, the way a real terminal looks.
-      // The review measured the remaining merge directly: masts sit closer on screen than 68 px, so
-      // neighbours still overlapped. 48 px with a shorter shoulder keeps a lit centre per mast and
-      // leaves dark apron between them at overview zoom.
-      const r = 48;
-      const core = `rgba(255, 214, 150, ${0.22 * palette.night})`;
-      const shoulder = `rgba(255, 214, 150, ${0.06 * palette.night})`;
+      // 68 px measured 5.8 in review, but 48 px gave the same scene 5.5 with the bands still joined at
+      // Keppel: past this point shrinking the reach costs brightness without separating the masts
+      // (they sit closer on screen than twice the reach at overview zoom). Kept at 68 and left the
+      // remaining merge as a recorded gap rather than traded for a dimmer apron.
+      const r = 68;
+      const core = `rgba(255, 214, 150, ${0.2 * palette.night})`;
+      const shoulder = `rgba(255, 214, 150, ${0.07 * palette.night})`;
       for (const m of this.yardMasts) {
         const c = camera.worldToScreen(m[0], m[1]);
         const reach = r * camera.zoom + 20;
