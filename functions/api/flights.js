@@ -16,6 +16,7 @@ import { edgeCachedJson, getAllowedScene, jsonError } from "./_guard.js";
 import { enrichWithFlightAware, readBoardState } from "./_flightaware.js";
 import { gateboardFromState } from "./_gateboard.js";
 import { fetchIncheonOfficialGateboard, mergeGateboards } from "./_incheon_flights.js";
+import { fetchGlobalOfficialGateboard, OFFICIAL_GLOBAL_AIRPORT_SCENES } from "./_global_gateboards.js";
 import { mergeRoutes, resolveRouteDb, ROUTE_DB_SOURCE } from "./_routes.js";
 
 const FEET_TO_M = 0.3048;
@@ -193,12 +194,18 @@ export async function onRequestGet(context) {
   const faAirport = faKey && cfg.faAirport ? cfg.faAirport : "";
   const dataGoKey = (context.env && context.env.DATA_GO_KR_KEY) || "";
   const useIcnOfficial = sceneId === "incheon-airport" && Boolean(dataGoKey);
-  const cacheKeyUrl = `https://livediorama.internal/flights-v9/${encodeURIComponent(sceneId)}/${faAirport ? "fa" : "adsb"}${useIcnOfficial ? "-icn" : ""}`;
+  const useGlobalOfficial = OFFICIAL_GLOBAL_AIRPORT_SCENES.has(sceneId);
+  const officialTag = useIcnOfficial ? "-icn" : useGlobalOfficial ? "-off" : "";
+  const cacheKeyUrl = `https://livediorama.internal/flights-v10/${encodeURIComponent(sceneId)}/${faAirport ? "fa" : "adsb"}${officialTag}`;
 
   return edgeCachedJson(context, cacheKeyUrl, 15, async () => {
-    // Cached airport board state + optional Incheon official passenger board load in parallel with ADS-B
+    // Cached airport board state + optional official airport live board load in parallel with ADS-B
     const boardPromise = faAirport ? readBoardState(faAirport) : null;
-    const icnOfficialPromise = useIcnOfficial ? fetchIncheonOfficialGateboard(context, dataGoKey, Date.now()) : null;
+    const officialPromise = useIcnOfficial
+      ? fetchIncheonOfficialGateboard(context, dataGoKey, Date.now())
+      : useGlobalOfficial
+        ? fetchGlobalOfficialGateboard(context, sceneId, Date.now())
+        : null;
     const byHex = new Map();
     const sourcesOk = [];
     const sourcesErr = {};
@@ -302,10 +309,10 @@ export async function onRequestGet(context) {
       for (const a of aircraft) a.route = null;
       enrichment = { provider: "VRS standing data", matched: 0, total: aircraft.length };
     }
-    if (icnOfficialPromise) {
-      const icnOfficial = await icnOfficialPromise;
-      if (icnOfficial && icnOfficial.parked.length > 0) {
-        gateboard = mergeGateboards(gateboard, icnOfficial);
+    if (officialPromise) {
+      const officialBoard = await officialPromise;
+      if (officialBoard && (officialBoard.parked.length > 0 || (officialBoard.taxiing && officialBoard.taxiing.length > 0))) {
+        gateboard = mergeGateboards(gateboard, officialBoard);
       }
     }
     const counts = mergeRoutes(aircraft, db.legs);
@@ -314,17 +321,27 @@ export async function onRequestGet(context) {
     enrichment.routeSources = { flightaware: counts.faMatched, [ROUTE_DB_SOURCE]: counts.dbMatched };
     enrichment.routeDb = db.stats;
 
-    const hasIcnOfficial = gateboard?.source === "incheon" || gateboard?.source === "flightaware+incheon";
+    const OFFICIAL_ATTRIBUTION = {
+      incheon: "Official Incheon Airport (IIAC / data.go.kr)",
+      haneda: "Official Tokyo Haneda Airport (tokyo-haneda.com)",
+      heathrow: "Official London Heathrow Airport",
+      frankfurt: "Official Frankfurt Airport (Fraport)",
+      dubai: "Official Dubai Airports (DXB)",
+    };
+    const offKey = String(gateboard?.source || "").replace(/^flightaware\+/, "");
+    const officialAttr = OFFICIAL_ATTRIBUTION[offKey] || "";
     return {
       recordedAt: new Date().toISOString(),
       sourcesOk,
       sourcesErr,
       relayAgeSec,
       attribution: faAirport
-        ? hasIcnOfficial
-          ? "Live ADS-B via adsb.fi, adsb.lol & airplanes.live · Official Incheon Airport (IIAC / data.go.kr) & FlightAware AeroAPI gates/routes · Other routes from VRS standing data (CC0)"
+        ? officialAttr
+          ? `Live ADS-B via adsb.fi, adsb.lol & airplanes.live · ${officialAttr} & FlightAware AeroAPI gates/routes · Other routes from VRS standing data (CC0)`
           : "Live ADS-B via adsb.fi, adsb.lol & airplanes.live · Flight schedules, gates and routes by FlightAware AeroAPI · Other routes from VRS standing data (community, CC0) via adsb.lol"
-        : "Live ADS-B via adsb.fi, adsb.lol & airplanes.live · Routes from VRS standing data (community, CC0) via adsb.lol",
+        : officialAttr
+          ? `Live ADS-B via adsb.fi, adsb.lol & airplanes.live · ${officialAttr} gates/stands · Routes from VRS standing data (CC0)`
+          : "Live ADS-B via adsb.fi, adsb.lol & airplanes.live · Routes from VRS standing data (community, CC0) via adsb.lol",
       enrichment,
       gateboard,
       aircraft,

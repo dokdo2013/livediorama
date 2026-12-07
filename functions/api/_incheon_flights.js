@@ -19,7 +19,7 @@ const ICN_CARGO_FRESH_TTL_MS = 20 * MIN_MS;
 const ICN_LEGACY_FRESH_TTL_MS = 10 * MIN_MS;
 const ICN_FAIL_BACKOFF_MS = 60 * 1000;
 const ICN_STORE_TTL_SEC = 3600;
-const ICN_TIMEOUT_MS = 10000;
+const ICN_TIMEOUT_MS = 4500;
 
 const ICN_ALL_BASE = "https://apis.data.go.kr/B551177/statusOfAllFltDeOdp";
 const ICN_LEGACY_BASE = "https://apis.data.go.kr/B551177/StatusOfPassengerFlightsOdp";
@@ -421,8 +421,11 @@ export function parseIncheonGateboard(depItems, arrItems, nowMs = Date.now(), li
 export function mergeGateboards(faBoard, officialBoard, limit = MAX_MERGED_GATEBOARD) {
   const faParked = Array.isArray(faBoard?.parked) ? faBoard.parked : [];
   const offParked = Array.isArray(officialBoard?.parked) ? officialBoard.parked : [];
-  if (offParked.length === 0) return faBoard;
+  const offTaxiOnly = Array.isArray(officialBoard?.taxiing) ? officialBoard.taxiing : [];
+  if (offParked.length === 0 && offTaxiOnly.length === 0) return faBoard;
   if (faParked.length === 0) return officialBoard;
+  const offSrc = String(officialBoard?.source || "incheon");
+  const mergedSrc = faBoard?.source && faBoard.source !== "none" ? `flightaware+${offSrc}` : offSrc;
 
   const faByGate = new Map();
   const faByFlight = new Map();
@@ -459,11 +462,11 @@ export function mergeGateboards(faBoard, officialBoard, limit = MAX_MERGED_GATEB
       aircraftType: f.aircraftType || off?.aircraftType || null,
       terminal: f.terminal || off?.terminal || null,
       status: f.status || off?.status || null,
-      source: off ? "flightaware+incheon" : "flightaware",
+      source: off ? mergedSrc : "flightaware",
     });
   }
 
-  // 2. Remaining official gates & cargo/remote stands (now with real aircraftType + registration from statusOfAllFltDeOdp)
+  // 2. Remaining official gates & cargo/remote stands (with real aircraftType + registration when provided)
   for (const o of offParked) {
     if (merged.length >= limit) break;
     const gk = normalizeGateKey(o.gate);
@@ -477,7 +480,7 @@ export function mergeGateboards(faBoard, officialBoard, limit = MAX_MERGED_GATEB
       ident: faMatch?.ident || o.ident,
       registration: faMatch?.registration || o.registration || null,
       aircraftType: faMatch?.aircraftType || o.aircraftType || null,
-      source: faMatch ? "flightaware+incheon" : "incheon",
+      source: faMatch ? mergedSrc : offSrc,
     });
   }
 
@@ -510,7 +513,7 @@ export function mergeGateboards(faBoard, officialBoard, limit = MAX_MERGED_GATEB
 
   return {
     airport: faBoard?.airport || officialBoard?.airport || "RKSI",
-    source: "flightaware+incheon",
+    source: mergedSrc,
     boardAgeSec: faBoard?.boardAgeSec ?? 0,
     parked: merged.slice(0, limit),
     matches: merged.length,

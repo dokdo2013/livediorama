@@ -833,10 +833,14 @@ export class AirportMapLayer {
         let canDock = Boolean(aircraft);
         if (canDock) {
           const hull = standFootprints({ x: rs.x, y: rs.y, headingRad: rs.headingRad, heavy });
-          // Guarantee 0 building/tower collisions for remote/cargo stands
+          // Guarantee 0 building/tower collisions and safe stand spacing against already-occupied stands
           const hitsObstacle = obstacles.some((ring) =>
             hull.some((part) => part.some(([px, py]) => pointInPolygon(px, py, ring))));
-          if (hitsObstacle) canDock = false;
+          const hitsOtherStand = occupied.some((o) => {
+            const minSep = heavy && o.heavy ? 64 : heavy || o.heavy ? 50 : 34;
+            return Math.hypot(o.x - rs.x, o.y - rs.y) < minSep;
+          });
+          if (hitsObstacle || hitsOtherStand) canDock = false;
         }
         const dockedAc = canDock ? aircraft : undefined;
         if (dockedAc) claimed.add(dockedAc);
@@ -2926,12 +2930,19 @@ export class AirportMapLayer {
         partsEn.push(entry.status);
         partsKo.push(entry.status);
       }
-      if (entry.source === "incheon") {
-        partsEn.push("Incheon Airport Official");
-        partsKo.push("인천공항공사 공식 운항");
-      } else if (entry.source === "flightaware+incheon") {
-        partsEn.push("Incheon Official + FlightAware");
-        partsKo.push("인천공항공사 + FlightAware");
+      const offKey = String(entry.source || "").replace(/^flightaware\+/, "");
+      const isMerged = String(entry.source || "").startsWith("flightaware+");
+      const OFFICIAL_CARD = {
+        incheon: ["Incheon Airport Official", "인천공항공사 공식 운항"],
+        haneda: ["Haneda Airport Official", "하네다공항 공식 운항"],
+        heathrow: ["Heathrow Airport Official", "히드로공항 공식 운항"],
+        frankfurt: ["Frankfurt Airport Official", "프랑크푸르트공항 공식 운항"],
+        dubai: ["Dubai Airports Official", "두바이공항 공식 운항"],
+      } as const;
+      const offLabel = OFFICIAL_CARD[offKey as keyof typeof OFFICIAL_CARD];
+      if (offLabel) {
+        partsEn.push(isMerged ? `${offLabel[0]} + FlightAware` : offLabel[0]);
+        partsKo.push(isMerged ? `${offLabel[1]} + FlightAware` : offLabel[1]);
       } else {
         partsEn.push("FlightAware Gateboard");
         partsKo.push("FlightAware 실시간 게이트");
