@@ -37,6 +37,7 @@ PR #50 preview (`pr-50.livediorama.pages.dev`, head 5a39814), captures wide / to
 - Found and fixed in the same PR: the tower disappeared at night (no lit cab). The three new towers now use the shared `lit` cab glass with the existing cab glow and red obstruction lamp.
 - Not changed: the tower reads as a small dark post with a white puck at the default zoom (models are drawn at true metres, the same rule as SFO/ICN/GRU), tower and 2E/2F labels sit within ~120 px of each other (the shared resolver keeps them apart), runway labels follow the centre line towards the view centre by design (shared logic, so on screen they can land near a threshold).
 - Outside this PR: aircraft overlap at the 2F piers, unlabelled 2A-2D, L, M, 2G and T3.
+- Night recheck after the fix (head 2dd7430, `theme=night` tower close-up): the cab shows as a glowing disc with a halo, label clean above it; tower-area night 6/10. The red lamp is 1-2 px at that zoom and was not confirmed.
 
 ## Remaining gaps
 

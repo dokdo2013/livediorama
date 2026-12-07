@@ -39,6 +39,7 @@ PR #50 preview (head 5a39814), wide / tower close-up (`at=-73.7813011,40.642514,
 - Water: bay, inlets and marsh islands read right; long straight water edges at the frame bottom are the 25% clip box (uncertain), the 04L blast pad meets the water with no bank.
 - Found and fixed in the same PR: no tower light at night (the generic beacon is only for scenes without a model; the shared `lit` cab glass, cab glow and red lamp now carry it).
 - Not changed: the asymmetric hull/box head reads as stacked discs from the default angle; live flight tags (RPA5779, N2027J) collide with runway labels, which is the shared tag/label resolver; the base block follows OSM way 284907735, about 30 degrees off the T4 grid.
+- Night recheck after the fix (head 2dd7430): the clearest of the three, cab glow and lit shaft, base pad and shadow; tower-area night 7/10. A parked aircraft overlaps the cab in screen space from this angle (no ground overlap).
 
 ## Remaining gaps
 

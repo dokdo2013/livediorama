@@ -37,6 +37,7 @@ PR #50 preview (head 5a39814), wide / tower close-up (`at=8.5580596,50.0453469,2
 - Uncertain: the tower may touch the hangar's east gable; OSM puts the shaft 13 m from Flugzeughalle 5, which is how it stands in the photos.
 - Found and fixed in the same PR: no lit cab at night (shared `lit` cab glass now on).
 - Not changed: at diorama scale the container box, V strut and banner read weakly, so the model passes for a generic round-cab tower from some angles. Dense green taxiway centre-line lamps come from main, not this PR.
+- Night recheck after the fix (head 2dd7430): cab glow and a lit band on the shaft visible, label clean; tower-area night 5/10 (thin, low contrast against the hangar roof). Shaft-to-hangar contact still uncertain.
 
 ## Remaining gaps
 
