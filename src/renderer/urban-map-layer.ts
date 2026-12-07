@@ -696,6 +696,8 @@ export class UrbanMapLayer {
       camera.applyGroundTransform(ctx);
       for (const pf of this.platforms) {
         if (!pf.closed || pf.pts.length < 4 || !numbered(pf)) continue;
+        // Under a glazed baked roof the glass is the canopy: a second one would cover the trains.
+        if (this.underGlazedMesh(pf)) continue;
         const [cx, cy] = centroid(pf.pts);
         const c = camera.worldToScreen(cx, cy);
         if (c.sx < -300 || c.sx > camera.viewportW + 300 || c.sy < -300 || c.sy > camera.viewportH + 300) continue;
@@ -723,7 +725,10 @@ export class UrbanMapLayer {
         for (const pf of this.platforms) {
           if (!pf.closed || !numbered(pf)) continue;
           const [cx, cy] = centroid(pf.pts);
-          const p = camera.worldToScreen(cx, cy, canopyH);
+          // Under a glazed roof the badge sits at a platform end, on the ground, not on the roof.
+          const glazed = this.underGlazedMesh(pf);
+          const at = glazed ? pf.pts[0] : [cx, cy];
+          const p = camera.worldToScreen(at[0], at[1], glazed ? 1 : canopyH);
           if (p.sx < 0 || p.sx > camera.viewportW || p.sy < 0 || p.sy > camera.viewportH) continue;
           const label = pf.ref || pf.name;
           const text = label.split(";").map(Number).sort((a, b) => a - b).join("·");
@@ -943,6 +948,37 @@ export class UrbanMapLayer {
       if (pointInPolygon(wx, wy, b.pts)) return Math.min(b.mesh.height + 14, 90);
     }
     return 18;
+  }
+
+  /**
+   * Underground tracks painted over the blocks as a thin ghost, for a station whose every track is
+   * underground (Grand Central): the plain x-ray lines are hidden by the buildings above them.
+   */
+  drawSubwayGhost(ctx: CanvasRenderingContext2D, camera: DioramaCamera, palette: ResolvedMapPalette): void {
+    if (this.subwayTracks.length === 0) return;
+    ctx.save();
+    camera.applyGroundTransform(ctx);
+    const invZ = 1 / Math.max(0.08, camera.zoom);
+    ctx.lineCap = "butt";
+    ctx.lineWidth = 2.2 * invZ;
+    ctx.setLineDash([7 * invZ, 6 * invZ]);
+    ctx.globalAlpha = palette.night > 0.45 ? 0.75 : 0.6;
+    for (const tr of this.subwayTracks) {
+      ctx.strokeStyle = lineColor(tr.name) ?? (palette.night > 0.45 ? "#5cc8f0" : "#0b6e87");
+      this.tracePoly(ctx, tr.pts, false);
+      ctx.stroke();
+    }
+    ctx.restore();
+  }
+
+  /** True when the platform lies under a baked landmark whose roof is glazed (see-through). */
+  private underGlazedMesh(pf: ProjectedPoly): boolean {
+    const [cx, cy] = centroid(pf.pts);
+    for (const b of this.buildings) {
+      if (!b.mesh?.seeThrough || !this.meshReady(b.mesh)) continue;
+      if (pointInPolygon(cx, cy, b.pts)) return true;
+    }
+    return false;
   }
 
   /** Rectangles of the landmark labels drawn by the most recent `drawOverhead`. */
