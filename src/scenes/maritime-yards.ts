@@ -112,6 +112,10 @@ export const MARITIME_YARDS: Partial<Record<LiveSceneId, SceneYards>> = {
         clip: [128.8083, 35.0600, 128.8193, 35.0760], layout: "asc", bearing: 170,
         spec: { stackW: 26, pitch: 32, blockLen: 320 },
         source: "crops 128.808,35.0665 and 128.818,35.0685: 9-10 row blocks at right angles to the 79 deg quay, transfer zones at both ends" },
+      { key: "bct", name: "BCT (Terminal 6)", osm: null, gantryColor: "#d0607a",
+        clip: [128.7966, 35.0612, 128.8050, 35.0662], layout: "asc", bearing: 170,
+        spec: { stackW: 26, pitch: 32, blockLen: 300, fill: 0.6 },
+        source: "crops 128.7985,35.0648 and 128.8025,35.0663 (2026-12-07): blocks at right angles to the 79 deg quay from 128.797 east, about 55% full; OSM has no terminal area west of w415867529" },
       { key: "south-depot", name: "South Container Terminal (west depot)", osm: "w415867529",
         clip: [128.8050, 35.0600, 128.8083, 35.0760], layout: "stacker", bearing: 170, spec: { fill: 0.45 },
         source: "crop 128.808,35.0665: sparse stacks on open paving between the two yards (35-40%)" },
@@ -126,6 +130,8 @@ export const MARITIME_YARDS: Partial<Record<LiveSceneId, SceneYards>> = {
     ],
   },
   "singapore-strait": {
+    // Esri crops 103.776,1.2735 and 103.8355,1.2645 read mostly rust, pink-maroon, white and grey boxes.
+    carriers: { rust: 14, maroon: 8, grey: 8, reefer: 6 },
     parts: [
       { key: "ppt", gantryColor: "#6e9b72", name: "Pasir Panjang Container Terminal", osm: "r15401088", layout: "rtg", bearing: "quay", fallbackDeg: 120, snapDeg: [120, 28],
         source: "crops 103.762,1.281 / 103.775,1.276 / 103.784,1.267: RTG blocks parallel to the nearest quay (120 deg along the coast, 25-30 deg on the finger wharves and the peninsula)" },

@@ -171,6 +171,9 @@ const YARD_STRIPE_ZOOM = 0.5;
 /** Yard high-mast height (m): 30-35 m masts are usual for container yards. */
 const YARD_MAST_M = 32;
 
+/** The baked terrain overlay covers the scene bbox grown by this fraction per side (scripts/bake_terrain.py). */
+export const TERRAIN_MARGIN_FRAC = 0.2;
+
 export class HarborMapLayer {
   readonly projection: LocalProjection;
   readonly landmarks: ProjectedLandmark[];
@@ -632,8 +635,19 @@ export class HarborMapLayer {
       return hit;
     };
     const inputs: CraneInput[] = [];
+    const retired = (CRANE_POLICIES[scene.id]?.retiredQuays ?? []).map((q) =>
+      q.ring.map(([lon, lat]): Pt => {
+        const p = projection.lonLatToWorld(lon, lat);
+        return [p.x, p.y];
+      })
+    );
+    let retiredCount = 0;
     for (const c of mapData.layers.cranes ?? []) {
       const p = projection.lonLatToWorld(c.pt[0], c.pt[1]);
+      if (retired.some((ring) => pointInPolygon(p.x, p.y, ring))) {
+        retiredCount++;
+        continue;
+      }
       inputs.push({ x: p.x, y: p.y, ...matchAt(p.x, p.y) });
     }
     // Registry extras come from the operators' berth lists: container quay cranes.
@@ -658,6 +672,7 @@ export class HarborMapLayer {
       inBuilding: (x, y) => this.buildingPrisms.some((b) => pointInPolygon(x, y, b.ring)),
       quayEdge: (x, y) => this.quayEdgeAt(x, y),
     }, stats);
+    if (retiredCount > 0) stats.dropped["retired-quay"] = retiredCount;
     this.craneStats = stats;
     return planned;
   }
@@ -1195,9 +1210,17 @@ export class HarborMapLayer {
     // 4b. Terrain relief: one drawImage of the baked overlay, still clipped to the land.
     if (this.terrainImage) {
       const wb = this.projection.worldBounds;
-      ctx.globalAlpha = 1 - 0.5 * palette.night;
+      const mx = wb.width * TERRAIN_MARGIN_FRAC;
+      const my = wb.height * TERRAIN_MARGIN_FRAC;
       ctx.imageSmoothingEnabled = true;
-      ctx.drawImage(this.terrainImage, wb.minX, wb.minY, wb.width, wb.height);
+      // By day the cover and hillshade sit over the land colour; at night they only darken it
+      // (multiply), so sunlit slopes never glow brighter than the lit city.
+      if (palette.night > 0.5) {
+        ctx.globalCompositeOperation = "multiply";
+        ctx.globalAlpha = 0.85;
+      }
+      ctx.drawImage(this.terrainImage, wb.minX - mx, wb.minY - my, wb.width + 2 * mx, wb.height + 2 * my);
+      ctx.globalCompositeOperation = "source-over";
       ctx.globalAlpha = 1;
     }
     ctx.restore();

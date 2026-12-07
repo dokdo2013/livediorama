@@ -35,6 +35,14 @@ export interface CraneTerminal {
   livery?: CraneLivery;
 }
 
+/** A quay whose container cranes are no longer working (and mostly gone), with the evidence. */
+export interface RetiredQuay {
+  name: string;
+  /** Mapped cranes inside this ring are not drawn. Imagery-confirmed survivors go in extraCranes. */
+  ring: readonly [number, number][];
+  source: string;
+}
+
 export interface SceneCranePolicy {
   /** False where the scene has no working container quay: no ship-to-shore cranes at all. */
   sts: boolean;
@@ -43,6 +51,7 @@ export interface SceneCranePolicy {
   terminals: readonly CraneTerminal[];
   /** Paint of heritage (museum, monument) cranes, when a photo shows it. */
   heritageLivery?: CraneLivery;
+  retiredQuays?: readonly RetiredQuay[];
 }
 
 const BUSAN_RED_WHITE: CraneLivery = {
@@ -127,12 +136,14 @@ const EUROGATE: CraneLivery = {
 
 const PSA: CraneLivery = {
   key: "psa",
-  legs: "#71877c",
-  boom: "#e6e9e6",
-  frame: "#71877c",
-  stripe: "#e6e9e6",
-  house: "#e6e9e6",
-  source: "Esri satellite, Pasir Panjang and Keppel (grey-green and white cranes)",
+  legs: "#4f7e5c",
+  boom: "#5a8862",
+  frame: "#4f7e5c",
+  stripe: "#e6e6e2",
+  house: "#e6e6e2",
+  source:
+    "Wikimedia Commons Keppel_Container_Terminal.jpg (2023-01-16), Singapore_Keppel_Terminal.jpg (2025-05-17), " +
+    "Pasir_Panjang_Container_Terminal_20251015_145513.jpg (2025-10-15): green legs and boom, white machinery house",
 };
 
 const HAMBURG_HERITAGE: CraneLivery = {
@@ -282,6 +293,18 @@ export const CRANE_POLICIES: Partial<Record<LiveSceneId, SceneCranePolicy>> = {
   "singapore-strait": {
     sts: true,
     defaultSize: "large",
+    retiredQuays: [
+      {
+        name: "Keppel Terminal, mainland west and north quays",
+        // South of the mainland Keppel quay line, north of Brani's north and west quays.
+        ring: [[103.8250, 1.2641], [103.8300, 1.2652], [103.8390, 1.2660], [103.8392, 1.2700], [103.8250, 1.2700]],
+        source:
+          "Commons Singapore_Keppel_Terminal.jpg (2025-05-17): grass in the empty yard slots, RTGs parked in a row, " +
+          "the remaining quay cranes idle with booms raised; Keppel_Container_Terminal.jpg (2023-01-16) still shows a dense " +
+          "crane row. Esri imagery (undated) 103.825-103.839: no ship-to-shore crane on the west quay, one on the north " +
+          "quay beside a bulk carrier. docs/fidelity/singapore-strait.md",
+      },
+    ],
     terminals: [
       {
         key: "ppt",

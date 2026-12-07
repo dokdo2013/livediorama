@@ -440,7 +440,7 @@ export interface SceneManifest {
   view?: { headingDeg: number; tiltDeg: number };
   weatherStation: string;
   mapUrl: string;
-  /** Baked terrain relief overlay (RGBA PNG covering `bbox`, north up): scripts/bake_terrain.py. */
+  /** Baked terrain relief overlay (RGBA WebP covering `bbox` grown by TERRAIN_MARGIN_FRAC, north up): scripts/bake_terrain.py. */
   terrainUrl?: string;
   /**
    * Metres to push land-polygon vertices that lie on an edge (n/s/e/w) of the fetched OSM box outward. The

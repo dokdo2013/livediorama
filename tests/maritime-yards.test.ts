@@ -30,7 +30,7 @@ const PORTS: LiveSceneId[] = [
 /** Generated bays per scene (exact: the generator is deterministic). */
 const EXPECTED_BAYS: Record<string, number> = {
   "busan-north-port": 946,
-  "busan-new-port": 2223, // 85 imagery-read quay cranes keep their apron bands clear
+  "busan-new-port": 2377, // 85 imagery-read quay cranes keep their apron bands clear; BCT yard added
   "singapore-strait": 3747,
   "rotterdam-port": 139,
   "panama-canal": 416,

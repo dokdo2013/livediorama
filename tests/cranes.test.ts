@@ -259,6 +259,23 @@ describe("maritime scene cranes", () => {
     expect(bnp.has("pnc")).toBe(true);
   });
 
+  it("drops Keppel's retired mainland quay cranes but keeps Brani and the imagery survivor", () => {
+    const l = layers.get("singapore-strait")!;
+    const ll = l.cranes.map((c) => l.projection.worldToLonLat(c.x, c.y));
+    const keppel = ll.filter((p) => p.lon > 103.825 && p.lon < 103.839 && p.lat > 1.2655);
+    expect(keppel.length).toBe(1);
+    const brani = ll.filter((p) => p.lon > 103.824 && p.lon < 103.843 && p.lat < 1.2640);
+    expect(brani.length).toBeGreaterThanOrEqual(16);
+    expect(l.craneStats.dropped["retired-quay"]).toBeGreaterThanOrEqual(20);
+  });
+
+  it("puts Busan New Port's imagery-read quay cranes on every container quay", () => {
+    const l = layers.get("busan-new-port")!;
+    expect(count("busan-new-port", "sts")).toBe(85);
+    const keys = new Set(l.cranes.map((c) => c.livery?.key ?? "default"));
+    for (const k of ["pnit", "pnc", "bnct", "hpnt"]) expect(keys.has(k)).toBe(true);
+  });
+
   it("keeps Long Beach's untagged quay rows and drops the scattered shipyard cranes", () => {
     const l = layers.get("port-of-los-angeles")!;
     const at = (lon: number, lat: number) => l.projection.lonLatToWorld(lon, lat);

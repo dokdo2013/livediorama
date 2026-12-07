@@ -23,7 +23,7 @@ not from guesses or berth counts.
 
 ## Terrain
 
-`public/scenes/busan-new-port/data/terrain.png` is the baked Copernicus GLO-30 relief (see
+`public/scenes/busan-new-port/data/terrain.webp` is the baked Copernicus GLO-30 relief (see
 `scripts/bake_terrain.py`): Gadeokdo (Yeondaebong) and the hills behind Ungdong and Songjeong.
 
 ## Labels

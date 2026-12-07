@@ -28,7 +28,7 @@ export const BUSAN_NORTH_PORT_SCENE: SceneManifest = {
   weatherStation: "RKPK",
   mapUrl: "/scenes/busan-north-port/data/map-osm.json",
   // Copernicus GLO-30 relief, baked once: scripts/bake_terrain.py.
-  terrainUrl: "/scenes/busan-north-port/data/terrain.png",
+  terrainUrl: "/scenes/busan-north-port/data/terrain.webp",
   sampleReplayUrl: "/scenes/busan-north-port/data/sample-replay.json",
   // Official BPT (Sinseondae/Gamman) and Hutchison Ports Busan berth schedules; no bundled sample,
   // so nothing is shown when the live schedule is unavailable.
@@ -85,7 +85,7 @@ export const BUSAN_NEW_PORT_SCENE: SceneManifest = {
   weatherStation: "RKPK",
   mapUrl: "/scenes/busan-new-port/data/map-osm.json",
   // Copernicus GLO-30 relief, baked once: scripts/bake_terrain.py.
-  terrainUrl: "/scenes/busan-new-port/data/terrain.png",
+  terrainUrl: "/scenes/busan-new-port/data/terrain.webp",
   sampleReplayUrl: "/scenes/busan-new-port/data/sample-replay.json",
   sampleBerthsUrl: "/scenes/busan-new-port/data/sample-berths.json",
   liveBerthsApiUrl: "/api/berths?scene=busan-new-port",
@@ -476,10 +476,13 @@ export const SINGAPORE_STRAIT_SCENE: SceneManifest = {
   weatherStation: "WSSS",
   mapUrl: "/scenes/singapore-strait/data/map-osm.json",
   // Copernicus GLO-30 relief, baked once: scripts/bake_terrain.py.
-  terrainUrl: "/scenes/singapore-strait/data/terrain.png",
+  terrainUrl: "/scenes/singapore-strait/data/terrain.webp",
   // The OSM land closes along lat 1.3045 (the fetch box), inside the default view: push that edge
   // 12 km north so Kent Ridge and Queenstown read as land rather than a straight fake shore.
   landReachM: { n: 12000 },
+  // The one ship-to-shore crane the Esri imagery still shows on Keppel's retired north quay (the other
+  // mapped cranes there are dropped by crane-terminals.ts retiredQuays).
+  extraCranes: [[103.8367, 1.2678]],
   sampleReplayUrl: "/scenes/singapore-strait/data/sample-replay.json",
   channelCoords: [
     [103.758, 1.258],
