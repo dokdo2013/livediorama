@@ -1351,6 +1351,12 @@
   font-size: var(--text-label-sm);
   color: var(--text-tertiary);
   order: -1;
+  /* On a panel chip so it stays readable over roofs and aircraft, and never wraps under the compass. */
+  white-space: nowrap;
+  padding: 2px var(--space-2);
+  border: 1px solid var(--border-subtle);
+  border-radius: 999px;
+  background: var(--surface-panel);
 }
 
 .ld-compass {
