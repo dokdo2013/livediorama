@@ -4,7 +4,7 @@ import type { ResolvedMapPalette } from "./palette";
 import { pickLocale } from "../i18n";
 import {
   centroid,
-  convexHull,
+  pointInScreenPrism,
   estimateBuildingHeight,
   hash01,
   openRing,
@@ -898,25 +898,7 @@ export class UrbanMapLayer {
       if (Math.abs(wx - b.cx) > reach || Math.abs(wy - b.cy) > reach) continue;
       const ux = up.ux * b.height;
       const uy = up.uy * b.height;
-      const hull: Pt[] = [];
-      for (const p of b.pts) {
-        const g = camera.worldToScreen(p[0], p[1], 0);
-        hull.push([g.sx, g.sy]);
-        const r = camera.worldToScreen(p[0] + ux, p[1] + uy, 0);
-        hull.push([r.sx, r.sy]);
-      }
-      let minX = Infinity;
-      let maxX = -Infinity;
-      let minY = Infinity;
-      let maxY = -Infinity;
-      for (const [x, y] of hull) {
-        if (x < minX) minX = x;
-        if (x > maxX) maxX = x;
-        if (y < minY) minY = y;
-        if (y > maxY) maxY = y;
-      }
-      if (target.sx < minX || target.sx > maxX || target.sy < minY || target.sy > maxY) continue;
-      if (pointInPolygon(target.sx, target.sy, convexHull(hull))) return true;
+      if (pointInScreenPrism(camera, target, b.pts, ux, uy)) return true;
     }
     return false;
   }

@@ -176,6 +176,48 @@ describe("A vehicle hidden by a building loses its label too", () => {
     }
   });
 
+  it("never hides a bus permanently: every bay is visible at some point", () => {
+    // The convex-hull silhouette covered the open notch of the L-shaped terminal, which hid buses
+    // that stood in plain sight. The prism test must leave each of the 16 buses visible for a real
+    // part of its cycle, not just at one sampled instant.
+    const map = loadMap("seoul-express-bus");
+    const proj = project(map);
+    const layer = new UrbanMapLayer(map, proj);
+    const camera = new DioramaCamera({
+      minX: 0,
+      maxX: 4000,
+      minY: 0,
+      maxY: 4000,
+      width: 4000,
+      height: 4000,
+    });
+    camera.setViewport(1800, 1028);
+    camera.setView({ headingDeg: 344, tiltDeg: 45 });
+    const c = proj.lonLatToWorld(
+      (map.bbox.minLon + map.bbox.maxLon) / 2,
+      (map.bbox.minLat + map.bbox.maxLat) / 2
+    );
+    camera.fitDefault(c.x, c.y, 0.88, 1.48);
+    const store = new CorridorEntityStore(proj);
+    const seeds = JSON.parse(
+      fs.readFileSync(`${ROOT}/public/scenes/seoul-express-bus/data/sample-buses.json`, "utf8")
+    ) as { buses: never[] };
+    store.setSeeds(seeds.buses);
+    const visible = new Map<string, number>();
+    for (let t = 0; t < 40; t++) {
+      store.update({ mode: "replay", replayProgress: t / 40 } as never);
+      for (const v of store.renderList) {
+        if (!layer.hiddenByBuildings(camera, v.x, v.y)) {
+          visible.set(v.id, (visible.get(v.id) ?? 0) + 1);
+        }
+      }
+    }
+    expect(visible.size).toBe(seeds.buses.length);
+    // And most of the time the bays are open ground, so most samples stay visible.
+    const total = [...visible.values()].reduce((a, b) => a + b, 0);
+    expect(total).toBeGreaterThan(seeds.buses.length * 15);
+  });
+
   it("never drops a label for a vehicle standing in the open", () => {
     const map = loadMap("zurich-hb");
     const proj = project(map);
