@@ -1148,7 +1148,7 @@ export const GLOBAL_SCENE_CATALOG: readonly GlobalSceneCatalogEntry[] = [
     coords: { lon: 127.0049, lat: 37.5049 },
     summaryEn: "Gyeongbu & Central City sawtooth bus bays, staging yards, and Banpo expressway ramps.",
     summaryKo: "경부선·센트럴시티 톱니형 승차홈, 박차장, 반포대로 고속버스 진입 램프 디오라마.",
-    feeds: ["KOBUS / Central City Schedule", "OpenStreetMap Roads", "NOAA METAR (RKSS)"],
+    feeds: ["MOLIT TAGO Express Bus (live arrivals + timetable)", "OpenStreetMap Roads", "NOAA METAR (RKSS)"],
     verticalLayers: ["Concourse & Sawtooth Bays (0m)", "Staging Yard & Banpo IC Ramps"],
   },
   {
@@ -1196,7 +1196,7 @@ export const GLOBAL_SCENE_CATALOG: readonly GlobalSceneCatalogEntry[] = [
     coords: { lon: 139.7006, lat: 35.6886 },
     summaryEn: "Japan's busiest highway bus terminal perched directly above Shinjuku Station's rail throat.",
     summaryKo: "신주쿠역 선로 상부에 올라선 일본 최대 고속버스 터미널의 4층 출차 덱.",
-    feeds: ["Highway Bus Timetable", "NOAA METAR (RJTT)", "OpenStreetMap"],
+    feeds: ["ODPT Toei Bus (live)", "GTFS-JP Highway Bus Timetable", "NOAA METAR (RJTT)", "OpenStreetMap"],
     verticalLayers: ["4F Departure Deck", "3F Arrival & Taxi Deck", "1F JR Rail Throat"],
   },
   {

@@ -5,8 +5,10 @@ import { VesselStore } from "../core/entities";
 import {
   CorridorEntityStore,
   type CorridorSamplePayload,
+  type CorridorVehicleSeed,
   type RenderedCorridorVehicle,
 } from "../core/corridor-entities";
+import { formatUtc9Clock } from "../core/bus-seeds";
 import { AviationEntityStore, type RenderedAircraft } from "../core/aviation-entities";
 import { describeFlightRoute, type FlightRouteRowId } from "../core/flight-route";
 import { NO_PUBLIC_AIS_COVERAGE, OpenWatersAisAdapter } from "../adapters/openwaters-ais";
@@ -15,6 +17,7 @@ import { fetchHarborWeather } from "../adapters/weather-metar";
 import { fetchBerthSchedule } from "../adapters/berth-schedule";
 import { fetchLiveFlights, type SampleFlightsPayload } from "../adapters/adsb-flights";
 import { fetchLiveRail, LIVE_RAIL_COVERAGE, LIVE_RAIL_SCENES } from "../adapters/live-rail";
+import { fetchLiveBuses, LIVE_BUS_SCENES } from "../adapters/live-buses";
 import { fetchLiveTraffic, type LiveTrafficFlow } from "../adapters/live-traffic";
 import { resolvePalette } from "../renderer/palette";
 import { HarborMapLayer } from "../renderer/map-layer";
@@ -70,6 +73,7 @@ import {
   createWorldAtlasPanel,
   type TimeBarHandle,
 } from "../design-system/patterns";
+import type { EntityInspectorField } from "../design-system/patterns";
 import { createAboutModal, createCollectionModal } from "../design-system/modals";
 import type { IconName } from "../design-system/icons";
 import type { StatusBadgeVariant } from "../design-system/primitives";
@@ -206,6 +210,9 @@ export class LiveDioramaApp {
   private readonly berthFix = new Map<string, { key: string; fix: { x: number; y: number; heading: number } | null }>();
   private weather: HarborWeather | null = null;
   private liveTraffic: LiveTrafficFlow | null = null;
+  /** OSM bus corridors from the scene sample, reused as paths for official bus records */
+  private busTemplates: CorridorVehicleSeed[] = [];
+  private busFeedAnnounced = "";
   private trafficClockSec = performance.now() / 1000;
 
   private selectedId: string | null = null;
@@ -626,6 +633,8 @@ export class LiveDioramaApp {
           : null;
         this.corridorStore.setSeeds(seeds);
         this.corridorStore.setLiveCoverage(LIVE_RAIL_COVERAGE[this.scene.id] ?? []);
+        this.busTemplates = this.scene.domain === "transit" ? seeds : [];
+        this.busFeedAnnounced = "";
         if (corridorPayload?.recordedAt) {
           this.timeEngine.setRecordedAt(corridorPayload.recordedAt);
         }
@@ -660,6 +669,9 @@ export class LiveDioramaApp {
     } else {
       if (LIVE_RAIL_SCENES.has(this.scene.id)) {
         void this.pollLiveRail(token);
+      }
+      if (LIVE_BUS_SCENES.has(this.scene.id)) {
+        void this.pollLiveBuses(token);
       }
       void this.pollLiveTraffic(token);
     }
@@ -704,6 +716,7 @@ export class LiveDioramaApp {
       if (this.isMaritimeScene()) void this.pollLiveAis(this.sceneLoadToken);
       else if (this.isAviationScene()) void this.pollLiveFlights(this.sceneLoadToken);
       else if (LIVE_RAIL_SCENES.has(this.scene.id)) void this.pollLiveRail(this.sceneLoadToken);
+      else if (LIVE_BUS_SCENES.has(this.scene.id)) void this.pollLiveBuses(this.sceneLoadToken);
     }, 20_000);
     this.weatherPollTimer = window.setInterval(() => {
       void this.pollWeather(this.sceneLoadToken);
@@ -805,6 +818,39 @@ export class LiveDioramaApp {
     if (wasActive !== this.corridorStore.liveFeedActive || matched > 0) this.renderDynamicHud(true);
   }
 
+  /**
+   * Official bus data (TAGO / ODPT / GTFS-JP). On success the sample simulation is replaced, even when the
+   * feed has no buses near the terminal right now; on failure the labelled sample simulation stays.
+   */
+  private async pollLiveBuses(token: number): Promise<void> {
+    if (!LIVE_BUS_SCENES.has(this.scene.id)) return;
+    const data = await fetchLiveBuses(this.scene.id);
+    if (token !== this.sceneLoadToken) return;
+    if (!data) {
+      // Feed unreachable: back to the labelled sample simulation, never stale official buses.
+      if (this.corridorStore.busFeedActive) {
+        this.corridorStore.setSeeds(this.busTemplates);
+        this.liveAvailable = false;
+        this.busFeedAnnounced = "";
+        this.renderDynamicHud(true);
+      }
+      return;
+    }
+    const live = this.corridorStore.setLiveBuses(data.buses, this.busTemplates, data.provider);
+    const timetable = data.buses.length - live;
+    this.liveAvailable = live > 0;
+    const sig = data.buses.length > 0 ? "on" : "empty";
+    if (sig !== this.busFeedAnnounced) {
+      this.busFeedAnnounced = sig;
+      this.feed.pushSystem(data.buses.length > 0 ? "logLiveBusConnected" : "logBusFeedEmpty", {
+        provider: data.provider,
+        live,
+        timetable,
+      });
+    }
+    this.renderDynamicHud(true);
+  }
+
   private async pollBerths(token: number): Promise<void> {
     if (!this.scene.liveBerthsApiUrl && !this.scene.sampleBerthsUrl) return;
     const data = await fetchBerthSchedule(
@@ -854,8 +900,10 @@ export class LiveDioramaApp {
     }
     if (!this.isMaritimeScene()) {
       return this.corridorStore.liveCount > 0
-        ? { variant: "live", label: t("modeLiveRailBadge") }
-        : { variant: "stale", label: t("modeSimulatedBadge") };
+        ? { variant: "live", label: t(this.scene.domain === "transit" ? "modeLiveBusBadge" : "modeLiveRailBadge") }
+        : this.corridorStore.busFeedActive
+          ? { variant: "replay", label: t("modeTimetableBadge") }
+          : { variant: "stale", label: t("modeSimulatedBadge") };
     }
     if (this.vesselStore.liveVessels.size > 0) return { variant: "live", label: t("modeLiveBadge") };
     if (this.vesselStore.showsRecordedFallback()) return { variant: "replay", label: t("modeRecordedBadge") };
@@ -916,9 +964,20 @@ export class LiveDioramaApp {
         row("simulated", t("provTimelapseCorridorDetail", { n: list.length }));
       } else {
         const live = list.filter((c) => c.source === "gtfs_rt").length;
-        const sim = list.length - live;
+        const busLive = list.filter((c) => c.source === "bus_live").length;
+        const busTimetable = list.filter((c) => c.source === "bus_timetable").length;
+        const sim = list.length - live - busLive - busTimetable;
         if (live > 0) {
           row("live", t("provLiveRailDetail", { n: live, provider: this.corridorStore.liveProvider }));
+        }
+        if (busLive > 0) {
+          row("live", t("provLiveBusDetail", { n: busLive, provider: this.corridorStore.liveProvider }));
+        }
+        if (busTimetable > 0) {
+          row("timetable", t("provTimetableBusDetail", { n: busTimetable, provider: this.corridorStore.liveProvider }));
+        }
+        if (this.corridorStore.busFeedActive && list.length === 0) {
+          row("none", t("provNoBusDetail"));
         }
         if (sim > 0) {
           const key =
@@ -1234,6 +1293,7 @@ export class LiveDioramaApp {
           if (this.isMaritimeScene()) void this.pollLiveAis(this.sceneLoadToken);
           else if (this.isAviationScene()) void this.pollLiveFlights(this.sceneLoadToken);
           else if (LIVE_RAIL_SCENES.has(this.scene.id)) void this.pollLiveRail(this.sceneLoadToken);
+          else if (LIVE_BUS_SCENES.has(this.scene.id)) void this.pollLiveBuses(this.sceneLoadToken);
         }
         this.renderTimeBar(true);
         this.renderDynamicHud(true);
@@ -1640,21 +1700,40 @@ export class LiveDioramaApp {
           ? t("busClassHonors")
           : t("busClassGeneral");
 
+    const sourceText =
+      v.source === "bus_live"
+        ? t("busSourceLive", { provider: this.corridorStore.liveProvider })
+        : v.source === "bus_timetable"
+          ? t("busSourceTimetable", { provider: this.corridorStore.liveProvider })
+          : t("provSimBusValue");
+    const busFields: EntityInspectorField[] = [
+      { term: t("vesselSpeed"), value: `${v.speedKmh} ${t("kmh")}`, icon: "speed", mono: true },
+      { term: t("busGrade"), value: classLabel, icon: "id" },
+      { term: t("busBay"), value: pickLocale(v.bay ?? "--", v.bayKo ?? v.bay ?? "--"), icon: "destination" },
+      { term: t("busRoute"), value: pickLocale(v.routeName ?? "", v.routeNameKo ?? v.routeName ?? ""), icon: "track" },
+      { term: t("vesselDestination"), value: pickLocale(v.destination ?? "", v.destinationKo ?? v.destination ?? ""), icon: "heading" },
+    ];
+    if (v.anchorMs != null) {
+      busFields.push({
+        term: v.anchorKind === "arrival" ? t("busArrives") : t("busDeparts"),
+        value: formatUtc9Clock(v.anchorMs),
+        icon: "clock",
+        mono: true,
+      });
+    }
+    if (v.locationKo) busFields.push({ term: t("busLocation"), value: v.locationKo, icon: "track" });
+    busFields.push({ term: t("vesselStatus"), value: statusText, icon: "live" });
+    busFields.push({ term: t("provSourceTerm"), value: sourceText, icon: "id" });
+
     this.hudBottomRight.appendChild(
       createEntityInspectorCard({
         name: pickLocale(v.name, v.nameKo ?? v.name),
-        subtitle: `${pickLocale(v.operator ?? "", v.operatorKo ?? v.operator ?? "")} · ${v.bay ?? ""}`,
+        subtitle: [pickLocale(v.operator ?? "", v.operatorKo ?? v.operator ?? ""), pickLocale(v.bay ?? "", v.bayKo ?? v.bay ?? "")]
+          .filter(Boolean)
+          .join(" · "),
         icon: "bus",
         source: this.sourceBadge(v.source as DataSourceOrigin),
-        fields: [
-          { term: t("vesselSpeed"), value: `${v.speedKmh} ${t("kmh")}`, icon: "speed", mono: true },
-          { term: t("busGrade"), value: classLabel, icon: "id" },
-          { term: t("busBay"), value: v.bay ?? "--", icon: "destination", mono: true },
-          { term: t("busRoute"), value: pickLocale(v.routeName ?? "", v.routeNameKo ?? v.routeName ?? ""), icon: "track" },
-          { term: t("vesselDestination"), value: pickLocale(v.destination ?? "", v.destinationKo ?? v.destination ?? ""), icon: "heading" },
-          { term: t("vesselStatus"), value: statusText, icon: "live" },
-          { term: t("provSourceTerm"), value: t("provSimBusValue"), icon: "id" },
-        ],
+        fields: busFields,
         following: this.followingId === v.id,
         labels: {
           follow: t("followVessel"),
@@ -1897,6 +1976,7 @@ export class LiveDioramaApp {
             t("aboutAisCredit"),
             t("aboutAviationCredit"),
             t("aboutRailTrafficCredit"),
+            t("aboutBusCredit"),
             t("aboutWeatherCredit"),
           ],
           vtsNote: t("aboutVtsNote"),

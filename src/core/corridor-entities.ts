@@ -1,6 +1,8 @@
 import { LocalProjection, bearingDegrees, distanceMeters } from "./projection";
 import type { TimeEngine } from "./time-engine";
 import type { LiveRailRecord } from "../adapters/live-rail";
+import type { LiveBusRecord } from "../adapters/live-buses";
+import { anchoredProgress, busRecordsToSeeds } from "./bus-seeds";
 
 export interface CorridorVehicleSeed {
   domain: "rail" | "transit";
@@ -23,8 +25,19 @@ export interface CorridorVehicleSeed {
   routeNameKo?: string;
   busClass?: "premium" | "honors" | "general";
   bay?: string;
+  bayKo?: string;
   destination?: string;
   destinationKo?: string;
+  /** Reported position text from the official feed (TAGO curLocNm) */
+  locationKo?: string;
+  /**
+   * Official-data buses: absolute epoch ms of the terminal event. When set (live mode), the vehicle is
+   * placed deterministically from real time instead of looping (see anchoredProgress).
+   */
+  anchorMs?: number;
+  anchorKind?: "arrival" | "departure";
+  boardMs?: number;
+  unloadMs?: number;
   // Motion fields
   speedMps: number;
   source: string;
@@ -108,6 +121,7 @@ export class CorridorEntityStore {
     this.liveCount = 0;
     this.liveProvider = "";
     this.liveFeedActive = false;
+    this.busFeedActive = false;
     this.coverage = new Set<string>();
     this.byId.clear();
   }
@@ -123,6 +137,9 @@ export class CorridorEntityStore {
     return this.coverage.has((seed.lineCode ?? "").toLowerCase());
   }
 
+  /** True while the scene shows official bus records (setLiveBuses) instead of the sample simulation. */
+  busFeedActive = false;
+
   /** Number of simulated vehicles the current frame shows (for HUD provenance). */
   simulatedCount = 0;
 
@@ -131,6 +148,7 @@ export class CorridorEntityStore {
     this.liveCount = 0;
     this.liveProvider = "";
     this.liveFeedActive = false;
+    this.busFeedActive = false;
     for (const seed of seeds) {
       if (!seed.track || seed.track.length < 2) continue;
       const worldPts: [number, number][] = seed.track.map(([lon, lat]) => {
@@ -152,7 +170,8 @@ export class CorridorEntityStore {
       // Include a 22% dwell pause at the station/bay in the cycle duration
       const travelSec = totalLenM / effSpeed;
       const cycleSec = Math.max(45, travelSec * 1.32);
-      const base: CorridorVehicleSeed = { ...seed, source: "simulated" };
+      // Official bus records keep their own provenance; everything else is a labelled simulation.
+      const base: CorridorVehicleSeed = seed.anchorMs != null ? { ...seed } : { ...seed, source: "simulated" };
       this.compiled.push({ base, seed: base, liveAt: 0, worldPts, cumDist, totalLenM, cycleSec });
     }
   }
@@ -276,6 +295,23 @@ export class CorridorEntityStore {
     return this.liveCount;
   }
 
+  /**
+   * Replace the scene's vehicles with official bus records (TAGO / ODPT / GTFS-JP).
+   * templates are the scene's OSM bus corridors, reused as paths for records without geometry.
+   * Returns the number of records that came from a realtime feed.
+   */
+  setLiveBuses(
+    records: readonly LiveBusRecord[],
+    templates: readonly CorridorVehicleSeed[],
+    provider: string
+  ): number {
+    this.setSeeds(busRecordsToSeeds(records, templates));
+    this.busFeedActive = true;
+    this.liveCount = this.compiled.filter((ct) => ct.base.source === "bus_live").length;
+    this.liveProvider = provider;
+    return this.liveCount;
+  }
+
   getById(id: string | null): RenderedCorridorVehicle | null {
     if (!id) return null;
     return this.byId.get(id) ?? null;
@@ -326,6 +362,36 @@ export class CorridorEntityStore {
     let simulated = 0;
 
     for (const ct of this.compiled) {
+      if (liveMode && ct.base.anchorMs != null) {
+        // Official bus record (TAGO / ODPT / GTFS-JP): placed from real time around its terminal event.
+        const seed = ct.base;
+        const prog = anchoredProgress({
+          nowMs: Date.now(),
+          atMs: seed.anchorMs ?? 0,
+          kind: seed.anchorKind ?? "departure",
+          stopRatio: seed.stopRatio,
+          totalLenM: ct.totalLenM,
+          speedMps: seed.speedMps,
+          boardMs: seed.boardMs ?? 0,
+          unloadMs: seed.unloadMs ?? 0,
+        });
+        if (!prog.visible) continue;
+        const head = this.sampleAtDistance(ct, prog.frac * ct.totalLenM);
+        const item: RenderedCorridorVehicle = {
+          ...seed,
+          x: head.x,
+          y: head.y,
+          lon: head.lon,
+          lat: head.lat,
+          heading: head.heading,
+          speedKmh: Math.round(seed.speedMps * 3.6 * prog.speedFactor),
+          status: prog.status,
+          carSegments: [{ x: head.x, y: head.y, headingDeg: head.heading }],
+        };
+        out.push(item);
+        this.byId.set(item.id, item);
+        continue;
+      }
       const showLive = liveMode && ct.liveAt > 0;
       // A covered line with a working feed shows live trains only: never pad it with simulation.
       if (liveMode && !showLive && this.liveFeedActive && this.isCovered(ct.base)) continue;

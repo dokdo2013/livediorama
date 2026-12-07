@@ -44,7 +44,17 @@ export type ReplaySpeed = 60 | 180 | 360;
  * "schedule" / "simulated" are drawn by the diorama itself with no live position behind them.
  * See docs/data-provenance.md.
  */
-export type DataSourceOrigin = "ais" | "berth_schedule" | "replay" | "gtfs_rt" | "adsb" | "schedule" | "simulated";
+/** bus_live / bus_timetable: official bus records from /api/buses (TAGO, ODPT, GTFS-JP). */
+export type DataSourceOrigin =
+  | "ais"
+  | "berth_schedule"
+  | "replay"
+  | "gtfs_rt"
+  | "adsb"
+  | "schedule"
+  | "simulated"
+  | "bus_live"
+  | "bus_timetable";
 
 /** The four provenance classes the UI tells apart (docs/data-provenance.md). */
 export type Provenance = "live" | "timetable" | "recorded" | "simulated";
@@ -54,8 +64,10 @@ export function provenanceOf(source: DataSourceOrigin | undefined): Provenance {
     case "ais":
     case "adsb":
     case "gtfs_rt":
+    case "bus_live":
       return "live";
     case "berth_schedule":
+    case "bus_timetable":
       return "timetable";
     case "replay":
       return "recorded";
