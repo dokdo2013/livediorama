@@ -118,6 +118,7 @@ import type { StatusBadgeVariant } from "../design-system/primitives";
 import type { ProvenanceRowView } from "../design-system/patterns";
 import { provenanceOf, type DataSourceOrigin, type Provenance } from "../types/diorama";
 import { computeAviationHudCounts } from "../renderer/diorama/gateboard";
+import { TaxiwayNetwork } from "../core/taxiway-router";
 import type {
   AppViewMode,
   CatalogSceneId,
@@ -703,6 +704,9 @@ export class LiveDioramaApp {
           : null;
 
         this.airportMapLayer = new AirportMapLayer(airportData, this.projection);
+        this.aviationStore.setTaxiwayNetwork(
+          new TaxiwayNetwork(airportData.layers.taxiways ?? [], airportData.layers.runways ?? [], this.projection)
+        );
         this.gateboardPolled = false;
         this.levels = null;
         this.traffic = null;
@@ -930,6 +934,11 @@ export class LiveDioramaApp {
     if (token !== this.sceneLoadToken) return;
     // Live parks from the cached board only: no decorative airframe beside live data.
     this.airportMapLayer?.setGateboard(data?.gateboard, { live: this.timeEngine.mode !== "replay" });
+    if (this.airportMapLayer && this.timeEngine.mode !== "replay") {
+      this.aviationStore.setScheduleTaxiing(data?.gateboard?.taxiing, this.airportMapLayer.standAnchors());
+    } else {
+      this.aviationStore.setScheduleTaxiing([], new Map());
+    }
     this.gateboardPolled = true;
     if (data && data.aircraft.length > 0) {
       const wasLive = this.liveAvailable;
@@ -1165,6 +1174,9 @@ export class LiveDioramaApp {
         }
         else if (board && board.parked.length > 0) row("none", t("provGateboardUnmatchedDetail", { n: board.parked.length }));
         else row("none", t("provGateboardNoneDetail"));
+      }
+      if (!timelapse && this.aviationStore.scheduleTaxiCount > 0) {
+        row("live", t("provScheduleTaxiDetail", { n: this.aviationStore.scheduleTaxiCount }));
       }
       return rows;
     } else {
@@ -2254,7 +2266,7 @@ export class LiveDioramaApp {
     this.hudBottomRight.innerHTML = "";
     this.hudBottomRight.appendChild(
       createEntityInspectorCard({
-        name: ac.source === "adsb" ? ac.callsign : t("simulatedAircraft"),
+        name: ac.source !== "simulated" ? ac.callsign : t("simulatedAircraft"),
         subtitle: subtitleParts.join(" · "),
         icon: "aviation",
         source: this.sourceBadge(ac.source),
@@ -2263,13 +2275,18 @@ export class LiveDioramaApp {
           { term: t("flightGroundSpeed"), value: `${ac.speedKt} ${t("knots")}`, icon: "speed", mono: true },
           { term: t("vesselCourse"), value: `${Math.round(ac.heading)}°`, icon: "heading", mono: true },
           { term: t("flightPhase"), value: phaseText, icon: "live" },
-          ...(ac.source !== "adsb" && ac.runway
+          ...(ac.source === "simulated" && ac.runway
             ? [{ term: t("busRoute"), value: `RWY ${ac.runway}`, icon: "destination" as IconName }]
             : []),
           ...routeFields,
           {
             term: t("flightSquawk"),
-            value: ac.source === "adsb" ? `${ac.icao24.toUpperCase()} · ADS-B` : t("provSimAircraftValue"),
+            value:
+              ac.source === "adsb"
+                ? `${ac.icao24.toUpperCase()} · ADS-B`
+                : ac.source === "schedule_taxi"
+                  ? t("provScheduleTaxiValue")
+                  : t("provSimAircraftValue"),
             icon: "id",
             mono: true,
           },
@@ -2560,7 +2577,7 @@ export class LiveDioramaApp {
               : "";
         return {
           id: f.id,
-          name: f.source === "adsb" ? f.callsign : t("simulatedAircraft"),
+          name: f.source !== "simulated" ? f.callsign : t("simulatedAircraft"),
           category: "other" as const,
           categoryLabel: f.aircraftType,
           flag: routeLabel,

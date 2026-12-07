@@ -117,6 +117,86 @@ const ACTIVE_DEP_REMARKS = new Set([
   "check-in", "체크인", "delay", "delayed", "지연", "",
 ]);
 const ARRIVED_REMARKS = new Set(["arrived", "도착"]);
+const LANDING_REMARKS = new Set(["landing", "착륙", "착륙중"]);
+const PUSHBACK_DEP_REMARKS = new Set(["departure", "departed", "출발"]);
+const MIN_MS = 60 * 1000;
+
+/**
+ * Extracts real IIAC flights currently taxiing out (just marked Departure within 11 min of ETD)
+ * or taxiing in (marked Landing within 10 min of ETA) with real gate numbers.
+ */
+export function parseIncheonTaxiing(depItems, arrItems, nowMs = Date.now(), limit = 30) {
+  const out = [];
+  for (const item of Array.isArray(depItems) ? depItems : []) {
+    if (!item || typeof item !== "object") continue;
+    if (String(item.codeshare || "").trim().toLowerCase() === "slave") continue;
+    const gate = String(item.gatenumber || "").trim();
+    if (!gate || gate === "-") continue;
+    const remarkKey = String(item.remark || "").trim().toLowerCase();
+    if (!PUSHBACK_DEP_REMARKS.has(remarkKey)) continue;
+    const outMs = parseIncheonScheduleMs(item.estimatedDateTime || item.scheduleDateTime, nowMs);
+    if (!Number.isFinite(outMs)) continue;
+    // Departed from gate within the last 11 minutes -> taxiing toward runway
+    if (outMs > nowMs + 2 * MIN_MS || nowMs - outMs > 11 * MIN_MS) continue;
+    const id = iataToIcaoFlight(item.flightId);
+    if (!id) continue;
+    const terminal = incheonTerminalLabel(item.terminalId ?? item.terminalid, gate);
+    const dest = String(item.airportCode || item.airport || "").trim();
+    out.push({
+      ident: id.ident,
+      iata: id.iata,
+      operator: id.operator,
+      registration: null,
+      aircraftType: String(item.aircraftSubtype || "").trim() || null,
+      terminal,
+      gate,
+      direction: "outbound",
+      since: new Date(outMs).toISOString(),
+      until: new Date(outMs + 11 * MIN_MS).toISOString(),
+      status: dest ? `Taxiing Out → ${dest}` : "Taxiing Out",
+      source: "incheon",
+    });
+  }
+
+  for (const item of Array.isArray(arrItems) ? arrItems : []) {
+    if (!item || typeof item !== "object") continue;
+    if (String(item.codeshare || "").trim().toLowerCase() === "slave") continue;
+    const gate = String(item.gatenumber || "").trim();
+    if (!gate || gate === "-") continue;
+    const remarkKey = String(item.remark || "").trim().toLowerCase();
+    if (!LANDING_REMARKS.has(remarkKey)) continue;
+    const inMs = parseIncheonScheduleMs(item.estimatedDateTime || item.scheduleDateTime, nowMs);
+    if (!Number.isFinite(inMs)) continue;
+    if (nowMs - inMs > 10 * MIN_MS || inMs - nowMs > 6 * MIN_MS) continue;
+    const id = iataToIcaoFlight(item.flightId);
+    if (!id) continue;
+    const terminal = incheonTerminalLabel(item.terminalId ?? item.terminalid, gate);
+    const orig = String(item.airportCode || item.airport || "").trim();
+    const startMs = Math.min(inMs, nowMs - 60 * 1000);
+    out.push({
+      ident: id.ident,
+      iata: id.iata,
+      operator: id.operator,
+      registration: null,
+      aircraftType: String(item.aircraftSubtype || "").trim() || null,
+      terminal,
+      gate,
+      direction: "inbound",
+      since: new Date(startMs).toISOString(),
+      until: new Date(startMs + 9 * MIN_MS).toISOString(),
+      status: orig ? `Taxiing In ← ${orig}` : "Taxiing In",
+      source: "incheon",
+    });
+  }
+
+  const seen = new Set();
+  return out.filter((e) => {
+    const fk = normalizeFlightKey(e);
+    if (seen.has(fk)) return false;
+    seen.add(fk);
+    return true;
+  }).slice(0, limit);
+}
 
 function normalizeGateKey(gate) {
   return String(gate || "").trim().toUpperCase().replace(/^0+(?=\d)/, "");
@@ -228,11 +308,13 @@ export function parseIncheonGateboard(depItems, arrItems, nowMs = Date.now(), li
     if (parked.length >= limit) break;
   }
 
+  const taxiing = parseIncheonTaxiing(depItems, arrItems, nowMs);
   return {
     airport: "RKSI",
-    source: parked.length > 0 ? "incheon" : "none",
+    source: parked.length > 0 || taxiing.length > 0 ? "incheon" : "none",
     parked,
     matches: parked.length,
+    ...(taxiing.length > 0 ? { taxiing } : {}),
   };
 }
 
@@ -302,12 +384,30 @@ export function mergeGateboards(faBoard, officialBoard, limit = MAX_MERGED_GATEB
     });
   }
 
+  // 3. Merge real taxiing flights from both boards (deduplicated per flight, FA enriches IIAC metadata)
+  const faTaxi = Array.isArray(faBoard?.taxiing) ? faBoard.taxiing : [];
+  const offTaxi = Array.isArray(officialBoard?.taxiing) ? officialBoard.taxiing : [];
+  const mergedTaxi = [];
+  const seenTaxi = new Set();
+  for (const t of faTaxi) {
+    const fk = normalizeFlightKey(t);
+    if (fk) seenTaxi.add(fk);
+    mergedTaxi.push(t);
+  }
+  for (const t of offTaxi) {
+    const fk = normalizeFlightKey(t);
+    if (fk && seenTaxi.has(fk)) continue;
+    if (fk) seenTaxi.add(fk);
+    mergedTaxi.push(t);
+  }
+
   return {
     airport: faBoard?.airport || officialBoard?.airport || "RKSI",
     source: "flightaware+incheon",
     boardAgeSec: faBoard?.boardAgeSec ?? 0,
     parked: merged.slice(0, limit),
     matches: merged.length,
+    ...(mergedTaxi.length > 0 ? { taxiing: mergedTaxi.slice(0, 30) } : {}),
   };
 }
 

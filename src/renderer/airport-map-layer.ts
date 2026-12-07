@@ -3,7 +3,7 @@ export type { AirportLiveryProfile } from "./diorama/airline-liveries";
 import { LocalProjection } from "../core/projection";
 import type { RenderedAircraft } from "../core/aviation-entities";
 import type { Gateboard, GateboardAircraft } from "../adapters/adsb-flights";
-import { isHeavyAircraft, matchGateAircraft, parkingCacheKey } from "./diorama/gateboard";
+import { isHeavyAircraft, matchGateAircraft, normalizeGateRef, parkingCacheKey } from "./diorama/gateboard";
 import { aircraftModel, getAirlineLivery } from "./aircraft-sprites";
 import type { DioramaCamera } from "../core/camera";
 import type { ResolvedMapPalette } from "./palette";
@@ -1826,6 +1826,16 @@ export class AirportMapLayer {
   /** Aircraft actually docked by a gateboard (the decorative occupancy is not included). */
   dockedAircraft(): GateboardAircraft[] {
     return this.parkedStands.flatMap((s) => s.aircraft ? [s.aircraft] : []);
+  }
+
+  /** All planned stand world anchors keyed by normalized OSM gateRef (for taxiway routing). */
+  standAnchors(): Map<string, { x: number; y: number; headingRad: number }> {
+    const out = new Map<string, { x: number; y: number; headingRad: number }>();
+    for (const s of this.stands) {
+      const key = normalizeGateRef(s.gateRef);
+      if (key && !out.has(key)) out.set(key, { x: s.x, y: s.y, headingRad: s.headingRad });
+    }
+    return out;
   }
 
   /** Docked gateboard stands with world positions for the collection drawer & focus jump. */
