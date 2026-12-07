@@ -279,14 +279,16 @@ export interface PlacedVesselLabel extends PlacedLabel {
 export function placeVesselLabels(
   candidates: readonly VesselLabelCandidate[],
   paddingPx = 3,
-  avoid: ReadonlyArray<{ x1: number; y1: number; x2: number; y2: number }> = []
+  avoid: ReadonlyArray<{ x1: number; y1: number; x2: number; y2: number; id?: string }> = []
 ): PlacedVesselLabel[] {
   const sorted = [...candidates].sort((a, b) => b.priority - a.priority || (a.id < b.id ? -1 : a.id > b.id ? 1 : 0));
   const placed: PlacedVesselLabel[] = [];
+  let self = "";
   const hits = (x1: number, y1: number, x2: number, y2: number): boolean =>
     placed.some((p) => x1 < p.x2 && x2 > p.x1 && y1 < p.y2 && y2 > p.y1) ||
-    avoid.some((p) => x1 < p.x2 && x2 > p.x1 && y1 < p.y2 && y2 > p.y1);
+    avoid.some((p) => p.id !== self && x1 < p.x2 && x2 > p.x1 && y1 < p.y2 && y2 > p.y1);
   for (const cand of sorted) {
+    self = cand.id;
     for (let i = 0; i < cand.spots.length; i++) {
       const { px, py } = cand.spots[i];
       const x1 = px - cand.width / 2 - paddingPx;
@@ -318,6 +320,8 @@ export class VesselRenderer {
   hitTargets: HitTarget[] = [];
   /** Labels collected by draw(), painted by drawLabels() after cranes, buildings and weather. */
   private pendingLabels: VesselLabelCandidate[] = [];
+  /** Screen boxes of the hulls drawn this frame: other ships' labels keep off them. */
+  private hullRects: Array<{ id: string; x1: number; y1: number; x2: number; y2: number }> = [];
 
   constructor(projection: LocalProjection) {
     this.projection = projection;
@@ -381,6 +385,7 @@ export class VesselRenderer {
 
     // 3. Vessels + collect candidate callout labels (painted later by drawLabels)
     this.pendingLabels = [];
+    this.hullRects = [];
     ctx.font = '600 11px "IBM Plex Sans", "IBM Plex Sans KR", sans-serif';
 
     for (const v of vessels) {
@@ -533,6 +538,29 @@ export class VesselRenderer {
       ctx.restore();
       }
 
+      // Screen extent of the hull and its superstructure, in the sprite's (possibly
+      // enlarged) scale: labels sit right on top of their ship and keep off the others.
+      const k = scaleLen / (length * camera.zoom);
+      const hr = ((v.heading || 0) * Math.PI) / 180;
+      const fx = Math.sin(hr);
+      const fy = -Math.cos(hr);
+      const top = length * TOP_RATIO[cat];
+      let minY = 0;
+      let maxY = 0;
+      let minX = 0;
+      let maxX = 0;
+      for (const [a, b] of [[1, 1], [1, -1], [-1, 1], [-1, -1]] as const) {
+        const wx = v.x + (fx * a * length) / 2 - (fy * b * beam) / 2;
+        const wy = v.y + (fy * a * length) / 2 + (fx * b * beam) / 2;
+        const g = camera.worldToScreen(wx, wy, 0);
+        const t = camera.worldToScreen(wx, wy, top * 0.6);
+        minY = Math.min(minY, (t.sy - sy) * k, (g.sy - sy) * k);
+        maxY = Math.max(maxY, (g.sy - sy) * k);
+        minX = Math.min(minX, (g.sx - sx) * k, (t.sx - sx) * k);
+        maxX = Math.max(maxX, (g.sx - sx) * k, (t.sx - sx) * k);
+      }
+      this.hullRects.push({ id: v.id, x1: sx + minX, y1: sy + minY, x2: sx + maxX, y2: sy + maxY });
+
       const showLabel =
         isSelected || isHovered || v.sog > 0.8 || (camera.zoom > 0.26 && length >= 70);
       if (showLabel) {
@@ -546,23 +574,6 @@ export class VesselRenderer {
             : v.sog > 0.8
               ? 400 + v.sog * 10
               : 100 + length * 0.2;
-        // Screen extent of the hull and its superstructure, in the sprite's (possibly
-        // enlarged) scale, so the label sits right on top of the ship.
-        const k = scaleLen / (length * camera.zoom);
-        const hr = ((v.heading || 0) * Math.PI) / 180;
-        const fx = Math.sin(hr);
-        const fy = -Math.cos(hr);
-        const top = length * TOP_RATIO[cat];
-        let minY = 0;
-        let maxY = 0;
-        for (const [a, b] of [[1, 1], [1, -1], [-1, 1], [-1, -1]] as const) {
-          const wx = v.x + (fx * a * length) / 2 - (fy * b * beam) / 2;
-          const wy = v.y + (fy * a * length) / 2 + (fx * b * beam) / 2;
-          const g = camera.worldToScreen(wx, wy, 0);
-          const t = camera.worldToScreen(wx, wy, top * 0.6);
-          minY = Math.min(minY, (t.sy - sy) * k, (g.sy - sy) * k);
-          maxY = Math.max(maxY, (g.sy - sy) * k);
-        }
         const h = 18;
         const gap = 7;
         const above = sy + minY - gap - h / 2;
@@ -604,17 +615,20 @@ export class VesselRenderer {
     const labelFont = '600 11px "IBM Plex Sans", "IBM Plex Sans KR", sans-serif';
     let pending = this.pendingLabels;
     if (view) {
-      // Keep every spot wholly on screen: slide it in from the edge, never cut a name in half.
+      // A ship whose hull point is off screen gets no label (it would pin to the edge with no
+      // ship under it). Labels of ships on screen slide in from the edge rather than being cut.
       const fit = (c: VesselLabelCandidate, p: { px: number; py: number }) => ({
         px: Math.max(c.width / 2 + 4, Math.min(view.viewportW - c.width / 2 - 4, p.px)),
         py: Math.max(c.height / 2 + 4, Math.min(view.viewportH - c.height / 2 - 4, p.py)),
       });
-      pending = pending.map((c) => {
-        const spots = c.spots.map((p) => fit(c, p));
-        return { ...c, px: spots[0].px, py: spots[0].py, spots };
-      });
+      pending = pending
+        .filter((c) => c.ax >= 0 && c.ax <= view.viewportW && c.ay >= 0 && c.ay <= view.viewportH)
+        .map((c) => {
+          const spots = c.spots.map((p) => fit(c, p));
+          return { ...c, px: spots[0].px, py: spots[0].py, spots };
+        });
     }
-    const placedLabels = placeVesselLabels(pending, 3, avoid);
+    const placedLabels = placeVesselLabels(pending, 3, [...avoid, ...this.hullRects]);
     this.pendingLabels = [];
     const night = palette.night > 0.45;
     ctx.save();

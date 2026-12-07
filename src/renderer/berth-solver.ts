@@ -494,7 +494,7 @@ function* ringOffsets(maxR: number): Generator<Pt> {
 }
 
 /** Clear water kept between two hulls (m): mooring lines and fenders between neighbours. */
-export const SHIP_GAP = 8;
+export const SHIP_GAP = 15;
 
 /** Hull grown by a safety margin: positions must stay clear of the wall by at least this much. */
 const MARGIN = 1;

@@ -133,6 +133,15 @@ describe("vessel labels", () => {
     for (const p of one) expect(p.x2 <= 50 || p.x1 >= 150 || p.y2 <= 80 || p.y1 >= 120).toBe(true);
   });
 
+  it("keeps a label off other ships' hulls but not off its own", () => {
+    const hulls = [
+      { id: "a", x1: 60, y1: 95, x2: 140, y2: 130 },
+      { id: "b", x1: 60, y1: 70, x2: 140, y2: 92 },
+    ];
+    const [a] = placeVesselLabels([cand("a", 100, 100, 10)], 3, hulls);
+    expect(a.x2 <= 60 || a.x1 >= 140 || a.y2 <= 70 || a.y1 >= 92).toBe(true);
+  });
+
   it("drops impossible AIS sizes (511 m / 63 m defaults) to the category's typical hull", () => {
     const d = getEffectiveDimensions({ shipType: 37, length: 511, beam: 63 });
     expect(d.length).toBeLessThan(60);
