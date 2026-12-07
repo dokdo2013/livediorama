@@ -134,6 +134,60 @@ export function parseItsTraffic(raw, nowMs = Date.now(), maxAgeMs = 60 * 60 * 10
   return out;
 }
 
+/**
+ * ITS payload → { samples, status } for the /api/traffic `itsStatus` diagnostic. status is a short
+ * tag that never contains the key or URL: "ok", "rc_<resultCode>" (ITS refused the call, e.g. quota
+ * or key errors come back as HTTP 200 with a non-zero header.resultCode), "parse_empty" (valid
+ * answer but no usable, fresh link speed), "not_json", or "empty" (no body at all).
+ */
+export function describeItsPayload(raw, nowMs = Date.now(), maxAgeMs = 60 * 60 * 1000) {
+  const text = typeof raw === "string" ? raw.trim() : "";
+  if (!text || text === "{}") return { samples: [], status: "empty" };
+  const samples = parseItsTraffic(text, nowMs, maxAgeMs);
+  if (samples.length > 0) return { samples, status: "ok" };
+  if (text.startsWith("{")) {
+    let data = null;
+    try {
+      data = JSON.parse(text);
+    } catch {
+      return { samples, status: "not_json" };
+    }
+    const rc = data?.header?.resultCode;
+    if (rc !== undefined && rc !== null && String(rc) !== "0") {
+      return { samples, status: `rc_${String(rc).replace(/[^0-9A-Za-z_-]/g, "").slice(0, 12)}` };
+    }
+    return { samples, status: "parse_empty" };
+  }
+  if (text.startsWith("<")) {
+    const rc = text.match(/<resultCode>\s*([^<\s]{1,12})\s*<\/resultCode>/);
+    if (rc && rc[1] !== "0") return { samples, status: `rc_${rc[1].replace(/[^0-9A-Za-z_-]/g, "")}` };
+    return { samples, status: "parse_empty" };
+  }
+  return { samples, status: "not_json" };
+}
+
+/** Short tag for a failed fetch(): "timeout" for aborts, otherwise "net_<ErrorName>". */
+export function itsFetchErrorTag(err) {
+  const name = String((err && err.name) || "Error");
+  if (name === "TimeoutError" || name === "AbortError") return "timeout";
+  return `net_${name.replace(/[^0-9A-Za-z_]/g, "").slice(0, 24)}`;
+}
+
+/**
+ * True when the relay was reached and declined for quota reasons (its own monthly pace "budget" or an
+ * ITS resultCode "rc_*"): a direct call would then only burn the shared monthly allowance.
+ * Network errors, timeouts and plain 5xx (relay or tunnel down) return false so the Worker may go direct.
+ */
+export function itsRelayRefused(status) {
+  const s = String(status || "");
+  return /(^|[:=_])budget\b/.test(s) || /(^|[:=])rc_/.test(s);
+}
+
+/** HMAC message the Worker signs for the relay's ITS route (distinct from the ADS-B route). */
+export function itsRelaySignatureMessage(ts, sceneId) {
+  return `${ts}\nits\n${sceneId}`;
+}
+
 /** Mean current speed vs. a nominal free-flow reference (Korean feeds report current speed only). */
 export function flowFromKoreanSpeeds(samples, freeFlowKmh, provider) {
   const list = (samples || []).filter((s) => s && Number.isFinite(s.speedKmh) && s.speedKmh > 0);

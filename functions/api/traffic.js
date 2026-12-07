@@ -18,8 +18,11 @@
 import { edgeCachedJson, getAllowedScene, jsonError } from "./_guard.js";
 import {
   aggregateTomTom,
+  describeItsPayload,
   flowFromKoreanSpeeds,
-  parseItsTraffic,
+  itsFetchErrorTag,
+  itsRelayRefused,
+  itsRelaySignatureMessage,
   parseSeoulTrafficXml,
   validTomTomSegment,
 } from "./_roadflow.js";
@@ -172,71 +175,184 @@ async function fetchSeoulTopis(cfg, apiKey) {
 }
 
 /*
- * ITS quota: the approved key allows 1,000 calls per MONTH. The raw ITS bbox payload is therefore
- * cached on the edge for ITS_RAW_TTL_SEC per scene, independent of the 180 s traffic cache:
- *   2 Busan scenes x (86,400 / 5,400) refreshes/day x 31 days = 992 calls/month (per edge colo).
- * ITS link speeds refresh every 5 minutes upstream; a 90-minute cache keeps the feed live-sourced
- * (createdDate is checked against ITS_MAX_AGE_MS) while staying inside the monthly allowance.
- * The ITS endpoint regularly takes 3-13 s, so the upstream timeout is 20 s.
+ * Korea National ITS trafficInfo (Busan scenes).
+ *
+ * Quota: the approved key allows 1,000 calls per MONTH, shared by every caller of the key. The edge
+ * cache is per Cloudflare colo, so direct Worker calls cannot be counted in one place: measured
+ * 2026-12-07, the same production deployment answered busan-north-port from a LAX colo with a parked
+ * empty marker (time-of-day) while busan-new-port there was live, and Korean visitors land on other
+ * colos. Each colo refreshing 2 scenes every 90 min is 992 calls/month, so two busy colos alone would
+ * spend the key twice over, after which every path (relay included) gets quota errors.
+ * The single counted path therefore goes first:
+ *   1. Relay (ops/adsb-relay/relay.py /v1/its, home egress, key kept on the relay host): caches each
+ *      scene for 100 min, demand-driven: 2 scenes x 86,400 / 6,000 = 28.8 calls/day x 31 = 893/month,
+ *      under a hard cap ITS_MONTHLY_CAP = 900/month paced per KST day (ceil((900 - calls before
+ *      today) / days left)). Worst case data age: 5 min upstream + 100 min relay + 30 min edge
+ *      = 135 min < ITS_MAX_AGE_MS (150 min). The Worker keeps a relay answer for ITS_RELAY_CACHE_SEC (30 min) per colo; those
+ *      re-asks are served from the relay cache and cost no ITS call.
+ *   2. Direct ITS only when the relay is missing or unreachable (not when it reports its budget or an
+ *      ITS quota code): success cached ITS_RAW_TTL_SEC (90 min), failure parked ITS_RETRY_SEC (15 min).
+ *      This is the remaining ~100 calls/month of headroom, spent only during a relay outage.
+ *   3. Last good payload (its-stale-v1, 2.5 h), then null. A parked empty marker never hides the
+ *      relay or the stale copy any more (before, a parked "{}" in the fresh slot was read as the
+ *      payload and turned the scene into time-of-day for 15 min although a good copy existed).
+ * parseItsTraffic still drops link speeds older than ITS_MAX_AGE_MS, so a stale copy never
+ * masquerades as live.
+ *
+ * Every response carries `itsStatus`, e.g. "cache:relay", "relay=ok", "relay=timeout direct=ok",
+ * "parked relay=http_502:its_unavailable:budget stale=ok": why a scene is (not) live, without key or URL.
+ * The ITS endpoint regularly takes 3-13 s, so the direct timeout is 15 s.
  */
 const ITS_RAW_TTL_SEC = 5400;
 const ITS_MAX_AGE_MS = 150 * 60 * 1000;
 const ITS_STALE_TTL_SEC = 9000; // last good payload, used only when a refresh fails
 const ITS_RETRY_SEC = 900;
+const ITS_RELAY_CACHE_SEC = 1800;
+const ITS_DIRECT_TIMEOUT_MS = 15000;
+const ITS_RELAY_TIMEOUT_MS = 20000; // the relay itself waits at most 15 s on ITS
+const ITS_SRC_HEADER = "X-LD-ITS-Src";
 
-async function fetchKoreaIts(context, sceneId, cfg, apiKey) {
-  if (!apiKey || !cfg.itsBbox) return null;
+async function hmacHex(secret, message) {
+  const key = await crypto.subtle.importKey(
+    "raw",
+    new TextEncoder().encode(String(secret)),
+    { name: "HMAC", hash: "SHA-256" },
+    false,
+    ["sign"]
+  );
+  const mac = await crypto.subtle.sign("HMAC", key, new TextEncoder().encode(message));
+  return [...new Uint8Array(mac)].map((x) => x.toString(16).padStart(2, "0")).join("");
+}
+
+/** Direct ITS call. Returns { text, status } (text only when it holds usable fresh speeds). */
+async function fetchItsDirect(cfg, apiKey) {
   const [minX, minY, maxX, maxY] = String(cfg.itsBbox).split(",");
+  const url =
+    `https://openapi.its.go.kr:9443/trafficInfo?apiKey=${encodeURIComponent(apiKey)}` +
+    `&type=all&minX=${minX}&maxX=${maxX}&minY=${minY}&maxY=${maxY}&getType=json`;
+  try {
+    const res = await fetch(url, { headers: { Accept: "application/json" }, signal: AbortSignal.timeout(ITS_DIRECT_TIMEOUT_MS) });
+    if (!res.ok) return { text: null, status: `http_${res.status}` };
+    const text = await res.text();
+    const d = describeItsPayload(text, Date.now(), ITS_MAX_AGE_MS);
+    return { text: d.samples.length > 0 ? text : null, status: d.status };
+  } catch (err) {
+    return { text: null, status: itsFetchErrorTag(err) };
+  }
+}
+
+/** ITS payload through the home-egress relay (relay caches and paces the monthly quota). */
+async function fetchItsViaRelay(env, sceneId) {
+  const base = String(env.RELAY_URL || "").replace(/\/+$/, "");
+  try {
+    const ts = String(Math.floor(Date.now() / 1000));
+    const sig = await hmacHex(env.RELAY_SECRET, itsRelaySignatureMessage(ts, sceneId));
+    const res = await fetch(`${base}/v1/its?scene=${encodeURIComponent(sceneId)}`, {
+      headers: { "X-Relay-Ts": ts, "X-Relay-Sig": sig, Accept: "application/json" },
+      signal: AbortSignal.timeout(ITS_RELAY_TIMEOUT_MS),
+    });
+    const text = await res.text();
+    if (!res.ok) {
+      let why = "";
+      try {
+        const body = JSON.parse(text);
+        why = [body.error, body.errors && body.errors.its].filter(Boolean).join(":");
+      } catch {
+        why = "";
+      }
+      return { text: null, status: `http_${res.status}${why ? `:${String(why).replace(/[^0-9A-Za-z_:-]/g, "").slice(0, 32)}` : ""}` };
+    }
+    const d = describeItsPayload(text, Date.now(), ITS_MAX_AGE_MS);
+    return { text: d.samples.length > 0 ? text : null, status: d.status };
+  } catch (err) {
+    return { text: null, status: itsFetchErrorTag(err) };
+  }
+}
+
+async function fetchKoreaIts(context, sceneId, cfg, env) {
+  const apiKey = env.ITS_API_KEY;
+  const hasRelay = Boolean(env.RELAY_URL && env.RELAY_SECRET);
+  if (!cfg.itsBbox || (!apiKey && !hasRelay)) return { flow: null, status: "off" };
   const rawKey = new Request(`https://livediorama.internal/its-raw-v1/${encodeURIComponent(sceneId)}`, { method: "GET" });
   const staleKey = new Request(`https://livediorama.internal/its-stale-v1/${encodeURIComponent(sceneId)}`, { method: "GET" });
-  let raw = null;
+  const put = (key, text, ttl, src) =>
+    context.waitUntil(
+      caches.default
+        .put(
+          key,
+          new Response(text, {
+            headers: { "Content-Type": "application/json", "Cache-Control": `public, max-age=${ttl}`, [ITS_SRC_HEADER]: src },
+          })
+        )
+        .catch(() => {})
+    );
+  const done = (text, status) => {
+    const samples = describeItsPayload(text, Date.now(), ITS_MAX_AGE_MS).samples;
+    return { flow: flowFromKoreanSpeeds(samples, cfg.krFreeFlowKmh, "Korea National ITS (its.go.kr)"), status };
+  };
+  const steps = [];
+
+  // 1. Edge copy (relay or direct payload). An unusable copy is a parked failure marker.
+  let parked = false;
   try {
     const hit = await caches.default.match(rawKey);
-    if (hit) raw = await hit.text();
+    if (hit) {
+      const text = await hit.text();
+      const d = describeItsPayload(text, Date.now(), ITS_MAX_AGE_MS);
+      if (d.samples.length > 0) return done(text, `cache:${hit.headers.get(ITS_SRC_HEADER) || "direct"}`);
+      parked = true;
+      steps.push("parked");
+    }
   } catch {
-    raw = null;
+    parked = false;
   }
-  if (!raw) {
-    const url =
-      `https://openapi.its.go.kr:9443/trafficInfo?apiKey=${encodeURIComponent(apiKey)}` +
-      `&type=all&minX=${minX}&maxX=${maxX}&minY=${minY}&maxY=${maxY}&getType=json`;
-    let fresh = null;
-    try {
-      const res = await fetch(url, { headers: { Accept: "application/json" }, signal: AbortSignal.timeout(20000) });
-      if (res.ok) fresh = await res.text();
-    } catch {
-      fresh = null;
+
+  // 2. Relay: the one path whose ITS calls are counted against the monthly allowance
+  // (asked even while a failure is parked: relay re-asks cost no ITS call, the relay backs off itself)
+  let relayRefused = false;
+  if (hasRelay) {
+    const relay = await fetchItsViaRelay(env, sceneId);
+    steps.push(`relay=${relay.status}`);
+    if (relay.text) {
+      put(rawKey, relay.text, ITS_RELAY_CACHE_SEC, "relay");
+      put(staleKey, relay.text, ITS_STALE_TTL_SEC, "relay");
+      return done(relay.text, steps.join(" "));
     }
-    if (fresh && parseItsTraffic(fresh, Date.now(), ITS_MAX_AGE_MS).length > 0) {
-      raw = fresh;
-      const put = (key, ttl) =>
-        caches.default.put(
-          key,
-          new Response(raw, { headers: { "Content-Type": "application/json", "Cache-Control": `public, max-age=${ttl}` } })
-        );
-      context.waitUntil(Promise.all([put(rawKey, ITS_RAW_TTL_SEC), put(staleKey, ITS_STALE_TTL_SEC)]).catch(() => {}));
-    } else {
-      // ITS timed out or returned nothing usable: reuse the last good payload. parseItsTraffic still
-      // drops link speeds older than ITS_MAX_AGE_MS, so a stale copy never masquerades as live.
-      try {
-        const st = await caches.default.match(staleKey);
-        raw = st ? await st.text() : null;
-      } catch {
-        raw = null;
+    relayRefused = itsRelayRefused(relay.status);
+  }
+
+  // 3. Direct ITS: only without a relay, or while the relay is unreachable (not over budget)
+  if (!parked && !relayRefused) {
+    if (apiKey) {
+      const direct = await fetchItsDirect(cfg, apiKey);
+      steps.push(`direct=${direct.status}`);
+      if (direct.text) {
+        put(rawKey, direct.text, ITS_RAW_TTL_SEC, "direct");
+        put(staleKey, direct.text, ITS_STALE_TTL_SEC, "direct");
+        return done(direct.text, steps.join(" "));
       }
-      // Throttle retries after a failure (quota): park the stale copy (or an empty marker) in the
-      // fresh slot for ITS_RETRY_SEC, so a failing upstream costs at most 4 calls/hour per scene.
-      const parked = raw || "{}";
-      context.waitUntil(
-        caches.default
-          .put(rawKey, new Response(parked, { headers: { "Content-Type": "application/json", "Cache-Control": `public, max-age=${ITS_RETRY_SEC}` } }))
-          .catch(() => {})
-      );
-      if (!raw) return null;
+    } else {
+      steps.push("direct=nokey");
     }
   }
-  const samples = parseItsTraffic(raw, Date.now(), ITS_MAX_AGE_MS);
-  return flowFromKoreanSpeeds(samples, cfg.krFreeFlowKmh, "Korea National ITS (its.go.kr)");
+
+  // 4. Last good payload
+  let staleText = null;
+  try {
+    const st = await caches.default.match(staleKey);
+    staleText = st ? await st.text() : null;
+  } catch {
+    staleText = null;
+  }
+  const staleOk = staleText ? describeItsPayload(staleText, Date.now(), ITS_MAX_AGE_MS).samples.length > 0 : false;
+  steps.push(`stale=${staleOk ? "ok" : staleText ? "expired" : "none"}`);
+  if (!parked) {
+    // Throttle retries for ITS_RETRY_SEC: park an empty marker in the fresh slot. It is only a marker
+    // (step 1 treats it as "parked" and still serves the stale copy below).
+    put(rawKey, "{}", ITS_RETRY_SEC, "parked");
+  }
+  if (staleOk) return done(staleText, steps.join(" "));
+  return { flow: null, status: steps.join(" ") };
 }
 
 async function fetchTflRoadStatus() {
@@ -286,17 +402,18 @@ export async function onRequestGet(context) {
   const env = context.env || {};
   const useTomTom = Boolean(env.TOMTOM_API_KEY) && cfg.tomtom !== false;
   const hasSeoul = Boolean(env.SEOUL_OPENAPI_KEY) && Array.isArray(cfg.seoulLinks);
-  const hasIts = Boolean(env.ITS_API_KEY) && Boolean(cfg.itsBbox);
+  const hasIts = Boolean(cfg.itsBbox) && Boolean(env.ITS_API_KEY || (env.RELAY_URL && env.RELAY_SECRET));
   const hasJartic = Boolean(cfg.jartic);
   const variant =
     [useTomTom ? "tt" : "", hasSeoul ? "seoul" : "", hasIts ? "its" : "", hasJartic ? "jartic" : ""]
       .filter(Boolean)
       .join("-") || "free";
-  const cacheKeyUrl = `https://livediorama.internal/traffic-v2/${encodeURIComponent(sceneId)}/${variant}`;
+  const cacheKeyUrl = `https://livediorama.internal/traffic-v3/${encodeURIComponent(sceneId)}/${variant}`;
 
   try {
     return await edgeCachedJson(context, cacheKeyUrl, 180, async () => {
-      const stamp = () => ({ scene: sceneId, recordedAt: new Date().toISOString() });
+      let itsStatus = null;
+      const stamp = () => ({ scene: sceneId, recordedAt: new Date().toISOString(), ...(itsStatus ? { itsStatus } : {}) });
 
       if (useTomTom) {
         const tt = await fetchTomTomFlow(cfg, env.TOMTOM_API_KEY);
@@ -309,8 +426,9 @@ export async function onRequestGet(context) {
       }
 
       if (hasIts) {
-        const its = await fetchKoreaIts(context, sceneId, cfg, env.ITS_API_KEY);
-        if (its) return { ...stamp(), ...its };
+        const its = await fetchKoreaIts(context, sceneId, cfg, env);
+        itsStatus = its.status;
+        if (its.flow) return { ...stamp(), ...its.flow };
       }
 
       if (hasJartic) {

@@ -22,9 +22,26 @@ when the direct adsb.fi call fails.
 - Responses carry `source`, `ageSec` and per-feed `errors`; the Worker copies them into `sourcesErr`.
 - `GET /healthz` returns `ok`; `GET /statz` returns counters only (no coordinates, no secrets).
 
+## Korea National ITS route (2026-12-07)
+
+- `GET /v1/its?scene=busan-north-port|busan-new-port`: raw ITS `trafficInfo` JSON for the fixed bbox table
+  `ITS_SCENES` (same as `itsBbox` in `functions/api/_guard.js`). Signature: hex HMAC-SHA256(secret,
+  `"<ts>\nits\n<scene>"`), so an ADS-B signature cannot be replayed on this route.
+- The Worker (`functions/api/traffic.js`) asks the relay FIRST and keeps its answer 30 min per colo. Direct ITS
+  calls from the Worker cannot be counted in one place (the edge cache is per Cloudflare colo: 2 colos refreshing
+  every 90 min already spend ~2,000 calls/month), so they happen only when the relay is unreachable (not when it
+  reports `budget` or an ITS `rc_*` code). `itsStatus` in the response says which path served the scene
+  (`cache:relay`, `relay=ok`, `relay=timeout direct=ok`, ...).
+- Key: `its_key` (0600) next to `secret` (override with `ITS_KEY_FILE`). It never leaves the host and is never logged.
+- Quota (1,000 calls/month for the key, shared with the Worker's direct fallback): demand-driven, 100 min cache per
+  scene (2 x 14.4/day x 31 = 893/month), one ITS call per scene at a time, 10 min backoff after a failure, hard cap
+  900/month paced as ceil((900 - calls before today) / days left in
+  the KST month) per day; past the pace it serves its copy up to 150 min old. Counters persist in `its_state.json`.
+  `/statz` shows `itsMonth` and `itsToday`.
+
 ## Current deployment (Mac mini)
 
-- Code and secret: `~/.local/opt/ld-adsb-relay/` (`relay.py`, `secret` 0600, `relay.sock`, logs).
+- Code and secrets: `~/.local/opt/ld-adsb-relay/` (`relay.py`, `secret` 0600, `its_key` 0600, `its_state.json`, `relay.sock`, logs).
 - launchd: `com.haenu.ld-adsb-relay` (relay) and `com.haenu.ld-adsb-relay-tunnel` (cloudflared).
 - Dedicated Cloudflare Tunnel `ld-adsb-relay`, ingress `ld-relay.haenu.com` -> `unix:.../relay.sock`.
 - Cloudflare Pages env (production and preview, both `secret_text`: with `wrangler.toml` in the repo, plain-text dashboard vars are dropped from deployments): `RELAY_URL=https://ld-relay.haenu.com`, `RELAY_SECRET` (1Password Engineering, "LiveDiorama ADS-B relay (RELAY_SECRET)").
