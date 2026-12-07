@@ -32,7 +32,7 @@ JOIN_Z = 113.0
 def pylon(name):
     m = Model(name, [
         ('steel', '#3f73b5', 'light'),
-        ('pier', '#a8a396', 'solid'),
+        ('pier', '#b9b5ad', 'light'),
         ('beacon', '#e2412f', 'light'),
     ])
     # Concrete pier with a slightly wider cap.

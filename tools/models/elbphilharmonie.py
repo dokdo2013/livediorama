@@ -27,7 +27,7 @@ from ldm import Model
 NAME = 'landmark-elbphilharmonie'
 HEIGHT = 110.0
 BASE_TOP = 37.0
-PLAZA_TOP = 40.5
+PLAZA_TOP = 41.5
 
 # OSM way 24981342 in model axes (metres), counter-clockwise from the north-west corner.
 FOOTPRINT = [(-58.97, 10.16), (-57.66, 5.2), (-53.37, -10.16), (67.78, -39.89), (56.92, -2.58),
@@ -130,7 +130,7 @@ def building(name):
         ('plaza', '#2b2f35', 'dark'),
         ('glass', '#6f88a8', 'glass'),
         ('mullion', '#d4dce4', 'light'),
-        ('roof', '#f1f1ee', 'light'),
+        ('roof', '#f1f1ee', 'solid'),
     ])
     slab(m, 'brick', 0.0, BASE_TOP)
     slab(m, 'plaza', BASE_TOP, PLAZA_TOP, inset=1.4)

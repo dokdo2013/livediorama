@@ -133,7 +133,7 @@ MARITIME_CONFIGS = {
         "landmarks": [
             {"id": "ham-burchard", "lat": 53.5320, "lon": 9.9320, "en": "HHLA Burchardkai Terminal", "ko": "부르하르트카이 컨테이너 터미널", "kind": "terminal"},
             {"id": "ham-kohlbrand", "lat": 53.5218, "lon": 9.9385, "en": "Köhlbrand Bridge", "ko": "쾰브란트 대교", "kind": "bridge"},
-            {"id": "ham-elbphil", "lat": 53.5413, "lon": 9.9841, "en": "Elbphilharmonie & HafenCity", "ko": "엘프필하모니 · 하펜시티", "kind": "pier"},
+            {"id": "ham-elbphil", "lat": 53.54111, "lon": 9.98262, "en": "Elbphilharmonie & HafenCity", "ko": "엘프필하모니 · 하펜시티", "kind": "pier"},
             {"id": "ham-landung", "lat": 53.5458, "lon": 9.9690, "en": "Landungsbrücken Ferry Pier", "ko": "란둥스브뤼켄 여객선 부두", "kind": "pier"},
             {"id": "ham-elbe", "lat": 53.5425, "lon": 9.9480, "en": "Norderelbe Fairway", "ko": "엘베강 주항로", "kind": "channel"},
         ],
