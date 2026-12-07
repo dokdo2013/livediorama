@@ -64,6 +64,7 @@ export function rttLineCode(operatorCode, operatorName) {
   if (/east midlands/i.test(name)) return "EMR";
   if (/southeastern/i.test(name)) return "HS1";
   if (/eurostar/i.test(name)) return "Eurostar";
+  if (/london north eastern|\blner\b/i.test(name)) return "LNER";
   return name || code || "National Rail";
 }
 
@@ -98,8 +99,16 @@ const SKIP_DISPLAY = new Set(["CANCELLED", "DIVERTED", "PASS"]);
 /**
  * Parse an RTT /gb-nr/location line-up into LiveRailRecord[] (nearest first).
  * Drops passes, cancellations, departed trains and anything more than 60 min out.
+ * opts (defaults = St Pancras International):
+ * - stationRe: destination names that mean "this station" (terminating trains are labelled by origin)
+ * - stationLabel / defaultPlatform: text used for those labels and when RTT has no platform
+ * - operators: keep only these lineCodes (e.g. ["LNER"] at King's Cross, where only LNER has a corridor)
  */
-export function parseRttLocationLineUp(data, nowMs = Date.now(), limit = 8) {
+export function parseRttLocationLineUp(data, nowMs = Date.now(), limit = 8, opts = {}) {
+  const stationRe = opts.stationRe || /st\.?\s*pancras/i;
+  const stationLabel = opts.stationLabel || "St Pancras";
+  const defaultPlatform = opts.defaultPlatform || "St Pancras International";
+  const keep = Array.isArray(opts.operators) ? new Set(opts.operators) : null;
   const services = Array.isArray(data?.services) ? data.services : [];
   const out = [];
   for (const s of services) {
@@ -124,9 +133,10 @@ export function parseRttLocationLineUp(data, nowMs = Date.now(), limit = 8) {
     const opCode = meta.operator?.code;
     const opName = String(meta.operator?.name || opCode || "National Rail").trim();
     const lineCode = rttLineCode(opCode, opName);
+    if (keep && !keep.has(lineCode)) continue;
     const origin = lastDescription(s.origin);
     let destination = lastDescription(s.destination) || "London";
-    if (/st\.?\s*pancras/i.test(destination) && origin) destination = `${origin} → St Pancras`;
+    if (stationRe.test(destination) && origin) destination = `${origin} → ${stationLabel}`;
     const head = String(meta.trainReportingIdentity || meta.identity || "").trim();
     const plat = s?.locationMetadata?.platform;
     const platCode = String(plat?.forecast || plat?.actual || plat?.planned || "").trim();
@@ -138,7 +148,7 @@ export function parseRttLocationLineUp(data, nowMs = Date.now(), limit = 8) {
       lineCode,
       name: `${opName}${head ? ` ${head}` : ""} (${destination})`,
       destination,
-      platform: platCode ? `Platform ${platCode}` : "St Pancras International",
+      platform: platCode ? `Platform ${platCode}` : defaultPlatform,
       etaSec,
       delayMin: Math.max(0, Math.round(late)),
       source: "rtt",
@@ -202,4 +212,23 @@ export function sourceErrorReason(prefix, err) {
   if (new RegExp(`^${prefix}_[a-z0-9_]+$`, "i").test(msg)) return msg;
   const name = String(err?.name || "error").replace(/[^A-Za-z]/g, "");
   return `${prefix}_${name || "error"}`.toLowerCase();
+}
+
+/**
+ * Re-base cached records to "now": etaSec was measured at `atMs`. Trains whose call is more than
+ * 60 s in the past are dropped (they have left or terminated); the rest count down.
+ */
+export function ageRailRecords(trains, atMs, nowMs = Date.now()) {
+  if (!Array.isArray(trains)) return [];
+  const elapsed = Number.isFinite(atMs) ? Math.max(0, Math.round((nowMs - atMs) / 1000)) : 0;
+  if (elapsed === 0) return trains;
+  const out = [];
+  for (const t of trains) {
+    const base = Number(t?.etaSec ?? 0);
+    // etaSec 0 = already at the platform when measured (dwelling until its departure): keep it.
+    const eta = base - elapsed;
+    if (base > 0 && eta < -60) continue;
+    out.push({ ...t, etaSec: Math.max(0, eta) });
+  }
+  return out;
 }

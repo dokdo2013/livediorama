@@ -133,30 +133,77 @@ describe("Live data is never mixed with simulated or recorded entities", () => {
       [126.9704, 37.562],
     ];
     const base = { domain: "rail" as const, speedMps: 20, source: "simulated", stopRatio: 0.45, phaseOffset: 0.1, track };
-    store.setLiveCoverage(LIVE_RAIL_COVERAGE["seoul-station"] ?? []);
+    // Tokyo: ODPT covers the Marunouchi Line only; JR lines have no open feed and stay simulated.
+    store.setLiveCoverage(LIVE_RAIL_COVERAGE["tokyo-station"] ?? []);
     store.setSeeds([
-      { ...base, id: "a", name: "Line 1", lineCode: "Line 1" },
-      { ...base, id: "b", name: "Line 1", lineCode: "Line 1" },
-      { ...base, id: "c", name: "KTX", lineCode: "KTX" },
+      { ...base, id: "a", name: "Marunouchi Line", lineCode: "Marunouchi Line" },
+      { ...base, id: "b", name: "Marunouchi Line", lineCode: "Marunouchi Line" },
+      { ...base, id: "c", name: "Yamanote Line", lineCode: "Yamanote Line" },
     ]);
     // Feed not delivering: everything is simulated.
     expect(store.update(te).every((v) => v.source === "simulated")).toBe(true);
 
     const matched = store.ingestLiveTrains(
       [
-        { id: "seoul-1001-1", lineCode: "Line 1", name: "Line 1 #1 (Incheon)", destination: "Incheon", platform: "up", etaSec: 60, delayMin: 0, source: "gtfs_rt" },
-        { id: "seoul-1063-9", lineCode: "Gyeongui", name: "Gyeongui #9", destination: "Munsan", platform: "up", etaSec: 60, delayMin: 0, source: "gtfs_rt" },
+        { id: "odpt-1", lineCode: "Marunouchi", name: "Tokyo Metro Marunouchi #1", destination: "Ikebukuro", platform: "Tokyo", etaSec: 60, delayMin: 0, source: "gtfs_rt" },
+        { id: "odpt-2", lineCode: "Ginza", name: "Tokyo Metro Ginza #2", destination: "Shibuya", platform: "Ginza", etaSec: 60, delayMin: 0, source: "gtfs_rt" },
       ],
-      "Seoul Open Data Plaza (Live Subway)"
+      "ODPT Tokyo Open Data (Live)"
     );
-    expect(matched).toBe(1); // the Gyeongui train has no corridor: not drawn on another line
+    expect(matched).toBe(1); // the Ginza train has no corridor: not drawn on another line
     const list = store.update(te);
     const bySource = list.map((v) => `${v.lineCode}:${v.source}`).sort();
-    // Second Line 1 corridor is hidden (covered line, feed live), KTX stays simulated.
-    expect(bySource).toEqual(["KTX:simulated", "Line 1:gtfs_rt"]);
+    // Second Marunouchi corridor is hidden (covered line, feed live), Yamanote stays simulated.
+    expect(bySource).toEqual(["Marunouchi Line:gtfs_rt", "Yamanote Line:simulated"]);
 
     store.markLiveFeedDown();
     expect(store.update(te).every((v) => v.source === "simulated")).toBe(true);
+  });
+
+  it("rail: official timetable trains are labelled as timetable and only use their own line", () => {
+    const store = new CorridorEntityStore(new LocalProjection(SEOUL_STATION_SCENE.bbox));
+    const te = new TimeEngine();
+    te.setMode("live");
+    const track: [number, number][] = [
+      [126.971, 37.543],
+      [126.9708, 37.5547],
+      [126.9704, 37.562],
+    ];
+    const base = { domain: "rail" as const, speedMps: 20, source: "simulated", stopRatio: 0.45, phaseOffset: 0.1, track };
+    store.setLiveCoverage(LIVE_RAIL_COVERAGE["seoul-station"] ?? []);
+    store.setSeeds([
+      { ...base, id: "ktx", name: "KTX", lineCode: "KTX" },
+      { ...base, id: "eum", name: "KTX-Eum", lineCode: "KTX-Eum" },
+      { ...base, id: "l1", name: "Line 1", lineCode: "Line 1" },
+    ]);
+    const tt = (id: string, lineCode: string) => ({
+      id,
+      lineCode,
+      name: `${lineCode} ${id}`,
+      destination: "Busan",
+      platform: "Seoul (departure)",
+      etaSec: 120,
+      delayMin: 0,
+      source: "official_timetable" as const,
+      provider: "KORAIL official timetable (MOLIT TAGO train info)",
+      strictLine: true,
+    });
+    const matched = store.ingestLiveTrains(
+      [
+        tt("korail-dep-1", "KTX"),
+        // A second KTX finds no free KTX corridor; strictLine keeps it off the KTX-Eum (Gangneung) track.
+        tt("korail-dep-3", "KTX"),
+        { id: "seoul-1001-1", lineCode: "Line 1", name: "Line 1 #1", destination: "Incheon", platform: "up", etaSec: 60, delayMin: 0, source: "gtfs_rt" },
+      ],
+      "Seoul Open Data Plaza (Live Subway)"
+    );
+    expect(matched).toBe(2);
+    const list = store.update(te);
+    expect(list.map((v) => `${v.lineCode}:${v.source}`).sort()).toEqual(["KTX:rail_timetable", "Line 1:gtfs_rt"]);
+    const ktx = list.find((v) => v.lineCode === "KTX");
+    expect(provenanceOf(ktx?.source as never)).toBe("timetable");
+    expect(ktx?.provider).toBe("KORAIL official timetable (MOLIT TAGO train info)");
+    expect(provenanceOf("rail_timetable")).toBe("timetable");
   });
 
   it("every live rail scene declares its line coverage", () => {

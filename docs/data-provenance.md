@@ -7,7 +7,7 @@ the class on the scene panel (one badge and one line per layer) and on every ent
 | Class | Badge (en / ko) | Meaning |
 | --- | --- | --- |
 | live | Live / 실시간 | Position or arrival from a real-time feed (AIS, ADS-B, GTFS-RT, station arrivals) |
-| official-timetable | Timetable (official) / 공식 시간표 | Official schedule with no live position (terminal berth allocation) |
+| official-timetable | Timetable (official) / 공식 시간표 | Official schedule with no live position (terminal berth allocation, KORAIL train timetable) |
 | recorded | Recorded (not live) / 녹화 (실시간 아님) | Real AIS observations captured earlier and bundled with the scene |
 | synthetic | Simulated (no live feed) / 시뮬레이션 (실시간 피드 없음) | Drawn by the diorama on real OSM geometry; no live position behind it |
 
@@ -20,8 +20,8 @@ the class on the scene panel (one badge and one line per layer) and on every ent
      aircraft or fails (or in Timelapse). One live aircraft hides all of them.
    - Ports: the bundled recorded AIS snapshot appears only while live AIS has no vessel in
      view (or in Timelapse), frozen where it was observed.
-   - Rail: a line the live feed covers (`LIVE_RAIL_COVERAGE` in `src/adapters/live-rail.ts`)
-     shows only live trains while the feed delivers. Live trains are placed only on the OSM
+   - Rail: a line the live feed or an official timetable covers (`LIVE_RAIL_COVERAGE` in
+     `src/adapters/live-rail.ts`) shows only live or timetable trains while the source delivers. Live trains are placed only on the OSM
      track of their own line; a train with no matching corridor is not drawn on another
      line's track. Lines without a feed keep their simulated vehicle, labelled as such.
 3. **Fallbacks are labelled** on the scene panel, the status badge, the HUD log and the
@@ -84,15 +84,39 @@ panama-canal, port-of-los-angeles, singapore-strait and sydney-harbour.
 
 ### Rail hubs (5): trains and road vehicles
 
-| Scene | live (feed, lines) | synthetic (labelled) |
-| --- | --- | --- |
-| seoul-station | Seoul real-time subway: Line 1, Line 4, AREX, GTX-A | KTX, KTX-Cheongryong, KTX-Sancheon, KTX-Eum, ITX-Saemaeul, ITX-Maeum, Mugunghwa (no open KORAIL position feed); road vehicles |
-| zurich-hb | SBB stationboard: all lines | only while the feed is down; road vehicles |
-| new-york-gct | MTA GTFS-RT: Metro-North, subway 4/5/6/7 | LIRR (not in the feed); road vehicles |
-| london-st-pancras | Realtime Trains (St Pancras International): Eurostar, Southeastern HS1, EMR, Thameslink; TfL arrivals: Victoria, Piccadilly | LNER (runs from King's Cross, not queried); road vehicles |
-| tokyo-station | ODPT Tokyo Metro: Marunouchi (API key pending, 0 trains) | Shinkansen and JR lines; Marunouchi while ODPT is empty; road vehicles (time-of-day curve) |
+Updated 2026-12-07 (official feeds for KORAIL, LIRR and LNER).
 
-Live train positions along the track are estimated from the feed's ETA; the card says so.
+| Scene | live (feed, lines) | official-timetable | synthetic (labelled) |
+| --- | --- | --- | --- |
+| seoul-station | Seoul real-time subway: Line 1, Line 4, AREX, GTX-A | KORAIL main line from the MOLIT TAGO train info timetable (data.go.kr 15098552): KTX, KTX-Cheongryong, KTX-Sancheon, KTX-Eum, ITX-Saemaeul, ITX-Maeum, Mugunghwa | only while a source is down; road vehicles |
+| zurich-hb | SBB stationboard: all lines | none | only while the feed is down; road vehicles |
+| new-york-gct | MTA GTFS-RT: Metro-North (GCT stop 1), subway 4/5/6/7 (631, 723), LIRR (Grand Central Madison, stop 349) | none | only while the feed is down; road vehicles |
+| london-st-pancras | Realtime Trains: St Pancras International (Eurostar, Southeastern HS1, EMR, Thameslink) and King's Cross (LNER); TfL arrivals: Victoria, Piccadilly | none | only while the feeds are down; road vehicles |
+| tokyo-station | ODPT Tokyo Metro: Marunouchi (API key pending, 0 trains) | none | Shinkansen and JR lines; Marunouchi while ODPT is empty; road vehicles (time-of-day curve) |
+
+Live train positions along the track are estimated from the feed's ETA; timetable trains from
+the scheduled time at the station. The card says which (`Source` row) and the scene panel has
+one line per class.
+
+Why each line has the class it has:
+
+- **KORAIL (Seoul)**: KORAIL publishes no open real-time position or arrival feed. The TAGO
+  train info API gives the official timetable for a station pair, so `/api/rail` asks for
+  Seoul to/from Busan, Mokpo, Gangneung and Daejeon once per KST day (cached 3 h, 64 calls/day
+  per edge colo, limit 10,000) and turns trains due at Seoul in the next 30 minutes into
+  `official_timetable` records (`functions/api/_korail.js`). They are never labelled live. A
+  KTX never lands on the KTX-Eum (Gangneung line) corridor (`strictLine`).
+- **LIRR (Grand Central Madison)**: in the keyless MTA feed `lirr/gtfs-lirr`; GTFS static
+  `stops.txt` row `349,GCT,Grand Central`. Measured 2026-12-07: 30 trip updates call at 349.
+- **LNER (King's Cross)**: Realtime Trains `location?code=KGX`, filtered to operator GR (LNER).
+  Great Northern, Thameslink, Hull Trains, Grand Central and Lumo also use King's Cross but
+  have no corridor in this scene, so they are not drawn. Quota math is in `rail.js`.
+- **JR (Tokyo)**: the public ODPT API (`api-public.odpt.org`, no key) serves only Toei
+  (2026-12-07: `odpt:Train`, `TrainTimetable`, `StationTimetable` for JR-East and JR-Central
+  return `[]`). JR East's train location and GTFS-RT data on ckan.odpt.org
+  (`jreast__r_train_location`, `odpt_jreast_tokyo_area`) are published under the "Public
+  Transport Open Data Challenge 2026 limited licence" only, and exclude the Shinkansen. JR
+  Central publishes no open feed. JR lines therefore stay simulated and are labelled so.
 
 ### Bus terminals (2): coaches and road vehicles
 

@@ -1132,7 +1132,7 @@ export const GLOBAL_SCENE_CATALOG: readonly GlobalSceneCatalogEntry[] = [
     coords: { lon: 126.9707, lat: 37.5547 },
     summaryEn: "14 surface KTX/ITX platforms layered above Metro Line 1/4, AREX, and deep GTX-A.",
     summaryKo: "지상 KTX·ITX 14개 승강장과 지하 1·4호선·공항철도·GTX-A 다층 레일 디오라마.",
-    feeds: ["KORAIL / Seoul Metro Timetable", "OpenStreetMap Rail", "NOAA METAR (RKSS)"],
+    feeds: ["Seoul Open Data Live Subway", "KORAIL Official Timetable (TAGO)", "OpenStreetMap Rail", "NOAA METAR (RKSS)"],
     verticalLayers: ["L0 Surface (KTX / ITX)", "B1 Metro Lines 1 & 4", "B2 AREX / B3 GTX-A"],
   },
   {
@@ -1292,7 +1292,7 @@ export const GLOBAL_SCENE_CATALOG: readonly GlobalSceneCatalogEntry[] = [
     coords: { lon: -73.9772, lat: 40.7527 },
     summaryEn: "44 stacked commuter platforms beneath Midtown Manhattan linking Metro-North, MTA 4/5/6/7, and LIRR Madison.",
     summaryKo: "맨해튼 지하 복층 44개 승강장으로 쏟아지는 메트로노스·MTA 지하철·LIRR 매디슨 심층역.",
-    feeds: ["MTA / Metro-North Schedule", "NOAA METAR (KLGA)", "OpenStreetMap Rail"],
+    feeds: ["MTA GTFS-RT (Subway, Metro-North, LIRR)", "NOAA METAR (KLGA)", "OpenStreetMap Rail"],
     verticalLayers: ["1F Main Concourse", "B1/B2 Metro-North & 4/5/6", "B3 Line 7 / B4 LIRR Madison"],
   },
   {
@@ -1468,7 +1468,7 @@ export const GLOBAL_SCENE_CATALOG: readonly GlobalSceneCatalogEntry[] = [
     coords: { lon: -0.1252, lat: 51.5326 },
     summaryEn: "Twin Victorian rail cathedrals linking Eurostar HS1, LNER East Coast, Thameslink, and deep Tube lines.",
     summaryKo: "유로스타 HS1·LNER 고속열차와 지하 템즈링크·런던 지하철 4층 환승 디오라마.",
-    feeds: ["Eurostar / LNER Timetable", "NOAA METAR (EGLL)", "OpenStreetMap Rail"],
+    feeds: ["Realtime Trains (St Pancras, King's Cross)", "TfL Unified API", "NOAA METAR (EGLL)", "OpenStreetMap Rail"],
     verticalLayers: ["1F St Pancras & King's Cross", "B1 Thameslink", "B2 Victoria / B3 Piccadilly"],
   },
   {
