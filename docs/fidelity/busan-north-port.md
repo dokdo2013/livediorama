@@ -138,3 +138,18 @@ roof, and it's the landmark this shot exists for".
 - 전체 after: 4.5 (후속 작업 전 운영 재검수) ([PR #61](https://github.com/dokdo2013/livediorama/pull/61)). 기존 부분점수나 과거 점수를 새 전체 점수로 바꾸지 않았습니다.
 - 시도/막힘: OSM 경간·좌표 교정과 Blender 분할 주탑/가림 순서 [PR #21](https://github.com/dokdo2013/livediorama/pull/21), 공용 크레인 분류·모델 [PR #24](https://github.com/dokdo2013/livediorama/pull/24), 공용 선박 배치 [PR #36](https://github.com/dokdo2013/livediorama/pull/36), 야드 생성 [PR #39](https://github.com/dokdo2013/livediorama/pull/39), DEM 지형·라벨 [PR #61](https://github.com/dokdo2013/livediorama/pull/61). 막힘: [교량 자체 검수](busan-north-port.md#preview-review-headless-chromium--swiftshader-on-the-workbench-image-reading-reviewer)의 밤 대비·하부 탭, 전체 씬의 후속 점수·동적 관통 재검수 없음.
 - 결함/판정: 동적 관통은 기존 [기준 검수](baseline-2026-12-07.md#busan-north-port)에서 미검증. 7 미달, 후속 전체 재검수 없음.
+
+## 건물 벽 톤 (2026-12-07, #134)
+
+검수에서 가장 반복되던 결함은 "모든 건물이 같은 색 상자"였다. 높이가 아니라 **색**이 원인이었다.
+
+- 원인: `map-layer.ts`의 `wall = p.wallColour ? … : palette.buildingShadow`. OSM facade 색이 있는 건물은 부산 562동 중 35동뿐이라 527동 벽이 한 값이었다. 지붕은 `regionalRoofColor`로 이미 건물별이었다.
+- 첫 시도(벽을 자기 지붕 톤에서 파생, 0.78): 화면 변화 없음(검수 "before와 같다"). 지역 지붕 틴트가 2색이고 일부만 덮어서 폭이 좁았다.
+- 확정: 벽마다 자체 톤(낮 0.60~1.0 배) + 1/4은 따뜻(#d3b389)/차가운(#8fa2b6) 재질 캐스트, 6%는 크림(#efe6d6). 처음 캐스트를 차갑게만 하니 따뜻한 지면과 부딪혀 밝은 벽이 대비를 잃었다 → 평균을 따뜻하게 되돌림.
+- 점수: 6.0 → 6.4(미리보기) → 6.5(운영, `assets/index-HhDFg9lD.js`).
+- **남은 격차:** 색 폭이 좁아 개요 줌에서는 근접해야 구분됨, 크림 벽이 크림 지면과 붙음, 옥상 물탱크·옥상 번호 없음, 지도 경계(베이지) 노출, 영도대교 라벨이 패널에 잘림.
+
+### 확인했지만 고치지 않은 것
+- 교량 주탑: 스펙 `pylonHeightM: 190`, `deckHeightM: 64`, 경간 60+227+540+227+60 m. 실측 모델이 맞고, 개요에서 27px는 원근 때문이다.
+- 컨테이너 행 색: `yard-gen.ts`가 행마다 선사 mix로 해시 색을 뽑는다. "무지개 줄무늬"는 채도 인상이지 행 단색 버그가 아니다.
+- 밤에 배가 사라짐: `/api/ais` 응답이 그 시각 0대(error)였다. 렌더 문제가 아니라 데이터 공백이다.
