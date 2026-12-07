@@ -1590,13 +1590,18 @@ export class HarborMapLayer {
 
     // 9b. Night: warm floodlight pools over the container yards
     if (palette.night > 0.3) {
+      // A yard pool is sized to the yard (`max(cols*px, rows*py) * 0.75 + 60`), so a big terminal got
+      // a very wide, fairly strong disc that spread past the quay onto open water and read as fog or
+      // fire rather than lit pavement (2026-12-07 Singapore Strait review: 'the floodlights show up as
+      // large soft yellow blobs'). The pool is kept inside the yard's own reach and much fainter; the
+      // per-mast pools below carry the visible lighting, as masts do in the real terminals.
       for (const yard of this.yardLights) {
-        const g = ctx.createRadialGradient(yard.x, yard.y, yard.r * 0.1, yard.x, yard.y, yard.r);
-        g.addColorStop(0, `rgba(255, 206, 128, ${0.3 * palette.night})`);
+        const g = ctx.createRadialGradient(yard.x, yard.y, yard.r * 0.1, yard.x, yard.y, yard.r * 0.82);
+        g.addColorStop(0, `rgba(255, 206, 128, ${0.12 * palette.night})`);
         g.addColorStop(1, "rgba(255, 206, 128, 0)");
         ctx.fillStyle = g;
         ctx.beginPath();
-        ctx.arc(yard.x, yard.y, yard.r, 0, Math.PI * 2);
+        ctx.arc(yard.x, yard.y, yard.r * 0.82, 0, Math.PI * 2);
         ctx.fill();
       }
     }
