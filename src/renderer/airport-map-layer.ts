@@ -1929,14 +1929,16 @@ export class AirportMapLayer {
           if (p.sx < -10 || p.sx > camera.viewportW + 10 || p.sy < -10 || p.sy > camera.viewportH + 10) {
             continue;
           }
+          // Reviews of the night scenes read the runway lights as oversized and dominant, so the
+          // halo and core are smaller and dimmer than the first cut.
           ctx.fillStyle = col;
-          ctx.globalAlpha = 0.24 * nightGlow;
+          ctx.globalAlpha = 0.16 * nightGlow;
           ctx.beginPath();
-          ctx.arc(p.sx, p.sy, 4.2, 0, Math.PI * 2);
+          ctx.arc(p.sx, p.sy, 2.9, 0, Math.PI * 2);
           ctx.fill();
-          ctx.globalAlpha = 0.92 * nightGlow;
+          ctx.globalAlpha = 0.78 * nightGlow;
           ctx.beginPath();
-          ctx.arc(p.sx, p.sy, 1.5, 0, Math.PI * 2);
+          ctx.arc(p.sx, p.sy, 1.15, 0, Math.PI * 2);
           ctx.fill();
         }
       }
@@ -1983,21 +1985,21 @@ export class AirportMapLayer {
           const p = camera.worldToScreen(wx, wy, 2);
           if (p.sx < -20 || p.sx > camera.viewportW + 20 || p.sy < -20 || p.sy > camera.viewportH + 20) continue;
           ctx.fillStyle = "#F4F7FF";
-          ctx.globalAlpha = 0.7 * nightGlow;
+          ctx.globalAlpha = 0.52 * nightGlow;
           for (const off of [-1, 0, 1]) {
             const q = camera.worldToScreen(wx - sin * off * 5, wy + cos * off * 5, 2);
             ctx.beginPath();
-            ctx.arc(q.sx, q.sy, 1.2, 0, Math.PI * 2);
+            ctx.arc(q.sx, q.sy, 0.95, 0, Math.PI * 2);
             ctx.fill();
           }
           if (7 - k === rabbitIdx) {
-            const g = ctx.createRadialGradient(p.sx, p.sy, 0.5, p.sx, p.sy, 7);
-            g.addColorStop(0, `rgba(255, 255, 255, ${(0.8 * nightGlow).toFixed(3)})`);
+            const g = ctx.createRadialGradient(p.sx, p.sy, 0.5, p.sx, p.sy, 4.6);
+            g.addColorStop(0, `rgba(255, 255, 255, ${(0.55 * nightGlow).toFixed(3)})`);
             g.addColorStop(1, "rgba(255, 255, 255, 0)");
             ctx.globalAlpha = 1;
             ctx.fillStyle = g;
             ctx.beginPath();
-            ctx.arc(p.sx, p.sy, 7, 0, Math.PI * 2);
+            ctx.arc(p.sx, p.sy, 4.6, 0, Math.PI * 2);
             ctx.fill();
           }
         }
@@ -2521,6 +2523,21 @@ export class AirportMapLayer {
           drawPrism(ctx, boxRing(c.x, c.y, c.ux, c.uy, 5.5, 3.6), h, h + 2.4, up, view, cast, unitStyle);
         }
       }
+    }
+
+    // Terminal roofs read as dead slate at night in the reviews; a warm parapet line and roof
+    // floodlight wash make the hall read as a lit building from above.
+    if (b.isTerminal && palette.night > 0.3) {
+      ctx.save();
+      roofPath();
+      ctx.strokeStyle = `rgba(255, 214, 152, ${(0.5 * palette.night).toFixed(3)})`;
+      ctx.lineWidth = Math.max(0.8, 2.2 * px);
+      ctx.stroke();
+      ctx.globalAlpha = 0.16 * palette.night;
+      ctx.fillStyle = "rgba(255, 226, 176, 1)";
+      ctx.fill();
+      ctx.globalAlpha = 1;
+      ctx.restore();
     }
 
     // Outline
