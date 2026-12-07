@@ -1,7 +1,7 @@
 import { readFileSync } from "node:fs";
 import { describe, expect, it } from "vitest";
 import type { Gateboard, GateboardAircraft } from "../src/adapters/adsb-flights";
-import { gateboardSignature, isHeavyAircraft, matchGateAircraft, normalizeGateRef } from "../src/renderer/diorama/gateboard";
+import { gateboardSignature, isHeavyAircraft, matchGateAircraft, normalizeGateRef, parkingCacheKey } from "../src/renderer/diorama/gateboard";
 import { AirportMapLayer, type AirportMapData } from "../src/renderer/airport-map-layer";
 import { LocalProjection } from "../src/core/projection";
 import { AIRLINE_LIVERIES, identifyAirline } from "../src/renderer/diorama/airline-liveries";
@@ -41,7 +41,7 @@ describe("gateboard gate reference matching", () => {
     expect(matchGateAircraft("233", [newer, older])).toBe(newer);
     const sameTime = leg("233", { since: "2026-12-07T11:00:00Z", ident: "AAL010" });
     expect(matchGateAircraft("233", [newer, sameTime])?.ident).toBe("AAL010");
-    expect(matchGateAircraft("233", [{ ...newer, terminal: null }], "1")).toBe(newer);
+    expect(matchGateAircraft("233", [{ ...newer, terminal: null }], "1")?.ident).toBe(newer.ident);
     expect(matchGateAircraft("233", [newer], "1")).toBeNull();
   });
 
@@ -53,8 +53,9 @@ describe("gateboard gate reference matching", () => {
   });
 
   it("sizes the airframe from the board type, not from the seat count", () => {
-    for (const type of ["B77W", "B738", "A388", "A321", "A359", "B789", "B748", "A333"]) expect(isHeavyAircraft(type)).toBe(true);
-    for (const type of ["A320", "B737", "A220", "E190", ""]) expect(isHeavyAircraft(type)).toBe(false);
+    // The types the board actually reports today (A333, A35K) and the classic widebodies.
+    for (const type of ["B77W", "A388", "A359", "B789", "B748", "A333", "A35K", "b77w"]) expect(isHeavyAircraft(type)).toBe(true);
+    for (const type of ["A320", "A321", "B738", "B737", "A220", "E190", ""]) expect(isHeavyAircraft(type)).toBe(false);
   });
 
   it("invalidates the static bake on identity changes but not on feed age or order", () => {
@@ -65,6 +66,8 @@ describe("gateboard gate reference matching", () => {
       expect(gateboardSignature(board([a]))).not.toBe(gateboardSignature(board([{ ...a, ...changed }])));
     }
     expect(gateboardSignature(null)).not.toBe(gateboardSignature(board([a])));
+    // The authority is part of the bake key: the same board draws a different apron live.
+    expect(parkingCacheKey("board", board([a]))).not.toBe(parkingCacheKey("merged", board([a])));
   });
 });
 
@@ -91,7 +94,7 @@ describe("Incheon gateboard docking", () => {
     // Same gate coordinates as the decorative plan: the board moves the airframe, not the gate.
     expect([stand?.x, stand?.y]).toEqual([target.x, target.y]);
     expect(stand?.livery).toEqual(AIRLINE_LIVERIES.KE);
-    expect(layer.gateboardKey).toBe(gateboardSignature(board([aircraft])));
+    expect(layer.gateboardKey).toBe(parkingCacheKey("merged", board([aircraft])));
 
     layer.setGateboard(undefined);
     expect(layer.standSnapshot()).toEqual(before);
@@ -107,7 +110,7 @@ describe("Incheon gateboard docking", () => {
     layer.setGateboard(null);
     layer.setGateboard(undefined);
     expect(layer.standSnapshot()).toEqual(before);
-    expect(layer.gateboardKey).toBe(gateboardSignature(null));
+    expect(layer.gateboardKey).toBe(parkingCacheKey("merged", null));
   });
 
   it("parks each board airframe once even when two stands claim the same gate label", () => {

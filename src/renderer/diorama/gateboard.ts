@@ -65,5 +65,13 @@ export function gateboardSignature(board: Gateboard | null | undefined): string 
   return JSON.stringify([board.airport, board.source, legs]);
 }
 
+/**
+ * The static bake key for a parking state. The authority is part of it: the
+ * same board draws a different apron in live (board only) than in replay
+ * (decorative plan plus board overrides).
+ */
+export const parkingCacheKey = (authority: "merged" | "board", board: Gateboard | null | undefined): string =>
+  `${authority}|${gateboardSignature(board)}`;
+
 /** Wide-body class from the airframe type the board reports (narrow-body otherwise). */
 export const isHeavyAircraft = (type: string): boolean => /^(B7[4678]|A3[3458])/.test(type.trim().toUpperCase());
