@@ -1503,15 +1503,15 @@ export class HarborMapLayer {
       const r = 82;
       // One pool per mast (seeds inside an existing pool add none, see yardMasts), so overlapping
       // pools are not what made the quay look like a string of blobs: brightness was.
-      const core = `rgba(255, 214, 150, ${0.34 * palette.night})`;
-      const shoulder = `rgba(255, 214, 150, ${0.06 * palette.night})`;
+      const core = `rgba(255, 214, 150, ${0.32 * palette.night})`;
+      const shoulder = `rgba(255, 214, 150, ${0.13 * palette.night})`;
       for (const m of this.yardMasts) {
         const c = camera.worldToScreen(m[0], m[1]);
         const reach = r * camera.zoom + 20;
         if (c.sx < -reach || c.sx > camera.viewportW + reach || c.sy < -reach || c.sy > camera.viewportH + reach) continue;
         const g = ctx.createRadialGradient(m[0], m[1], 4, m[0], m[1], r);
         g.addColorStop(0, core);
-        g.addColorStop(0.35, shoulder);
+        g.addColorStop(0.5, shoulder);
         g.addColorStop(1, "rgba(255, 214, 150, 0)");
         ctx.fillStyle = g;
         ctx.beginPath();
