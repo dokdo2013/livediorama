@@ -276,12 +276,14 @@ export async function edgeCachedJson(context, cacheKeyUrl, ttlSec, loader) {
   }
   const data = await loader();
   const body = typeof data === "string" ? data : JSON.stringify(data);
-  if (ttlSec > 0) {
+  // ttlSec may be a function of the loaded data (e.g. shorter TTL for degraded payloads).
+  const ttl = typeof ttlSec === "function" ? Number(ttlSec(data)) || 0 : ttlSec;
+  if (ttl > 0) {
     const internalEntry = new Response(body, {
       status: 200,
       headers: {
         "Content-Type": "application/json; charset=utf-8",
-        "Cache-Control": `public, max-age=${ttlSec}`,
+        "Cache-Control": `public, max-age=${ttl}`,
       },
     });
     context.waitUntil(cache.put(cacheKey, internalEntry));
