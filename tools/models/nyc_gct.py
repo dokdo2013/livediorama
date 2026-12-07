@@ -300,7 +300,12 @@ GCT_Y0, GCT_Y1 = -39.0, 60.6
 # Park Avenue's centre line meets the south front at x = -0.9 (the viaduct split in the scene's
 # bridge layer); the 42nd Street pavilion, clock and sculpture are centred on it.
 GCT_CX = -0.9
-GCT_ARCH_DX = 19.0          # arch-centre spacing (estimate; photo rhythm, 9.1 m openings)
+# 42nd Street pavilion: the photo of the facade (Commons "42nd Street Facade, Grand Central
+# Terminal, October 2025") scales the pavilion at about 275 ft = 84 m wide, its three arch centres
+# at 0.17 / 0.50 / 0.83 of that width, so 27.7 m apart. The earlier 19 m spacing with a 56 m
+# pavilion made the facade read as a small inset piece in the model review (GCT 4-5/10).
+GCT_PAV_HALF = 42.0         # half width of the 42nd Street pavilion (photo: 0.5 x 84 m)
+GCT_ARCH_DX = 27.7          # arch-centre spacing (photo: 0.33 x pavilion width)
 # Main Concourse volume: 84 x 37 m (published), long axis east-west (aerial photo), placement
 # north of the 42nd Street range and centred on the Park Avenue axis (estimate).
 GCT_CONC = (GCT_CX - 42.0, GCT_CX + 42.0, -10.0, 27.0)
@@ -364,31 +369,35 @@ def build_gct():
     # east fronts below (the concourse spans almost the full width of the headhouse).
 
     # --- 42nd Street front ---------------------------------------------------------------------
-    # Three arched windows 9.1 m wide and 18.3 m tall, ten Doric columns: a pair either side of
-    # each narrow bay between the arches and a single column at each end of the pavilion.
+    # Three arched windows 9.1 m wide and 18.3 m tall across an 84 m pavilion, twelve columns in pairs.
     south = (0.0, -1.0)
     tdir = (1.0, 0.0)
     for k in (-1, 0, 1):
         ax = GCT_CX + k * GCT_ARCH_DX
-        prof = _arch_profile(9.1, 6.0, 24.3, seg=8)
-        _facade_prism(m, 'stone', (ax, y0), tdir, south, _arch_profile(11.0, 6.0, 25.3, seg=8), 0.0, 0.25)
+        # Sill above the granite balustrade band (GCT_Z_BASE 8.4): a sill at 6.0 let the glazing
+        # hang below the base ledge in the model review.
+        prof = _arch_profile(9.1, 9.6, 24.3, seg=8)
+        _facade_prism(m, 'stone', (ax, y0), tdir, south, _arch_profile(11.0, 9.6, 25.3, seg=8), 0.0, 0.25)
         _facade_prism(m, 'glass', (ax, y0), tdir, south, prof, 0.25, 0.4)
-    # Between the centre arch and each side arch: column pair, narrow bay, column pair
-    # (4 pairs = 8 columns); a single column closes each end of the pavilion (2) = 10 columns.
+    # Six columns a side, in pairs (photo: pair spacing about 3.8 m = 0.045 x pavilion width):
+    # pair after the centre arch, the narrow-bay pair pattern repeated toward the outer arch, and an
+    # end pair closing the pavilion. 12 columns in all, as on the real facade.
     cols = []
     for s in (-1, 1):
-        cols += [GCT_CX + s * 5.5, GCT_CX + s * 7.3, GCT_CX + s * 11.7, GCT_CX + s * 13.5,
-                 GCT_CX + s * (GCT_ARCH_DX + 4.55 + 1.2)]
+        # Arch mouldings are 11 m wide: centre arch edge at 5.5, side arch at 22.2..33.2 m.
+        cols += [GCT_CX + s * 6.7, GCT_CX + s * 10.5,
+                 GCT_CX + s * 17.2, GCT_CX + s * 21.0,
+                 GCT_CX + s * 34.7, GCT_CX + s * 38.5]
         nb = GCT_CX + s * GCT_ARCH_DX / 2
         # Narrow bay: tall window under a carved oculus.
         _facade_prism(m, 'glass', (nb, y0), tdir, south, _rect_prof(2.4, 9.5, 19.0), 0.0, 0.3)
         _facade_prism(m, 'glass', (nb, y0), tdir, south, _oval_prof(1.4, 1.9, 22.3), 0.0, 0.3)
-    assert len(cols) == 10
+    assert len(cols) == 12
     for c in cols:
         m.cyl('stone', (c, y0 - 0.9, GCT_Z_BASE), (c, y0 - 0.9, GCT_Z_COL_TOP - 1.0), 0.8, seg=8, caps=False)
         m.box('stone', c - 1.0, c + 1.0, y0 - 1.9, y0, GCT_Z_COL_TOP - 1.0, GCT_Z_COL_TOP)
         m.box('granite', c - 1.0, c + 1.0, y0 - 1.9, y0, GCT_Z_BASE - 0.6, GCT_Z_BASE)
-    pav0, pav1 = GCT_CX - GCT_ARCH_DX - 9.0, GCT_CX + GCT_ARCH_DX + 9.0
+    pav0, pav1 = GCT_CX - GCT_PAV_HALF, GCT_CX + GCT_PAV_HALF
     # Entablature across the pavilion, proud of the wall line.
     m.box('stone', pav0, pav1, y0 - 1.9, y0, GCT_Z_COL_TOP, GCT_Z_CORNICE - 1.2)
     # Balustrade line at the base (the viaduct itself is drawn by the map's bridge layer).
