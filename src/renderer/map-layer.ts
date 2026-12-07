@@ -1310,13 +1310,7 @@ export class HarborMapLayer {
     // opaque bright `grass` polygon could land on top of the darker forest canopy and its sliver of
     // uncovered edge read as a pale strip lying on the terrain (2026-12-07 Panama review). Ground
     // cover goes first, then parks and grass, then built land, so the darker vegetation keeps its shape.
-    const luRank = (kind: string): number =>
-      kind === "forest" || kind === "scrub" || kind === "wetland" || kind === "wood"
-        ? 0
-        : kind === "park" || kind === "grass" || kind === "recreation_ground"
-          ? 1
-          : 2;
-    for (const lu of this.landuseSorted ?? this.landuse) {
+    for (const lu of this.landuseSorted) {
       this.tracePath(ctx, lu.pts, true);
       if (lu.kind === "park" || lu.kind === "grass" || lu.kind === "recreation_ground") {
         ctx.fillStyle = palette.park;
