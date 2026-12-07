@@ -63,6 +63,25 @@ function fakeCtx(): CanvasRenderingContext2D {
   ) as unknown as CanvasRenderingContext2D;
 }
 
+describe("airport place names stay whole on screen in a close view", () => {
+  it("GRU tower close-up: Terminal 2 name is not cut at the left edge", () => {
+    const scene = getSceneManifest("sao-paulo-gru");
+    const map = JSON.parse(fs.readFileSync(`public${scene.mapUrl}`, "utf8")) as AirportMapData;
+    const proj = new LocalProjection(scene.bbox);
+    const layer = new AirportMapLayer(map, proj);
+    const cam = new DioramaCamera(proj.worldBounds);
+    cam.setViewport(1600, 1000);
+    cam.fitDefault(0, 0);
+    const t = proj.lonLatToWorld(-46.4777344, -23.425565);
+    cam.focusOn(t.x, t.y, 1.8);
+    cam.update(5, true);
+    for (const l of layer.planOverheadLabels(fakeCtx(), cam)) {
+      expect(l.px - l.width / 2, l.text).toBeGreaterThanOrEqual(0);
+      expect(l.px + l.width / 2, l.text).toBeLessThanOrEqual(1600);
+    }
+  });
+});
+
 describe("airport place names keep off the HUD panels", () => {
   const scenes: LiveSceneId[] = ["singapore-changi", "sao-paulo-gru", "tokyo-haneda", "new-york-jfk", "london-heathrow"];
   it.each(scenes)("%s: no runway, terminal or tower name overlaps a HUD panel", (id) => {
@@ -83,6 +102,14 @@ describe("airport place names keep off the HUD panels", () => {
     const placed = layer.planOverheadLabels(fakeCtx(), cam, hud);
     expect(free.length).toBeGreaterThan(0);
     for (const l of placed) for (const h of hud) expect(hit(boxOf(l), h), `${l.text} under a panel`).toBe(false);
+    // No name is cut by the screen edge (GRU "…al 2 (GOL / LATAM domestic)" at the left edge).
+    for (const l of placed) {
+      const b = boxOf(l);
+      expect(b.left, l.text).toBeGreaterThanOrEqual(0);
+      expect(b.right, l.text).toBeLessThanOrEqual(1600);
+      expect(b.top, l.text).toBeGreaterThanOrEqual(0);
+      expect(b.bottom, l.text).toBeLessThanOrEqual(1000);
+    }
     // Names that were already clear of the panels keep their spot.
     for (const l of free) {
       if (hud.some((h) => hit(boxOf(l), { left: h.left - 8, top: h.top - 8, right: h.right + 8, bottom: h.bottom + 8 }))) continue;
