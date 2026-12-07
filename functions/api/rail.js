@@ -22,6 +22,20 @@ import {
   sourceErrorReason,
 } from "./_uk_rail.js";
 
+/**
+ * Operator display name from the Swiss stationboard. It sometimes repeats the category in a
+ * lower-case suffix ("SOB-sob", "SBB-sbb"), which produced labels like "SOB-sob IR 35".
+ */
+function swissOperatorName(raw, category) {
+  const text = String(raw || "").trim();
+  if (!text) return "SBB";
+  const head = text.split(/[-–—]/)[0].trim();
+  const name = head || text;
+  const cat = String(category || "").trim();
+  if (cat && name.toLowerCase() === cat.toLowerCase()) return "SBB";
+  return name;
+}
+
 async function fetchZurichSbb() {
   const res = await fetch(
     "https://transport.opendata.ch/v1/stationboard?station=Zurich+HB&limit=14",
@@ -51,7 +65,7 @@ async function fetchZurichSbb() {
     trains.push({
       id: `sbb-${cat}-${num}-${depTs}`.toLowerCase(),
       lineCode,
-      name: `${row.operator || "SBB"} ${cat}${num ? ` ${num}` : ""} (${to})`.trim(),
+      name: `${swissOperatorName(row.operator, cat)} ${cat}${num ? ` ${num}` : ""} (${to})`.trim(),
       destination: to,
       platform: plat ? `Gleis ${plat}` : "Zurich HB",
       etaSec: Math.max(0, Math.round(depTs - nowSec)),

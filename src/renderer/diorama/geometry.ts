@@ -40,6 +40,63 @@ export function pointInPolygon(x: number, y: number, pts: readonly Pt[]): boolea
   return inside;
 }
 
+/**
+ * Convex hull (monotone chain) of screen-space points.
+ */
+export function convexHull(points: readonly Pt[]): Pt[] {
+  const pts = [...points].sort((a, b) => a[0] - b[0] || a[1] - b[1]);
+  if (pts.length < 3) return pts;
+  const cross = (o: Pt, a: Pt, b: Pt): number =>
+    (a[0] - o[0]) * (b[1] - o[1]) - (a[1] - o[1]) * (b[0] - o[0]);
+  const lower: Pt[] = [];
+  for (const p of pts) {
+    while (lower.length >= 2 && cross(lower[lower.length - 2], lower[lower.length - 1], p) <= 0) lower.pop();
+    lower.push(p);
+  }
+  const upper: Pt[] = [];
+  for (let i = pts.length - 1; i >= 0; i--) {
+    const p = pts[i];
+    while (upper.length >= 2 && cross(upper[upper.length - 2], upper[upper.length - 1], p) <= 0) upper.pop();
+    upper.push(p);
+  }
+  lower.pop();
+  upper.pop();
+  return lower.concat(upper);
+}
+
+/**
+ * True when a screen point falls inside the swept prism of a footprint: the footprint projected to
+ * screen, plus the same ring lifted by (ux, uy). A convex hull of the two rings was too coarse for
+ * an L-shaped terminal, whose notch is open ground, so the point is tested against the union of the
+ * ground ring, the lifted ring and the side quads instead.
+ */
+export function pointInScreenPrism(
+  camera: { worldToScreen: (x: number, y: number, z?: number) => { sx: number; sy: number } },
+  target: { sx: number; sy: number },
+  ring: readonly Pt[],
+  ux: number,
+  uy: number
+): boolean {
+  if (ring.length < 3) return false;
+  const ground: Pt[] = [];
+  const lifted: Pt[] = [];
+  for (const p of ring) {
+    const g = camera.worldToScreen(p[0], p[1], 0);
+    ground.push([g.sx, g.sy]);
+    const r = camera.worldToScreen(p[0] + ux, p[1] + uy, 0);
+    lifted.push([r.sx, r.sy]);
+  }
+  // Roof cap: the lifted ring alone covers the top of the building.
+  if (pointInPolygon(target.sx, target.sy, lifted)) return true;
+  // Walls: the quad swept by each edge between ground and roof.
+  for (let i = 0; i < ring.length; i++) {
+    const j = (i + 1) % ring.length;
+    const quad: Pt[] = [ground[i], ground[j], lifted[j], lifted[i]];
+    if (pointInPolygon(target.sx, target.sy, quad)) return true;
+  }
+  return false;
+}
+
 /** Deterministic 0..1 value from integer-ish inputs (stable across reloads). */
 export function hash01(a: number, b = 0): number {
   let h = (Math.imul(Math.round(a * 13) | 0, 374761393) + Math.imul(Math.round(b * 13) | 0, 668265263)) | 0;

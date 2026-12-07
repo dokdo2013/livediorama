@@ -948,6 +948,9 @@ export const LONDON_ST_PANCRAS_SCENE: SceneManifest = {
       { id: "thameslink", floor: "B1", label: ["Thameslink Low Level Platforms", "템즈링크 지하 승강장 (B1)"], z: -12, color: "#E6007E", kind: "underground", match: "thameslink" },
       { id: "victoria", floor: "B2", label: ["London Underground Victoria Line", "런던 지하철 빅토리아선 (B2)"], z: -22, color: "#0098D4", kind: "underground", match: "victoria" },
       { id: "piccadilly", floor: "B3", label: ["London Underground Piccadilly Line", "런던 지하철 피카딜리선 (B3)"], z: -32, color: "#003688", kind: "underground", match: "piccadilly" },
+      // Circle, Metropolitan, Hammersmith & City and Northern share the deep King's Cross box.
+      { id: "subsurface", floor: "B2", label: ["Circle, Metropolitan & Hammersmith lines", "서클·메트로폴리탄·햄머스미스선"], z: -26, color: "#FFD329", kind: "underground", match: "circle|metropolitan|hammersmith" },
+      { id: "northern", floor: "B4", label: ["London Underground Northern Line", "런던 지하철 노던선 (B4)"], z: -38, color: "#000000", kind: "underground", match: "northern" },
     ],
   },
   domain: "rail",

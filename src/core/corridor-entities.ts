@@ -204,6 +204,29 @@ export class CorridorEntityStore {
     const nowMs = Date.now();
     const nowSec = nowMs / 1000;
     this.liveFeedActive = true;
+    // Which corridor is a surface one and which is below ground, from the bundled seeds: a live
+    // Tube departure must not be put on a Eurostar approach, or it is drawn as a surface train.
+    const levelByLine = new Map<string, number>();
+    for (const ct of this.compiled) {
+      const key = (ct.seed.lineCode || "").toLowerCase();
+      if (key && !levelByLine.has(key)) levelByLine.set(key, ct.seed.level ?? 0);
+    }
+    const levelForLine = (lineCode: string): number | null => {
+      const lc = (lineCode || "").toLowerCase();
+      if (!lc) return null;
+      if (levelByLine.has(lc)) return levelByLine.get(lc) ?? 0;
+      for (const [key, level] of levelByLine) {
+        if (key.includes(lc) || lc.includes(key)) return level;
+      }
+      return null;
+    };
+    const fitsLevel = (trackIdx: number, live: LiveRailRecord): boolean => {
+      const seedLevel = this.compiled[trackIdx].seed.level ?? 0;
+      const liveLevel = levelForLine(live.lineCode);
+      // An unmapped operator is urban rail in every corridor scene, so it belongs below ground.
+      const wantBelow = liveLevel == null ? true : liveLevel < 0;
+      return wantBelow === seedLevel < 0;
+    };
     const usedTracks = new Set<number>();
     const assignedTrains = new Set<number>();
 
@@ -257,6 +280,7 @@ export class CorridorEntityStore {
       if (!lc) continue;
       const idx = this.compiled.findIndex((ct, i) => {
         if (usedTracks.has(i) || !this.isCovered(ct.base)) return false;
+        if (!fitsLevel(i, live)) return false;
         const seedLc = (ct.base.lineCode || "").toLowerCase();
         if (live.strictLine) return seedLc === lc;
         return seedLc === lc || seedLc.includes(lc) || lc.includes(seedLc);
@@ -269,6 +293,7 @@ export class CorridorEntityStore {
 
     // Pass 3: same operator family on another covered level (e.g. Metro-North "MNR Upper" feed
     // trains onto free "MNR Lower" tracks at Grand Central). Generic first words never match.
+    // The level guard keeps a surface feed off underground tracks and vice versa.
     const family = (code: string): string => {
       const head = code.toLowerCase().split(/[\s-]+/)[0] ?? "";
       return head.length >= 3 && head !== "line" ? head : "";
@@ -278,12 +303,30 @@ export class CorridorEntityStore {
       const fam = family(trains[ti].lineCode || "");
       if (!fam) continue;
       const idx = this.compiled.findIndex(
-        (ct, i) => !usedTracks.has(i) && this.isCovered(ct.base) && family(ct.base.lineCode || "") === fam
+        (ct, i) =>
+          !usedTracks.has(i) &&
+          this.isCovered(ct.base) &&
+          family(ct.base.lineCode || "") === fam &&
+          fitsLevel(i, trains[ti])
       );
       if (idx >= 0) {
         applyLive(idx, trains[ti], true);
         assignedTrains.add(ti);
       }
+    }
+
+    // Pass 4: fill any remaining covered track so every visible corridor carries a real
+    // departure, but never across the surface/underground boundary. This is what keeps Grand
+    // Central (all tracks below ground) populated by an unmapped urban departure instead of
+    // leaving the scene empty. An official timetable record stays on its own line only.
+    for (let ti = 0; ti < trains.length; ti++) {
+      if (assignedTrains.has(ti) || trains[ti].strictLine) continue;
+      const idx = this.compiled.findIndex(
+        (ct, i) => !usedTracks.has(i) && this.isCovered(ct.base) && fitsLevel(i, trains[ti])
+      );
+      if (idx < 0) break;
+      applyLive(idx, trains[ti], true);
+      assignedTrains.add(ti);
     }
 
     // Tracks whose live train left the board return to their own (hidden while covered) state.
