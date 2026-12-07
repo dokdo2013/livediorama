@@ -329,14 +329,16 @@ export class CanalLocks {
     // as two shades of blue water. Drawn at the wall top and pulled inward, because a stroke at water
     // level is the same colour as the water there and disappears (2026-07 Panama review, three passes).
     for (const c of this.chambers) {
-      const bandW = Math.max(2.0, 3.0 * hs);
+      // The coping is #d9d4c7, so a near-white band on it was invisible: the step now uses the water's
+      // own deep tone pulled much darker than the coping, wide enough to read at zoom 4.5.
+      const bandW = Math.max(3.0, 4.6 * hs);
       const inward = bandW * 0.9;
-      ctx.strokeStyle = mixHex("#f0ece1", "#6f7783", night * 0.8);
+      ctx.strokeStyle = mixHex("#3f7f95", "#1b3550", night * 0.8);
       ctx.lineWidth = bandW;
       trace(c.ring, up.ux * lift + up.ux * inward, up.uy * lift + up.uy * inward);
       ctx.stroke();
-      ctx.strokeStyle = mixHex("#6b675e", "#151d28", night * 0.85);
-      ctx.lineWidth = bandW * 0.7;
+      ctx.strokeStyle = mixHex("#2a2620", "#0d131c", night * 0.85);
+      ctx.lineWidth = bandW * 0.55;
       trace(c.ring, up.ux * lift - up.ux * inward, up.uy * lift - up.uy * inward);
       ctx.stroke();
     }
