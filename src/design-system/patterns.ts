@@ -153,6 +153,12 @@ export interface ScenePanelProps {
     items: readonly LogRowView[];
     open?: boolean;
   };
+  collapsed?: boolean;
+  collapseAriaLabel?: string;
+  expandAriaLabel?: string;
+  settingsAriaLabel?: string;
+  onToggleCollapse?: () => void;
+  onOpenSettings?: () => void;
   onSceneSelect?: (sceneId: SceneId) => void;
   onDomainFilterChange?: (domain: DioramaDomain | "all") => void;
   onOpenWorldAtlas?: () => void;
@@ -188,9 +194,70 @@ export function createProvenanceList(rows: readonly ProvenanceRowView[]): HTMLUL
 }
 
 export function createScenePanel(props: ScenePanelProps): HTMLDivElement {
-  const panel = createPanel(false, "ld-scene-panel");
+  const collapsed = Boolean(props.collapsed);
+  const panel = createPanel(false, collapsed ? "ld-scene-panel is-collapsed" : "ld-scene-panel");
 
-  // Brand + UN/LOCODE
+  if (collapsed && props.onToggleCollapse) {
+    const compact = document.createElement("div");
+    compact.className = "ld-scene-panel__compact";
+
+    const expandTrigger = document.createElement("button");
+    expandTrigger.type = "button";
+    expandTrigger.className = "ld-scene-panel__compact-main";
+    expandTrigger.setAttribute("aria-expanded", "false");
+    expandTrigger.setAttribute("aria-label", props.expandAriaLabel ?? props.sceneTitle);
+    expandTrigger.appendChild(createIconElement("ld-mark", { size: "sm", className: "ld-brand__mark" }));
+
+    const titleWrap = document.createElement("span");
+    titleWrap.className = "ld-scene-panel__compact-text";
+    const titleSpan = document.createElement("span");
+    titleSpan.className = "ld-scene-panel__compact-title";
+    titleSpan.textContent = props.sceneTitle;
+    titleWrap.appendChild(titleSpan);
+    const metaSpan = document.createElement("span");
+    metaSpan.className = "ld-scene-panel__compact-meta ld-mono";
+    metaSpan.textContent = `${props.weatherText} · ${props.stats.vesselsCount}`;
+    titleWrap.appendChild(metaSpan);
+    expandTrigger.appendChild(titleWrap);
+    expandTrigger.addEventListener("click", () => props.onToggleCollapse?.());
+    compact.appendChild(expandTrigger);
+
+    const compactActions = document.createElement("div");
+    compactActions.className = "ld-scene-panel__compact-actions";
+    if (props.actions.worldAtlasLabel && props.onOpenWorldAtlas) {
+      compactActions.appendChild(
+        createIconButton({
+          icon: "globe",
+          ariaLabel: props.actions.worldAtlasLabel,
+          variant: "ghost",
+          onClick: props.onOpenWorldAtlas,
+        })
+      );
+    }
+    if (props.onOpenSettings) {
+      compactActions.appendChild(
+        createIconButton({
+          icon: "sliders",
+          ariaLabel: props.settingsAriaLabel ?? "Display & Performance",
+          variant: "ghost",
+          onClick: props.onOpenSettings,
+        })
+      );
+    }
+    compactActions.appendChild(
+      createIconButton({
+        icon: "chevron-down",
+        ariaLabel: props.expandAriaLabel ?? "Expand panel",
+        variant: "ghost",
+        onClick: props.onToggleCollapse,
+      })
+    );
+    compact.appendChild(compactActions);
+    panel.appendChild(compact);
+    return panel;
+  }
+
+  // Brand + UN/LOCODE + World Atlas + Collapse button
   const brandRow = document.createElement("div");
   brandRow.className = "ld-scene-panel__brand-row";
 
@@ -205,12 +272,10 @@ export function createScenePanel(props: ScenePanelProps): HTMLDivElement {
   const code = document.createElement("span");
   code.className = "ld-scene-code";
   code.textContent = props.sceneCode;
+  const rightGroup = document.createElement("div");
+  rightGroup.className = "ld-scene-panel__brand-actions";
+  rightGroup.appendChild(code);
   if (props.actions.worldAtlasLabel && props.onOpenWorldAtlas) {
-    const rightGroup = document.createElement("div");
-    rightGroup.style.display = "inline-flex";
-    rightGroup.style.alignItems = "center";
-    rightGroup.style.gap = "6px";
-    rightGroup.appendChild(code);
     rightGroup.appendChild(
       createButton({
         label: props.actions.worldAtlasLabel,
@@ -220,20 +285,32 @@ export function createScenePanel(props: ScenePanelProps): HTMLDivElement {
         onClick: props.onOpenWorldAtlas,
       })
     );
-    brandRow.appendChild(rightGroup);
-  } else {
-    brandRow.appendChild(code);
   }
+  if (props.onToggleCollapse) {
+    const collapseBtn = createIconButton({
+      icon: "chevron-up",
+      ariaLabel: props.collapseAriaLabel ?? "Collapse panel",
+      variant: "ghost",
+      onClick: props.onToggleCollapse,
+    });
+    collapseBtn.classList.add("ld-scene-panel__collapse-btn");
+    collapseBtn.setAttribute("aria-expanded", "true");
+    rightGroup.appendChild(collapseBtn);
+  }
+  brandRow.appendChild(rightGroup);
 
   panel.appendChild(brandRow);
+
+  const body = document.createElement("div");
+  body.className = "ld-scene-panel__body";
 
   // Scene headline + Scene Switcher
   const title = document.createElement("h1");
   title.className = "ld-headline";
   title.textContent = props.sceneTitle;
-  panel.appendChild(title);
+  body.appendChild(title);
 
-  panel.appendChild(
+  body.appendChild(
     createSceneSwitcher({
       scenes: props.scenes,
       activeSceneId: props.activeSceneId,
@@ -265,7 +342,7 @@ export function createScenePanel(props: ScenePanelProps): HTMLDivElement {
   weather.appendChild(weatherSpan);
   meta.appendChild(weather);
 
-  panel.appendChild(meta);
+  body.appendChild(meta);
 
   // 3 KPI Stats
   const statsGrid = document.createElement("div");
@@ -279,10 +356,10 @@ export function createScenePanel(props: ScenePanelProps): HTMLDivElement {
   statsGrid.appendChild(
     createStatItem({ label: props.stats.mooredLabel, value: props.stats.mooredCount })
   );
-  panel.appendChild(statsGrid);
+  body.appendChild(statsGrid);
 
   if (props.provenance && props.provenance.length > 0) {
-    panel.appendChild(createProvenanceList(props.provenance));
+    body.appendChild(createProvenanceList(props.provenance));
   }
 
   // Action Row (TV Mode | Spotted | Info)
@@ -315,7 +392,7 @@ export function createScenePanel(props: ScenePanelProps): HTMLDivElement {
       onClick: props.onOpenAbout,
     })
   );
-  panel.appendChild(actions);
+  body.appendChild(actions);
 
   // Collapsible Harbor Activity Log
   const details = document.createElement("details");
@@ -368,7 +445,8 @@ export function createScenePanel(props: ScenePanelProps): HTMLDivElement {
     }
   }
   details.appendChild(list);
-  panel.appendChild(details);
+  body.appendChild(details);
+  panel.appendChild(body);
 
   return panel;
 }
@@ -380,6 +458,7 @@ export function createScenePanel(props: ScenePanelProps): HTMLDivElement {
 export interface ControlDockProps {
   locale: Locale;
   themeMode: ThemeMode;
+  settingsActive?: boolean;
   labels: {
     localeAria: string;
     themeAria: string;
@@ -390,70 +469,74 @@ export interface ControlDockProps {
     zoomIn: string;
     zoomOut: string;
     recenter: string;
+    settings?: string;
   };
   onLocaleChange?: (locale: Locale) => void;
   onThemeChange?: (mode: ThemeMode) => void;
   onZoomIn?: () => void;
   onZoomOut?: () => void;
   onRecenter?: () => void;
+  onOpenSettings?: () => void;
 }
 
 export function createControlDock(props: ControlDockProps): HTMLDivElement {
   const dock = createPanel(false, "ld-control-dock");
 
   // 1. Locale Switch
-  dock.appendChild(
-    createSegmentedControl<Locale>({
-      items: [
-        { value: "en", label: "EN", icon: "globe" },
-        { value: "ko", label: "한국어" },
-      ],
-      value: props.locale,
-      ariaLabel: props.labels.localeAria,
-      fullWidth: true,
-      onChange: props.onLocaleChange,
-    })
-  );
+  const localeSeg = createSegmentedControl<Locale>({
+    items: [
+      { value: "en", label: "EN", icon: "globe" },
+      { value: "ko", label: "한국어" },
+    ],
+    value: props.locale,
+    ariaLabel: props.labels.localeAria,
+    fullWidth: true,
+    onChange: props.onLocaleChange,
+  });
+  localeSeg.classList.add("ld-control-dock__desktop-row");
+  dock.appendChild(localeSeg);
 
   // 2. Theme Switch (icon-led with clear tooltips & accessible labels)
-  dock.appendChild(
-    createSegmentedControl<ThemeMode>({
-      items: [
-        {
-          value: "auto",
-          icon: "theme-auto",
-          ariaLabel: props.labels.themeAuto,
-          title: props.labels.themeAuto,
-        },
-        {
-          value: "day",
-          icon: "sun",
-          ariaLabel: props.labels.themeDay,
-          title: props.labels.themeDay,
-        },
-        {
-          value: "dusk",
-          icon: "sunset",
-          ariaLabel: props.labels.themeDusk,
-          title: props.labels.themeDusk,
-        },
-        {
-          value: "night",
-          icon: "moon",
-          ariaLabel: props.labels.themeNight,
-          title: props.labels.themeNight,
-        },
-      ],
-      value: props.themeMode,
-      ariaLabel: props.labels.themeAria,
-      fullWidth: true,
-      onChange: props.onThemeChange,
-    })
-  );
+  const themeSeg = createSegmentedControl<ThemeMode>({
+    items: [
+      {
+        value: "auto",
+        icon: "theme-auto",
+        ariaLabel: props.labels.themeAuto,
+        title: props.labels.themeAuto,
+      },
+      {
+        value: "day",
+        icon: "sun",
+        ariaLabel: props.labels.themeDay,
+        title: props.labels.themeDay,
+      },
+      {
+        value: "dusk",
+        icon: "sunset",
+        ariaLabel: props.labels.themeDusk,
+        title: props.labels.themeDusk,
+      },
+      {
+        value: "night",
+        icon: "moon",
+        ariaLabel: props.labels.themeNight,
+        title: props.labels.themeNight,
+      },
+    ],
+    value: props.themeMode,
+    ariaLabel: props.labels.themeAria,
+    fullWidth: true,
+    onChange: props.onThemeChange,
+  });
+  themeSeg.classList.add("ld-control-dock__desktop-row");
+  dock.appendChild(themeSeg);
 
-  // 3. Map Controls
+  // 3. Map & Performance Controls
   const mapGroup = document.createElement("div");
-  mapGroup.className = "ld-control-dock__map-group";
+  mapGroup.className = props.onOpenSettings
+    ? "ld-control-dock__map-group ld-control-dock__map-group--4"
+    : "ld-control-dock__map-group";
   mapGroup.appendChild(
     createIconButton({
       icon: "zoom-in",
@@ -475,6 +558,15 @@ export function createControlDock(props: ControlDockProps): HTMLDivElement {
       onClick: props.onRecenter,
     })
   );
+  if (props.onOpenSettings) {
+    const settingsBtn = createIconButton({
+      icon: "sliders",
+      ariaLabel: props.labels.settings ?? "Display & Performance",
+      onClick: props.onOpenSettings,
+    });
+    if (props.settingsActive) settingsBtn.classList.add("is-active");
+    mapGroup.appendChild(settingsBtn);
+  }
   dock.appendChild(mapGroup);
 
   return dock;
@@ -967,6 +1059,10 @@ export interface WorldAtlasPanelProps {
   regions?: readonly WorldAtlasRegionOption[];
   regionAriaLabel?: string;
   scenes: readonly WorldAtlasSceneItem[];
+  collapsed?: boolean;
+  collapseAriaLabel?: string;
+  expandAriaLabel?: string;
+  onToggleCollapse?: () => void;
   onBack?: () => void;
   onDomainFilterChange?: (domain: DioramaDomain | "all") => void;
   onSelectRegion?: (regionId: string) => void;
@@ -974,7 +1070,57 @@ export interface WorldAtlasPanelProps {
 }
 
 export function createWorldAtlasPanel(props: WorldAtlasPanelProps): HTMLDivElement {
-  const panel = createPanel(false, "ld-scene-panel");
+  const collapsed = Boolean(props.collapsed);
+  const panel = createPanel(false, collapsed ? "ld-scene-panel is-collapsed" : "ld-scene-panel");
+
+  if (collapsed && props.onToggleCollapse) {
+    const compact = document.createElement("div");
+    compact.className = "ld-scene-panel__compact";
+
+    const expandTrigger = document.createElement("button");
+    expandTrigger.type = "button";
+    expandTrigger.className = "ld-scene-panel__compact-main";
+    expandTrigger.setAttribute("aria-expanded", "false");
+    expandTrigger.setAttribute("aria-label", props.expandAriaLabel ?? props.title);
+    expandTrigger.appendChild(createIconElement("globe", { size: "sm", className: "ld-brand__mark" }));
+
+    const titleWrap = document.createElement("span");
+    titleWrap.className = "ld-scene-panel__compact-text";
+    const titleSpan = document.createElement("span");
+    titleSpan.className = "ld-scene-panel__compact-title";
+    titleSpan.textContent = props.title;
+    titleWrap.appendChild(titleSpan);
+    const metaSpan = document.createElement("span");
+    metaSpan.className = "ld-scene-panel__compact-meta ld-mono";
+    metaSpan.textContent = `${props.scenes.length}`;
+    titleWrap.appendChild(metaSpan);
+    expandTrigger.appendChild(titleWrap);
+    expandTrigger.addEventListener("click", () => props.onToggleCollapse?.());
+    compact.appendChild(expandTrigger);
+
+    const compactActions = document.createElement("div");
+    compactActions.className = "ld-scene-panel__compact-actions";
+    compactActions.appendChild(
+      createButton({
+        label: props.backLabel,
+        icon: "layers",
+        size: "sm",
+        variant: "subtle",
+        onClick: props.onBack,
+      })
+    );
+    compactActions.appendChild(
+      createIconButton({
+        icon: "chevron-down",
+        ariaLabel: props.expandAriaLabel ?? "Expand panel",
+        variant: "ghost",
+        onClick: props.onToggleCollapse,
+      })
+    );
+    compact.appendChild(compactActions);
+    panel.appendChild(compact);
+    return panel;
+  }
 
   const brandRow = document.createElement("div");
   brandRow.className = "ld-scene-panel__brand-row";
@@ -986,7 +1132,9 @@ export function createWorldAtlasPanel(props: WorldAtlasPanelProps): HTMLDivEleme
   brand.appendChild(brandText);
   brandRow.appendChild(brand);
 
-  brandRow.appendChild(
+  const rightGroup = document.createElement("div");
+  rightGroup.className = "ld-scene-panel__brand-actions";
+  rightGroup.appendChild(
     createButton({
       label: props.backLabel,
       icon: "layers",
@@ -995,17 +1143,32 @@ export function createWorldAtlasPanel(props: WorldAtlasPanelProps): HTMLDivEleme
       onClick: props.onBack,
     })
   );
+  if (props.onToggleCollapse) {
+    const collapseBtn = createIconButton({
+      icon: "chevron-up",
+      ariaLabel: props.collapseAriaLabel ?? "Collapse panel",
+      variant: "ghost",
+      onClick: props.onToggleCollapse,
+    });
+    collapseBtn.classList.add("ld-scene-panel__collapse-btn");
+    collapseBtn.setAttribute("aria-expanded", "true");
+    rightGroup.appendChild(collapseBtn);
+  }
+  brandRow.appendChild(rightGroup);
   panel.appendChild(brandRow);
+
+  const body = document.createElement("div");
+  body.className = "ld-scene-panel__body";
 
   const h1 = document.createElement("h1");
   h1.className = "ld-headline";
   h1.textContent = props.title;
-  panel.appendChild(h1);
+  body.appendChild(h1);
 
   const sub = document.createElement("div");
   sub.className = "ld-body-sm";
   sub.textContent = props.subtitle;
-  panel.appendChild(sub);
+  body.appendChild(sub);
 
   const domainItems: Array<{
     value: DioramaDomain | "all";
@@ -1033,7 +1196,7 @@ export function createWorldAtlasPanel(props: WorldAtlasPanelProps): HTMLDivEleme
     title: props.domainLabels.aviation,
   });
 
-  panel.appendChild(
+  body.appendChild(
     createSegmentedControl<DioramaDomain | "all">({
       ariaLabel: props.domainLabels.aria,
       value: props.domainFilter,
@@ -1058,7 +1221,7 @@ export function createWorldAtlasPanel(props: WorldAtlasPanelProps): HTMLDivEleme
       chip.addEventListener("click", () => props.onSelectRegion?.(r.id));
       regionRow.appendChild(chip);
     }
-    panel.appendChild(regionRow);
+    body.appendChild(regionRow);
   }
 
   const list = document.createElement("div");
@@ -1094,7 +1257,8 @@ export function createWorldAtlasPanel(props: WorldAtlasPanelProps): HTMLDivEleme
     btn.addEventListener("click", () => props.onSelectScene?.(sc.id));
     list.appendChild(btn);
   }
-  panel.appendChild(list);
+  body.appendChild(list);
+  panel.appendChild(body);
 
   return panel;
 }

@@ -21,6 +21,21 @@ export interface DioramaView {
   tiltDeg: number;
 }
 
+export interface DirectTransformOptions {
+  /** Previous anchor point in CSS pixels relative to canvas. */
+  prevX: number;
+  prevY: number;
+  /** New anchor point in CSS pixels relative to canvas. */
+  nextX: number;
+  nextY: number;
+  /** Multiplicative zoom factor (1 = unchanged). */
+  scaleFactor?: number;
+  /** Heading delta in degrees (negative = clockwise on screen, positive = counter-clockwise). */
+  deltaHeadingDeg?: number;
+  /** Tilt delta in degrees (positive = more oblique 3D, negative = flatter top-down). */
+  deltaTiltDeg?: number;
+}
+
 export const FLAT_VIEW: DioramaView = { headingDeg: 0, tiltDeg: 0 };
 /** Engine default when a scene does not declare its own view. */
 export const HOUSE_VIEW: DioramaView = { headingDeg: 0, tiltDeg: 45 };
@@ -29,6 +44,9 @@ export const MAX_TILT_DEG = 60;
 export const MIN_USER_TILT_DEG = 20;
 
 const DEG2RAD = Math.PI / 180;
+const MAX_INERTIA_SPEED_PX = 2400;
+const INERTIA_STOP_SPEED_PX = 14;
+const INERTIA_DECAY_RATE = 6.8;
 
 export class DioramaCamera {
   worldBounds: WorldBounds;
@@ -57,6 +75,10 @@ export class DioramaCamera {
   targetHeadingDeg = 0;
   targetTiltDeg = 0;
   private homeView: DioramaView = { headingDeg: 0, tiltDeg: 0 };
+
+  /** Kinetic pan velocity in CSS pixels per second (decays after drag release). */
+  private velX = 0;
+  private velY = 0;
 
   constructor(worldBounds: WorldBounds, options: CameraOptions = {}) {
     this.worldBounds = worldBounds;
@@ -100,8 +122,23 @@ export class DioramaCamera {
     this.targetTiltDeg = Math.max(MIN_USER_TILT_DEG, Math.min(MAX_TILT_DEG, this.targetTiltDeg + deltaDeg));
   }
 
+  /** Direct (zero-lag) rotation and tilt for drag gestures. */
+  rotateAndTiltDirect(deltaHeadingDeg: number, deltaTiltDeg: number): void {
+    this.stopInertia();
+    if (deltaHeadingDeg !== 0) {
+      this.headingDeg += deltaHeadingDeg;
+      this.targetHeadingDeg = this.headingDeg;
+    }
+    if (deltaTiltDeg !== 0) {
+      this.tiltDeg = Math.max(MIN_USER_TILT_DEG, Math.min(MAX_TILT_DEG, this.tiltDeg + deltaTiltDeg));
+      this.targetTiltDeg = this.tiltDeg;
+    }
+    this.applyAngles();
+  }
+
   /** Ease back to the scene's house view. */
   resetView(): void {
+    this.stopInertia();
     const diff = ((this.homeView.headingDeg - this.targetHeadingDeg) % 360 + 540) % 360 - 180;
     this.targetHeadingDeg += diff;
     this.targetTiltDeg = this.homeView.tiltDeg;
@@ -150,10 +187,16 @@ export class DioramaCamera {
   }
 
   fitDefault(centerX = 0, centerY = 0, marginFactor = 0.88, zoomScale = 1.12): void {
+    this.stopInertia();
     const size = this.projectedBoundsSize();
     const zx = (this.viewportW * marginFactor) / size.width;
     const zy = (this.viewportH * marginFactor) / size.height;
-    const z = Math.max(this.minZoom, Math.min(this.maxZoom, Math.max(zx, zy) * zoomScale));
+    // On tall portrait viewports (phones), pure max(zx, zy) over-zooms horizontally and crops the hub.
+    const baseFit =
+      this.viewportH > this.viewportW * 1.15
+        ? Math.min(Math.max(zx, zy), Math.sqrt(zx * zy) * 1.18)
+        : Math.max(zx, zy);
+    const z = Math.max(this.minZoom, Math.min(this.maxZoom, baseFit * zoomScale));
     this.targetX = centerX;
     this.targetY = centerY;
     this.targetZoom = z;
@@ -180,13 +223,24 @@ export class DioramaCamera {
     return { wx: d.dx + this.x, wy: d.dy + this.y };
   }
 
-  private screenDeltaToWorld(dsx: number, dsy: number, zoom: number): { dx: number; dy: number } {
+  private screenDeltaToWorldFor(
+    dsx: number,
+    dsy: number,
+    zoom: number,
+    cosR: number,
+    sinR: number,
+    pitch: number
+  ): { dx: number; dy: number } {
     const rx = dsx / zoom;
-    const ry = dsy / (zoom * this.pitch);
+    const ry = dsy / (zoom * pitch);
     return {
-      dx: rx * this.cosR + ry * this.sinR,
-      dy: -rx * this.sinR + ry * this.cosR,
+      dx: rx * cosR + ry * sinR,
+      dy: -rx * sinR + ry * cosR,
     };
+  }
+
+  private screenDeltaToWorld(dsx: number, dsy: number, zoom: number): { dx: number; dy: number } {
+    return this.screenDeltaToWorldFor(dsx, dsy, zoom, this.cosR, this.sinR, this.pitch);
   }
 
   /**
@@ -226,6 +280,11 @@ export class DioramaCamera {
   }
 
   panByScreen(dx: number, dy: number): void {
+    this.stopInertia();
+    this.applyPanDelta(dx, dy);
+  }
+
+  private applyPanDelta(dx: number, dy: number): void {
     const d = this.screenDeltaToWorld(dx, dy, this.zoom);
     this.targetX -= d.dx;
     this.targetY -= d.dy;
@@ -234,17 +293,97 @@ export class DioramaCamera {
     this.y = this.targetY;
   }
 
+  /**
+   * Apply simultaneous direct 2-finger pan + pinch-zoom + twist-rotate + tilt
+   * while keeping the exact ground point under (prevX, prevY) locked to (nextX, nextY).
+   */
+  transformAtScreen(opts: DirectTransformOptions): void {
+    this.stopInertia();
+    const anchor = this.screenToWorld(opts.prevX, opts.prevY);
+    const scale = opts.scaleFactor ?? 1;
+    const nextZoom = Math.max(this.minZoom, Math.min(this.maxZoom, this.zoom * scale));
+    this.zoom = nextZoom;
+    this.targetZoom = nextZoom;
+
+    if (opts.deltaHeadingDeg) {
+      this.headingDeg += opts.deltaHeadingDeg;
+      this.targetHeadingDeg = this.headingDeg;
+    }
+    if (opts.deltaTiltDeg) {
+      this.tiltDeg = Math.max(
+        MIN_USER_TILT_DEG,
+        Math.min(MAX_TILT_DEG, this.tiltDeg + opts.deltaTiltDeg)
+      );
+      this.targetTiltDeg = this.tiltDeg;
+    }
+    if (opts.deltaHeadingDeg || opts.deltaTiltDeg) {
+      this.applyAngles();
+    }
+
+    const d = this.screenDeltaToWorld(
+      opts.nextX - this.viewportW / 2,
+      opts.nextY - this.viewportH / 2,
+      nextZoom
+    );
+    this.targetX = anchor.wx - d.dx;
+    this.targetY = anchor.wy - d.dy;
+    this.clampTargets();
+    this.x = this.targetX;
+    this.y = this.targetY;
+  }
+
+  setPanVelocity(vxPxPerSec: number, vyPxPerSec: number): void {
+    const speed = Math.hypot(vxPxPerSec, vyPxPerSec);
+    if (!Number.isFinite(speed) || speed < INERTIA_STOP_SPEED_PX) {
+      this.velX = 0;
+      this.velY = 0;
+      return;
+    }
+    const scale = speed > MAX_INERTIA_SPEED_PX ? MAX_INERTIA_SPEED_PX / speed : 1;
+    this.velX = vxPxPerSec * scale;
+    this.velY = vyPxPerSec * scale;
+  }
+
+  stopInertia(): void {
+    this.velX = 0;
+    this.velY = 0;
+  }
+
   zoomAtScreen(factor: number, sx: number, sy: number): void {
-    const before = this.screenToWorld(sx, sy);
+    this.stopInertia();
+    // Anchor using the target state so consecutive wheel/trackpad ticks never drift off the cursor.
+    const targetRot = -this.targetHeadingDeg * DEG2RAD;
+    const tCosR = Math.cos(targetRot);
+    const tSinR = Math.sin(targetRot);
+    const tPitch = Math.cos(this.targetTiltDeg * DEG2RAD);
+    const beforeD = this.screenDeltaToWorldFor(
+      sx - this.viewportW / 2,
+      sy - this.viewportH / 2,
+      this.targetZoom,
+      tCosR,
+      tSinR,
+      tPitch
+    );
+    const beforeWx = beforeD.dx + this.targetX;
+    const beforeWy = beforeD.dy + this.targetY;
+
     const nextZoom = Math.max(this.minZoom, Math.min(this.maxZoom, this.targetZoom * factor));
     this.targetZoom = nextZoom;
-    const d = this.screenDeltaToWorld(sx - this.viewportW / 2, sy - this.viewportH / 2, nextZoom);
-    this.targetX = before.wx - d.dx;
-    this.targetY = before.wy - d.dy;
+    const afterD = this.screenDeltaToWorldFor(
+      sx - this.viewportW / 2,
+      sy - this.viewportH / 2,
+      nextZoom,
+      tCosR,
+      tSinR,
+      tPitch
+    );
+    this.targetX = beforeWx - afterD.dx;
+    this.targetY = beforeWy - afterD.dy;
     this.clampTargets();
   }
 
   focusOn(wx: number, wy: number, desiredZoom: number | null = null): void {
+    this.stopInertia();
     this.targetX = wx;
     this.targetY = wy;
     if (desiredZoom !== null) {
@@ -269,6 +408,7 @@ export class DioramaCamera {
   /** True while position or zoom is still easing toward its target. */
   isSettled(): boolean {
     return (
+      Math.hypot(this.velX, this.velY) < INERTIA_STOP_SPEED_PX &&
       Math.abs(this.targetHeadingDeg - this.headingDeg) < 0.05 &&
       Math.abs(this.targetTiltDeg - this.tiltDeg) < 0.05 &&
       Math.abs(this.targetZoom - this.zoom) <= this.zoom * 0.002 &&
@@ -279,6 +419,7 @@ export class DioramaCamera {
 
   update(dtSec: number, instant = false): void {
     if (instant) {
+      this.stopInertia();
       this.x = this.targetX;
       this.y = this.targetY;
       this.zoom = this.targetZoom;
@@ -289,7 +430,20 @@ export class DioramaCamera {
       }
       return;
     }
-    const ease = 1 - Math.exp(-Math.min(dtSec, 0.1) * 7.5);
+
+    const step = Math.min(dtSec, 0.1);
+    if (Math.hypot(this.velX, this.velY) >= INERTIA_STOP_SPEED_PX) {
+      this.applyPanDelta(this.velX * step, this.velY * step);
+      const decay = Math.exp(-step * INERTIA_DECAY_RATE);
+      this.velX *= decay;
+      this.velY *= decay;
+      if (Math.hypot(this.velX, this.velY) < INERTIA_STOP_SPEED_PX) {
+        this.velX = 0;
+        this.velY = 0;
+      }
+    }
+
+    const ease = 1 - Math.exp(-step * 10.5);
     if (this.headingDeg !== this.targetHeadingDeg || this.tiltDeg !== this.targetTiltDeg) {
       const dh = this.targetHeadingDeg - this.headingDeg;
       const dt = this.targetTiltDeg - this.tiltDeg;
