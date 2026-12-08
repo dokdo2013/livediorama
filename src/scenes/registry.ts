@@ -1103,8 +1103,13 @@ export const LONDON_ST_PANCRAS_SCENE: SceneManifest = {
   shortKo: "세인트판크라스",
   bbox: { minLat: 51.5255, minLon: -0.1355, maxLat: 51.5405, maxLon: -0.1145 },
   aisBbox: { minLat: 51.5255, minLon: -0.1355, maxLat: 51.5405, maxLon: -0.1145 },
-  defaultCenter: { lon: -0.1252, lat: 51.5326 },
-  defaultZoomScale: 1.46,
+  // Framed on the whole station, not the track throat. The Renaissance hotel front (lat 51.5293-51.5305)
+  // sat below the bottom edge at 51.5326, so the identifying facade and most of the clock tower were
+  // out of frame and the view read as "a big glass shed beside a big glass shed" (production review
+  // 2026-12-09). Centre moved 160 m south, and the scale pulled back to keep the shed, the hotel and
+  // the King's Cross vaults in one shot.
+  defaultCenter: { lon: -0.1251, lat: 51.5315 },
+  defaultZoomScale: 1.95,
   view: { headingDeg: 10, tiltDeg: 45 },
   weatherStation: "EGLL",
   mapUrl: "/scenes/london-st-pancras/data/map-osm.json",
