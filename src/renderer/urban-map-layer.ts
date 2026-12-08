@@ -174,6 +174,17 @@ const LINE_COLORS: Array<[RegExp, string]> = [
   [/grand central|metro-?north|mnr|lirr/i, "#1B4D8C"],
 ];
 
+function bboxOf(pts: readonly Pt[]): [number, number, number, number] {
+  let x0 = Infinity, y0 = Infinity, x1 = -Infinity, y1 = -Infinity;
+  for (const q of pts) {
+    if (q[0] < x0) x0 = q[0];
+    if (q[0] > x1) x1 = q[0];
+    if (q[1] < y0) y0 = q[1];
+    if (q[1] > y1) y1 = q[1];
+  }
+  return [x0, y0, x1, y1];
+}
+
 function lineColor(name: string): string | null {
   for (const [re, color] of LINE_COLORS) if (re.test(name)) return color;
   return null;
@@ -664,6 +675,12 @@ export class UrbanMapLayer {
       for (const shell of shells) {
         if (shell === part) continue;
         if (!pointInPolygon(part.cx, part.cy, shell.pts)) continue;
+        // A part cannot be larger than the building it belongs to. Two 300 m Shinjuku platform roofs
+        // (`building=roof`, building:part) had their centroid fall inside the 4F bus deck and were
+        // attached to it, so they were painted straight after the deck as its "setbacks" - a long
+        // translucent box crossing the deck and the rail throat (Shinjuku review). Centroid alone is
+        // not ownership; a part bigger than the shell is a neighbour.
+        if (part.area > shell.area * 1.05) continue;
         if (!best || shell.area < best.area) best = shell;
       }
       if (best) {
@@ -1588,6 +1605,22 @@ export class UrbanMapLayer {
     const sorted = [...this.buildings].sort(
       (a, b) => camera.depthOf(a.cx, a.cy) - camera.depthOf(b.cx, b.cy)
     );
+    // A bus deck stands over the platform roofs beneath it (Busta Shinjuku is built over the JR tracks),
+    // but a long canopy's centroid can lie nearer the camera than the deck's, so depth order painted the
+    // canopy on top of the deck. Any lower canopy that overlaps a deck is moved ahead of it.
+    for (const deck of this.buildings.filter((b) => b.busDeck)) {
+      const di = sorted.indexOf(deck);
+      if (di < 0) continue;
+      const [dx0, dy0, dx1, dy1] = bboxOf(deck.pts);
+      const under = sorted.slice(di + 1).filter((c) => {
+        if (!c.canopy || c.height >= deck.height) return false;
+        const [cx0, cy0, cx1, cy1] = bboxOf(c.pts);
+        return cx0 < dx1 && cx1 > dx0 && cy0 < dy1 && cy1 > dy0;
+      });
+      if (under.length === 0) continue;
+      for (const c of under) sorted.splice(sorted.indexOf(c), 1);
+      sorted.splice(sorted.indexOf(deck), 0, ...under);
+    }
 
     const wallBase = palette.building;
     const roofBase = palette.buildingRoof;
