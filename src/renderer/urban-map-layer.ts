@@ -472,7 +472,20 @@ export class UrbanMapLayer {
       // a road". Split a way where it is over water and keep only the runs on land, so the layer stops
       // reading as a cable strung over the river.
       if (this.water.length > 0) {
-        const overWater = (q: Pt): boolean => this.water.some((w) => pointInPolygon(q[0], q[1], w.pts));
+        // A line legitimately crosses a river on a bridge. Zurich has 21 bridges over water and 28 of its
+        // 61 over-water subway vertices sit on one; cutting those would delete the real crossings. Only a
+        // vertex over water AND away from any bridge is an error (the Sihl spur and the Limmat bundle
+        // that the review called out). The 55 m tolerance covers a bridge whose mapped way stops at the
+        // bank rather than spanning the channel.
+        const bridged = projectPolys(data.layers.bridges ?? []).filter((b) =>
+          b.pts.some((q) => this.water.some((w) => pointInPolygon(q[0], q[1], w.pts)))
+        );
+        const onBridge = (q: Pt): boolean =>
+          bridged.some((b) =>
+            b.pts.some((r) => Math.hypot(r[0] - q[0], r[1] - q[1]) < 55)
+          );
+        const overWater = (q: Pt): boolean =>
+          !onBridge(q) && this.water.some((w) => pointInPolygon(q[0], q[1], w.pts));
         const kept: ProjectedPoly[] = [];
         for (const tr of this.subwayTracks) {
           let run: Pt[] = [];
