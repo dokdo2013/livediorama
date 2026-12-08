@@ -13,7 +13,10 @@ export const en = {
   modeReplay: "6h Timelapse",
   modeLiveBadge: "LIVE AIS",
   modeReplayBadge: "REPLAY",
-  modeFallbackBadge: "NO LIVE DATA",
+  // "NO LIVE DATA" read as the whole airport being dead even when the Live row above showed a healthy
+  // feed, because it sits beside a green Live pill and only describes the ADS-B feed (2026-07 GRU
+  // review: 'live/no-live labels contradict each other'). The badge names its own scope.
+  modeFallbackBadge: "NO LIVE FLIGHTS",
   modeOfflineBadge: "OFFLINE",
   modeAria: "Time mode",
   localeAria: "Language",

@@ -15,7 +15,7 @@ export const ko: Record<MessageKey, string> = {
   modeReplay: "6시간 타임랩스",
   modeLiveBadge: "LIVE AIS",
   modeReplayBadge: "타임랩스",
-  modeFallbackBadge: "실시간 데이터 없음",
+  modeFallbackBadge: "실시간 항공편 없음",
   modeOfflineBadge: "연결 끊김",
   modeAria: "시간 모드",
   localeAria: "언어 선택",
