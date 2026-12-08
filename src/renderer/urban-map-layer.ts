@@ -466,6 +466,56 @@ export class UrbanMapLayer {
         this.subwayTracks.length = 0;
         this.subwayTracks.push(...survivors);
       }
+      // An underground line never runs over open water. Zurich's S-Bahn is drawn from its mapped ways,
+      // and the survey geometry crosses the Limmat and the Sihl on the surface: "a vertical spur cuts
+      // straight across the Sihl", and a bundle of lines leaves the station and fans out over the open
+      // Limmat instead of using the bridges.
+      //
+      // Trimming vertices is not enough here: most of this layer is 2- and 3-point OSM stubs (Zurich has
+      // 33 ways touching water, 26 of them 2-4 points), so dropping one vertex deletes the way and its
+      // neighbours still join across the gap. Instead each way is clipped at the bank: a run of points
+      // over water with no bridge under it is removed, and the land-side end is pulled back to the
+      // shoreline so the line stops at the bank. A bridge keeps its crossing.
+      if (this.water.length > 0) {
+        const bridged = projectPolys(data.layers.bridges ?? []).filter((b) =>
+          b.pts.some((q) => this.water.some((w) => pointInPolygon(q[0], q[1], w.pts)))
+        );
+        // 55 m: a bridge way often stops at the bank instead of spanning the channel.
+        const onBridge = (q: Pt): boolean =>
+          bridged.some((b) => b.pts.some((r) => Math.hypot(r[0] - q[0], r[1] - q[1]) < 55));
+        const wet = (q: Pt): boolean =>
+          this.water.some((w) => pointInPolygon(q[0], q[1], w.pts));
+        const bad = (q: Pt): boolean => wet(q) && !onBridge(q);
+        // Walk from an over-water point back to the last land point, then take one more step toward
+        // the water for a clean bank contact.
+        const toBank = (a: Pt, b: Pt): Pt => {
+          for (let t = 0.9; t > 0; t -= 0.1) {
+            const q: Pt = [a[0] + (b[0] - a[0]) * t, a[1] + (b[1] - a[1]) * t];
+            if (!bad(q)) return q;
+          }
+          return a;
+        };
+        const kept: ProjectedPoly[] = [];
+        for (const tr of this.subwayTracks) {
+          let run: Pt[] = [];
+          let lastLand: Pt | null = null;
+          for (const q of tr.pts) {
+            if (bad(q)) {
+              if (run.length >= 2) {
+                if (lastLand) run[run.length - 1] = toBank(run[run.length - 2] ?? lastLand, q);
+                kept.push({ ...tr, pts: run });
+              }
+              run = [];
+              continue;
+            }
+            run.push(q);
+            lastLand = q;
+          }
+          if (run.length >= 2) kept.push({ ...tr, pts: run });
+        }
+        this.subwayTracks.length = 0;
+        this.subwayTracks.push(...kept);
+      }
     }
 
     const meshes = landmarkMeshesFor(data.scene);
