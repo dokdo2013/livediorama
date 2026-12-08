@@ -53,3 +53,13 @@
 - 전체 after: 5.5 ([PR #34 검수](istanbul-airport.md#status)). 기존 부분점수나 과거 점수를 새 전체 점수로 바꾸지 않았습니다.
 - 시도/막힘: OSM 실제 씬/게이트 기반 스탠드·라벨, Blender 튤립 관제탑, 공용 도장·ADS-B 연결 [PR #34](https://github.com/dokdo2013/livediorama/pull/34), 공용 야간 벽/창 [PR #73](https://github.com/dokdo2013/livediorama/pull/73). 막힘: [검수](istanbul-airport.md#remaining-fidelity-gaps)의 꼬인 튤립·원형 기단/지붕 미복원·겹침 의심, #73 후 재점수 없음.
 - 결함/판정: pier D/F 기체/구조물 겹침 의심 [잔여 검수](istanbul-airport.md#remaining-fidelity-gaps). 7 미달.
+
+## 야간 지면 대비 (2026-12-07, #152)
+
+검수: 밤에 "forest·land·road가 배경과 몇 단 차이뿐이라 활주로 등불 없이는 비행장 형태가 사라진다".
+
+- **측정:** 밤 forest `(37,45,58)`, road `(37,45,58)`로 완전히 같은 값. map land 야간 톤은 `#1C2635`.
+- **첫 시도가 틀렸다:** `TROPICAL` 야간 톤을 벌렸는데 Istanbul에 아무 변화가 없었다. 이유는 이 씬이 **landuse가 0개**이고 숲이 `parks`로 오며, 공항 레이어(`airport-map-layer`)가 자체 톤표(`tones()`)를 쓰기 때문이다. 해양 레이어의 `TROPICAL` 경로를 안 탄다.
+- **확정:** 공항 톤표 `grass` 야간 `#182C2B` → `#24433A`(1차, 밤 5→7) → `#213D35`(5% 낮춤) → `#1F3634`(청회색).
+- **점수:** 미리보기 밤 7, 운영 재검수 밤 6. 같은 빌드를 다르게 본 것이라 원장은 보수적으로 6.0.
+- **남은 격차:** 공항 안 grass와 바깥 `parks`가 여전히 비슷해 경계가 형태로만 읽힌다. 활주로 포장이 grass와 가까워 등불이 꺼지면 구분이 안 된다(포장을 조금 밝혀야 함). 녹색 임계등이 grass 위에서 대비가 약해졌다.
