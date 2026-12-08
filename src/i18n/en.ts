@@ -265,7 +265,10 @@ export const en = {
   flightRouteSource: "Route source",
   flightRouteSourceCommunity: "Community route database (VRS standing data), not live schedule data",
   ferryFeedSource: "Transport for NSW GTFS-RT",
-  logAdsbLive: "Connected to live ADS-B feed ({n} aircraft near airfield)",
+  // The feed radius holds more targets than the field draws: the log said 3 while the tiles said 2 and
+  // only two labels were on the map (2026-07 GRU review: 'the aircraft counts disagree'). The line now
+  // names what it counts.
+  logAdsbLive: "Connected to live ADS-B feed ({n} targets in the feed radius)",
   logAdsbFallback: "Live ADS-B empty or unreachable: showing a simulated runway pattern (no callsigns)",
   logAdsbLiveOnly: "Live ADS-B only (refreshes every 20s)",
   zoneIcnT1: "Terminal 1 & Concourse",
