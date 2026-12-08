@@ -1327,7 +1327,10 @@ export class HarborMapLayer {
     // review after the relief was calmed). Feathered edges sit the patch into the terrain without
     // turning the class colour itself into a wash.
     const softened = typeof ctx.filter === "string";
-    if (softened) ctx.filter = "blur(1.4px)";
+    // 1.4 px was under 1 % of a 150-200 px patch, so the seam was still a hard line (review of the first
+    // attempt: 'every patch looks the same'). A patch only reads as embedded if its edge fades over
+    // 6-12 px, which is what this feather does.
+    if (softened) ctx.filter = "blur(7px)";
     for (const lu of this.landuseSorted) {
       this.tracePath(ctx, lu.pts, true);
       if (lu.kind === "park" || lu.kind === "grass" || lu.kind === "recreation_ground") {
