@@ -15,6 +15,9 @@ import type {
   VesselRecord,
 } from "../types/diorama";
 
+/** Highest AIS speed (knots) accepted inside a port scene; above this the previous value is kept. */
+const AIS_SOG_CAP_KT = 30;
+
 const KNOT_TO_MPS = 0.514444;
 
 export interface SampledTrackPoint {
@@ -184,7 +187,14 @@ export class VesselStore {
         const distFromRender = Math.hypot(pos.x - existing.x, pos.y - existing.y);
         existing.prevX = existing.x;
         existing.prevY = existing.y;
-        existing.sog = v.sog ?? 0;
+        // AIS reports speeds that are physically impossible for a moored or harbour vessel: the
+        // Rotterdam review caught "MSTX 7 - 26.7 kt" inside the inner port, three to five times what
+        // the ships beside it showed. A decoded AIS speed can also spike from a bad position fix, so
+        // the reported value is bounded before it reaches the label and the motion solver. 30 kt is
+        // above every harbour craft that appears in these scenes and below open-water vessels, which
+        // are not what these port scenes draw.
+        const rawSog = v.sog ?? 0;
+        existing.sog = rawSog > AIS_SOG_CAP_KT ? existing.sog : rawSog;
         existing.cog = v.cog ?? existing.cog;
         existing.destination = v.destination || existing.destination;
         existing.name = v.name || existing.name;
