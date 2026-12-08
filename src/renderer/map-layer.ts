@@ -2655,12 +2655,16 @@ export class HarborMapLayer {
       // overview review). A soft pill behind the text keeps it legible there; close up the map is
       // calm enough to leave the plain halo.
       if (pill) {
-        const pad = 4;
+        // Opaque enough to sit on pavement. The palette halo is a near-black night tone, which over
+        // a light day runway drew no visible pill at all (review of the runway-pill change: 'the
+        // pill isn't visible, so there is no improvement'). Day uses the light label tone, night the
+        // dark one, both solid.
+        const pad = 5;
         ctx.save();
-        ctx.globalAlpha = 0.82;
-        ctx.fillStyle = palette.labelHalo;
+        ctx.fillStyle = palette.night > 0.5 ? palette.labelHalo : "#F4F6F8";
+        ctx.globalAlpha = 0.96;
         ctx.beginPath();
-        ctx.roundRect(sx - tw / 2 - pad, sy - 9, tw + pad * 2, 18, 4);
+        ctx.roundRect(sx - tw / 2 - pad, sy - 10, tw + pad * 2, 20, 4);
         ctx.fill();
         ctx.restore();
       }
