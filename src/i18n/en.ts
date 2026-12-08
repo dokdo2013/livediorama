@@ -222,7 +222,7 @@ export const en = {
   modeLiveRailBadge: "LIVE RAIL",
   logLiveRailConnected: "Connected to live {provider} feed ({n} trains)",
   modeLiveBusBadge: "LIVE BUS",
-  logLiveBusConnected: "Official bus data from {provider}: {live} live, {timetable} timetable",
+  logLiveBusConnected: "Official bus data from {provider}: {live} live, {timetable} timetable of {total} buses",
   logBusFeedEmpty: "{provider}: no official buses at the terminal right now",
   busSourceLive: "{provider}, live official feed",
   busSourceTimetable: "{provider}, official timetable",

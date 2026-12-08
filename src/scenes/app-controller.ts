@@ -1035,15 +1035,20 @@ export class LiveDioramaApp {
     }
     this.busSimLogged = false;
     const live = this.corridorStore.setLiveBuses(data.buses, this.busTemplates, data.provider);
-    const timetable = data.buses.length - live;
+    // `live` counts records the provider marked live; the rest are official timetable entries. The
+    // log used to print these two straight through, and when the provider returned every record as
+    // live it read "22 live, 10 timetable" for 22 vehicles in total (2026-07 Seoul Express Bus
+    // review). The total is printed as well so the line cannot exceed the fleet.
+    const timetable = Math.max(0, data.buses.length - live);
     this.liveAvailable = live > 0;
     const sig = data.buses.length > 0 ? "on" : "empty";
     if (sig !== this.busFeedAnnounced) {
       this.busFeedAnnounced = sig;
       this.feed.pushSystem(data.buses.length > 0 ? "logLiveBusConnected" : "logBusFeedEmpty", {
         provider: data.provider,
-        live,
+        live: Math.min(live, data.buses.length),
         timetable,
+        total: data.buses.length,
       });
     }
     this.renderDynamicHud(true);
