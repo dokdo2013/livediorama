@@ -839,7 +839,11 @@ def build_one_vanderbilt():
         s0, s1 = min(sv), max(sv)
         sloped = [(p[0], p[1], z_low + 1.5 + (rise - 1.5) * (v - s0) / max(s1 - s0, 1e-6)) for p, v in zip(top, sv)]
         m.loft('fin', [_ring(top, z_low), sloped], smooth=False)
-        _face(m, 'crown', [(x, y, z + 0.12) for x, y, z in sloped], (0, 0, 1))
+        # Lift the crown face clear of the fin loft underneath. At 0.12 m the two surfaces were within a
+        # raster step of each other at the diorama's pixel scale and fought, which the review saw as
+        # "white and cyan shards sticking out of the crown". 0.45 m still reads as one solid crown from
+        # any camera angle the scene allows (max tilt 60 deg, max zoom 6 px/m).
+        _face(m, 'crown', [(x, y, z + 0.45) for x, y, z in sloped], (0, 0, 1))
 
     # Lobby glazing under the soffit, held back 3 m (published 10 ft) from 42nd St and Vanderbilt Ave;
     # it runs north to the 12 m block at 43rd Street (the transit hall corner).
