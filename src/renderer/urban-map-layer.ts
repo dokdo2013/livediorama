@@ -1514,7 +1514,13 @@ export class UrbanMapLayer {
    */
   underBuilding(wx: number, wy: number, minHeightM = 6, skipSeeThrough = false): boolean {
     for (const b of this.buildings) {
-      if (b.overTrack || b.canopy || b.busDeck) continue;
+      // An over-track hall is exactly the case this should catch: St Pancras' 2000s extension is one
+      // 30.5 m building spanning the platform tracks, and with `overTrack` skipped here its trains were
+      // not counted as sheltered, so they were drawn in the surface pass and the "roofs" pass then left
+      // them sitting on the solid roof ("East Midlands 1B96 sits on the light-grey roof of the 2000s
+      // extension", production review 2026-12-09). A canopy and a bus deck are still skipped: they are
+      // open or thin, and what stands under them is meant to be visible.
+      if (b.canopy || b.busDeck) continue;
       if (skipSeeThrough && this.seeThrough(b)) continue;
       if (b.height < minHeightM) continue;
       const reach = Math.sqrt(b.area) * 0.75 + 4;
