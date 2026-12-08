@@ -336,15 +336,19 @@ export function drawBusDeck(
   ctx.fillStyle = night > 0.45 ? "#59606a" : "#a9a69c";
   ctx.fill();
   rect(ix0 + 1.6, iy0 + 1.6, ix1 - 1.6, iy1 - 1.6);
-  ctx.fillStyle = night > 0.45 ? "#2f4433" : "#6f9a5a";
+  // Muted, not lawn-green. The official 4F plan does have a planted island, so the bed stays - but at
+  // #6f9a5a it read as a lawn or rooftop garden on the departure floor ("the green dotted square in the
+  // middle reads as a park or lawn", Shinjuku review). A duller olive keeps the planting legible while
+  // reading as a planted bed set into an asphalt deck rather than as open grass.
+  ctx.fillStyle = night > 0.45 ? "#2b3a2d" : "#5f7350";
   ctx.fill();
   // Planting rows inside the bed. A flat #6f9a5a rectangle reads as a texture that failed to load
   // (2026-07 Shinjuku Busta review); the official 4F plan shows a planted island, so the bed gets
   // rows of shrubs at a fixed spacing. World-metre spacing, so the rows keep their density at every
   // zoom, and the night tone stays a dark green rather than a lit surface.
   {
-    const shrubs = night > 0.45 ? "#26382b" : "#5c8a4b";
-    const rim = night > 0.45 ? "#31493a" : "#7aab63";
+    const shrubs = night > 0.45 ? "#22301f" : "#4e6142";
+    const rim = night > 0.45 ? "#2c3d2b" : "#6a7d5a";
     // Jittered positions and varied radii: a strict grid of identical dots reads as a pegboard or
     // stamped texture rather than planting (review of the first pass). The inset is even on all four
     // sides so the rows do not look like a tile cut off by the shape.
