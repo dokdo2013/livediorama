@@ -304,8 +304,13 @@ GCT_CX = -0.9
 # Terminal, October 2025") scales the pavilion at about 275 ft = 84 m wide, its three arch centres
 # at 0.17 / 0.50 / 0.83 of that width, so 27.7 m apart. The earlier 19 m spacing with a 56 m
 # pavilion made the facade read as a small inset piece in the model review (GCT 4-5/10).
-GCT_PAV_HALF = 42.0         # half width of the 42nd Street pavilion (photo: 0.5 x 84 m)
-GCT_ARCH_DX = 27.7          # arch-centre spacing (photo: 0.33 x pavilion width)
+# The real 42nd Street front reads as a central arched section about half the facade with long,
+# articulated wings either side. The pavilion here was 84 m of a 116 m body (72 %), which left 15-17 m
+# wings - one bay each - so the review saw "plain wall either side, no wings" and scored the facade
+# 3/10. Half the mapped body is about 58 m: 29 m half-width, arches 9.7 m apart, which still reads as
+# three tall openings at diorama scale.
+GCT_PAV_HALF = 29.0         # half width of the 42nd Street pavilion (0.5 x the 58 m mapped body)
+GCT_ARCH_DX = 9.7           # arch-centre spacing (three arches across the 58 m pavilion)
 # Main Concourse volume: 84 x 37 m (published), long axis east-west (aerial photo), placement
 # north of the 42nd Street range and centred on the Park Avenue axis (estimate).
 GCT_CONC = (GCT_CX - 42.0, GCT_CX + 42.0, -10.0, 27.0)
