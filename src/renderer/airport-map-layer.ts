@@ -2650,16 +2650,20 @@ export class AirportMapLayer {
       if (lbl.pill) {
         // Solid plate under a runway name. The halo alone left the centreline dashes visible
         // between the glyphs, because the pavement behind the text is the brightest surface here.
-        const pad = 5;
+        // Tight to the text: a plate with 5 px padding plus an extra two rows was taller than the
+        // runway strip, so it spilled onto the grass and hid about 60 % of the pavement width
+        // (review of the first plate). The vertical padding is now 1 px and the alpha 0.88.
+        const padX = 4;
+        const padY = 1;
         ctx.save();
-        ctx.fillStyle = palette.night > 0.5 ? "rgba(11, 21, 35, 0.94)" : "rgba(246, 248, 250, 0.94)";
+        ctx.fillStyle = palette.night > 0.5 ? "rgba(11, 21, 35, 0.9)" : "rgba(246, 248, 250, 0.88)";
         ctx.beginPath();
         ctx.roundRect(
-          lbl.px - lbl.width / 2 - pad,
-          lbl.py - lbl.height / 2 - 1,
-          lbl.width + pad * 2,
-          lbl.height + 2,
-          4
+          lbl.px - lbl.width / 2 - padX,
+          lbl.py - lbl.height / 2 + padY,
+          lbl.width + padX * 2,
+          lbl.height - padY * 2,
+          3
         );
         ctx.fill();
         ctx.restore();
