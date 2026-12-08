@@ -1069,8 +1069,11 @@ export class UrbanMapLayer {
           if (i === 0) ctx.moveTo(p[0] + up.ux * h, p[1] + up.uy * h);
           else ctx.lineTo(p[0] + up.ux * h, p[1] + up.uy * h);
         });
-        // The Seoullo deck darkens a little at night so the pot rings read one by one on it.
-        ctx.strokeStyle = isSeoulloDeck ? shade(palette.bridgeDeck, 1 - 0.3 * palette.night) : palette.bridgeDeck;
+        // The Seoullo deck darkens at night so the pot rings read one by one on it. It used to stop at
+        // 0.7 of `bridgeDeck`, which at night is #33445A: the deck measured (87,96,108) against
+        // surrounding buildings at (52,59,68), so the focal object of the scene was the brightest
+        // surface in the frame and read as an untextured placeholder (2026-07 Seoul review).
+        ctx.strokeStyle = isSeoulloDeck ? shade(palette.bridgeDeck, 1 - 0.55 * palette.night) : palette.bridgeDeck;
         ctx.lineWidth = w;
         ctx.stroke();
         // The planted strip is a generic stand-in. In a scene that carries Seoullo every footbridge
