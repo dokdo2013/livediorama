@@ -374,9 +374,41 @@ export class UrbanMapLayer {
         }
         return [bx, by];
       };
+      const wb = projection.worldBounds;
+      const isInside = (q: Pt): boolean =>
+        q[0] >= wb.minX && q[0] <= wb.maxX && q[1] >= wb.minY && q[1] <= wb.maxY;
+      // Snap, then tidy: drop vertices outside the scene (166 of 1229 sat outside the bbox and drew the
+      // orange line out past the last block into empty ground), and drop a vertex that does not move the
+      // line more than 1.5 m sideways. On a 40 m snap grid the survey geometry produced a point every few
+      // metres, and the alternating offsets made neighbouring runs cross each other -- the "two strands
+      // snake and cross each other several times inside the Park Ave street gap" reading.
       for (const tr of this.subwayTracks) {
-        tr.pts = tr.pts.map(snapOne);
+        const snapped = tr.pts.map(snapOne).filter(isInside);
+        const tidy: Pt[] = [];
+        for (const q of snapped) {
+          const prev = tidy[tidy.length - 1];
+          const before = tidy[tidy.length - 2];
+          if (!prev) {
+            tidy.push(q);
+            continue;
+          }
+          if (before) {
+            const ax = prev[0] - before[0];
+            const ay = prev[1] - before[1];
+            const bx = q[0] - prev[0];
+            const by = q[1] - prev[1];
+            const cross = Math.abs(ax * by - ay * bx);
+            const len = Math.hypot(ax, ay) || 1;
+            if (cross / len < 1.5 && ax * bx + ay * by > 0) continue;
+          }
+          tidy.push(q);
+        }
+        (tr as { pts: Pt[] }).pts = tidy;
       }
+      // A way reduced to fewer than two points draws nothing.
+      const drawable = this.subwayTracks.filter((t) => t.pts.length >= 2);
+      this.subwayTracks.length = 0;
+      this.subwayTracks.push(...drawable);
       // A station approach is mapped as one OSM way per platform track: Grand Central Terminal alone is
       // 213 two- and three-point stubs, and after snapping they still fan into a crisscross lattice
       // ("the blue tangle north of the terminal looks like a rendering bug"). Merge only the largest
