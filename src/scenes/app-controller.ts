@@ -3691,7 +3691,13 @@ export class LiveDioramaApp {
             v.id === this.hoveredId ||
             (pulled
               ? true
-              : !urban.labelHiddenByBuildings(this.camera, v.x, v.y)),
+              // An underground train with the station preview open has no body on screen: it is drawn
+              // in the first underground pass, under the blocks, and the ghost pass no longer repaints
+              // it. `labelHiddenByBuildings` cannot judge that either, because it tests the ground point
+              // and a train in a tunnel is not inside a building's footprint. So its chip is hidden
+              // unless the vehicle is selected or hovered (handled just above). Adding the level back is
+              // what the level view is for.
+              : !isBelow(v) && !urban.labelHiddenByBuildings(this.camera, v.x, v.y)),
           avoid: urban.lastLandmarkLabelRects,
           obstacles: hudObstacleRects(
             [this.hudTopLeft, this.hudTopRight, this.hudBottomCenter, this.hudBottomRight],
