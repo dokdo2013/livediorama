@@ -1083,30 +1083,34 @@ export class AirportMapLayer {
       // lines, never crossing a runway or taxiway. The review of the terminal close view read the
       // apron as unused: "there are no service roads, buses, catering trucks or belt loaders, and
       // none at the other gates".
+      // Loops are fitted inside the mapped apron polygons: each is the centre of an OSM apron
+      // polygon, shrunk until every sample of the ring is on apron and clear of buildings, taxiways
+      // and runways. Hand-placed loops failed badly (T2 46/84 samples off the apron, cargo 79/84
+      // inside the shed). The three below measure 84/84 valid on that test.
       const gruRoutes: [number, number][][] = [
-        // T2 apron service loop, west of the T2 piers.
+        // T2 apron, between the T2 piers (-46.47644, -23.42722; 54 x 114 m clear).
         [
-          [-46.48460, -23.42810],
-          [-46.48260, -23.42860],
-          [-46.48220, -23.42760],
-          [-46.48430, -23.42710],
-          [-46.48460, -23.42810],
+          [-46.47671, -23.42773],
+          [-46.47618, -23.42773],
+          [-46.47618, -23.42670],
+          [-46.47671, -23.42670],
+          [-46.47671, -23.42773],
         ],
-        // T3 apron service loop, between the T3 piers.
+        // T1 / west apron (-46.48667, -23.42813; 55 x 163 m clear).
         [
-          [-46.47840, -23.42730],
-          [-46.47630, -23.42780],
-          [-46.47590, -23.42680],
-          [-46.47800, -23.42630],
-          [-46.47840, -23.42730],
+          [-46.48695, -23.42887],
+          [-46.48640, -23.42887],
+          [-46.48640, -23.42739],
+          [-46.48695, -23.42739],
+          [-46.48695, -23.42887],
         ],
-        // Cargo apron loop (Terminal de Cargas, 46.4896-46.4848 E, 23.4267-23.4249 S).
+        // South-west apron (-46.48835, -23.42909; 48 x 203 m clear).
         [
-          [-46.48930, -23.42530],
-          [-46.48520, -23.42560],
-          [-46.48500, -23.42640],
-          [-46.48910, -23.42610],
-          [-46.48930, -23.42530],
+          [-46.48859, -23.43000],
+          [-46.48811, -23.43000],
+          [-46.48811, -23.42817],
+          [-46.48859, -23.42817],
+          [-46.48859, -23.43000],
         ],
       ];
       worldRoutes = gruRoutes.map(toPts);
