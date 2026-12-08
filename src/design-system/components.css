@@ -704,6 +704,16 @@
   white-space: nowrap;
 }
 
+/* Shrink the scene code before the product brand: "LiveDiorama" is the identity, "KRSEL · RAIL" is
+   a label that is already abbreviated (review of the first ellipsis pass). The code yields first. */
+.ld-scene-panel__brand-row .ld-scene-code {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  flex-shrink: 2;
+}
+
 .ld-scene-panel__brand-actions {
   display: inline-flex;
   align-items: center;
