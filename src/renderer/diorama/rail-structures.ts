@@ -338,6 +338,26 @@ export function drawBusDeck(
   rect(ix0 + 1.6, iy0 + 1.6, ix1 - 1.6, iy1 - 1.6);
   ctx.fillStyle = night > 0.45 ? "#2f4433" : "#6f9a5a";
   ctx.fill();
+  // Planting rows inside the bed. A flat #6f9a5a rectangle reads as a texture that failed to load
+  // (2026-07 Shinjuku Busta review); the official 4F plan shows a planted island, so the bed gets
+  // rows of shrubs at a fixed spacing. World-metre spacing, so the rows keep their density at every
+  // zoom, and the night tone stays a dark green rather than a lit surface.
+  {
+    const shrubs = night > 0.45 ? "#26382b" : "#5c8a4b";
+    const rim = night > 0.45 ? "#31493a" : "#7aab63";
+    const step = 4.0;
+    ctx.fillStyle = shrubs;
+    for (let px = ix0 + 4; px <= ix1 - 4; px += step) {
+      for (let py = iy0 + 4; py <= iy1 - 4; py += step) {
+        ctx.beginPath();
+        ctx.arc(px + zx, py + zy, 1.15, 0, Math.PI * 2);
+        ctx.fill();
+      }
+    }
+    ctx.strokeStyle = rim;
+    ctx.lineWidth = 0.7;
+    ctx.strokeRect(ix0 + 2.4 + zx, iy0 + 2.4 + zy, ix1 - ix0 - 4.8, iy1 - iy0 - 4.8);
+  }
   // Clockwise lane arrows (official map: north lane eastbound, east lane southbound ...).
   ctx.fillStyle = "rgba(255, 255, 255, 0.75)";
   const arrow = (x: number, y: number, dx: number, dy: number): void => {
