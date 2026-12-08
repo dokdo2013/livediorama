@@ -217,7 +217,7 @@ export const ko: Record<MessageKey, string> = {
   modeLiveRailBadge: "실시간 철도",
   logLiveRailConnected: "{provider} 실시간 피드 연결됨 ({n}편성)",
   modeLiveBusBadge: "실시간 버스",
-  logLiveBusConnected: "{provider} 공식 버스 데이터 연결됨 (실시간 {live}대, 시간표 {timetable}대)",
+  logLiveBusConnected: "{provider} 공식 버스 데이터: 전체 {total}대 중 실시간 {live}대, 시간표 {timetable}대",
   logBusFeedEmpty: "{provider}: 지금 터미널에 들어오거나 나가는 공식 운행 버스 없음",
   busSourceLive: "{provider}, 실시간 공식 데이터",
   busSourceTimetable: "{provider}, 공식 시간표",
