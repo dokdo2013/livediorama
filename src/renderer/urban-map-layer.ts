@@ -764,7 +764,7 @@ export class UrbanMapLayer {
     ctx.lineJoin = "round";
 
     // Service roads (bus bays & terminal loops)
-    for (const r of this.serviceRoads) {
+    for (const r of layerOff("s5") ? [] : this.serviceRoads) {
       const w = ROAD_WIDTH_M[r.kind] ?? 6.2;
       this.tracePoly(ctx, r.pts, false);
       ctx.strokeStyle = palette.roadCasing;
@@ -821,7 +821,7 @@ export class UrbanMapLayer {
     const busLane = this.region.road.busLane;
     if (busLane && camera.zoom > 0.3) {
       ctx.lineCap = "butt";
-      for (const r of this.roads) {
+      for (const r of layerOff("s5") ? [] : this.roads) {
         if (!busLane.classes.includes(r.kind)) continue;
         this.tracePoly(ctx, r.pts, false);
         ctx.strokeStyle = palette.night > 0.45 ? shade(busLane.paving, 0.5) : busLane.paving;
@@ -844,8 +844,8 @@ export class UrbanMapLayer {
 
     // 6. Surface railway ballast + dual steel rails (Seoul Station). Viaduct tracks (Tokyo) are
     // drawn after the ground tracks, lifted onto their brick viaduct.
-    const groundTracks = this.surfaceTracks.filter((t) => !t.elev);
-    const raisedTracks = this.surfaceTracks.filter((t) => t.elev);
+    const groundTracks = layerOff("s6") ? [] : this.surfaceTracks.filter((t) => !t.elev);
+    const raisedTracks = layerOff("s6") ? [] : this.surfaceTracks.filter((t) => t.elev);
     if (groundTracks.length > 0) {
       // Ballast bed
       ctx.strokeStyle = palette.night > 0.45 ? "#263142" : "#BFB5A3";
