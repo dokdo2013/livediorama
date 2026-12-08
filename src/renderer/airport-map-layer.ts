@@ -1092,7 +1092,10 @@ export class AirportMapLayer {
       // surroundings and the ground read as one dark mass at night (measured on the Istanbul frame:
       // forest and road both (37,45,58)). Lifted so the grass field separates from the land and the
       // woods canopy has something to sit against.
-      grass: m("#7F9440", "#213D35"),
+      // Pulled toward blue-grey from #213D35: the green read as faint daytime colour rather than grass
+      // under moonlight (review of the previous step), and a blue-grey keeps the field separate from
+      // the land without adding hue the rest of the night scene does not have.
+      grass: m("#7F9440", "#1F3634"),
       // Real aprons are neutral grey concrete, not warm salmon: Esri World Imagery concrete
       // samples at SFO/ICN/DXB/LHR average #939E90-#A4A799, with R≈G≈B.
       apron: m("#D2D0C8", "#253044"),
