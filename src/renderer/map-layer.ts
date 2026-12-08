@@ -1923,7 +1923,7 @@ export class HarborMapLayer {
   /** Screen rectangles of the place-name labels drawn this frame; ship labels keep clear of them. */
   landmarkLabelRects: Array<{ x1: number; y1: number; x2: number; y2: number }> = [];
   /** Names lifted above a baked landmark, painted by drawLiftedLandmarkLabels after it. */
-  private liftedLabels: Array<{ text: string; sx: number; sy: number; fontSize: number }> = [];
+  private liftedLabels: Array<{ text: string; sx: number; sy: number; fontSize: number; pill?: boolean }> = [];
   /** Screen boxes of the quay-crane girders and booms drawn this frame (ship labels keep off them). */
   craneLabelRects: Array<{ x1: number; y1: number; x2: number; y2: number }> = [];
 
@@ -2587,6 +2587,11 @@ export class HarborMapLayer {
     // rose well above them. The height comes from the building prism that holds the point, so it
     // follows surveyed OSM heights.
     const towerTopM = (lm: { id: string; x: number; y: number; kind?: string }): number => {
+      // A bridge label drawn at ground level is painted under its own deck and cables: the Long Beach
+      // Gateway label read "Long Beac  n International Gateway" with a cable through the missing letter
+      // (2026-07 Los Angeles review). Lift bridge names above the raised deck they name. The value is
+      // bracketed by the deck clearance these harbour bridges use; it only has to clear the cables.
+      if (lm.kind === "bridge") return 34;
       if (lm.kind !== "tower") return 0;
       // A tower landmark can stand inside more than one footprint (the ICC point also falls in the
       // Elements podium), so take the tallest prism that holds it, not the first one found.
@@ -2624,7 +2629,7 @@ export class HarborMapLayer {
       this.landmarkLabelRects.push({ x1: box[0], y1: box[1], x2: box[2], y2: box[3] });
       if (lift > 0) {
         // Painted after the baked landmark, or the model would cover its own name.
-        this.liftedLabels.push({ text: label, sx, sy, fontSize });
+        this.liftedLabels.push({ text: label, sx, sy, fontSize, pill });
         continue;
       }
 
@@ -2663,6 +2668,20 @@ export class HarborMapLayer {
     ctx.fillStyle = palette.labelText;
     for (const l of this.liftedLabels) {
       ctx.font = `600 ${l.fontSize}px "IBM Plex Sans", "IBM Plex Sans KR", sans-serif`;
+      // A themed pill behind lifted names. They sit over baked landmarks, and over a white pylon or a
+      // light cable fan an outline alone reads weaker than it did on the ground (2026-07 Los Angeles
+      // review of the bridge-label lift).
+      if (l.pill) {
+        const tw = ctx.measureText(l.text).width;
+        const pad = 4;
+        ctx.save();
+        ctx.globalAlpha = 0.82;
+        ctx.fillStyle = palette.labelHalo;
+        ctx.beginPath();
+        ctx.roundRect(l.sx - tw / 2 - pad, l.sy - 9, tw + pad * 2, 18, 4);
+        ctx.fill();
+        ctx.restore();
+      }
       ctx.strokeText(l.text, l.sx, l.sy);
       ctx.fillText(l.text, l.sx, l.sy);
     }
