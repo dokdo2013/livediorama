@@ -348,13 +348,22 @@ export function drawBusDeck(
     // Jittered positions and varied radii: a strict grid of identical dots reads as a pegboard or
     // stamped texture rather than planting (review of the first pass). The inset is even on all four
     // sides so the rows do not look like a tile cut off by the shape.
+    // Distribute the rows across the bed instead of stepping from one corner: a fixed step anchored
+    // at the top-left left a bare strip on the right and clipped the bottom row (review of the
+    // second pass). Columns and rows are now spread evenly inside a uniform inset.
+    const inset = 3.2;
     const step = 4.0;
-    const inset = 3.4;
+    const innerW = Math.max(0, ix1 - ix0 - inset * 2);
+    const innerH = Math.max(0, iy1 - iy0 - inset * 2);
+    const cols = Math.max(1, Math.round(innerW / step));
+    const rows = Math.max(1, Math.round(innerH / step));
+    const dx = cols > 1 ? innerW / (cols - 1) : 0;
+    const dy = rows > 1 ? innerH / (rows - 1) : 0;
     ctx.fillStyle = shrubs;
     let row = 0;
-    for (let py = iy0 + inset; py <= iy1 - inset; py += step, row++) {
+    for (let py = iy0 + inset; py <= iy1 - inset + 0.01; py += (dy || 0.01), row++) {
       let col = 0;
-      for (let px = ix0 + inset; px <= ix1 - inset; px += step, col++) {
+      for (let px = ix0 + inset; px <= ix1 - inset + 0.01; px += (dx || 0.01), col++) {
         const jx = px + (hash01(row * 7.3, col * 3.1) - 0.5) * 1.6;
         const jy = py + (hash01(row * 2.9, col * 5.7) - 0.5) * 1.6;
         const r = 0.75 + hash01(row * 4.1, col * 1.9) * 0.9;
