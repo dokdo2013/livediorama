@@ -1204,7 +1204,11 @@ export class LiveDioramaApp {
         else row("none", t("provGateboardNoneDetail"));
       }
       if (!timelapse && this.aviationStore.scheduleTaxiCount > 0) {
-        row("live", t("provScheduleTaxiDetail", { n: this.aviationStore.scheduleTaxiCount }));
+        // The taxi row is estimated from schedule times, not a live position feed, so it must not
+        // wear the green Live badge (2026-07 Heathrow review: "the Taxiing line has a green Live
+        // badge, but its text says they are estimated"). "tuned" is the badge the panel already uses
+        // for data that follows a live measurement without being live itself.
+        row("tuned", t("provScheduleTaxiDetail", { n: this.aviationStore.scheduleTaxiCount }));
       }
       return rows;
     } else {
