@@ -1108,8 +1108,8 @@ export const LONDON_ST_PANCRAS_SCENE: SceneManifest = {
   // out of frame and the view read as "a big glass shed beside a big glass shed" (production review
   // 2026-12-09). Centre moved 160 m south, and the scale pulled back to keep the shed, the hotel and
   // the King's Cross vaults in one shot.
-  defaultCenter: { lon: -0.1251, lat: 51.5318 },
-  defaultZoomScale: 1.42,
+  defaultCenter: { lon: -0.1251, lat: 51.5315 },
+  defaultZoomScale: 1.95,
   view: { headingDeg: 10, tiltDeg: 45 },
   weatherStation: "EGLL",
   mapUrl: "/scenes/london-st-pancras/data/map-osm.json",
