@@ -653,6 +653,20 @@ export class UrbanMapLayer {
         (best.children ??= []).push(part);
       }
     }
+    // A parent shell that owns parts should not paint its own wall where a part stands: the part's
+    // volume already covers that ground, and drawing both leaves a ghosted double outline over the
+    // block. The block pass fills the parent's footprint with its holes cut out, and `fillPoly` already
+    // supports holes, so each owned part's ring becomes a hole in its parent.
+    //
+    // Only parts whose ring lies wholly inside the parent are cut: a part that sticks out past the
+    // shell must keep the shell there, or the building would lose a wall.
+    for (const part of parts) {
+      const parent = part.parent;
+      if (!parent) continue;
+      const inside = part.pts.every((q) => pointInPolygon(q[0], q[1], parent.pts));
+      if (!inside) continue;
+      (parent.holes ??= []).push(part.pts);
+    }
   }
 
   /** True when some building spans the tracks and needs the separate roof pass. */
