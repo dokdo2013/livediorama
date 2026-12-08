@@ -320,9 +320,14 @@
 }
 
 .ld-provenance__row {
+  /* Badge above, description below. Side by side, the badge's own min-content width came first and the
+     description ended up in whatever was left: at 316 px panel width that was a 6-7 line column one
+     word wide, with the space under the badge empty (2026-07 Rotterdam review, two attempts).
+     Stacking gives the sentence the full row width. */
   display: flex;
+  flex-direction: column;
   align-items: flex-start;
-  gap: var(--space-2);
+  gap: 2px;
   font-size: var(--text-body-sm);
   color: var(--text-secondary);
   line-height: 1.35;
