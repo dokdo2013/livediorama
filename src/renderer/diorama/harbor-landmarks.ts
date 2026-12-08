@@ -295,7 +295,7 @@ export const HARBOR_LANDMARKS: Readonly<Record<string, readonly HarborLandmark[]
       pieces: [{ model: "landmark-syd-opera-house", split: false, u: 0 }],
       labelOver: { ids: ["syd-opera"], topM: 67 + 8 },
       // Shells floodlit cool white from the podium (photographs, OSM uplight mast); glass lit warm inside.
-      nightColors: { tile: "#e9edf3", tileShade: "#d6dce6", granite: "#8f7a66", graniteDark: "#7b6857", rib: "#cfd5de" },
+      nightColors: { tile: "#e9edf3", tileShade: "#d6dce6", granite: "#a79279", graniteDark: "#8f7a65", rib: "#dfe3ea" },
       shadows: [
         { pts: [[78, 24, 15], [40, 24, 67], [-15, 24, 30]], w: 40 },
         { pts: [[70, -36, 15], [32, -36, 60], [-15, -36, 28]], w: 34 },

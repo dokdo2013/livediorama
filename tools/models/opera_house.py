@@ -35,13 +35,18 @@ OUTLINE = [(84.9, 22.6), (83.9, 3.5), (65.9, -3.3), (64.7, 0.0), (51.4, -5.0), (
 STEPS_X = -52.0          # the monumental steps rise from the south edge to here (photos)
 STEPS_Y = (-39.4, 16.0)  # east of the Bennelong corner
 
+# The bronze glass between the shells was #4a3a2e, effectively near-black, so the cavities between the
+# shell groups read as a dark brown lump and the arches as loose holes cut in the podium (2026-07 Sydney
+# close review: 'white sails around a brown hole'). Real bronze glass under floodlight is a warm mid
+# tone, not black, and the ribbed undersides are cream. Podium walls were a saturated tan that pushed
+# the whole building brown, so they are pulled toward the pale granite the podium top uses.
 SLOTS = [
     ("tile", "#f7f5f0", "solid"),
     ("tileShade", "#e9e6dd", "solid"),
-    ("glass", "#4a3a2e", "glass"),
+    ("glass", "#7d6a55", "glass"),
     ("granite", "#c2a48a", "solid"),
-    ("graniteDark", "#a88b72", "solid"),
-    ("rib", "#d8d2c3", "solid"),
+    ("graniteDark", "#b39a80", "solid"),
+    ("rib", "#e8e3d6", "solid"),
 ]
 
 
