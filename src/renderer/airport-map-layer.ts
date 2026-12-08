@@ -1072,6 +1072,45 @@ export class AirportMapLayer {
       ];
       worldRoutes = icnRoutes.map(toPts);
     }
+    if (this.sceneId === "sao-paulo-gru") {
+      const toPts = (coords: [number, number][]): Pt[] =>
+        coords.map(([lon, lat]) => {
+          const p = projection.lonLatToWorld(lon, lat);
+          return [p.x, p.y];
+        });
+      // Guarulhos: service loops on the apron in front of T2 and T3 (the OSM apron polygons run
+      // 46.4847-46.4729 E, 23.4296-23.4234 S). These stay on paved apron between the stand lead-in
+      // lines, never crossing a runway or taxiway. The review of the terminal close view read the
+      // apron as unused: "there are no service roads, buses, catering trucks or belt loaders, and
+      // none at the other gates".
+      const gruRoutes: [number, number][][] = [
+        // T2 apron service loop, west of the T2 piers.
+        [
+          [-46.48460, -23.42810],
+          [-46.48260, -23.42860],
+          [-46.48220, -23.42760],
+          [-46.48430, -23.42710],
+          [-46.48460, -23.42810],
+        ],
+        // T3 apron service loop, between the T3 piers.
+        [
+          [-46.47840, -23.42730],
+          [-46.47630, -23.42780],
+          [-46.47590, -23.42680],
+          [-46.47800, -23.42630],
+          [-46.47840, -23.42730],
+        ],
+        // Cargo apron loop (Terminal de Cargas, 46.4896-46.4848 E, 23.4267-23.4249 S).
+        [
+          [-46.48930, -23.42530],
+          [-46.48520, -23.42560],
+          [-46.48500, -23.42640],
+          [-46.48910, -23.42610],
+          [-46.48930, -23.42530],
+        ],
+      ];
+      worldRoutes = gruRoutes.map(toPts);
+    }
     // Other airports: parked ground equipment is drawn per stand; no free-roaming loops across grass.
 
     const loops: GseLoop[] = [];
