@@ -333,6 +333,21 @@ export class UrbanMapLayer {
 
     this.water = projectPolys(data.layers.water);
     this.parks = projectPolys(data.layers.parks);
+    // A park polygon that sits inside a bus deck footprint is the deck's planting, not ground greenery:
+    // drawn at ground level it paints a green square in the middle of the departure floor. The Shinjuku
+    // deck has two such polygons inside it, and the review saw exactly that - "the green dotted square in
+    // the middle reads as a park or lawn... a rooftop garden, not a bus departure floor". Drop them; the
+    // deck itself already carries its markings.
+    {
+      const decks = (data.layers.buildings ?? []).filter((b) => b.busDeck && (b.pts ?? []).length >= 3);
+      if (decks.length > 0) {
+        const deckRings = decks.map((b) => toWorld(b.pts));
+        this.parks = this.parks.filter((park) => {
+          const [cx, cy] = centroid(park.pts);
+          return !deckRings.some((ring) => pointInPolygon(cx, cy, ring));
+        });
+      }
+    }
     this.busAprons = projectPolys(data.layers.busAprons);
     this.platforms = projectPolys(data.layers.platforms);
     this.roads = projectPolys(data.layers.roads);
