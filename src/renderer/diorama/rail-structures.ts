@@ -351,11 +351,8 @@ export function drawBusDeck(
     // Distribute the rows across the bed instead of stepping from one corner: a fixed step anchored
     // at the top-left left a bare strip on the right and clipped the bottom row (review of the
     // second pass). Columns and rows are now spread evenly inside a uniform inset.
-    // 3.2 m inset and 4 m spacing were under one screen pixel at overview zoom, so the change was
-    // invisible (review: 'the insets look the same'). A 5.5 m inset and 5 m spacing give the bed a
-    // readable margin and fewer, larger shrubs while still staying inside the kerb.
-    const inset = 5.5;
-    const step = 5.0;
+    const inset = 3.2;
+    const step = 4.0;
     const innerW = Math.max(0, ix1 - ix0 - inset * 2);
     const innerH = Math.max(0, iy1 - iy0 - inset * 2);
     const cols = Math.max(1, Math.round(innerW / step));
@@ -369,7 +366,7 @@ export function drawBusDeck(
       for (let px = ix0 + inset; px <= ix1 - inset + 0.01; px += (dx || 0.01), col++) {
         const jx = px + (hash01(row * 7.3, col * 3.1) - 0.5) * 1.6;
         const jy = py + (hash01(row * 2.9, col * 5.7) - 0.5) * 1.6;
-        const r = 1.05 + hash01(row * 4.1, col * 1.9) * 1.1;
+        const r = 0.75 + hash01(row * 4.1, col * 1.9) * 0.9;
         ctx.beginPath();
         ctx.arc(jx + zx, jy + zy, r, 0, Math.PI * 2);
         ctx.fill();
