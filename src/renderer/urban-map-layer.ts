@@ -1202,21 +1202,34 @@ export class UrbanMapLayer {
     ctx.setLineDash([]);
     ctx.globalAlpha = palette.night > 0.45 ? 0.9 : 0.85;
     // Same rule as the x-ray pass: a span under a building is not drawn across its roof.
+    // Group by colour and stroke each group once. The scene maps every platform track as its own OSM
+    // way (Grand Central Terminal alone is 213 two- and three-point ways), and stroking them one at a
+    // time with a per-way casing drew 213 overlapping outlines that read as one tangled bundle
+    // (review: "about 15 wavy lines crossing each other, like tangled spaghetti"). One path per colour
+    // keeps the corridors and loses the outlines between the individual tracks.
+    const byColour = new Map<string, Pt[][]>();
     for (const tr of this.subwayTracks) {
+      const colour = lineColor(tr.name) ?? (palette.night > 0.45 ? "#5cc8f0" : "#0b6e87");
+      const list = byColour.get(colour);
       const runs = this.trackRunsShownAtGround(tr.pts);
-      // Dark casing first: a coloured line on beige ground needs an edge to hold it.
-      ctx.strokeStyle = palette.night > 0.45 ? "rgba(6,16,24,0.55)" : "rgba(24,32,40,0.4)";
-      ctx.lineWidth = 4.6 * invZ;
-      for (const run of runs) {
-        this.tracePoly(ctx, run, false);
-        ctx.stroke();
-      }
-      ctx.strokeStyle = lineColor(tr.name) ?? (palette.night > 0.45 ? "#5cc8f0" : "#0b6e87");
-      ctx.lineWidth = 2.6 * invZ;
-      for (const run of runs) {
-        this.tracePoly(ctx, run, false);
-        ctx.stroke();
-      }
+      if (list) list.push(...runs);
+      else byColour.set(colour, runs);
+    }
+    // Casing for the whole network first, then the colours on top, so a crossing does not erase the
+    // line under it.
+    ctx.strokeStyle = palette.night > 0.45 ? "rgba(6,16,24,0.55)" : "rgba(24,32,40,0.4)";
+    ctx.lineWidth = 4.6 * invZ;
+    for (const runs of byColour.values()) {
+      ctx.beginPath();
+      for (const run of runs) this.tracePoly(ctx, run, false);
+      ctx.stroke();
+    }
+    ctx.lineWidth = 2.6 * invZ;
+    for (const [colour, runs] of byColour) {
+      ctx.strokeStyle = colour;
+      ctx.beginPath();
+      for (const run of runs) this.tracePoly(ctx, run, false);
+      ctx.stroke();
     }
     ctx.restore();
   }
