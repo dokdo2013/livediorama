@@ -1342,7 +1342,10 @@ export class AirportMapLayer {
       // (2026-07 Istanbul review: "every paved edge is drawn as a yellow line at the same weight").
       // Real taxiway centrelines stay full strength; the mask only softens them when the whole field
       // is on screen.
-      const taxiFade = camera.zoom < 0.5 ? Math.max(0.3, Math.min(1, camera.zoom / 0.5)) : 1;
+      // Floor of 0.55, not 0.3: at 0.3 the network read as apron texture rather than routes
+      // (review of the first fade). The terminal still separates because the lattice is no longer at
+      // full strength, and the routes stay traceable.
+      const taxiFade = camera.zoom < 0.5 ? Math.max(0.55, Math.min(1, 0.55 + 0.45 * (camera.zoom / 0.5))) : 1;
       ctx.save();
       ctx.globalAlpha = taxiFade;
       ctx.strokeStyle = t.taxiLine;
