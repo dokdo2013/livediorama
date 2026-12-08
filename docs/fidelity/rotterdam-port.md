@@ -56,3 +56,12 @@
 - 전체 after: 6.0 ([기준 검수](baseline-2026-12-07.md#rotterdam-port)). 기존 부분점수나 과거 점수를 새 전체 점수로 바꾸지 않았습니다.
 - 시도/막힘: OSM 육지/수면 [PR #22](https://github.com/dokdo2013/livediorama/pull/22), 크레인 분류/Blender [PR #24](https://github.com/dokdo2013/livediorama/pull/24), 선박 충돌 배치 [PR #36](https://github.com/dokdo2013/livediorama/pull/36), 야드 [PR #39](https://github.com/dokdo2013/livediorama/pull/39), Blender 에라스뮈스교·라벨 [PR #66](https://github.com/dokdo2013/livediorama/pull/66), 라벨 높이 [PR #69](https://github.com/dokdo2013/livediorama/pull/69). 막힘: [잔여](rotterdam-port.md#open-items)의 Willemsbrug·개폐부, 후속 전체 점수/충돌 재검수 없음.
 - 결함/판정: 기준 크레인 중첩/선박 안벽 걸침; 공용 수정 후 전체 재검수 없음. 7 미달.
+
+## HUD provenance (2026-12-07, #156)
+
+검수 지적: "Road vehicles 설명이 80px 칼럼으로 7줄, 배지 아래는 비어 있음", "Simulated (live-measured flow)가 모순".
+
+- **원인:** `.ld-provenance__row`가 flex row + `flex-shrink: 0` 배지. `.ld-provenance__detail`에 `min-width: 0`만 있고 `flex`가 없어 배지 옆 남는 폭을 안 썼다.
+- **3회 시도:** ① `flex: 1` → 배지가 길어지면 여전히 굶었다(설명 사라짐) ② `flex: 1 1 0` → 6줄로만 줄었다 ③ **배지 위·설명 아래 세로 스택** → 2줄, 패널 75px 절약.
+- 교훈: `flex: 1`은 `flex-grow: 1`만이라 flex-basis가 auto면 자식의 max-content가 먼저 계산된다. **폭을 나눠 갖게 하려면 `flex: 1 1 0`**이고, 애초에 한 줄에 다 못 넣는 문장은 **세로로 쌓는 것**이 맞다.
+- 라벨: `Simulated (live-measured flow)` → `Simulated, live-tuned speeds`(한국어는 이미 명확해 그대로).
