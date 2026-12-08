@@ -11,7 +11,7 @@
  * Everything here is static geometry, baked with the rest of the city; the elevation lookup is a
  * grid built once per scene.
  */
-import { pointInPolygon, shade, type Pt } from "./geometry";
+import { hash01, pointInPolygon, shade, type Pt } from "./geometry";
 
 export interface HallRoofSpec {
   /** Ridge line over the platform, world metres. */
@@ -338,6 +338,44 @@ export function drawBusDeck(
   rect(ix0 + 1.6, iy0 + 1.6, ix1 - 1.6, iy1 - 1.6);
   ctx.fillStyle = night > 0.45 ? "#2f4433" : "#6f9a5a";
   ctx.fill();
+  // Planting rows inside the bed. A flat #6f9a5a rectangle reads as a texture that failed to load
+  // (2026-07 Shinjuku Busta review); the official 4F plan shows a planted island, so the bed gets
+  // rows of shrubs at a fixed spacing. World-metre spacing, so the rows keep their density at every
+  // zoom, and the night tone stays a dark green rather than a lit surface.
+  {
+    const shrubs = night > 0.45 ? "#26382b" : "#5c8a4b";
+    const rim = night > 0.45 ? "#31493a" : "#7aab63";
+    // Jittered positions and varied radii: a strict grid of identical dots reads as a pegboard or
+    // stamped texture rather than planting (review of the first pass). The inset is even on all four
+    // sides so the rows do not look like a tile cut off by the shape.
+    // Distribute the rows across the bed instead of stepping from one corner: a fixed step anchored
+    // at the top-left left a bare strip on the right and clipped the bottom row (review of the
+    // second pass). Columns and rows are now spread evenly inside a uniform inset.
+    const inset = 3.2;
+    const step = 4.0;
+    const innerW = Math.max(0, ix1 - ix0 - inset * 2);
+    const innerH = Math.max(0, iy1 - iy0 - inset * 2);
+    const cols = Math.max(1, Math.round(innerW / step));
+    const rows = Math.max(1, Math.round(innerH / step));
+    const dx = cols > 1 ? innerW / (cols - 1) : 0;
+    const dy = rows > 1 ? innerH / (rows - 1) : 0;
+    ctx.fillStyle = shrubs;
+    let row = 0;
+    for (let py = iy0 + inset; py <= iy1 - inset + 0.01; py += (dy || 0.01), row++) {
+      let col = 0;
+      for (let px = ix0 + inset; px <= ix1 - inset + 0.01; px += (dx || 0.01), col++) {
+        const jx = px + (hash01(row * 7.3, col * 3.1) - 0.5) * 1.6;
+        const jy = py + (hash01(row * 2.9, col * 5.7) - 0.5) * 1.6;
+        const r = 0.75 + hash01(row * 4.1, col * 1.9) * 0.9;
+        ctx.beginPath();
+        ctx.arc(jx + zx, jy + zy, r, 0, Math.PI * 2);
+        ctx.fill();
+      }
+    }
+    ctx.strokeStyle = rim;
+    ctx.lineWidth = 0.7;
+    ctx.strokeRect(ix0 + 2.4 + zx, iy0 + 2.4 + zy, ix1 - ix0 - 4.8, iy1 - iy0 - 4.8);
+  }
   // Clockwise lane arrows (official map: north lane eastbound, east lane southbound ...).
   ctx.fillStyle = "rgba(255, 255, 255, 0.75)";
   const arrow = (x: number, y: number, dx: number, dy: number): void => {
