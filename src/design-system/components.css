@@ -611,6 +611,10 @@
   min-height: 0;
   overscroll-behavior: contain;
   -webkit-overflow-scrolling: touch;
+  /* Bottom breathing room so the last line of the activity log is not clipped by the panel edge.
+     Without it the final entry ended mid-line with no fade or scrollbar to show there was more
+     (2026-07 Seoul Station review). It also makes the scroll affordance visible at the end. */
+  padding-bottom: var(--space-3);
 }
 
 .ld-scene-panel__compact {
