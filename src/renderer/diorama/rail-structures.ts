@@ -322,9 +322,15 @@ export function drawBusDeck(
   const ly1 = y1 - 3;
   const lane = 15;
   rect(lx0, ly0, lx1, ly1);
-  ctx.fillStyle = night > 0.45 ? "#262b32" : "#55595f";
+  // Warm mid asphalt. The loop covers almost the whole deck, so this - not the deck base fill - is what
+  // the eye reads: at #55595f it was the darkest surface on a map whose roads are cream (#F6F0E2 /
+  // #E4DDD0), and every review called the deck "a dark hole" or "a dark roof" (#233/#234 changed the
+  // deck base, which only shows on a 3 m rim, and so barely moved the picture). #a29d93 sits a clear
+  // step under the road tone, keeps the asphalt/plaza contrast against the waiting hall (#d8d2c4), and
+  // still carries white bay paint.
+  ctx.fillStyle = night > 0.45 ? "#343a42" : "#a29d93";
   ctx.fill();
-  ctx.strokeStyle = "rgba(255, 255, 255, 0.7)";
+  ctx.strokeStyle = "rgba(255, 255, 255, 0.9)";
   ctx.lineWidth = 0.4;
   ctx.setLineDash([3, 3]);
   rect(lx0 + lane / 2, ly0 + lane / 2, lx1 - lane / 2, ly1 - lane / 2);
