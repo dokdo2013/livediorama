@@ -1737,7 +1737,11 @@ export class UrbanMapLayer {
       // buildings in its own night view while the Chrysler crown next to it glowed (review: "no
       // facade wash, no glow from its big windows"). `nightLift` is the floodlight the quay cranes
       // use, so a heritage landmark gets the same wash on its stone.
-      nightLift: palette.night > 0.35 && mesh.lit !== false ? 0.55 : 0,
+      // 0.3, not 0.55: `nightLift` mixes toward `base * (0.58 + 0.30 * diff)`, which uses the raw
+      // material colour. One Vanderbilt's terracotta spandrels are #e2ddd3, so a high lift read as
+      // daylight beige against a dark city (review: "the most obvious out-of-place element"). 0.3
+      // lifts stone out of the flat night dimming without turning pale materials into daylight.
+      nightLift: palette.night > 0.35 && mesh.lit !== false ? 0.3 : 0,
       shadow: false,
       maxPx: 2048,
     });
