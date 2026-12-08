@@ -126,7 +126,14 @@ interface ProjectedPoly {
   holes?: Pt[][];
 }
 
-/** Line colors of the Seoul metropolitan network, matched on the map's track names. */
+/**
+ * Track colours, matched on the map's track names.
+ *
+ * Seoul names come first because the map calls them "Line 1".."Line 9"; the New York entries below use
+ * the full OSM line names that this scene actually carries (`IRT Lexington Avenue Line`,
+ * `IND Sixth Avenue Line`, `IRT Flushing Line`, `IND Queens Boulevard Line`, `Grand Central Terminal`,
+ * `Grand Central Branch`). A bare "line 4" stays Seoul's, so nothing is ambiguous.
+ */
 const LINE_COLORS: Array<[RegExp, string]> = [
   [/line 1\b/i, "#0052A4"],
   [/line 2\b/i, "#00A84D"],
@@ -138,6 +145,16 @@ const LINE_COLORS: Array<[RegExp, string]> = [
   [/airport/i, "#0090D2"],
   [/great train|gtx/i, "#9A6292"],
   [/gyeongui/i, "#77C4A3"],
+  // New York: Grand Central's lines, matched on their full OSM names. Green is the Lexington Ave trunk
+  // (4/5/6), purple the Flushing 7, orange the IND Sixth Ave, blue the Queens Blvd, and the commuter
+  // lines share the terminal's blue.
+  [/lexington/i, "#00933C"],
+  [/flushing/i, "#B933AD"],
+  [/sixth avenue/i, "#FF6319"],
+  [/queens boulevard/i, "#0039A6"],
+  [/63rd street/i, "#FF6319"],
+  [/42nd street/i, "#EE352E"],
+  [/grand central|metro-?north|mnr|lirr/i, "#1B4D8C"],
 ];
 
 function lineColor(name: string): string | null {
