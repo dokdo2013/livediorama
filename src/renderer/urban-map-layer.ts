@@ -134,6 +134,21 @@ interface ProjectedPoly {
  * `IND Sixth Avenue Line`, `IRT Flushing Line`, `IND Queens Boulevard Line`, `Grand Central Terminal`,
  * `Grand Central Branch`). A bare "line 4" stays Seoul's, so nothing is ambiguous.
  */
+/**
+ * Layer isolation switches for visual diagnosis: `?off=parts`, `?off=roofcaps`, `?off=meshes`,
+ * `?off=details`, `?off=walls` (comma separated).
+ *
+ * Six attempts at the "Chrysler stripes" failed because every one of them guessed which layer painted
+ * the pixel and changed that layer. There was no way to ask the renderer directly. This is that way: turn
+ * one layer off, capture, and the pixel either moves or it does not. Delete once the culprit is known.
+ */
+const OFF_LAYERS = (() => {
+  if (typeof window === "undefined") return new Set<string>();
+  const raw = new URLSearchParams(window.location.search).get("off");
+  return new Set((raw ?? "").split(",").map((v) => v.trim()).filter(Boolean));
+})();
+const layerOff = (name: string): boolean => OFF_LAYERS.has(name);
+
 const LINE_COLORS: Array<[RegExp, string]> = [
   [/line 1\b/i, "#0052A4"],
   [/line 2\b/i, "#00A84D"],
@@ -896,7 +911,11 @@ export class UrbanMapLayer {
       palette,
       cast,
       part === "ground" ? "shadows" : part === "all" ? "all" : "bodies",
-      part === "blocks" ? (b) => !b.overTrack : part === "roofs" ? (b) => Boolean(b.overTrack) : undefined
+      part === "blocks"
+        ? (b) => !b.overTrack && !(layerOff("parts") && b.part)
+        : part === "roofs"
+          ? (b) => Boolean(b.overTrack)
+          : undefined
     );
     if (part === "roofs") this.repaintLandmarksOverRoofs(ctx, camera, palette);
 
@@ -1725,10 +1744,12 @@ export class UrbanMapLayer {
       } else {
         this.fillPoly(ctx, capPts, capHoles);
       }
-      ctx.strokeStyle = shade(roofBase, 0.78);
-      ctx.lineWidth = 0.8;
-      ctx.stroke();
-      if (!b.isLandmark && !b.canopy) drawRoofDetails(ctx, camera, this.region, subject, h, night);
+      if (!layerOff("roofcaps")) {
+        ctx.strokeStyle = shade(roofBase, 0.78);
+        ctx.lineWidth = 0.8;
+        ctx.stroke();
+      }
+      if (!b.isLandmark && !b.canopy && !layerOff("details")) drawRoofDetails(ctx, camera, this.region, subject, h, night);
       if (stationRole) this.drawStationRoof(ctx, b, capPts, stationRole, night);
     };
 
@@ -1739,7 +1760,7 @@ export class UrbanMapLayer {
       // Volumes mapped inside a baked landmark's outline: the mesh already shows them.
       if (b.hiddenBy && this.meshReady(b.hiddenBy)) continue;
       if (b.mesh && this.meshReady(b.mesh)) {
-        drawBody(b);
+        if (!layerOff("meshes")) drawBody(b);
         continue;
       }
       // A shell fully covered by its own building:part volumes keeps its identity but is not
