@@ -2653,7 +2653,10 @@ export class AirportMapLayer {
         // Tight to the text: a plate with 5 px padding plus an extra two rows was taller than the
         // runway strip, so it spilled onto the grass and hid about 60 % of the pavement width
         // (review of the first plate). The vertical padding is now 1 px and the alpha 0.88.
-        const padX = 4;
+        // `lbl.width` already carries the label's own padding (the collision box is padded too), so a
+        // further 4 px each side left about 10 px of empty plate beside the text (review: "loose
+        // horizontally, reads as a sticker"). 1 px keeps the plate as wide as the glyphs.
+        const padX = 1;
         const padY = 1;
         ctx.save();
         ctx.fillStyle = palette.night > 0.5 ? "rgba(11, 21, 35, 0.9)" : "rgba(246, 248, 250, 0.88)";
