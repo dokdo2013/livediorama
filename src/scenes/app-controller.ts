@@ -3684,10 +3684,17 @@ export class LiveDioramaApp {
           nowSec,
           append: true,
           labelsOnly: true,
+          // A label may only show when its vehicle can be seen. Underground trains with the station
+          // preview open used to pass unconditionally, so after the ghost pass stopped repainting them
+          // over the buildings their chips floated on the rooftops with no train under them (Grand
+          // Central review: "the labels float over this area with no visible train"). The selected and
+          // hovered vehicles stay so a click always finds its chip.
           only: (v) =>
             v.id === this.selectedId ||
             v.id === this.hoveredId ||
-            (pulled || (levels?.preview && isBelow(v)) ? true : !isBelow(v) && !urban.labelHiddenByBuildings(this.camera, v.x, v.y)),
+            (pulled
+              ? true
+              : !urban.labelHiddenByBuildings(this.camera, v.x, v.y)),
           avoid: urban.lastLandmarkLabelRects,
           obstacles: hudObstacleRects(
             [this.hudTopLeft, this.hudTopRight, this.hudBottomCenter, this.hudBottomRight],
