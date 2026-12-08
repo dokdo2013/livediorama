@@ -1272,6 +1272,27 @@ export class UrbanMapLayer {
       const reach = Math.sqrt(b.area) * 0.75 + 4;
       if (Math.abs(wx - b.cx) > reach || Math.abs(wy - b.cy) > reach) continue;
       if (pointInPolygon(wx, wy, b.pts)) return true;
+      // OSM ways that pass under a building enter and leave through its wall, and their vertices sit
+      // *on* the outline rather than inside it. A strict point test then calls every vertex outside,
+      // so the whole passing span counted as open ground and the x-ray tracks were painted across the
+      // roof (Grand Central review: ghost tracks over the MetLife). Treat a point within a couple of
+      // metres of the outline as under the building.
+      if (this.nearOutline(wx, wy, b.pts)) return true;
+    }
+    return false;
+  }
+
+  /** Distance test against a footprint outline, used to catch points that sit on the wall itself. */
+  private nearOutline(wx: number, wy: number, pts: readonly Pt[]): boolean {
+    const pad = 3;
+    for (let i = 0; i < pts.length; i++) {
+      const a = pts[i];
+      const b = pts[(i + 1) % pts.length];
+      const dx = b[0] - a[0];
+      const dy = b[1] - a[1];
+      const den = dx * dx + dy * dy || 1;
+      const t = Math.max(0, Math.min(1, ((wx - a[0]) * dx + (wy - a[1]) * dy) / den));
+      if (Math.hypot(wx - (a[0] + t * dx), wy - (a[1] + t * dy)) <= pad) return true;
     }
     return false;
   }
