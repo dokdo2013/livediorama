@@ -399,7 +399,11 @@ export class UrbanMapLayer {
             const by = q[1] - prev[1];
             const cross = Math.abs(ax * by - ay * bx);
             const len = Math.hypot(ax, ay) || 1;
-            if (cross / len < 1.5 && ax * bx + ay * by > 0) continue;
+            // 3 m, not 1.5: the survey geometry carries a point every few metres and after a 40 m street
+            // snap two neighbouring runs still alternate across the centre line, which painted an X
+            // between the green strands inside the Park Ave gap. A 3 m threshold removes that alternation
+            // while keeping genuine curves (the 7 line's bend through Bryant Park stays).
+            if (cross / len < 3 && ax * bx + ay * by > 0) continue;
           }
           tidy.push(q);
         }
