@@ -1882,7 +1882,12 @@ export class UrbanMapLayer {
     ctx.save();
     ctx.translate(at[0], at[1]);
     ctx.rotate(-camera.rotation);
-    ctx.scale(1, 1 / Math.max(0.08, camera.pitch));
+    // No second pitch divide here. The sprite is already baked for `camera.pitch` (the `pitch` field in
+    // the request above), and this draw happens inside the ground transform, which the camera has
+    // already foreshortened. Dividing again stretched every landmark vertically: a 319 m tower sprite
+    // was laid over the block south of its anchor at Grand Central, which every review read as a
+    // striped block under the Chrysler Building (isolated with `?off=meshes`).
+    ctx.scale(1, 1);
     ctx.drawImage(
       baked.sprite as CanvasImageSource,
       -baked.radius,
