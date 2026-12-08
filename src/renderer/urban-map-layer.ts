@@ -1746,8 +1746,29 @@ export class UrbanMapLayer {
       // extruded again: the parts already give the walls, setback and crown.
       if (!b.shellOfParts) drawBody(b);
       // Setback and crown volumes of the same building (OSM building:part) cap the shell.
+      //
+      // Only the tops of a step stack can be seen. A tower whose parts are a few metres apart in height
+      // has each part's roof cap hidden by the part above it, except the last one - drawing every cap
+      // paints the cap outline (`shade(roofBase, 0.78)`) over and over and the interval reads as
+      // horizontal stripes. Measured on production pixels, the stripe colours are the roof fill
+      // (`#d8cdb8 * 0.92`) and that cap outline, so the culprit is the repeated cap edge, not a wall.
+      // Keep a part when nothing stands on it, or when it rises enough above the part below to be seen
+      // as a real setback.
       if (b.children) {
-        for (const child of b.children) drawBody(child);
+        const caps = b.children;
+        const covered = (child: ExtrudedUrbanBuilding): boolean =>
+          caps.some(
+            (other) =>
+              other !== child &&
+              other.height > child.height &&
+              Math.abs(other.cx - child.cx) < Math.max(2, Math.sqrt(other.area) * 0.05) &&
+              Math.abs(other.cy - child.cy) < Math.max(2, Math.sqrt(other.area) * 0.05) &&
+              other.height - child.height < 8
+          );
+        for (const child of caps) {
+          if (covered(child)) continue;
+          drawBody(child);
+        }
       }
     }
   }
