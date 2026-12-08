@@ -1321,6 +1321,13 @@ export class HarborMapLayer {
     // opaque bright `grass` polygon could land on top of the darker forest canopy and its sliver of
     // uncovered edge read as a pale strip lying on the terrain (2026-12-07 Panama review). Ground
     // cover goes first, then parks and grass, then built land, so the darker vegetation keeps its shape.
+    // A hair of blur on the land-use fills. OSM land-use outlines are coarse and straight, so a calm
+    // shaded terrain left them reading as flat cutouts pasted on the ground: 'no shading, same flat
+    // colour throughout, straight edges cutting sharply against the shaded ground' (2026-07 Panama
+    // review after the relief was calmed). Feathered edges sit the patch into the terrain without
+    // turning the class colour itself into a wash.
+    const softened = typeof ctx.filter === "string";
+    if (softened) ctx.filter = "blur(1.4px)";
     for (const lu of this.landuseSorted) {
       this.tracePath(ctx, lu.pts, true);
       if (lu.kind === "park" || lu.kind === "grass" || lu.kind === "recreation_ground") {
@@ -1351,6 +1358,7 @@ export class HarborMapLayer {
       }
       ctx.fill();
     }
+    if (softened) ctx.filter = "none";
     // 4b. Terrain relief: one drawImage of the baked overlay, still clipped to the land. A scene that
     // bakes the overlay wider (`terrainMarginM`, made with scripts/bake_terrain.py --margin-m) draws
     // it that much further, so land pushed off-screen by `landReachM` keeps its relief instead of
