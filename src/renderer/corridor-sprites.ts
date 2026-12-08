@@ -311,9 +311,16 @@ export class CorridorSpriteRenderer {
       // roof: the sprite square is centred on the ground point and rises half its height.
       if (!opts.skipLabels && (camera.zoom >= 0.2 || isSelected || isHovered)) {
         const displayName = pickLocale(v.name, v.nameKo ?? v.name);
+        // The dwell word used to be a hard-coded " · Boarding", so an even-numbered KTX arriving at
+        // Seoul read "KTX 212 (via Daejeon → Seoul) · Boarding" (2026-07 Seoul Station review). The
+        // corridor record already carries `anchorKind`, so an inbound train now says it has arrived and
+        // an outbound one keeps the boarding word. Rewording the shared i18n keys could not fix this:
+        // these two strings are inline here, which is why three passes changed nothing on screen.
         const speedSuffix =
           v.status === "boarding"
-            ? pickLocale(" · Boarding", " · 승하차")
+            ? v.anchorKind === "arrival"
+              ? pickLocale(" · Arrived", " · 도착")
+              : pickLocale(" · Boarding", " · 승하차")
             : v.speedKmh > 0
               ? ` · ${v.speedKmh}km/h`
               : "";
