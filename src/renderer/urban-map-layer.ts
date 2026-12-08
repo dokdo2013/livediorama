@@ -341,18 +341,33 @@ export class UrbanMapLayer {
       ]),
     };
     this.surfaceTracks = projectPolys(data.layers.surfaceTracks);
-    // Keep only ways that stay inside the scene. This extract carries subway ways out to -73.98644 /
-    // 40.76698, outside the scene's bbox (-73.9845..-73.9695 / 40.7475..40.7615); projected, they land
-    // past the modelled blocks and paint straight across the rooftops at the map edge, which the review
-    // read as "the orange 6th Ave lines sit on the beige roof tops, there is no road under them".
-    this.subwayTracks = projectPolys(
-      (data.layers.subwayTracks ?? []).filter((t) =>
-        (t.pts ?? []).some(
-          ([lon, lat]) =>
-            lon >= data.bbox.minLon && lon <= data.bbox.maxLon && lat >= data.bbox.minLat && lat <= data.bbox.maxLat
-        )
-      )
-    );
+    // Clip each subway way to the scene bbox, point by point. This extract carries ways that run out to
+    // -73.98644 / 40.76698 (bbox is -73.9845..-73.9695 / 40.7475..40.7615). Dropping a whole way is not
+    // enough because one way mixes inside and outside points: a single inside vertex kept the way, and
+    // the outside part was then projected past the modelled blocks and stroked across the rooftops at
+    // the map edge (review: "the orange 6th Ave lines sit straight on the beige roof tops, there is no
+    // road under them"). Keeping only the inside runs leaves 48 of 72 Sixth Avenue points, and each line
+    // now ends at the scene edge instead of over a roof.
+    const inScene = ([lon, lat]: [number, number]): boolean =>
+      lon >= data.bbox.minLon &&
+      lon <= data.bbox.maxLon &&
+      lat >= data.bbox.minLat &&
+      lat <= data.bbox.maxLat;
+    const clipped: typeof data.layers.subwayTracks = [];
+    for (const t of data.layers.subwayTracks ?? []) {
+      let run: Array<[number, number]> = [];
+      for (const raw of t.pts ?? []) {
+        const p = raw as unknown as [number, number];
+        if (inScene(p)) {
+          run.push(p);
+          continue;
+        }
+        if (run.length >= 2) clipped.push({ ...t, pts: run });
+        run = [];
+      }
+      if (run.length >= 2) clipped.push({ ...t, pts: run });
+    }
+    this.subwayTracks = projectPolys(clipped);
 
     const meshes = landmarkMeshesFor(data.scene);
     const toPt = (ll: { lon: number; lat: number }): Pt => {
