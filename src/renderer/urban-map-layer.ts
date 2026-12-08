@@ -126,7 +126,14 @@ interface ProjectedPoly {
   holes?: Pt[][];
 }
 
-/** Line colors of the Seoul metropolitan network, matched on the map's track names. */
+/**
+ * Track colours, matched on the map's track names.
+ *
+ * Seoul names come first because the map calls them "Line 1".."Line 9"; the New York entries below use
+ * the full OSM line names that this scene actually carries (`IRT Lexington Avenue Line`,
+ * `IND Sixth Avenue Line`, `IRT Flushing Line`, `IND Queens Boulevard Line`, `Grand Central Terminal`,
+ * `Grand Central Branch`). A bare "line 4" stays Seoul's, so nothing is ambiguous.
+ */
 const LINE_COLORS: Array<[RegExp, string]> = [
   [/line 1\b/i, "#0052A4"],
   [/line 2\b/i, "#00A84D"],
@@ -138,6 +145,18 @@ const LINE_COLORS: Array<[RegExp, string]> = [
   [/airport/i, "#0090D2"],
   [/great train|gtx/i, "#9A6292"],
   [/gyeongui/i, "#77C4A3"],
+  // New York: Grand Central's lines, matched on their full OSM names. Green is the Lexington Ave trunk
+  // (4/5/6), purple the Flushing 7, orange the IND Sixth Ave, blue the Queens Blvd, and the commuter
+  // lines share the terminal's blue.
+  [/lexington/i, "#00933C"],
+  [/flushing/i, "#B933AD"],
+  [/sixth avenue/i, "#FF6319"],
+  [/queens boulevard/i, "#0039A6"],
+  [/63rd street/i, "#FF6319"],
+  // The 42nd Street Shuttle (S) is grey in the MTA scheme, not red: red is the 1/2/3, and the review
+  // caught the shuttle drawn red.
+  [/42nd street/i, "#808183"],
+  [/grand central|metro-?north|mnr|lirr/i, "#1B4D8C"],
 ];
 
 function lineColor(name: string): string | null {
@@ -604,36 +623,10 @@ export class UrbanMapLayer {
       ctx.stroke();
     }
 
-    // 4. Underground subway X-ray layer (translucent neon-tinted tracks beneath ground)
-    if (this.subwayTracks.length > 0) {
-      ctx.save();
-      // Thin dashed line in the line color: reads as "below ground" without covering the map.
-      // Constant on-screen weight, so zooming in does not turn the dashes into bars.
-      ctx.setLineDash([6 * invZ, 7 * invZ]);
-      ctx.lineCap = "butt";
-      ctx.lineWidth = 1.8 * invZ;
-      // Readable, not decorative. With #209 the tracks are painted once and the buildings cover the
-      // spans under them, which is correct but left the network almost invisible on a "live rail"
-      // scene (review: "once the tracks are hidden, the rail network is almost invisible, which is odd
-      // for a live rail view"). The line is raised so the open-ground spans carry the network.
-      const fallback =
-        palette.night > 0.45 ? "rgba(92, 200, 240, 0.55)" : "rgba(11, 110, 135, 0.45)";
-      ctx.globalAlpha = 1;
-      // A track that runs under a building is that building's own basement: the x-ray line belongs
-      // at ground level, not across the roof above it (Grand Central review: ghost tracks drawn over
-      // the MetLife and Park Avenue blocks). Split the polyline at those spans and skip them.
-      for (const tr of this.subwayTracks) {
-        const c = lineColor(tr.name);
-        ctx.strokeStyle = c ?? fallback;
-        ctx.globalAlpha = c ? (palette.night > 0.45 ? 0.7 : 0.6) : 1;
-        for (const run of this.trackRunsShownAtGround(tr.pts)) {
-          this.tracePoly(ctx, run, false);
-          ctx.stroke();
-        }
-      }
-      ctx.globalAlpha = 1;
-      ctx.restore();
-    }
+    // 4. Underground subway x-ray layer: drawn by `drawSubwayGhost` immediately before the block pass,
+    // so blocks and baked landmarks cover the spans under them while the open spans read at a weight
+    // that shows the network. It used to be painted here in the ground bake as well, which produced a
+    // duplicate copy that showed on the towers (#209).
 
     // 5. Service roads / bus terminal ramps & arterial roads
     ctx.lineCap = "round";
@@ -1197,13 +1190,30 @@ export class UrbanMapLayer {
     camera.applyGroundTransform(ctx);
     const invZ = 1 / Math.max(0.08, camera.zoom);
     ctx.lineCap = "butt";
-    ctx.lineWidth = 2.2 * invZ;
-    ctx.setLineDash([7 * invZ, 6 * invZ]);
-    ctx.globalAlpha = palette.night > 0.45 ? 0.75 : 0.6;
+    // Longer dashes with a wider gap than a lane marking, so a rail line is not read as road paint
+    // (review: "the dashed teal is close in look to the road's lane dashes"). A solid core under the
+    // dashes gives the eye a continuous path without the weight of a road.
+    // Thicker with a dark casing, because the review's remaining complaint was legibility: "the lines
+    // are thin, low-contrast dashes on a busy beige city, so the eye loses them quickly".
+    ctx.lineWidth = 3.4 * invZ;
+    // Solid, not dashed: at this scale a dashed stroke reads as "planned" or "under construction"
+    // rather than a running line (review of the dashed version). The casing still separates it from
+    // road paint.
+    ctx.setLineDash([]);
+    ctx.globalAlpha = palette.night > 0.45 ? 0.9 : 0.85;
     // Same rule as the x-ray pass: a span under a building is not drawn across its roof.
     for (const tr of this.subwayTracks) {
+      const runs = this.trackRunsShownAtGround(tr.pts);
+      // Dark casing first: a coloured line on beige ground needs an edge to hold it.
+      ctx.strokeStyle = palette.night > 0.45 ? "rgba(6,16,24,0.55)" : "rgba(24,32,40,0.4)";
+      ctx.lineWidth = 4.6 * invZ;
+      for (const run of runs) {
+        this.tracePoly(ctx, run, false);
+        ctx.stroke();
+      }
       ctx.strokeStyle = lineColor(tr.name) ?? (palette.night > 0.45 ? "#5cc8f0" : "#0b6e87");
-      for (const run of this.trackRunsShownAtGround(tr.pts)) {
+      ctx.lineWidth = 2.6 * invZ;
+      for (const run of runs) {
         this.tracePoly(ctx, run, false);
         ctx.stroke();
       }

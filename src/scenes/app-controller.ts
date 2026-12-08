@@ -3613,9 +3613,7 @@ export class LiveDioramaApp {
         // need to be redrawn on the diagram. Running it in the ordinary preview as well painted the
         // same spans twice, and the second copy was the one showing on the towers (Grand Central
         // review). `pulled` is true only while the level view is lifted.
-        if (pulled) {
-          urban.drawSubwayGhost(this.ctx, this.camera, palette);
-        }
+        urban.drawSubwayGhost(this.ctx, this.camera, palette);
         this.blockLayer.draw(
           this.ctx,
           this.camera,
