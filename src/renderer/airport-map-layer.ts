@@ -2598,6 +2598,10 @@ export class AirportMapLayer {
         height: 19,
         priority: lm.kind === "terminal" || lm.kind === "concourse" ? 550 : lm.kind === "station" ? 480 : lm.kind === "tower" ? 400 : 320,
         isSelected: false,
+        // A runway name is drawn centred on its own pavement, so the white centreline and edge
+        // lines cut through the digits unless something solid sits behind the text
+        // (2026-07 Heathrow review).
+        pill: lm.kind === "runway",
       });
     }
 
@@ -2643,6 +2647,23 @@ export class AirportMapLayer {
     ctx.strokeStyle = palette.labelHalo;
     ctx.fillStyle = palette.labelText;
     for (const lbl of placed) {
+      if (lbl.pill) {
+        // Solid plate under a runway name. The halo alone left the centreline dashes visible
+        // between the glyphs, because the pavement behind the text is the brightest surface here.
+        const pad = 5;
+        ctx.save();
+        ctx.fillStyle = palette.night > 0.5 ? "rgba(11, 21, 35, 0.94)" : "rgba(246, 248, 250, 0.94)";
+        ctx.beginPath();
+        ctx.roundRect(
+          lbl.px - lbl.width / 2 - pad,
+          lbl.py - lbl.height / 2 - 1,
+          lbl.width + pad * 2,
+          lbl.height + 2,
+          4
+        );
+        ctx.fill();
+        ctx.restore();
+      }
       ctx.strokeText(lbl.text, lbl.px, lbl.py + 0.5);
       ctx.fillText(lbl.text, lbl.px, lbl.py + 0.5);
     }
