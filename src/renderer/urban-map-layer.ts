@@ -1191,13 +1191,24 @@ export class UrbanMapLayer {
     // Longer dashes with a wider gap than a lane marking, so a rail line is not read as road paint
     // (review: "the dashed teal is close in look to the road's lane dashes"). A solid core under the
     // dashes gives the eye a continuous path without the weight of a road.
-    ctx.lineWidth = 2.4 * invZ;
+    // Thicker with a dark casing, because the review's remaining complaint was legibility: "the lines
+    // are thin, low-contrast dashes on a busy beige city, so the eye loses them quickly".
+    ctx.lineWidth = 3.4 * invZ;
     ctx.setLineDash([16 * invZ, 10 * invZ]);
-    ctx.globalAlpha = palette.night > 0.45 ? 0.85 : 0.75;
+    ctx.globalAlpha = palette.night > 0.45 ? 0.9 : 0.85;
     // Same rule as the x-ray pass: a span under a building is not drawn across its roof.
     for (const tr of this.subwayTracks) {
+      const runs = this.trackRunsShownAtGround(tr.pts);
+      // Dark casing first: a coloured line on beige ground needs an edge to hold it.
+      ctx.strokeStyle = palette.night > 0.45 ? "rgba(6,16,24,0.55)" : "rgba(24,32,40,0.4)";
+      ctx.lineWidth = 4.6 * invZ;
+      for (const run of runs) {
+        this.tracePoly(ctx, run, false);
+        ctx.stroke();
+      }
       ctx.strokeStyle = lineColor(tr.name) ?? (palette.night > 0.45 ? "#5cc8f0" : "#0b6e87");
-      for (const run of this.trackRunsShownAtGround(tr.pts)) {
+      ctx.lineWidth = 2.6 * invZ;
+      for (const run of runs) {
         this.tracePoly(ctx, run, false);
         ctx.stroke();
       }
