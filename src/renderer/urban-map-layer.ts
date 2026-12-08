@@ -803,7 +803,7 @@ export class UrbanMapLayer {
     // Street-level bridges (roads over a rail cutting or a river at grade): road surface, in the
     // ground pass so decks and buildings drawn later cover them.
     ctx.lineCap = "butt";
-    for (const b of this.bridges) {
+    for (const b of layerOff("bridges") ? [] : this.bridges) {
       if (b.lift !== 0) continue;
       const foot = b.kind === "footway" || b.kind === "pedestrian" || b.kind === "steps";
       const rw = foot ? FOOTBRIDGE_WIDTH_M : ROAD_WIDTH_M[b.kind] ?? 12;
@@ -904,7 +904,7 @@ export class UrbanMapLayer {
     }
     // Station-floor passages run under the over-track concourse roof (OSM layer 1, level 2, against
     // the concourse's layer 5), so they are baked into the roof layer just before the roofs.
-    if (part === "roofs") this.drawStationPassages(ctx, camera, palette);
+    if (part === "roofs" && !layerOff("passages")) this.drawStationPassages(ctx, camera, palette);
     this.drawExtrudedBuildings(
       ctx,
       camera,
@@ -942,6 +942,7 @@ export class UrbanMapLayer {
     palette: ResolvedMapPalette,
     nowSec: number
   ): void {
+    if (layerOff("props")) return;
     // Platform canopies float above the trains (translucent so stopped trains stay visible).
     // Only numbered surface platforms get one; underground platforms live in the levels view.
     const numbered = (pf: ProjectedPoly): boolean => /^\d/.test(pf.ref ?? "") || /^\d/.test(pf.name ?? "");
