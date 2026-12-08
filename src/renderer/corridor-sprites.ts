@@ -311,9 +311,16 @@ export class CorridorSpriteRenderer {
       // roof: the sprite square is centred on the ground point and rises half its height.
       if (!opts.skipLabels && (camera.zoom >= 0.2 || isSelected || isHovered)) {
         const displayName = pickLocale(v.name, v.nameKo ?? v.name);
+        // #179 made the corridor record carry `anchorKind` from the live destination but only changed
+        // the entity, never this tag, so an arriving coach still read "Busan 14:50 -> Seoul · Boarding"
+        // at 19:05 (2026-07 Seoul Express Bus review). The tag is what a reader sees, so the direction
+        // word belongs here. A vehicle that terminates at this station has arrived; anything else is
+        // boarding.
         const speedSuffix =
           v.status === "boarding"
-            ? pickLocale(" · Boarding", " · 승하차")
+            ? v.anchorKind === "arrival"
+              ? pickLocale(" · Arrived", " · 도착")
+              : pickLocale(" · Boarding", " · 승하차")
             : v.speedKmh > 0
               ? ` · ${v.speedKmh}km/h`
               : "";
