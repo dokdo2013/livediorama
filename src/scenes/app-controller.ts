@@ -3629,6 +3629,21 @@ export class LiveDioramaApp {
           skipLabels: true,
         });
         urban.drawProps(this.ctx, this.camera, palette, nowSec);
+        // Roofs go before the ghost subway pass. The ghost lines belong at ground level; drawn first
+        // they showed through any roof that is not fully opaque and read as tracks lying on the
+        // MetLife tower (Grand Central review). `trackRunsShownAtGround` already cuts the spans that
+        // run under a building, so a roof painted on top covers the rest.
+        if (roofs) {
+          this.roofLayer.draw(
+            this.ctx,
+            this.camera,
+            this.dpr,
+            staticKey,
+            nowMs,
+            (bakeCtx, bakeCamera) => urban.drawStatic(bakeCtx, bakeCamera, palette, cast, "roofs"),
+            cacheOpts
+          );
+        }
         const ghost = Boolean(levels?.preview) && !pulled;
         if (ghost) {
           urban.drawSubwayGhost(this.ctx, this.camera, palette);
@@ -3641,17 +3656,6 @@ export class LiveDioramaApp {
             skipLabels: true,
             offsetOf: () => ({ dx: 0, dy: 0, alpha: 0.85 }),
           });
-        }
-        if (roofs) {
-          this.roofLayer.draw(
-            this.ctx,
-            this.camera,
-            this.dpr,
-            staticKey,
-            nowMs,
-            (bakeCtx, bakeCamera) => urban.drawStatic(bakeCtx, bakeCamera, palette, cast, "roofs"),
-            cacheOpts
-          );
         }
         urban.drawOverhead(this.ctx, this.camera, palette, hudObstacleRects(
           [this.hudTopLeft, this.hudTopRight, this.hudBottomCenter, this.hudBottomRight],
