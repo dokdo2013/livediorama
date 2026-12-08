@@ -377,6 +377,37 @@ export class UrbanMapLayer {
       for (const tr of this.subwayTracks) {
         tr.pts = tr.pts.map(snapOne);
       }
+      // A station approach is mapped as one OSM way per platform track: Grand Central Terminal alone is
+      // 213 two- and three-point stubs, and after snapping they still fan into a crisscross lattice
+      // ("the blue tangle north of the terminal looks like a rendering bug"). Merge only the largest
+      // groups (the station halls, which are the tangle) and cap how many tracks one corridor may take,
+      // so the layer keeps its per-line detail everywhere else.
+      const groups = new Map<string, ProjectedPoly[]>();
+      for (const tr of this.subwayTracks) {
+        if (!tr.name || tr.pts.length < 2) continue;
+        const list = groups.get(tr.name);
+        if (list) list.push(tr);
+        else groups.set(tr.name, [tr]);
+      }
+      const drop = new Set<ProjectedPoly>();
+      for (const [, list] of groups) {
+        if (list.length <= 8) continue;
+        // Keep the longest as the corridor, chain in neighbours up to 24 points, drop the rest.
+        const sorted = [...list].sort((a, b) => b.pts.length - a.pts.length);
+        const keep = sorted[0];
+        const path = [...keep.pts];
+        for (const extra of sorted.slice(1)) {
+          if (path.length + extra.pts.length > 24) break;
+          path.push(...extra.pts);
+          drop.add(extra);
+        }
+        (keep as { pts: Pt[] }).pts = path;
+      }
+      if (drop.size > 0) {
+        const survivors = this.subwayTracks.filter((t) => !drop.has(t));
+        this.subwayTracks.length = 0;
+        this.subwayTracks.push(...survivors);
+      }
     }
 
     const meshes = landmarkMeshesFor(data.scene);
