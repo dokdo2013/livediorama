@@ -1732,6 +1732,12 @@ export class UrbanMapLayer {
       night: palette.night > 0.35,
       // Floodlit heritage landmark: windows glow at night like other lit models.
       lit: palette.night > 0.35 && mesh.lit !== false,
+      // `lit` alone only brightens the glass slot; the stone body still took the plain night dimming
+      // (`c *= vec3(0.40, 0.45, 0.58)`), which is why Grand Central read as one of the darkest
+      // buildings in its own night view while the Chrysler crown next to it glowed (review: "no
+      // facade wash, no glow from its big windows"). `nightLift` is the floodlight the quay cranes
+      // use, so a heritage landmark gets the same wash on its stone.
+      nightLift: palette.night > 0.35 && mesh.lit !== false ? 0.55 : 0,
       shadow: false,
       maxPx: 2048,
     });
