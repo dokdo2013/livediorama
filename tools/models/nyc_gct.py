@@ -408,13 +408,21 @@ def build_gct():
         dx = GCT_CX + k * GCT_ARCH_DX
         _slab(m, 'glass', (dx + 3.1, y0), (dx - 3.1, y0), south, 0.14, 0.4, 6.2)
         m.box('stone', dx - 4.3, dx + 4.3, y0 - 0.5, y0, 6.2, 7.0)
-    # End bays either side of the pavilion: tall windows (estimate, hidden behind the viaduct ramp).
+    # End bays either side: tall windows, one per structural bay. The 42nd Street wings carry
+    # round-headed windows in vertical bays, not a dotted row of narrow slits - the model review read
+    # the old 2.4 m slits as plain wall ("the wings have no detail, they read as neighbouring
+    # buildings rather than wings of the terminal"). Each bay now gets a 5 m glass field between
+    # stone piers, from the base course to just under the cornice.
     for xa, xb in ((x0, pav0), (pav1, x1)):
         L = xb - xa
-        n = max(1, int(L // 7.5))
+        n = max(1, int(L // 11.0))
+        bay = L / n
         for i in range(n):
-            t = xa + (i + 0.5) * L / n
-            _slab(m, 'glass', (t + 1.2, y0), (t - 1.2, y0), south, 0.12, 11.0, 24.5)
+            t = xa + (i + 0.5) * bay
+            half = min(2.5, bay * 0.28)
+            _slab(m, 'glass', (t + half, y0), (t - half, y0), south, 0.16, GCT_Z_BASE + 1.0, GCT_Z_CORNICE - 3.0)
+            # Stone arch head over each bay window, so the wing reads as articulated masonry.
+            _slab(m, 'stone', (t + half + 0.6, y0), (t - half - 0.6, y0), south, 0.22, GCT_Z_CORNICE - 3.0, GCT_Z_CORNICE - 1.4)
 
     # Central attic, clock in a broken pediment, Glory of Commerce group.
     m.box('stone', GCT_CX - 12.0, GCT_CX + 12.0, y0 - 1.0, y0 + 9.5, GCT_Z_CORNICE, GCT_Z_ATTIC_C)
