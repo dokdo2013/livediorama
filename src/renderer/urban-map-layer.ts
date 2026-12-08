@@ -342,6 +342,42 @@ export class UrbanMapLayer {
     };
     this.surfaceTracks = projectPolys(data.layers.surfaceTracks);
     this.subwayTracks = projectPolys(data.layers.subwayTracks);
+    // An underground line runs beneath a street, not down the middle of a block. The mapped ways are
+    // survey geometry and cut corners across building footprints, which every review read as "the lines
+    // sit on the roof tops, there is no road under them". Each vertex is pulled onto the nearest road
+    // segment within 40 m of ground, so the drawn line follows the street it actually runs under.
+    // Vertices farther than that keep their position, which preserves the station approach.
+    {
+      const roadPt = projectPolys(data.layers.roads ?? []);
+      const SNAP_M = 40;
+      const snapOne = (q: Pt): Pt => {
+        let bx = q[0];
+        let by = q[1];
+        let bd = SNAP_M;
+        for (const r of roadPt) {
+          for (let i = 1; i < r.pts.length; i++) {
+            const a = r.pts[i - 1];
+            const b = r.pts[i];
+            const dx = b[0] - a[0];
+            const dy = b[1] - a[1];
+            const den = dx * dx + dy * dy || 1;
+            const t = Math.max(0, Math.min(1, ((q[0] - a[0]) * dx + (q[1] - a[1]) * dy) / den));
+            const cx = a[0] + t * dx;
+            const cy = a[1] + t * dy;
+            const d = Math.hypot(q[0] - cx, q[1] - cy);
+            if (d < bd) {
+              bd = d;
+              bx = cx;
+              by = cy;
+            }
+          }
+        }
+        return [bx, by];
+      };
+      for (const tr of this.subwayTracks) {
+        tr.pts = tr.pts.map(snapOne);
+      }
+    }
 
     const meshes = landmarkMeshesFor(data.scene);
     const toPt = (ll: { lon: number; lat: number }): Pt => {
