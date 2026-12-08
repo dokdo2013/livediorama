@@ -656,6 +656,18 @@ export class UrbanMapLayer {
         (best.children ??= []).push(part);
       }
     }
+    // A `shellOfParts` outline often carries no height of its own: 130 of them in this scene do not, and
+    // the Chrysler's neighbours (Grand Hyatt, 425 Lexington) are among them. The shell is not extruded, so
+    // its height only has to be a sensible number for the parts that stand on it - and with the estimate
+    // falling back to a ground-level value the parts were laid almost flat, leaving their floor plates as
+    // stacked ledges that read as stripes beside the tower (measured: the striped area sits 40 m NORTH of
+    // the Chrysler, over Grand Hyatt, not on the Chrysler at all). The tallest part is the building.
+    for (const part of parts) {
+      const parent = part.parent;
+      if (!parent || !parent.shellOfParts) continue;
+      if (parent.height >= part.height) continue;
+      (parent as { height: number }).height = part.height;
+    }
     // A parent shell that owns parts should not paint its own wall where a part stands: the part's
     // volume already covers that ground, and drawing both leaves a ghosted double outline over the
     // block. The block pass fills the parent's footprint with its holes cut out, and `fillPoly` already
