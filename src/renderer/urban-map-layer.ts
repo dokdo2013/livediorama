@@ -803,7 +803,7 @@ export class UrbanMapLayer {
     // Street-level bridges (roads over a rail cutting or a river at grade): road surface, in the
     // ground pass so decks and buildings drawn later cover them.
     ctx.lineCap = "butt";
-    for (const b of this.bridges) {
+    for (const b of layerOff("bridges") ? [] : this.bridges) {
       if (b.lift !== 0) continue;
       const foot = b.kind === "footway" || b.kind === "pedestrian" || b.kind === "steps";
       const rw = foot ? FOOTBRIDGE_WIDTH_M : ROAD_WIDTH_M[b.kind] ?? 12;
@@ -881,7 +881,7 @@ export class UrbanMapLayer {
 
     // 7. Platforms (elevated concrete island with canopy accent)
     const pfUp = camera.upVector();
-    for (const pf of this.platforms) {
+    for (const pf of layerOff("platforms") ? [] : this.platforms) {
       ctx.save();
       if (pf.elev) ctx.translate(pfUp.ux * pf.elev, pfUp.uy * pf.elev);
       if (pf.closed && pf.pts.length >= 3) {
@@ -904,7 +904,7 @@ export class UrbanMapLayer {
     }
     // Station-floor passages run under the over-track concourse roof (OSM layer 1, level 2, against
     // the concourse's layer 5), so they are baked into the roof layer just before the roofs.
-    if (part === "roofs") this.drawStationPassages(ctx, camera, palette);
+    if (part === "roofs" && !layerOff("passages")) this.drawStationPassages(ctx, camera, palette);
     this.drawExtrudedBuildings(
       ctx,
       camera,
@@ -942,6 +942,7 @@ export class UrbanMapLayer {
     palette: ResolvedMapPalette,
     nowSec: number
   ): void {
+    if (layerOff("props")) return;
     // Platform canopies float above the trains (translucent so stopped trains stay visible).
     // Only numbered surface platforms get one; underground platforms live in the levels view.
     const numbered = (pf: ProjectedPoly): boolean => /^\d/.test(pf.ref ?? "") || /^\d/.test(pf.name ?? "");
@@ -951,7 +952,7 @@ export class UrbanMapLayer {
       ctx.save();
       camera.applyGroundTransform(ctx);
       const shed = this.buildings.some((b) => b.hallRoof);
-      for (const pf of this.platforms) {
+      for (const pf of layerOff("platforms") ? [] : this.platforms) {
         if (!pf.closed || pf.pts.length < 4 || !numbered(pf)) continue;
         // A platform under a train shed (Zurich Gleishalle) has the shed roof, not a canopy of its own.
         if (shed) continue;
@@ -1534,7 +1535,7 @@ export class UrbanMapLayer {
         noExaggeration: true,
       };
     }
-    for (const pf of this.platforms) {
+    for (const pf of layerOff("platforms") ? [] : this.platforms) {
       if (!pf.closed || !pointInPolygon(g.wx, g.wy, pf.pts)) continue;
       const [cx, cy] = centroid(pf.pts);
       const nums = (pf.ref ?? "").split(";").filter(Boolean).join(" · ");
