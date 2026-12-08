@@ -1088,7 +1088,11 @@ export class AirportMapLayer {
     return {
       k,
       land: m("#C8C2AE", "#1C2635"),
-      grass: m("#7F9440", "#182C2B"),
+      // Night grass sat at #182C2B, four levels from the map's own land tone (#1C2635), so the airfield
+      // surroundings and the ground read as one dark mass at night (measured on the Istanbul frame:
+      // forest and road both (37,45,58)). Lifted so the grass field separates from the land and the
+      // woods canopy has something to sit against.
+      grass: m("#7F9440", "#24433A"),
       // Real aprons are neutral grey concrete, not warm salmon: Esri World Imagery concrete
       // samples at SFO/ICN/DXB/LHR average #939E90-#A4A799, with R≈G≈B.
       apron: m("#D2D0C8", "#253044"),
