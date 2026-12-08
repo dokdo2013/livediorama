@@ -1643,7 +1643,13 @@ export class UrbanMapLayer {
       // Visible front-facing walls. An open platform canopy is a thin translucent slab: its
       // edge is drawn as a glass skirt so the platforms and trains underneath stay readable.
       const ccw = signedArea(pts) > 0;
-      ctx.globalAlpha = b.canopy ? 0.55 : 1;
+      // A canopy at 0.55 alpha let everything under it show through, and a station with 28 of them
+      // scattered a set of pale 55 % slabs over the tracks that read as translucent volumes crossing the
+      // rails (Shinjuku review: "a translucent volume crossing the rail corridor", isolated by turning
+      // off stage after stage until only the canopy fills were left). 0.82 keeps the glass-shed look -
+      // the platform edge and the train roof under the slab still hint through - without painting the
+      // tracks as if they were behind frosted glass.
+      ctx.globalAlpha = b.canopy ? 0.82 : 1;
       for (let i = 0; i < pts.length; i++) {
         const a = pts[i];
         const c = pts[(i + 1) % pts.length];
