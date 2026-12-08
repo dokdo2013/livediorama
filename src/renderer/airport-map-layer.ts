@@ -2120,8 +2120,11 @@ export class AirportMapLayer {
         ctx.save();
         ctx.translate(p.sx, p.sy);
         ctx.rotate(pt.angRad + camera.rotation);
-        const len = Math.max(4.5, Math.min(9.5, 11 * camera.zoom));
-        const wid = Math.max(2.4, Math.min(4.6, 5 * camera.zoom));
+        // A 5 m tug in the terminal close view. The old 9.5 px cap kept it near 7 px even at zoom 11,
+        // and the terminal review could not read it as a vehicle at all ("the service loops don't read
+        // clearly at this zoom").
+        const len = Math.max(4.5, Math.min(18, 13 * camera.zoom));
+        const wid = Math.max(2.4, Math.min(9, 6 * camera.zoom));
         ctx.fillStyle = gse.color;
         ctx.beginPath();
         ctx.roundRect(-len / 2, -wid / 2, len, wid, 1);
