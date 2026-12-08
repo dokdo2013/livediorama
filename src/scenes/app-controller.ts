@@ -3646,16 +3646,13 @@ export class LiveDioramaApp {
         }
         const ghost = Boolean(levels?.preview) && !pulled;
         if (ghost) {
+          // Only the ghost track lines belong in this pass. The underground trains used to be repainted
+          // here as well, and because this runs AFTER `roofLayer.draw` they landed on top of the
+          // buildings: a Metro-North train across the MetLife facade, an "MTA 5" over the rooftops and
+          // an "MTA 7" across the terminal front (Grand Central review, all three one cause).
+          // The trains are already drawn in the first underground pass, under the blocks and roofs, and
+          // that is where a train in a tunnel belongs.
           urban.drawSubwayGhost(this.ctx, this.camera, palette);
-          this.corridorRenderer.draw(this.ctx, this.camera, corridors, palette, {
-            selectedId: this.selectedId,
-            hoveredId: this.hoveredId,
-            nowSec,
-            only: isBelow,
-            append: true,
-            skipLabels: true,
-            offsetOf: () => ({ dx: 0, dy: 0, alpha: 0.85 }),
-          });
         }
         urban.drawOverhead(this.ctx, this.camera, palette, hudObstacleRects(
           [this.hudTopLeft, this.hudTopRight, this.hudBottomCenter, this.hudBottomRight],
@@ -3687,10 +3684,17 @@ export class LiveDioramaApp {
           nowSec,
           append: true,
           labelsOnly: true,
+          // A label may only show when its vehicle can be seen. Underground trains with the station
+          // preview open used to pass unconditionally, so after the ghost pass stopped repainting them
+          // over the buildings their chips floated on the rooftops with no train under them (Grand
+          // Central review: "the labels float over this area with no visible train"). The selected and
+          // hovered vehicles stay so a click always finds its chip.
           only: (v) =>
             v.id === this.selectedId ||
             v.id === this.hoveredId ||
-            (pulled || (levels?.preview && isBelow(v)) ? true : !isBelow(v) && !urban.labelHiddenByBuildings(this.camera, v.x, v.y)),
+            (pulled
+              ? true
+              : !urban.labelHiddenByBuildings(this.camera, v.x, v.y)),
           avoid: urban.lastLandmarkLabelRects,
           obstacles: hudObstacleRects(
             [this.hudTopLeft, this.hudTopRight, this.hudBottomCenter, this.hudBottomRight],
