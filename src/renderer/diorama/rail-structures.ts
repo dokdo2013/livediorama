@@ -326,10 +326,15 @@ export function drawBusDeck(
   rect(lx0 + lane / 2, ly0 + lane / 2, lx1 - lane / 2, ly1 - lane / 2);
   ctx.stroke();
   ctx.setLineDash([]);
-  const ix0 = lx0 + lane;
-  const ix1 = lx1 - lane;
-  const iy0 = ly0 + lane;
-  const iy1 = ly1 - lane;
+  // The island is inset by the bay depth plus the drive lane, not by a single lane. With only `lane` the
+  // island filled 60-70 % of the deck and the review read it as a park on a roof ("the island takes up
+  // roughly 60-70 % of the deck... a bus deck should be mostly paving with a small island"). The
+  // official 4F layout has bays ringing a compact planted island, so the inset doubles and the paving
+  // around it becomes the departure floor.
+  const ix0 = lx0 + lane * 2;
+  const ix1 = lx1 - lane * 2;
+  const iy0 = ly0 + lane * 2;
+  const iy1 = ly1 - lane * 2;
   // The island is a planted bed with a narrow concrete kerb (official map: green island), so it
   // never reads as a beige block standing on the deck.
   rect(ix0, iy0, ix1, iy1);
