@@ -3608,11 +3608,12 @@ export class LiveDioramaApp {
             offsetOf: deckLift,
           });
         }
-        // Ghost subway lines belong on the ground, so they go before the blocks. Painting them after
-        // the roofs was not enough: a baked landmark (MetLife, Grand Central, Chrysler, One Vanderbilt)
-        // is drawn inside the BLOCK pass, so the dashes still landed on those meshes. Only the lines
-        // are drawn here; the underground trains live in the first underground pass, under the blocks.
-        if (Boolean(levels?.preview) && !pulled) {
+        // The ground pass already paints the underground tracks under the blocks and landmarks. This
+        // ghost copy exists only for the level view, where the station layers are lifted and the tracks
+        // need to be redrawn on the diagram. Running it in the ordinary preview as well painted the
+        // same spans twice, and the second copy was the one showing on the towers (Grand Central
+        // review). `pulled` is true only while the level view is lifted.
+        if (pulled) {
           urban.drawSubwayGhost(this.ctx, this.camera, palette);
         }
         this.blockLayer.draw(
