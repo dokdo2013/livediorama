@@ -278,7 +278,11 @@ export function drawBusDeck(
   }
   // Deck surface.
   lifted(ctx, pts, up, h, true);
-  ctx.fillStyle = night > 0.45 ? "#2d333c" : "#6d7177";
+  // Mid asphalt, not charcoal. At #6d7177 the deck read as a dark hole against the beige streets around
+  // it ("the charcoal is much darker than the beige streets and plazas, so the deck looks like a dark
+  // hole rather than raised paving", Shinjuku review). Surrounding roads sit near #8f9299, so the deck
+  // moves into that range and still separates through its kerb and edge stroke.
+  ctx.fillStyle = night > 0.45 ? "#39404a" : "#868a91";
   ctx.fill();
   ctx.strokeStyle = night > 0.45 ? "#8a97a8" : "#e4e0d6";
   ctx.lineWidth = 0.9;
