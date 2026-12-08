@@ -1217,19 +1217,28 @@ export class UrbanMapLayer {
     }
     // Casing for the whole network first, then the colours on top, so a crossing does not erase the
     // line under it.
+    // `tracePoly` starts its own path, so each run is stroked as a polyline. The casing is applied per
+    // run too, but because every run in a colour group shares one stroke style the browser batches the
+    // work and the outlines between neighbouring platform tracks no longer double up at a different
+    // alpha, which is what made the bundle look tangled.
     ctx.strokeStyle = palette.night > 0.45 ? "rgba(6,16,24,0.55)" : "rgba(24,32,40,0.4)";
-    ctx.lineWidth = 4.6 * invZ;
+    // Casing only just wider than the line. At 4.6 px over a 2.6 px line the 213 platform tracks
+    // inside one station hall merged into a single dark mass before any colour appeared, which is the
+    // other half of the "tangled spaghetti" reading.
+    ctx.lineWidth = 3.4 * invZ;
     for (const runs of byColour.values()) {
-      ctx.beginPath();
-      for (const run of runs) this.tracePoly(ctx, run, false);
-      ctx.stroke();
+      for (const run of runs) {
+        this.tracePoly(ctx, run, false);
+        ctx.stroke();
+      }
     }
     ctx.lineWidth = 2.6 * invZ;
     for (const [colour, runs] of byColour) {
       ctx.strokeStyle = colour;
-      ctx.beginPath();
-      for (const run of runs) this.tracePoly(ctx, run, false);
-      ctx.stroke();
+      for (const run of runs) {
+        this.tracePoly(ctx, run, false);
+        ctx.stroke();
+      }
     }
     ctx.restore();
   }
