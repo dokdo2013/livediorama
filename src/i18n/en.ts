@@ -201,7 +201,10 @@ export const en = {
   busClassGeneral: "Standard Express",
   busClassCity: "City bus",
   busClassCoach: "Highway coach",
-  statusBoarding: "Boarding / Dwell",
+  // This is the string the map labels actually use. "Boarding / Dwell" read as a departure for a train
+  // that terminates here: "KTX 212 (via Daejeon -> Seoul) - Boarding" (2026-07 Seoul Station review).
+  // It names the state, which is dwell, and leaves direction to the destination text.
+  statusBoarding: "At platform",
   statusApproaching: "Approaching",
   statusRunning: "In Service",
   kmh: "km/h",

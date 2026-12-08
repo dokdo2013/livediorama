@@ -194,7 +194,7 @@ export const ko: Record<MessageKey, string> = {
   busClassGeneral: "일반고속",
   busClassCity: "시내버스",
   busClassCoach: "고속버스",
-  statusBoarding: "승하차 정차 중",
+  statusBoarding: "승강장 정차",
   statusApproaching: "진입 중",
   statusRunning: "정상 운행 중",
   kmh: "km/h",
