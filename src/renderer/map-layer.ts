@@ -197,7 +197,10 @@ export const TERRAIN_MARGIN_FRAC = 0.2;
 function shadeWallFrom(roof: string, cx: number, cy: number, night: number): string {
   const v = hash01(cx * 2.7, cy * 3.9);
   // 0.66-0.96 of the roof tone by day: enough spread to separate neighbours without going dark.
-  const mix = night > 0.5 ? 0.48 + v * 0.3 : 0.6 + v * 0.4;
+  // Night walls stay a touch above the ground tone so the block still has a face: removing the casts
+  // entirely left buildings blending into the dark ground with only window dots (2026-07 Singapore
+  // Strait review of this change).
+  const mix = night > 0.5 ? 0.56 + v * 0.3 : 0.6 + v * 0.4;
   const base = shade(roof, mix);
   // A quarter of the walls take a warm or cool cast, which is what actually breaks a tan skyline
   // (Korean port cities are concrete grey, brick, and painted render side by side). The average is
