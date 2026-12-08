@@ -342,6 +342,73 @@ export class UrbanMapLayer {
     };
     this.surfaceTracks = projectPolys(data.layers.surfaceTracks);
     this.subwayTracks = projectPolys(data.layers.subwayTracks);
+    // An underground line runs beneath a street, not down the middle of a block. The mapped ways are
+    // survey geometry and cut corners across building footprints, which every review read as "the lines
+    // sit on the roof tops, there is no road under them". Each vertex is pulled onto the nearest road
+    // segment within 40 m of ground, so the drawn line follows the street it actually runs under.
+    // Vertices farther than that keep their position, which preserves the station approach.
+    {
+      const roadPt = projectPolys(data.layers.roads ?? []);
+      const SNAP_M = 40;
+      const snapOne = (q: Pt): Pt => {
+        let bx = q[0];
+        let by = q[1];
+        let bd = SNAP_M;
+        for (const r of roadPt) {
+          for (let i = 1; i < r.pts.length; i++) {
+            const a = r.pts[i - 1];
+            const b = r.pts[i];
+            const dx = b[0] - a[0];
+            const dy = b[1] - a[1];
+            const den = dx * dx + dy * dy || 1;
+            const t = Math.max(0, Math.min(1, ((q[0] - a[0]) * dx + (q[1] - a[1]) * dy) / den));
+            const cx = a[0] + t * dx;
+            const cy = a[1] + t * dy;
+            const d = Math.hypot(q[0] - cx, q[1] - cy);
+            if (d < bd) {
+              bd = d;
+              bx = cx;
+              by = cy;
+            }
+          }
+        }
+        return [bx, by];
+      };
+      for (const tr of this.subwayTracks) {
+        tr.pts = tr.pts.map(snapOne);
+      }
+      // A station approach is mapped as one OSM way per platform track: Grand Central Terminal alone is
+      // 213 two- and three-point stubs, and after snapping they still fan into a crisscross lattice
+      // ("the blue tangle north of the terminal looks like a rendering bug"). Merge only the largest
+      // groups (the station halls, which are the tangle) and cap how many tracks one corridor may take,
+      // so the layer keeps its per-line detail everywhere else.
+      const groups = new Map<string, ProjectedPoly[]>();
+      for (const tr of this.subwayTracks) {
+        if (!tr.name || tr.pts.length < 2) continue;
+        const list = groups.get(tr.name);
+        if (list) list.push(tr);
+        else groups.set(tr.name, [tr]);
+      }
+      const drop = new Set<ProjectedPoly>();
+      for (const [, list] of groups) {
+        if (list.length <= 8) continue;
+        // Keep the longest as the corridor, chain in neighbours up to 24 points, drop the rest.
+        const sorted = [...list].sort((a, b) => b.pts.length - a.pts.length);
+        const keep = sorted[0];
+        const path = [...keep.pts];
+        for (const extra of sorted.slice(1)) {
+          if (path.length + extra.pts.length > 24) break;
+          path.push(...extra.pts);
+          drop.add(extra);
+        }
+        (keep as { pts: Pt[] }).pts = path;
+      }
+      if (drop.size > 0) {
+        const survivors = this.subwayTracks.filter((t) => !drop.has(t));
+        this.subwayTracks.length = 0;
+        this.subwayTracks.push(...survivors);
+      }
+    }
 
     const meshes = landmarkMeshesFor(data.scene);
     const toPt = (ll: { lon: number; lat: number }): Pt => {
