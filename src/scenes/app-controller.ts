@@ -1137,10 +1137,13 @@ export class LiveDioramaApp {
   /** One row per drawn layer: what it is and where it comes from (docs/data-provenance.md). */
   private getProvenanceRows(): ProvenanceRowView[] {
     const rows: ProvenanceRowView[] = [];
-    const row = (p: Provenance | "none" | "tuned", detail: string): void => {
+    // `noneLabel` names the layer whose data is missing. Without it every empty layer took the
+    // general fallback badge, so the ADS-B line sat under "NO LIVE GATE DATA" while the Gates line
+    // below it showed a live board with 57 airframes (2026-07 Dubai review: "both can't be true").
+    const row = (p: Provenance | "none" | "tuned", detail: string, noneLabel?: "modeFallbackBadge" | "modeNoAircraftBadge"): void => {
       const b =
         p === "none"
-          ? { variant: "offline" as const, label: t("modeFallbackBadge") }
+          ? { variant: "offline" as const, label: t(noneLabel ?? "modeFallbackBadge") }
           : p === "tuned"
             ? // simulated vehicles whose speed/density follow a live measurement: not "no live feed"
               { variant: "replay" as const, label: t("provSimTuned") }
@@ -1170,7 +1173,7 @@ export class LiveDioramaApp {
       if (timelapse) row("simulated", t("provTimelapseAircraftDetail"));
       else if (this.aviationStore.liveCount > 0) row("live", t("provLiveAdsbDetail"));
       else if (this.aviationStore.showsSimulated("live")) row("simulated", t("provSimAircraftDetail"));
-      else row("none", t("provNoAircraftDetail"));
+      else row("none", t("provNoAircraftDetail"), "modeNoAircraftBadge");
       // Parking provenance is separate from the airborne feed: the apron is
       // boarded from the cached FlightAware board, or deliberately left empty.
       const parking = this.airportMapLayer?.parkingSummary();
