@@ -241,6 +241,51 @@ export class ElevationIndex {
  * east side of the loop and A1-A3 on the south face of the island; the waiting hall, ticket
  * counters and lockers in the block east of the loop. Proportions follow the map, not a survey.
  */
+
+/** Boarding canopies over the berth rows (called outside the deck clip: a slab 4.2 m up is outside it). */
+function drawBayCanopies(
+  ctx: CanvasRenderingContext2D,
+  rows: readonly (readonly [number, number, number, number, number, number])[],
+  up: Up,
+  h: number,
+  night: number
+): void {
+  const canopyH = 4.2;
+  for (const [ax, ay, bx, by, nx, ny] of rows) {
+    const len = Math.hypot(bx - ax, by - ay);
+    if (len < 3) continue;
+    const depth = 6.5;
+    const posts = Math.max(2, Math.round(len / 11));
+    ctx.fillStyle = night > 0.45 ? "#8f9aa8" : "#e8e4da";
+    for (let k = 0; k <= posts; k++) {
+      const t = k / posts;
+      const px = ax + (bx - ax) * t;
+      const py = ay + (by - ay) * t;
+      ctx.beginPath();
+      ctx.moveTo(px, py);
+      ctx.lineTo(px - nx * 0.55, py - ny * 0.55);
+      ctx.lineTo(px + up.ux * canopyH - nx * 0.55, py + up.uy * canopyH - ny * 0.55);
+      ctx.lineTo(px + up.ux * canopyH, py + up.uy * canopyH);
+      ctx.closePath();
+      ctx.fill();
+    }
+    const slab: Pt[] = [
+      [ax, ay],
+      [bx, by],
+      [bx - nx * depth, by - ny * depth],
+      [ax - nx * depth, ay - ny * depth],
+    ];
+    lifted(ctx, slab, up, h + canopyH, true);
+    ctx.globalAlpha = 0.86;
+    ctx.fillStyle = night > 0.45 ? "#3b444f" : "#f4f1e8";
+    ctx.fill();
+    ctx.globalAlpha = 1;
+    ctx.strokeStyle = night > 0.45 ? "#7d8794" : "#cfcabf";
+    ctx.lineWidth = 0.5;
+    ctx.stroke();
+  }
+}
+
 export function drawBusDeck(
   ctx: CanvasRenderingContext2D,
   pts: readonly Pt[],
@@ -306,6 +351,7 @@ export function drawBusDeck(
     ctx.beginPath();
     ctx.rect(ax + zx, ay + zy, bx - ax, by - ay);
   };
+  const canopyRows: [number, number, number, number, number, number][] = [];
   ctx.save();
   lifted(ctx, pts, up, h, true);
   ctx.clip();
@@ -444,49 +490,13 @@ export function drawBusDeck(
   bays(lx0 + 0.2, ly1 - 6, lx0 + 0.2, ly0 + 12, [-1, 0]); // D10-D12
   bays(lx1 - 0.2, ly0 + 8, lx1 - 0.2, ly1 - 10, [1, 0]); // B4-B6
   bays(ix0 + 2, iy1 - 0.2, ix0 + (ix1 - ix0) * 0.7, iy1 - 0.2, [0, -1]); // A1-A3
-  // Boarding canopies. Busta's 4F is not an open apron: every berth row stands under a continuous
-  // roof carried on posts along the curb (the official 4F plan shows the shelter line over C/D and B,
-  // and reviews of this deck kept asking for a roof canopy: "the bus terminal is a placeholder... a
-  // flat grey slab with a dashed outline"). A thin slab at 4.2 m on posts, translucent enough that the
-  // coaches and bay paint stay readable underneath.
-  const canopyH = 4.2;
-  const canopy = (ax: number, ay: number, bx: number, by: number, nx: number, ny: number): void => {
-    const len = Math.hypot(bx - ax, by - ay);
-    if (len < 3) return;
-    const depth = 6.5;
-    // Posts every ~11 m along the curb, on the lane side of the kerb.
-    const posts = Math.max(2, Math.round(len / 11));
-    ctx.fillStyle = night > 0.45 ? "#8f9aa8" : "#e8e4da";
-    for (let k = 0; k <= posts; k++) {
-      const t = k / posts;
-      const px = ax + (bx - ax) * t;
-      const py = ay + (by - ay) * t;
-      ctx.beginPath();
-      ctx.moveTo(px + zx, py + zy);
-      ctx.lineTo(px + zx - nx * 0.55, py + zy - ny * 0.55);
-      ctx.lineTo(px + zx + up.ux * (h + canopyH), py + zy + up.uy * (h + canopyH));
-      ctx.lineTo(px + zx + up.ux * (h + canopyH) + nx * 0.55, py + zy + up.uy * (h + canopyH) + ny * 0.55);
-      ctx.closePath();
-      ctx.fill();
-    }
-    const slab: Pt[] = [
-      [ax, ay],
-      [bx, by],
-      [bx - nx * depth, by - ny * depth],
-      [ax - nx * depth, ay - ny * depth],
-    ];
-    lifted(ctx, slab, up, h + canopyH, true);
-    ctx.globalAlpha = 0.86;
-    ctx.fillStyle = night > 0.45 ? "#3b444f" : "#f4f1e8";
-    ctx.fill();
-    ctx.globalAlpha = 1;
-    ctx.strokeStyle = night > 0.45 ? "#7d8794" : "#cfcabf";
-    ctx.lineWidth = 0.5;
-    ctx.stroke();
-  };
-  canopy(lx0 + (lx1 - lx0) * 0.28, ly0 + 2.5, lx1 - 3, ly0 + 2.5, 0, 1); // C7-C9
-  canopy(lx1 - 2.5, ly0 + 9, lx1 - 2.5, ly1 - 9, -1, 0); // B4-B6
+  canopyRows.push(
+    [lx0 + (lx1 - lx0) * 0.28, ly0 + 2.5, lx1 - 3, ly0 + 2.5, 0, 1],
+    [lx1 - 2.5, ly0 + 9, lx1 - 2.5, ly1 - 9, -1, 0]
+  );
   ctx.restore();
+
+  drawBayCanopies(ctx, canopyRows, up, h, night);
 
   // Coaches standing at the bays. Illustrative occupancy, not live positions: the official feeds
   // carry almost no Busta departures (docs/fidelity/shinjuku-busta.md). Two of three bays per area.
