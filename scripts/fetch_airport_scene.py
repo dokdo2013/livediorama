@@ -733,7 +733,16 @@ def compile_airport(scene_id: str):
         if tags.get("highway") in ("motorway", "motorway_link", "trunk", "primary", "secondary"):
             pts = resolve_pts(nds, 0.00004)
             if pts:
-                layers["roads"].append({"pts": pts, "kind": tags["highway"]})
+                # Keep the tunnel (and covered/buried) flag. Without it the renderer drew the Tokyo
+                # Expressway and the trunk roads at ground level straight across Haneda's Runway B and
+                # over Runway 04/22 (2026-07 review: 'a highway crossing an active runway'); those
+                # sections are in tunnel under the airfield in reality.
+                layers["roads"].append({
+                    "pts": pts,
+                    "kind": tags["highway"],
+                    "tunnel": bool(tags.get("tunnel")) or tags.get("tunnel") == "yes" or tags.get("covered") == "yes",
+                    "layer": tags.get("layer"),
+                })
             continue
         if (tags.get("leisure") == "park" or tags.get("landuse") in ("grass", "forest", "meadow")
                 or tags.get("natural") in cfg.get("naturalParks", ())):

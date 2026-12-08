@@ -87,7 +87,7 @@ export interface AirportMapData {
     taxiways: AirportTaxiwayFeature[];
     aprons: OsmPolygon[];
     jetBridges?: OsmPolygon[];
-    roads: OsmPolygon[];
+    roads: Array<OsmPolygon & { tunnel?: boolean; layer?: string }>;
     parking?: OsmPolygon[];
     parks: OsmPolygon[];
     buildings: OsmPolygon[];
@@ -583,8 +583,11 @@ export class AirportMapLayer {
       .filter((j) => j.pts && j.pts.length >= 2)
       .map((j) => ({ pts: toWorld(j.pts), closed: Boolean(j.closed) }));
 
+    // Tunnel roads are dropped: they run under the airfield in reality, and drawing them at ground
+    // level put the Tokyo Expressway and two trunk roads straight across Haneda's Runway B and Runway
+    // 04/22 (2026-07 review). A buried run has nothing to show at this camera.
     this.roads = (data.layers.roads ?? [])
-      .filter((r) => r.pts && r.pts.length >= 2)
+      .filter((r) => r.pts && r.pts.length >= 2 && !r.tunnel)
       .map((r) => toWorld(r.pts));
 
     this.parking = (data.layers.parking ?? [])
