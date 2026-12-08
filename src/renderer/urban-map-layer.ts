@@ -1171,9 +1171,12 @@ export class UrbanMapLayer {
     camera.applyGroundTransform(ctx);
     const invZ = 1 / Math.max(0.08, camera.zoom);
     ctx.lineCap = "butt";
-    ctx.lineWidth = 2.2 * invZ;
-    ctx.setLineDash([7 * invZ, 6 * invZ]);
-    ctx.globalAlpha = palette.night > 0.45 ? 0.75 : 0.6;
+    // Longer dashes with a wider gap than a lane marking, so a rail line is not read as road paint
+    // (review: "the dashed teal is close in look to the road's lane dashes"). A solid core under the
+    // dashes gives the eye a continuous path without the weight of a road.
+    ctx.lineWidth = 2.4 * invZ;
+    ctx.setLineDash([16 * invZ, 10 * invZ]);
+    ctx.globalAlpha = palette.night > 0.45 ? 0.85 : 0.75;
     // Same rule as the x-ray pass: a span under a building is not drawn across its roof.
     for (const tr of this.subwayTracks) {
       ctx.strokeStyle = lineColor(tr.name) ?? (palette.night > 0.45 ? "#5cc8f0" : "#0b6e87");
