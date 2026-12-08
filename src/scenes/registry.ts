@@ -1047,9 +1047,13 @@ export const SHANGHAI_YANGSHAN_SCENE: SceneManifest = {
     [122.0274, 30.6520], [122.0279, 30.6519], [122.0282, 30.6518], [122.0299, 30.6513],
     [122.0306, 30.6512], [122.0312, 30.6510], [122.0319, 30.6508], [122.0324, 30.6507],
   ],
+  // Zone label anchors sit off the quay, not on the yard: at 122.025,30.654 the "Yangshan Phase IV
+  // automated terminal" label landed on the container rows and hid them, and the Phases I-III anchor
+  // did the same on its own stacks (2026-07 Yangshan review). Each anchor is placed in the water
+  // beside its terminal so the text names the quay without covering it.
   zones: [
-    { key: "zoneYangshanPhase4", lon: 122.025, lat: 30.654, radiusM: 1800 },
-    { key: "zoneYangshanEast", lon: 122.075, lat: 30.628, radiusM: 2400 },
+    { key: "zoneYangshanPhase4", lon: 122.0188, lat: 30.6478, radiusM: 1800 },
+    { key: "zoneYangshanEast", lon: 122.0702, lat: 30.6205, radiusM: 2400 },
     { key: "zoneDonghaiBridge", lon: 122.002, lat: 30.670, radiusM: 1600 },
   ],
   defaultZoneKey: "zoneYangshanPhase4",
