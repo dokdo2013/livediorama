@@ -1771,9 +1771,13 @@ export class UrbanMapLayer {
       // one behind the other, which read as black-and-white horizontal stripes (review). When the parts
       // are this densely stacked, only their caps are drawn: they sit on each other, so a lower part's
       // wall can never be seen past the part above it.
+      // Every part of a densely stepped building takes the cap treatment, including the low ones in the
+      // podium: the Chrysler's base carries parts at 15, 20, 31 and 35 m, and drawing those as bodies left
+      // the fine black-and-cream banding under the fixed crown (review: "the lower part is dense
+      // black-and-cream lines with no visible wall surface between them").
       const denselyStepped = (b.children ?? []).filter((c) => c.height > 40).length >= 4;
       if (b.children) {
-        for (const child of b.children) drawBody(child, denselyStepped && child.height > 40);
+        for (const child of b.children) drawBody(child, denselyStepped);
       }
     }
   }
