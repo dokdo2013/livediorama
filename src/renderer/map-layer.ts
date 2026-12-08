@@ -1330,7 +1330,10 @@ export class HarborMapLayer {
     // 1.4 px was under 1 % of a 150-200 px patch, so the seam was still a hard line (review of the first
     // attempt: 'every patch looks the same'). A patch only reads as embedded if its edge fades over
     // 6-12 px, which is what this feather does.
-    if (softened) ctx.filter = "blur(7px)";
+    // 7 px blurred the fills into fog: transitions read 40-80 px wide, the bank bands were lost and a
+    // new straight seam appeared where the blurred area met unblurred grass (second review of this
+    // change). 2.5 px softens the outline itself without smearing the class into haze.
+    if (softened) ctx.filter = "blur(2.5px)";
     for (const lu of this.landuseSorted) {
       this.tracePath(ctx, lu.pts, true);
       if (lu.kind === "park" || lu.kind === "grass" || lu.kind === "recreation_ground") {
