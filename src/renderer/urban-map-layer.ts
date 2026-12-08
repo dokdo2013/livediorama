@@ -638,9 +638,12 @@ export class UrbanMapLayer {
   private attachBuildingParts(): void {
     const parts = this.buildings.filter((b) => b.part);
     if (parts.length === 0) return;
-    // Only shells that are actually extruded can own parts; a shell replaced by its own parts
-    // has no body to draw on, so its parts stay free-standing and sort by depth.
-    const shells = this.buildings.filter((b) => !b.part && !b.holes && !b.shellOfParts);
+    // A `shellOfParts` outline is not extruded (its parts give the walls, setback and crown), but it is
+    // still the parent of those parts. Excluding it here left every part of such a building unowned, so
+    // they were drawn as free-standing volumes in depth order and stacked into stripes - the Chrysler
+    // Building's 35 parts showing as a black-and-white striped block under the tower (review). The shell
+    // keeps no body of its own either way; it only needs to own the parts so they are drawn in one place.
+    const shells = this.buildings.filter((b) => !b.part && !b.holes);
     for (const part of parts) {
       let best: ExtrudedUrbanBuilding | null = null;
       for (const shell of shells) {
