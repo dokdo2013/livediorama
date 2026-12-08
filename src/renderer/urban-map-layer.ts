@@ -341,7 +341,19 @@ export class UrbanMapLayer {
       ]),
     };
     this.surfaceTracks = projectPolys(data.layers.surfaceTracks);
-    this.subwayTracks = projectPolys(data.layers.subwayTracks);
+    // Keep only ways that stay inside the scene. The extract around Grand Central carries subway ways
+    // that run out to -73.98644 / 40.76698, outside this scene's bbox (-73.9845..-73.9695 /
+    // 40.7475..40.7615). Projected, those land past the modelled blocks and paint straight across the
+    // rooftops at the map edge - the review's "the orange 6th Ave lines sit straight on the beige roof
+    // tops, there is no road under them". A way that leaves the scene is clipped at the boundary.
+    this.subwayTracks = projectPolys(
+      (data.layers.subwayTracks ?? []).filter((t) =>
+        (t.pts ?? []).some(
+          ([lon, lat]) =>
+            lon >= data.bbox.minLon && lon <= data.bbox.maxLon && lat >= data.bbox.minLat && lat <= data.bbox.maxLat
+        )
+      )
+    );
 
     const meshes = landmarkMeshesFor(data.scene);
     const toPt = (ll: { lon: number; lat: number }): Pt => {
