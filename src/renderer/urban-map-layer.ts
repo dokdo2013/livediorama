@@ -1578,7 +1578,7 @@ export class UrbanMapLayer {
     const hallDark = night > 0.45 ? "#22394A" : "#4E7C84";
 
     // One building body: shadow, visible walls with night window bands, then the roof cap.
-    const drawBody = (b: ExtrudedUrbanBuilding): void => {
+    const drawBody = (b: ExtrudedUrbanBuilding, capsOnly = false): void => {
       const h = b.height;
       const ux = up.ux * h;
       const uy = up.uy * h;
@@ -1609,6 +1609,19 @@ export class UrbanMapLayer {
         ctx.globalAlpha = 1;
       }
       if (mode === "shadows") return;
+      if (capsOnly) {
+        // Only the top face of this stacked part: one fill, no wall, no window grid.
+        const ux2 = up.ux * h;
+        const uy2 = up.uy * h;
+        const cap = pts.map((q) => [q[0] + ux2, q[1] + uy2] as Pt);
+        ctx.fillStyle = shade(palette.building, night > 0.45 ? 0.5 : 1);
+        this.fillPoly(ctx, cap);
+        ctx.strokeStyle = palette.landStroke;
+        ctx.lineWidth = 0.5;
+        this.tracePoly(ctx, cap, true);
+        ctx.stroke();
+        return;
+      }
 
       if (b.mesh && b.meshAt && this.meshReady(b.mesh)) {
         // The baked landmark keeps this back-to-front slot, so blocks in front still cover it.
@@ -1752,8 +1765,15 @@ export class UrbanMapLayer {
       // extruded again: the parts already give the walls, setback and crown.
       if (!b.shellOfParts) drawBody(b);
       // Setback and crown volumes of the same building (OSM building:part) cap the shell.
+      //
+      // A tower can carry many of them: the Chrysler Building has 31 parts between 15 m and 282 m, seven
+      // metres apart near the crown. Drawing every part as a full body painted 31 walls and 31 roof caps
+      // one behind the other, which read as black-and-white horizontal stripes (review). When the parts
+      // are this densely stacked, only their caps are drawn: they sit on each other, so a lower part's
+      // wall can never be seen past the part above it.
+      const denselyStepped = (b.children ?? []).filter((c) => c.height > 40).length >= 4;
       if (b.children) {
-        for (const child of b.children) drawBody(child);
+        for (const child of b.children) drawBody(child, denselyStepped && child.height > 40);
       }
     }
   }
