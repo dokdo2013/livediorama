@@ -466,6 +466,29 @@ export class UrbanMapLayer {
         this.subwayTracks.length = 0;
         this.subwayTracks.push(...survivors);
       }
+      // An underground line never runs over open water. Zurich's S-Bahn is drawn from its mapped ways,
+      // and the survey geometry crosses the Limmat and the Sihl on the surface: "a vertical spur cuts
+      // straight across the Sihl", "a jagged zigzag follows the Sihl channel and its banks rather than
+      // a road". Split a way where it is over water and keep only the runs on land, so the layer stops
+      // reading as a cable strung over the river.
+      if (this.water.length > 0) {
+        const overWater = (q: Pt): boolean => this.water.some((w) => pointInPolygon(q[0], q[1], w.pts));
+        const kept: ProjectedPoly[] = [];
+        for (const tr of this.subwayTracks) {
+          let run: Pt[] = [];
+          for (const q of tr.pts) {
+            if (overWater(q)) {
+              if (run.length >= 2) kept.push({ ...tr, pts: run });
+              run = [];
+            } else {
+              run.push(q);
+            }
+          }
+          if (run.length >= 2) kept.push({ ...tr, pts: run });
+        }
+        this.subwayTracks.length = 0;
+        this.subwayTracks.push(...kept);
+      }
     }
 
     const meshes = landmarkMeshesFor(data.scene);
