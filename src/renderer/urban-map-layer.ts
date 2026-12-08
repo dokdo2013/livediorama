@@ -227,6 +227,8 @@ export class UrbanMapLayer {
   private readonly water: ProjectedPoly[];
   private readonly parks: ProjectedPoly[];
   private readonly busAprons: ProjectedPoly[];
+  /** Park outlines whose centre sits inside a bus apron: deck fragments, painted at ground level by mistake. */
+  private readonly parksUnderApron: ProjectedPoly[] = [];
   private readonly platforms: ProjectedPoly[];
   private readonly roads: ProjectedPoly[];
   private readonly serviceRoads: ProjectedPoly[];
@@ -300,6 +302,12 @@ export class UrbanMapLayer {
     this.water = projectPolys(data.layers.water);
     this.parks = projectPolys(data.layers.parks);
     this.busAprons = projectPolys(data.layers.busAprons);
+    for (const p of this.parks) {
+      const c = p.pts.reduce((t, q): [number, number] => [t[0] + q[0], t[1] + q[1]], [0, 0]);
+      const cx = c[0] / p.pts.length;
+      const cy = c[1] / p.pts.length;
+      if (this.busAprons.some((a) => pointInPolygon(cx, cy, a.pts))) this.parksUnderApron.push(p);
+    }
     this.platforms = projectPolys(data.layers.platforms);
     this.roads = projectPolys(data.layers.roads);
     this.serviceRoads = projectPolys(data.layers.serviceRoads);
@@ -589,6 +597,10 @@ export class UrbanMapLayer {
     ctx.strokeStyle = shade(palette.park, 0.85);
     ctx.lineWidth = Math.max(1, invZ);
     for (const p of this.parks) {
+      // A park outline that falls inside a bus terminal apron is a roof garden or a mis-tagged
+      // fragment of the deck, not ground: drawing it at ground level put a flat green square across
+      // the 4F bus deck (2026-07 Shinjuku Busta review). Skip those; ground parks are unaffected.
+      if (this.parksUnderApron.length > 0 && this.parksUnderApron.includes(p)) continue;
       this.tracePoly(ctx, p.pts, true);
       ctx.fill();
       ctx.stroke();
