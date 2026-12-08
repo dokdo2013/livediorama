@@ -179,7 +179,10 @@ export const en = {
   modeScheduleBadge: "SIMULATED",
   trainsInView: "Trains",
   trainsRunning: "Running",
-  trainsBoarding: "Boarding",
+  // "Boarding" was wrong for a train that ends at this station: an even-numbered KTX arriving at Seoul
+  // was labelled "KTX 212 (via Daejeon -> Seoul) - Boarding" (2026-07 Seoul Station review). The vehicle
+  // state is dwell, not direction, so the label states the state instead of implying departure.
+  trainsBoarding: "At platform",
   busesInView: "Buses",
   busesRunning: "En Route",
   busesBoarding: "At Bay",
@@ -218,7 +221,9 @@ export const en = {
   // Aviation & Live Rail
   modeAdsbBadge: "LIVE ADS-B",
   modeLiveRailBadge: "LIVE RAIL",
-  logLiveRailConnected: "Connected to live {provider} feed ({n} trains)",
+  // `matched` counts every train the provider supplied, not the trains drawn: the legend said 6 live
+  // arrivals while this line said 11 (2026-07 Seoul Station review). The wording names that now.
+  logLiveRailConnected: "Connected to live {provider} feed ({n} trains matched in the provider feed)",
   modeLiveBusBadge: "LIVE BUS",
   logLiveBusConnected: "Official bus data from {provider}: {live} live, {timetable} timetable",
   logBusFeedEmpty: "{provider}: no official buses at the terminal right now",
