@@ -229,6 +229,9 @@ export interface LabelCandidate {
   height: number;
   priority: number;
   isSelected: boolean;
+  /** Draw a solid background behind the text. A runway name sits on its own pavement, where the
+   *  white centreline draws straight through the glyphs. */
+  pill?: boolean;
 }
 
 export interface PlacedLabel extends LabelCandidate {

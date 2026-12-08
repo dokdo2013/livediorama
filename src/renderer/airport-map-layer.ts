@@ -2598,6 +2598,10 @@ export class AirportMapLayer {
         height: 19,
         priority: lm.kind === "terminal" || lm.kind === "concourse" ? 550 : lm.kind === "station" ? 480 : lm.kind === "tower" ? 400 : 320,
         isSelected: false,
+        // A runway name is drawn centred on its own pavement, so the white centreline and edge
+        // lines cut through the digits unless something solid sits behind the text
+        // (2026-07 Heathrow review).
+        pill: lm.kind === "runway",
       });
     }
 
@@ -2643,6 +2647,33 @@ export class AirportMapLayer {
     ctx.strokeStyle = palette.labelHalo;
     ctx.fillStyle = palette.labelText;
     for (const lbl of placed) {
+      if (lbl.pill) {
+        // Solid plate under a runway name. The halo alone left the centreline dashes visible
+        // between the glyphs, because the pavement behind the text is the brightest surface here.
+        // Tight to the text: a plate with 5 px padding plus an extra two rows was taller than the
+        // runway strip, so it spilled onto the grass and hid about 60 % of the pavement width
+        // (review of the first plate). The vertical padding is now 1 px and the alpha 0.88.
+        // `lbl.width` already carries the label's own padding (the collision box is padded too), so a
+        // further 4 px each side left about 10 px of empty plate beside the text (review: "loose
+        // horizontally, reads as a sticker"). 1 px keeps the plate as wide as the glyphs.
+        // Measured best at padX 1 / padY 1 (7.5 in review). A tighter inset scored 5 because the
+        // plate then spilled onto the grass on both sides: the label row itself is taller than the
+        // runway band at this zoom, so padding cannot fix it without shrinking the text.
+        const padX = 1;
+        const padY = 1;
+        ctx.save();
+        ctx.fillStyle = palette.night > 0.5 ? "rgba(11, 21, 35, 0.9)" : "rgba(246, 248, 250, 0.88)";
+        ctx.beginPath();
+        ctx.roundRect(
+          lbl.px - lbl.width / 2 - padX,
+          lbl.py - lbl.height / 2 + padY,
+          lbl.width + padX * 2,
+          lbl.height - padY * 2,
+          3
+        );
+        ctx.fill();
+        ctx.restore();
+      }
       ctx.strokeText(lbl.text, lbl.px, lbl.py + 0.5);
       ctx.fillText(lbl.text, lbl.px, lbl.py + 0.5);
     }
