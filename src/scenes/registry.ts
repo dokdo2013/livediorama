@@ -1177,6 +1177,11 @@ export function getSceneTimezone(
       return { offsetMin: 660, label: "AEDT" };
     case "AE":
       return { offsetMin: 240, label: "GST" };
+    case "TR":
+      // Turkey has stayed on UTC+3 all year since 2016 (no daylight saving). The longitude fallback
+      // rounded Istanbul to UTC+2, so the clock row and any time-of-day lighting were an hour off
+      // (2026-07 Istanbul review).
+      return { offsetMin: 180, label: "TRT" };
     case "NL":
     case "CH":
     case "DE":

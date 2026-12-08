@@ -29,7 +29,9 @@ describe("Istanbul Airport actual scene, not North Port fallback", () => {
 
   it("ships every mapped runway with OSM widths and the parallel west/east layout", () => {
     const refs = map.layers.runways.map((r) => r.ref).sort();
-    expect(refs).toEqual(["09", "16L/34R", "16R/34L", "17L/35R", "17R/35L", "18/36"]);
+    // "09" was a partial designator; every other runway carries both ends, and the reciprocal of 09
+    // is 27 (2026-07 Istanbul review).
+    expect(refs).toEqual(["09/27", "16L/34R", "16R/34L", "17L/35R", "17R/35L", "18/36"]);
     expect(rwy("17L/35R").width).toBe(60);
     expect(rwy("16R/34L").width).toBe(60);
     expect(rwy("17R/35L").width).toBe(45);
