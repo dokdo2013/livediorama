@@ -335,8 +335,10 @@
 .ld-provenance__detail {
   /* Take the row's remaining width. Without `flex: 1` the detail sized to the badge's side instead of
      the row, so a long sentence wrapped into a column about 80 px wide with the space under the badge
-     left empty (2026-07 Rotterdam review: 'text squeezed into a narrow column'). */
-  flex: 1;
+     left empty (2026-07 Rotterdam review: 'text squeezed into a narrow column').
+     `flex-basis: 0` matters as much as `flex-grow: 1`: with an auto basis the detail's own max-content
+     width counted first, so a badge that grew to span the row still starved it. */
+  flex: 1 1 0;
   min-width: 0;
   padding-top: 2px;
 }
