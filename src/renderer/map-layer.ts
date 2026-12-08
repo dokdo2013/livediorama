@@ -2621,7 +2621,12 @@ export class HarborMapLayer {
       const label = pickLocale(lm.en, lm.ko);
       // Natural places (islands, channels, parks) stay as plain halo text: a pill would make a
       // headland look as important as a terminal (Busan New Port overview review).
-      const pill = camera.zoom < 0.2 && lm.kind !== "island" && lm.kind !== "channel" && lm.kind !== "park";
+      // A runway name sits on its own pavement: the white centreline and edge lines draw straight
+      // through the text, so "Runway 09L / 27R" was unreadable against them (2026-07 Heathrow review).
+      // Runway labels get the pill at every zoom, not only in the wide overview.
+      const pill =
+        (camera.zoom < 0.2 && lm.kind !== "island" && lm.kind !== "channel" && lm.kind !== "park") ||
+        lm.kind === "runway";
       const fontSize = lm.kind === "bridge" || lm.kind === "island" ? 12 : 11;
       ctx.font = `600 ${fontSize}px "IBM Plex Sans", "IBM Plex Sans KR", sans-serif`;
       const tw = ctx.measureText(label).width;
