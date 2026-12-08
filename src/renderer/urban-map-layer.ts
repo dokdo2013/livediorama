@@ -1544,17 +1544,18 @@ export class UrbanMapLayer {
     wx: number,
     wy: number,
     wz = 2,
-    includeRoofed = false,
     skipSeeThrough = false
   ): boolean {
     const target = camera.worldToScreen(wx, wy, wz);
     const depth = camera.depthOf(wx, wy);
     const up = camera.upVector();
     for (const b of this.buildings) {
-      // Over-track halls are painted after the trains on purpose, so they never hide a body. They
-      // do hide it for labelling purposes: a chip over a hall roof would point at nothing.
+      // Over-track halls ARE painted after the trains, so a train under one is covered by its roof. That
+      // is exactly what "sheltered" has to report: skipping the hall here left St Pancras' extension
+      // trains classified as surface trains, and the roofs pass then painted the roof under them, so the
+      // train sat on the roof (production review 2026-12-09). Canopies stay skipped: they are drawn
+      // translucent and a train under one is meant to be seen.
       if (b.canopy) continue;
-      if (b.overTrack && !includeRoofed) continue;
       if (skipSeeThrough && this.seeThrough(b)) continue;
       if (b.busDeck && wz > b.height) continue;
       if (b.height < 6) continue;
@@ -1588,7 +1589,7 @@ export class UrbanMapLayer {
    */
   labelHiddenByBuildings(camera: DioramaCamera, wx: number, wy: number): boolean {
     const z = this.vehicleLift(wx, wy);
-    return this.underBuilding(wx, wy, 6, true) || this.occludedByBuilding(camera, wx, wy, z + 2, true, true);
+    return this.underBuilding(wx, wy, 6, true) || this.occludedByBuilding(camera, wx, wy, z + 2, true);
   }
 
   /** A glazed landmark roof (or a volume hidden inside one): what stands under it stays visible. */
