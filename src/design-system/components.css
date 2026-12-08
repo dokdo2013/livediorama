@@ -692,6 +692,14 @@
 .ld-scene-panel__brand-row .ld-brand {
   min-width: 0;
   overflow: hidden;
+}
+
+/* The brand is an icon plus a text span; the span is what has to ellipsis, or the flex icon keeps
+   its space and the text is hard-cut at the row edge (review of this fix: "LiveDiorama" became
+   "LiveDi"). */
+.ld-scene-panel__brand-row .ld-brand > span {
+  min-width: 0;
+  overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
 }
