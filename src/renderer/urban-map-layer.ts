@@ -1194,7 +1194,10 @@ export class UrbanMapLayer {
     // Thicker with a dark casing, because the review's remaining complaint was legibility: "the lines
     // are thin, low-contrast dashes on a busy beige city, so the eye loses them quickly".
     ctx.lineWidth = 3.4 * invZ;
-    ctx.setLineDash([16 * invZ, 10 * invZ]);
+    // Solid, not dashed: at this scale a dashed stroke reads as "planned" or "under construction"
+    // rather than a running line (review of the dashed version). The casing still separates it from
+    // road paint.
+    ctx.setLineDash([]);
     ctx.globalAlpha = palette.night > 0.45 ? 0.9 : 0.85;
     // Same rule as the x-ray pass: a span under a building is not drawn across its roof.
     for (const tr of this.subwayTracks) {
