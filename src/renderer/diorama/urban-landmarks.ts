@@ -28,6 +28,15 @@ export interface UrbanLandmarkMesh extends LandmarkPlacement {
   /** Glass glows at night (floodlit heritage building or lit offices). */
   lit?: boolean;
   /**
+   * Slot colours to use at night (see `models/sprites` `req.colors`).
+   *
+   * A model's slots carry the daylight material, and at night only glass and the floodlight term
+   * change. A pale material (One Vanderbilt's #e2ddd3 terracotta) therefore stayed dawn-bright and
+   * became the brightest non-emissive thing on a night map. Listing the slots that should darken with
+   * the city fixes that without touching the day render.
+   */
+  nightColors?: Readonly<Record<string, string>>;
+  /**
    * Shipped mesh size limit in KB. A single tower stays small; a 300 m station building whose facade
    * is the point of the mesh (Zurich HB, Tokyo Marunouchi) needs a bigger file.
    */
@@ -156,6 +165,13 @@ export const ONE_VANDERBILT_MESH: UrbanLandmarkMesh = {
   matches: byName("One Vanderbilt"),
   detail: ["four interlocking tapered volumes, roof 397 m, spire 427 m", "맞물린 테이퍼 볼륨 4개, 지붕 397 m, 첨탑 427 m"],
   lit: true,
+  nightColors: {
+    glass: "#4a5560",
+    terracotta: "#5c626b",
+    fin: "#6d747c",
+    crown: "#586470",
+    spire: "#7d858e",
+  },
 };
 
 const byRelation =

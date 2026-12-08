@@ -1742,6 +1742,9 @@ export class UrbanMapLayer {
       // daylight beige against a dark city (review: "the most obvious out-of-place element"). 0.3
       // lifts stone out of the flat night dimming without turning pale materials into daylight.
       nightLift: palette.night > 0.35 && mesh.lit !== false ? 0.3 : 0,
+      // A mesh that lists night colours uses them for its pale materials, so stone and terracotta do
+      // not stay dawn-bright (One Vanderbilt review).
+      colors: palette.night > 0.35 ? mesh.nightColors : undefined,
       shadow: false,
       maxPx: 2048,
     });
