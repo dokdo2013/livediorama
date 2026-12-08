@@ -611,6 +611,10 @@
   min-height: 0;
   overscroll-behavior: contain;
   -webkit-overflow-scrolling: touch;
+  /* Bottom breathing room so the last line of the activity log is not clipped by the panel edge.
+     Without it the final entry ended mid-line with no fade or scrollbar to show there was more
+     (2026-07 Seoul Station review). It also makes the scroll affordance visible at the end. */
+  padding-bottom: var(--space-3);
 }
 
 .ld-scene-panel__compact {
@@ -679,13 +683,57 @@
   justify-content: space-between;
   gap: var(--space-2);
   flex-shrink: 0;
+  /* Without `min-width: 0` the brand text's content width wins the row and pushes the collapse
+     chevron past the panel's right edge, where it draws over the map as a stray glyph
+     (2026-07 Seoul Station review). The text must be allowed to shrink and clip first. */
+  min-width: 0;
+}
+
+.ld-scene-panel__brand-row .ld-brand {
+  /* Let the brand's own span do the truncating, not this wrapper: with `overflow: hidden` here the
+     wrapper clipped the brand first and the scene code kept its full width regardless of
+     `flex-shrink` (review of the second ellipsis pass). Keep the row gap so the shortened code does
+     not butt against the brand name. */
+  min-width: 0;
+  flex: 0 1 auto;
+  margin-right: var(--space-2);
+}
+
+/* The brand is an icon plus a text span; the span is what has to ellipsis, or the flex icon keeps
+   its space and the text is hard-cut at the row edge (review of this fix: "LiveDiorama" became
+   "LiveDi"). */
+.ld-scene-panel__brand-row .ld-brand > span {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+/* Shrink the scene code before the product brand: "LiveDiorama" is the identity, "KRSEL · RAIL" is
+   a label that is already abbreviated (review of the first ellipsis pass). The code yields first. */
+.ld-scene-panel__brand-row .ld-scene-code {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  flex-shrink: 1;
+}
+
+/* Give the brand priority within the remaining space. */
+.ld-scene-panel__brand-row .ld-brand > span {
+  flex-shrink: 0;
 }
 
 .ld-scene-panel__brand-actions {
   display: inline-flex;
   align-items: center;
   gap: 5px;
-  flex-shrink: 0;
+  /* The code lives inside this group, so the group is what has to give up width before the brand:
+     `flex-shrink: 0` here kept "KRSEL · RAIL" at full width no matter what the code itself was set to
+     (review of the third ellipsis pass). The chevron and the pill keep their size; only the code
+     truncates. */
+  min-width: 0;
+  flex-shrink: 1;
 }
 
 .ld-scene-panel__collapse-btn {
@@ -824,8 +872,12 @@
 .ld-log-list {
   list-style: none;
   margin: 6px 0 0;
-  padding: 0;
-  max-height: 152px;
+  /* The list is its own scroll box at a fixed height, so the panel's padding never reached it: the
+     last entry ended mid-glyph with no sign there was more (2026-07 Seoul Station review). The bottom
+     padding belongs here, on the scrolling element, and a little extra height gives the last line
+     room to sit clear of the edge. */
+  padding: 0 0 8px;
+  max-height: 168px;
   overflow-y: auto;
   display: flex;
   flex-direction: column;
