@@ -1337,12 +1337,21 @@ export class AirportMapLayer {
         this.tracePoly(ctx, tw, false);
         ctx.stroke();
       }
+      // Faded at wide zoom: an airfield carries every apron taxilane as OSM way, and at overview
+      // spacing they merge into one yellow mesh that hides the terminal outline underneath
+      // (2026-07 Istanbul review: "every paved edge is drawn as a yellow line at the same weight").
+      // Real taxiway centrelines stay full strength; the mask only softens them when the whole field
+      // is on screen.
+      const taxiFade = camera.zoom < 0.5 ? Math.max(0.3, Math.min(1, camera.zoom / 0.5)) : 1;
+      ctx.save();
+      ctx.globalAlpha = taxiFade;
       ctx.strokeStyle = t.taxiLine;
-      ctx.lineWidth = Math.max(0.85, 1.4 * px);
+      ctx.lineWidth = Math.max(0.85, 1.4 * px) * (0.7 + 0.3 * taxiFade);
       for (const tw of this.taxiways) {
         this.tracePoly(ctx, tw, false);
         ctx.stroke();
       }
+      ctx.restore();
 
       // 6b. Night taxiway lighting: green centre line, blue edge lamps (baked with the static layer)
       if (t.k > 0.45 && camera.zoom >= 0.22) this.drawTaxiwayLights(ctx, px, t.k);
