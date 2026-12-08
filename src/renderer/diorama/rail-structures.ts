@@ -282,7 +282,11 @@ export function drawBusDeck(
   // it ("the charcoal is much darker than the beige streets and plazas, so the deck looks like a dark
   // hole rather than raised paving", Shinjuku review). Surrounding roads sit near #8f9299, so the deck
   // moves into that range and still separates through its kerb and edge stroke.
-  ctx.fillStyle = night > 0.45 ? "#39404a" : "#868a91";
+  // One more step toward the surrounding roads. At #868a91 it was still the darkest surface in the frame
+  // and the eye read it as a gap first ("the top is near-charcoal... every other road surface on this map
+  // is pale cream", Shinjuku review). The deck is concrete over a station, so it sits just under the road
+  // tone and is held apart by its kerb and the lighter side face rather than by being dark.
+  ctx.fillStyle = night > 0.45 ? "#454d58" : "#9a9ea4";
   ctx.fill();
   ctx.strokeStyle = night > 0.45 ? "#8a97a8" : "#e4e0d6";
   ctx.lineWidth = 0.9;
