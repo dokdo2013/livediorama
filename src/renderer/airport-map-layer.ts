@@ -2119,7 +2119,13 @@ export class AirportMapLayer {
         }
         ctx.save();
         ctx.translate(p.sx, p.sy);
-        ctx.rotate(pt.angRad + camera.rotation);
+        // The camera's own ground projection, not `angRad + camera.rotation`: the rotation term alone
+        // ignores the pitch, so on the tilted apron the vehicles stayed level with the screen edges
+        // while the stands ran at about -15 deg ("the green and yellow look level with the screen edges
+        // instead of lined up with the stands... the heading isn't rotated into the scene's frame").
+        // Parked aircraft already use this call, which is why their heading looked right.
+        const gd = camera.toScreenGround(Math.cos(pt.angRad), Math.sin(pt.angRad));
+        ctx.rotate(Math.atan2(gd.y, gd.x));
         // A 5 m tug in the terminal close view. The old 9.5 px cap kept it near 7 px even at zoom 11,
         // and the terminal review could not read it as a vehicle at all ("the service loops don't read
         // clearly at this zoom").
