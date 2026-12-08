@@ -461,7 +461,11 @@ export const SAO_PAULO_GRU_SCENE: SceneManifest = {
   bbox: { minLat: -23.452, minLon: -46.512, maxLat: -23.412, maxLon: -46.438 },
   aisBbox: { minLat: -23.452, minLon: -46.512, maxLat: -23.412, maxLon: -46.438 },
   defaultCenter: { lon: -46.4745, lat: -23.4300 },
-  defaultZoomScale: 0.9,
+  // Framed on the runways and terminals. At 0.9 roughly 60 % of the frame was empty hillside south of
+  // the field, which shrank the airport and made the low-detail apron look emptier than it is
+  // (production review 2026-12-09: "the wide camera gives roughly 60 % of the frame to empty
+  // hillside"). 1.25 keeps both runways, all three terminals and the cargo apron in shot.
+  defaultZoomScale: 1.25,
   // Looking north across both runways to T1–T3 and the cargo terminal behind them.
   view: { headingDeg: 6, tiltDeg: 45 },
   weatherStation: "SBGR",
