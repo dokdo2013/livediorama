@@ -2269,7 +2269,14 @@ export class HarborMapLayer {
     palette: ResolvedMapPalette,
     nowSec: number,
     cast: ShadowCast,
-    afterDecks?: () => void
+    afterDecks?: () => void,
+    /**
+     * HUD rectangles to keep clear (left panel, bottom bar). Sea place names used to be drawn as if
+     * the panel were not there and were simply cut off at its edge: the Los Angeles frame read
+     * "t Thomas Bridge" and "Channel" (2026-07 review). A label whose box lands under a HUD panel is
+     * skipped for that frame instead of being half-drawn.
+     */
+    hudRects?: ReadonlyArray<{ left: number; top: number; right: number; bottom: number }>
   ): void {
     ctx.save();
     camera.applyGroundTransform(ctx);
@@ -2625,6 +2632,11 @@ export class HarborMapLayer {
         (b) => box[0] < b[2] && box[2] > b[0] && box[1] < b[3] && box[3] > b[1]
       );
       if (overlaps) continue;
+      // Under a HUD panel the label would be cut in half, not merely crowded: skip it.
+      const underHud = hudRects?.some(
+        (b) => box[0] < b.right && box[2] > b.left && box[1] < b.bottom && box[3] > b.top
+      );
+      if (underHud) continue;
       placedBoxes.push(box);
       this.landmarkLabelRects.push({ x1: box[0], y1: box[1], x2: box[2], y2: box[3] });
       if (lift > 0) {
