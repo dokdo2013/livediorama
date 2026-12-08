@@ -1221,17 +1221,48 @@ export class UrbanMapLayer {
     const runs: Pt[][] = [];
     let run: Pt[] = [];
     const covered = (p: Pt): boolean => this.underBuilding(p[0], p[1], 6);
+    // Sample along each segment, not only at its ends. An OSM way that passes under a building enters
+    // and leaves through the walls, so both of its vertices land outside the footprint while the span
+    // between them runs straight across the building. Testing vertices alone therefore called those
+    // spans open ground and the ghost tracks were painted over the MetLife roof (Grand Central review).
+    // 12 m spacing with an early exit: a sampled test runs underBuilding per sample, which loops every
+    // building, and at 4 m spacing the Tokyo bake went past its frame budget.
+    const STEP_M = 12;
+    const pushRun = () => {
+      if (run.length >= 2) runs.push(run);
+      run = [];
+    };
     for (let i = 0; i < pts.length; i++) {
       const p = pts[i];
       if (covered(p)) {
-        if (run.length >= 2) runs.push(run);
-        run = [];
+        pushRun();
         continue;
       }
-      // Keep the last point of a covered span out, and do not start a run with a lone vertex.
+      if (i > 0) {
+        const a = pts[i - 1];
+        const len = Math.hypot(p[0] - a[0], p[1] - a[1]);
+        const steps = Math.min(24, Math.floor(len / STEP_M));
+        let blocked = false;
+        let deepest = 0;
+        for (let k = 1; k <= steps; k++) {
+          const t = k / (steps + 1);
+          if (covered([a[0] + (p[0] - a[0]) * t, a[1] + (p[1] - a[1]) * t])) {
+            blocked = true;
+            deepest = Math.max(deepest, t);
+          }
+        }
+        if (blocked) {
+          // Stop the visible run at the wall, and resume from the far wall rather than skipping whole way.
+          if (deepest < 0.98) {
+            run.push([a[0] + (p[0] - a[0]) * Math.max(0, deepest - 0.06), a[1] + (p[1] - a[1]) * Math.max(0, deepest - 0.06)]);
+          }
+          pushRun();
+          continue;
+        }
+      }
       run.push(p);
     }
-    if (run.length >= 2) runs.push(run);
+    pushRun();
     return runs;
   }
 
