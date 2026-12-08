@@ -611,9 +611,13 @@ export class UrbanMapLayer {
       // Constant on-screen weight, so zooming in does not turn the dashes into bars.
       ctx.setLineDash([6 * invZ, 7 * invZ]);
       ctx.lineCap = "butt";
-      ctx.lineWidth = 1.5 * invZ;
+      ctx.lineWidth = 1.8 * invZ;
+      // Readable, not decorative. With #209 the tracks are painted once and the buildings cover the
+      // spans under them, which is correct but left the network almost invisible on a "live rail"
+      // scene (review: "once the tracks are hidden, the rail network is almost invisible, which is odd
+      // for a live rail view"). The line is raised so the open-ground spans carry the network.
       const fallback =
-        palette.night > 0.45 ? "rgba(92, 200, 240, 0.34)" : "rgba(11, 110, 135, 0.22)";
+        palette.night > 0.45 ? "rgba(92, 200, 240, 0.55)" : "rgba(11, 110, 135, 0.45)";
       ctx.globalAlpha = 1;
       // A track that runs under a building is that building's own basement: the x-ray line belongs
       // at ground level, not across the roof above it (Grand Central review: ghost tracks drawn over
@@ -621,7 +625,7 @@ export class UrbanMapLayer {
       for (const tr of this.subwayTracks) {
         const c = lineColor(tr.name);
         ctx.strokeStyle = c ?? fallback;
-        ctx.globalAlpha = c ? (palette.night > 0.45 ? 0.55 : 0.42) : 1;
+        ctx.globalAlpha = c ? (palette.night > 0.45 ? 0.7 : 0.6) : 1;
         for (const run of this.trackRunsShownAtGround(tr.pts)) {
           this.tracePoly(ctx, run, false);
           ctx.stroke();
