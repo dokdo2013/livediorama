@@ -881,7 +881,7 @@ export class UrbanMapLayer {
 
     // 7. Platforms (elevated concrete island with canopy accent)
     const pfUp = camera.upVector();
-    for (const pf of this.platforms) {
+    for (const pf of layerOff("platforms") ? [] : this.platforms) {
       ctx.save();
       if (pf.elev) ctx.translate(pfUp.ux * pf.elev, pfUp.uy * pf.elev);
       if (pf.closed && pf.pts.length >= 3) {
@@ -952,7 +952,7 @@ export class UrbanMapLayer {
       ctx.save();
       camera.applyGroundTransform(ctx);
       const shed = this.buildings.some((b) => b.hallRoof);
-      for (const pf of this.platforms) {
+      for (const pf of layerOff("platforms") ? [] : this.platforms) {
         if (!pf.closed || pf.pts.length < 4 || !numbered(pf)) continue;
         // A platform under a train shed (Zurich Gleishalle) has the shed roof, not a canopy of its own.
         if (shed) continue;
@@ -1535,7 +1535,7 @@ export class UrbanMapLayer {
         noExaggeration: true,
       };
     }
-    for (const pf of this.platforms) {
+    for (const pf of layerOff("platforms") ? [] : this.platforms) {
       if (!pf.closed || !pointInPolygon(g.wx, g.wy, pf.pts)) continue;
       const [cx, cy] = centroid(pf.pts);
       const nums = (pf.ref ?? "").split(";").filter(Boolean).join(" · ");
