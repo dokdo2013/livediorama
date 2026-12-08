@@ -2587,6 +2587,11 @@ export class HarborMapLayer {
     // rose well above them. The height comes from the building prism that holds the point, so it
     // follows surveyed OSM heights.
     const towerTopM = (lm: { id: string; x: number; y: number; kind?: string }): number => {
+      // A bridge label drawn at ground level is painted under its own deck and cables: the Long Beach
+      // Gateway label read "Long Beac  n International Gateway" with a cable through the missing letter
+      // (2026-07 Los Angeles review). Lift bridge names above the raised deck they name. The value is
+      // bracketed by the deck clearance these harbour bridges use; it only has to clear the cables.
+      if (lm.kind === "bridge") return 34;
       if (lm.kind !== "tower") return 0;
       // A tower landmark can stand inside more than one footprint (the ICC point also falls in the
       // Elements podium), so take the tallest prism that holds it, not the first one found.
