@@ -2631,7 +2631,17 @@ export class AirportMapLayer {
         py: p.sy,
         width: tw,
         height: 19,
-        priority: lm.kind === "terminal" || lm.kind === "concourse" ? 550 : lm.kind === "station" ? 480 : lm.kind === "tower" ? 400 : 320,
+        // Runway names rank with terminals so a runway does not lose its label to a lower-value POI
+        // when space is short. The Istanbul wide view showed only 2 of 3 runways labelled because the
+        // third lost its spot (2026-07 review).
+        priority:
+          lm.kind === "terminal" || lm.kind === "concourse" || lm.kind === "runway"
+            ? 550
+            : lm.kind === "station"
+              ? 480
+              : lm.kind === "tower"
+                ? 400
+                : 320,
         isSelected: false,
         // A runway name is drawn centred on its own pavement, so the white centreline and edge
         // lines cut through the digits unless something solid sits behind the text
