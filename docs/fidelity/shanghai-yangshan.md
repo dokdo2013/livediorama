@@ -104,3 +104,14 @@ no vessels.
 - 전체 after: 6.0 (5.5~6.5) ([PR #33 검수](shanghai-yangshan.md#pr-33-preview-review-2026-12-07)). 기존 부분점수나 과거 점수를 새 전체 점수로 바꾸지 않았습니다.
 - 시도/막힘: OSM 실제 씬 구현 [PR #29](https://github.com/dokdo2013/livediorama/pull/29), 위성 판독 크레인·야드/암반 언덕·수면 경계 [PR #33](https://github.com/dokdo2013/livediorama/pull/33), 터널/야간 조명·라벨 렌더링 [후속 기록](shanghai-yangshan.md#follow-up-2026-12-07-bridge-reclamation-phase-iv-night-labels). 막힘: [PR #33 검수](shanghai-yangshan.md)의 크레인 스케일·불규칙 야드·고가 램프 끝·야간 단색·AIS 미수신.
 - 결함/판정: 동쪽 L자 건물/야드 겹침 등 기존 원장 잔여, 7 미달.
+
+## Phase IV 라벨 앵커 (2026-12-07, #167)
+
+검수: "Phase IV 라벨이 컨테이너 야드 하단을 덮어 일부 행이 안 보인다."
+
+- **첫 시도가 틀렸다:** `scene.zones` 앵커를 옮겼는데 미리보기에서 라벨이 **픽셀 단위로 그대로**였다. 번들에서 `zoneYangshanPhase4`를 grep하면 i18n 정의·scene 정의 4회뿐이고 소비 0회. `"Yangshan Phase IV"`로 찾으니 실제 소스가 나왔다.
+- **진짜 소스:** `map-osm.json` 최상위 `landmarks`의 `ys-phase4`(`lat 30.654, lon 122.025`). 우연히 zone 앵커와 같은 값이었다. 라벨은 landmark 좌표에 그려진다.
+- **수정:** `ys-phase4` → `lat 30.6488, lon 122.0205`(퀴 남쪽 해안 바로 아래). 3D STS 크레인은 `crane-terminals.ts`의 ring을 따르므로 영향 없음.
+- **두 번째 조정:** 처음엔 30.6452로 너무 내려 라벨이 물 위에 떠 "어느 터미널인지 모호"해졌다(6.5). 해안에 붙여 7.8.
+- **점수:** 6.0 → **6.5(원장, 보수적)**, 미리보기 7.8. 운영 지도에 `30.6488, 122.0205` 반영 확인.
+- **남은 격차:** Kezhushan Bridge 라벨과 같은 높이라 한 쌍으로 읽힌다(8px 왼쪽·4px 아래로 더 벌리면 완전 분리). `ys-east`(Phases I~III)는 이미 물 위 앵커지만 터미널이 그 지점을 넘어 스택 위에 얹힌다.
