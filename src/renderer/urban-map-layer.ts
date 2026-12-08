@@ -341,7 +341,18 @@ export class UrbanMapLayer {
       ]),
     };
     this.surfaceTracks = projectPolys(data.layers.surfaceTracks);
-    this.subwayTracks = projectPolys(data.layers.subwayTracks);
+    // Keep only ways that stay inside the scene. This extract carries subway ways out to -73.98644 /
+    // 40.76698, outside the scene's bbox (-73.9845..-73.9695 / 40.7475..40.7615); projected, they land
+    // past the modelled blocks and paint straight across the rooftops at the map edge, which the review
+    // read as "the orange 6th Ave lines sit on the beige roof tops, there is no road under them".
+    this.subwayTracks = projectPolys(
+      (data.layers.subwayTracks ?? []).filter((t) =>
+        (t.pts ?? []).some(
+          ([lon, lat]) =>
+            lon >= data.bbox.minLon && lon <= data.bbox.maxLon && lat >= data.bbox.minLat && lat <= data.bbox.maxLat
+        )
+      )
+    );
 
     const meshes = landmarkMeshesFor(data.scene);
     const toPt = (ll: { lon: number; lat: number }): Pt => {
