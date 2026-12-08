@@ -2128,8 +2128,12 @@ export class AirportMapLayer {
         // while the stands ran at about -15 deg ("the green and yellow look level with the screen edges
         // instead of lined up with the stands... the heading isn't rotated into the scene's frame").
         // Parked aircraft already use this call, which is why their heading looked right.
+        // Same conversion the level view uses: the ground vector through the camera, then the pitch
+        // applied to its y. World y runs north (up) while screen y runs down, so the screen-space angle
+        // is the negation; without both steps the vehicles leaned the opposite way to the stand lines
+        // (a 4x crop measured them at 8-10 deg clockwise against lead-ins rising 16-20 deg).
         const gd = camera.toScreenGround(Math.cos(pt.angRad), Math.sin(pt.angRad));
-        ctx.rotate(Math.atan2(gd.y, gd.x));
+        ctx.rotate(Math.atan2(-(gd.y * camera.pitch), gd.x));
         // A 5 m tug in the terminal close view. The old 9.5 px cap kept it near 7 px even at zoom 11,
         // and the terminal review could not read it as a vehicle at all ("the service loops don't read
         // clearly at this zoom").
