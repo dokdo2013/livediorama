@@ -3763,7 +3763,11 @@ export class LiveDioramaApp {
       ambient?.drawSmoke(this.ctx, cam, palette, nowSec, vessels, windDir, windKt);
       mapLayer.drawProps(this.ctx, cam, palette, nowSec, windKt ?? 0, cast);
       mapLayer.drawOverhead(this.ctx, cam, palette, nowSec, cast, () =>
-        traffic?.draw(this.ctx, cam, palette, this.trafficClockSec, "deck", this.currentDemand())
+        traffic?.draw(this.ctx, cam, palette, this.trafficClockSec, "deck", this.currentDemand()),
+        hudObstacleRects(
+          [this.hudTopLeft, this.hudTopRight, this.hudBottomCenter, this.hudBottomRight],
+          this.camera.viewportW, this.camera.viewportH
+        )
       );
       if (mapLayer.hasCableStayedBridge || mapLayer.hasHarborLandmarks) {
         this.overheadLayer.draw(
