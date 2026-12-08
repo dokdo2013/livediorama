@@ -1705,12 +1705,18 @@ export class UrbanMapLayer {
       // drawn translucent so the platforms and trains underneath stay readable.
       ctx.globalAlpha = 1;
       const capHoles = b.holes?.map((hole) => hole.map((q) => [q[0] + ux, q[1] + uy] as Pt));
-      const subject = { ring: pts, cx: b.cx, cy: b.cy, area: b.area, h, kind: b.kind };
+      // A `building:part` is one band of its building, so it must share the building's roof and wall
+      // tone. The tone is derived from `cx`/`cy`/`area`/`seed`, so 35 parts of the Chrysler Building drew
+      // 35 different tones and the stack read as alternating black and cream stripes (review: "the block
+      // under the Chrysler Building is a black-and-white striped stack"). A child uses its parent's
+      // centroid and seed for the colour, while keeping its own height and ring for the geometry.
+      const tone = b.parent ?? b;
+      const subject = { ring: pts, cx: tone.cx, cy: tone.cy, area: tone.area, h, kind: b.kind };
       const baseRoof = b.overTrack
         ? shade(roofBase, night > 0.45 ? 0.96 : 1.02)
         : b.isLandmark
         ? shade(roofBase, night > 0.45 ? 1.24 : 1.08)
-        : shade(roofBase, 0.92 + b.seed * 0.16);
+        : shade(roofBase, 0.92 + (b.parent ?? b).seed * 0.16);
       const capPts = pts.map((q) => [q[0] + ux, q[1] + uy] as Pt);
       const stationRole = this.stationRoofRole.get(b);
       ctx.fillStyle = stationRole
