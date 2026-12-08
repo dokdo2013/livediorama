@@ -52,3 +52,13 @@ of a bare line on the water. No lift towers are drawn: the bridge type is not re
 - 전체 after: 6.2 ([PR #71 검수 요약](https://github.com/dokdo2013/livediorama/pull/71)). 기존 부분점수나 과거 점수를 새 전체 점수로 바꾸지 않았습니다.
 - 시도/막힘: OSM 육지/수면 [PR #22](https://github.com/dokdo2013/livediorama/pull/22), 선박 모델/배치 [PR #36](https://github.com/dokdo2013/livediorama/pull/36), 야드 [PR #39](https://github.com/dokdo2013/livediorama/pull/39), OSM 상판 복구·Blender 두 교량 [PR #64](https://github.com/dokdo2013/livediorama/pull/64). 막힘: 기존 원장의 STS 크레인 부재·야드 과포화, [교량 기록](port-of-los-angeles.md#cerritos-channel)의 가동교 상판만 구현.
 - 결함/판정: 교량/선박 부분점수는 완료 근거 아님. 전체 7 미달.
+
+## 교량 라벨 lift (2026-12-07, #169)
+
+검수: "케이블이 'Long Beach International Gateway' 라벨을 지나 'Beac n'으로 읽힌다"(낮·밤 모두).
+
+- **원인:** `map-layer`의 `towerTopM`이 `kind === "tower"`만 라벨을 띄웠다. **교량 이름은 지면에 그려져 자기 승강 덱·케이블 아래에 깔렸다.**
+- **수정:** `kind === "bridge"`면 34m lift. 덱 위로 올라가 케이블이 글자를 못 지나간다. lift된 라벨은 `liftedLabels` 경로로 모델 뒤에 다시 그려져 다리가 자기 이름을 덮는 문제도 같이 해결.
+- **부작용 수정:** lift 경로가 pill을 건너뛰어 흰 케이블 위 가독성이 떨어졌다 → `liftedLabels`에 `pill` 플래그를 넘겨 pill도 같이 그린다.
+- **점수:** 라벨 4 → 8(첫 조정) → 7(pill 복원본). 원장 6.2 → 6.5. 운영 크롭 확인: 글자 완전, pill 있음.
+- **남은 격차:** 왼쪽 패널이 "Vincent Thomas Bridge"→"t Thomas Bridge"(332,384), "Main Channel"→"Channel"(332,541)로 자른다(해양 라벨이 HUD 사각형을 안 봄), Pier 400 끝에서 선박 라벨 3개가 겹치고 리더선이 다른 라벨을 지난다(433,826)-(690,912), pill 대비가 낮다.
