@@ -571,13 +571,36 @@ export class AirportMapLayer {
         };
       });
 
-    this.taxiways = (data.layers.taxiways ?? [])
-      .filter((t) => t.pts && t.pts.length >= 2)
-      .map((t) => toWorld(t.pts));
-
     this.aprons = (data.layers.aprons ?? [])
       .filter((a) => a.pts && a.pts.length >= 4)
       .map((a) => toWorld(a.pts));
+
+    // Istanbul maps 832 apron taxilanes but only 26 apron polygons (3.39 km2 of pavement across a
+    // 7.98 x 5.40 km field), so 820 taxiways start on bare ground. Painted at full strength they read
+    // as yellow lines and ladder marks running off the field (2026-07 review). A taxiway with no
+    // pavement under it and no runway within 260 m is not a route a reader can follow, so it is
+    // dropped here rather than drawn as floating linework.
+    const runwaySegments = (data.layers.runways ?? []).map((r) => {
+      const a = toWorld([r.pts[0]] as [number, number][])[0];
+      const b = toWorld([r.pts[r.pts.length - 1]] as [number, number][])[0];
+      return [a, b] as const;
+    });
+    const onApron = (pts: Pt[]): boolean =>
+      pts.some((q) => this.aprons.some((a) => pointInPolygon(q[0], q[1], a)));
+    const nearRunway = (pts: Pt[]): boolean =>
+      runwaySegments.some(([a, b]) =>
+        pts.some((q) => {
+          const dx = b[0] - a[0];
+          const dy = b[1] - a[1];
+          const den = dx * dx + dy * dy || 1;
+          const t = Math.max(0, Math.min(1, ((q[0] - a[0]) * dx + (q[1] - a[1]) * dy) / den));
+          return Math.hypot(q[0] - (a[0] + t * dx), q[1] - (a[1] + t * dy)) < 260;
+        })
+      );
+    this.taxiways = (data.layers.taxiways ?? [])
+      .filter((t) => t.pts && t.pts.length >= 2)
+      .map((t) => toWorld(t.pts))
+      .filter((pts) => onApron(pts) || nearRunway(pts));
 
     this.jetBridges = (data.layers.jetBridges ?? [])
       .filter((j) => j.pts && j.pts.length >= 2)
