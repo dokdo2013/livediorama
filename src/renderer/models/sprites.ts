@@ -357,6 +357,15 @@ export class ModelSprites {
       req.shadow === false ? "no-shadow" : "shadow",
       req.cast ? `${req.cast.dx.toFixed(2)}/${req.cast.dy.toFixed(2)}` : "cast-default",
       req.night ? `${req.lit ? 2 : 1}.${Math.round((req.nightLift ?? 0) * 20)}` : 0,
+      // Night colours are part of the bake. Without them in the key, two requests that differ only by
+      // `colors` collided and the first sprite was reused with the wrong materials - which is why a
+      // landmark with explicit night colors still rendered its daylight ones (One Vanderbilt review).
+      req.colors
+        ? Object.keys(req.colors)
+            .sort()
+            .map((k) => `${k}=${req.colors![k]}`)
+            .join(",")
+        : "",
       scale.map((s) => s.toFixed(2)).join("x"),
       req.maxPx ?? 0,
     ].join("|");
