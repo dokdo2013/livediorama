@@ -690,8 +690,11 @@
 }
 
 .ld-scene-panel__brand-row .ld-brand {
+  /* Let the brand's own span do the truncating, not this wrapper: with `overflow: hidden` here the
+     wrapper clipped the brand first and the scene code kept its full width regardless of
+     `flex-shrink` (review of the second ellipsis pass). */
   min-width: 0;
-  overflow: hidden;
+  flex: 0 1 auto;
 }
 
 /* The brand is an icon plus a text span; the span is what has to ellipsis, or the flex icon keeps
