@@ -189,3 +189,13 @@ tube, and the 284 mansard still read as charcoal.
 - 전체 after: 6.0 ([기준 검수 PR #18](baseline-2026-12-07.md#seoul-station)). 기존 부분점수나 과거 점수를 새 전체 점수로 바꾸지 않았습니다.
 - 시도/막힘: OSM relation 복원 [본역 기록](seoul-station-main.md), Blender 문화역284 [조사](seoul-station.md), 서울로 데크·야간 LED 및 가림 순서 [PR #18](https://github.com/dokdo2013/livediorama/pull/18). 막힘: [검수](baseline-2026-12-07.md#seoul-station)의 야간 대비·수목 라벨 가림·입면/높이.
 - 결함/판정: 수목/열차 라벨 가림·북익/deck 순서 재확인 [기준 검수](baseline-2026-12-07.md#seoul-station). 7 미달.
+
+## 야간 덱 톤 (2026-12-07, #154)
+
+검수 최대 결함: "역 덱이 밤에 주변보다 밝은 평평한 회색 슬래브로 보여 주인공이 미완성처럼 보인다".
+
+- **측정:** 덱 `(87,96,108)` vs 주변 건물 `(52,59,68)`.
+- **원인:** `urban-map-layer`가 Seoullo 덱을 `shade(palette.bridgeDeck, 1 - 0.3 * palette.night)`로 칠한다. `bridgeDeck` 야간값이 `#33445A`라 0.7배만 해도 밝다.
+- **수정:** `1 - 0.55 * night`. Seoullo 덱만 적용, 다른 보도교는 그대로.
+- **점수:** 밤 5 → 6, 낮 6.5 유지. 원장 6.0 → 6.5.
+- **남은 격차:** 서울스퀘어 옆 밝은 슬래브(램프·착지로 보임)는 같은 경로가 아니라 여전히 밝다, 동쪽 구간이 철도 선처럼 읽힌다, 범례 문구가 80px 칼럼으로 눌린다, 디스패치 로그 마지막 줄 잘림, 서울 도착 열차에 "Boarding" 표기, 경로선이 선로를 벗어남, 플랫폼 "1" 배지 중복, 지붕 가장자리에 정체불명 메시.
