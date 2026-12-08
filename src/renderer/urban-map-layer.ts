@@ -278,7 +278,7 @@ export class UrbanMapLayer {
   private readonly bridges: ProjectedPoly[];
   private readonly surfaceTracks: ProjectedPoly[];
   private readonly subwayTracks: ProjectedPoly[];
-  private readonly buildings: ExtrudedUrbanBuilding[];
+  private buildings: ExtrudedUrbanBuilding[];
   private readonly signals: ProjectedPoint[];
   private readonly landmarks: ProjectedLandmark[];
   /**
@@ -532,6 +532,7 @@ export class UrbanMapLayer {
     // `building:part` volumes draw with their parent building, not as free-standing blocks:
     // a part caps its shell so a setback or crown is not covered by a neighbouring wall.
     // Parts keep their own height; nothing is added to the parent height.
+    this.dropInteriorSlivers();
     this.attachBuildingParts();
 
     if (this.domain === "rail") {
@@ -702,6 +703,36 @@ export class UrbanMapLayer {
       if (!inside) continue;
       (parent.holes ??= []).push(part.pts);
     }
+  }
+
+  /**
+   * Drop plain buildings that are only an interior sliver of a larger one. OSM often maps a block as
+   * one outline plus several outlines for its wings and courtyards; they are not `building:part`, so
+   * nothing attached them, and each one extrudes on its own. Zurich's main station had a red-roofed
+   * box poking through the east end of the station glass block for exactly this reason ("a building
+   * overlaps the north glass block", Zurich review), and the same pattern made 34 footprints in that
+   * scene stick out of a neighbour. A building whose centre lies inside a bigger one and whose area is
+   * under 40 % of it is a sliver of that block, not a separate address.
+   */
+  private dropInteriorSlivers(): void {
+    const solid = this.buildings.filter((b) => !b.part && !b.canopy && b.pts.length >= 4);
+    if (solid.length < 2) return;
+    const order = [...solid].sort((a, b) => b.area - a.area);
+    const drop = new Set<ExtrudedUrbanBuilding>();
+    for (let i = 0; i < order.length; i++) {
+      const b = order[i];
+      if (b.area > 40000) continue;
+      for (let j = 0; j < i; j++) {
+        const big = order[j];
+        if (big.area <= b.area * 2.5) continue;
+        if (drop.has(big)) continue;
+        if (!pointInPolygon(b.cx, b.cy, big.pts)) continue;
+        drop.add(b);
+        break;
+      }
+    }
+    if (drop.size === 0) return;
+    this.buildings = this.buildings.filter((b) => !drop.has(b));
   }
 
   /** True when some building spans the tracks and needs the separate roof pass. */
