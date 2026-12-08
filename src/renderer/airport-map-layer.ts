@@ -2123,12 +2123,18 @@ export class AirportMapLayer {
         // A 5 m tug in the terminal close view. The old 9.5 px cap kept it near 7 px even at zoom 11,
         // and the terminal review could not read it as a vehicle at all ("the service loops don't read
         // clearly at this zoom").
-        const len = Math.max(4.5, Math.min(18, 13 * camera.zoom));
-        const wid = Math.max(2.4, Math.min(9, 6 * camera.zoom));
+        // Readable at the terminal close views. At 13 px per metre a 5 m tug is ~65 px, but the review
+        // still could not pick one out ("the vehicles are very small... barely visible, and the amber
+        // dot can't be seen"), so the cap is lifted and a thin dark outline holds the shape.
+        const len = Math.max(5, Math.min(30, 20 * camera.zoom));
+        const wid = Math.max(3, Math.min(14, 9 * camera.zoom));
         ctx.fillStyle = gse.color;
         ctx.beginPath();
         ctx.roundRect(-len / 2, -wid / 2, len, wid, 1);
         ctx.fill();
+        ctx.strokeStyle = "rgba(18,24,32,0.55)";
+        ctx.lineWidth = Math.max(0.8, Math.min(2, 0.14 * wid));
+        ctx.stroke();
         // Blinking amber GSE roof beacon
         if (Math.sin(nowSec * 8 + gse.phase * 20) > 0.25) {
           ctx.fillStyle = "#FFC83D";
