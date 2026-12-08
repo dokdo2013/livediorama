@@ -719,9 +719,13 @@
   flex-shrink: 1;
 }
 
-/* Give the brand priority within the remaining space. */
+/* Give the brand priority within the remaining space. A minimum keeps the product name whole; only
+   when even that does not fit (a long scene code plus a wide action label) does it ellipsis, and the
+   code yields first because it is already an abbreviation (2026-07 Dubai review: "LiveDiorama OMDB ·…
+   ends in an ellipsis even though the panel is wide"). */
 .ld-scene-panel__brand-row .ld-brand > span {
   flex-shrink: 0;
+  min-width: 6.4ch;
 }
 
 .ld-scene-panel__brand-actions {
