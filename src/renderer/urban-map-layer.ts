@@ -153,7 +153,9 @@ const LINE_COLORS: Array<[RegExp, string]> = [
   [/sixth avenue/i, "#FF6319"],
   [/queens boulevard/i, "#0039A6"],
   [/63rd street/i, "#FF6319"],
-  [/42nd street/i, "#EE352E"],
+  // The 42nd Street Shuttle (S) is grey in the MTA scheme, not red: red is the 1/2/3, and the review
+  // caught the shuttle drawn red.
+  [/42nd street/i, "#808183"],
   [/grand central|metro-?north|mnr|lirr/i, "#1B4D8C"],
 ];
 
