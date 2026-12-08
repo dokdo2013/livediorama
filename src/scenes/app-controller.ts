@@ -3608,6 +3608,13 @@ export class LiveDioramaApp {
             offsetOf: deckLift,
           });
         }
+        // Ghost subway lines belong on the ground, so they go before the blocks. Painting them after
+        // the roofs was not enough: a baked landmark (MetLife, Grand Central, Chrysler, One Vanderbilt)
+        // is drawn inside the BLOCK pass, so the dashes still landed on those meshes. Only the lines
+        // are drawn here; the underground trains live in the first underground pass, under the blocks.
+        if (Boolean(levels?.preview) && !pulled) {
+          urban.drawSubwayGhost(this.ctx, this.camera, palette);
+        }
         this.blockLayer.draw(
           this.ctx,
           this.camera,
@@ -3643,16 +3650,6 @@ export class LiveDioramaApp {
             (bakeCtx, bakeCamera) => urban.drawStatic(bakeCtx, bakeCamera, palette, cast, "roofs"),
             cacheOpts
           );
-        }
-        const ghost = Boolean(levels?.preview) && !pulled;
-        if (ghost) {
-          // Only the ghost track lines belong in this pass. The underground trains used to be repainted
-          // here as well, and because this runs AFTER `roofLayer.draw` they landed on top of the
-          // buildings: a Metro-North train across the MetLife facade, an "MTA 5" over the rooftops and
-          // an "MTA 7" across the terminal front (Grand Central review, all three one cause).
-          // The trains are already drawn in the first underground pass, under the blocks and roofs, and
-          // that is where a train in a tunnel belongs.
-          urban.drawSubwayGhost(this.ctx, this.camera, palette);
         }
         urban.drawOverhead(this.ctx, this.camera, palette, hudObstacleRects(
           [this.hudTopLeft, this.hudTopRight, this.hudBottomCenter, this.hudBottomRight],
