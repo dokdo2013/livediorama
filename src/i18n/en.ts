@@ -13,7 +13,13 @@ export const en = {
   modeReplay: "6h Timelapse",
   modeLiveBadge: "LIVE AIS",
   modeReplayBadge: "REPLAY",
-  modeFallbackBadge: "NO LIVE DATA",
+  // "NO LIVE DATA" read as the whole airport being dead even when the Live row above showed a healthy
+  // feed, because it sits beside a green Live pill and only describes the ADS-B feed (2026-07 GRU
+  // review: 'live/no-live labels contradict each other'). The badge names its own scope.
+  // Scoped to the gate board, not the whole feed: beside a healthy "Live" pill and a line saying
+  // aircraft positions are live, "NO LIVE DATA" (and even "NO LIVE FLIGHTS") contradicted them
+  // (2026-07 GRU review, two passes). The badge names the thing that is missing.
+  modeFallbackBadge: "NO LIVE GATE DATA",
   modeOfflineBadge: "OFFLINE",
   modeAria: "Time mode",
   localeAria: "Language",
@@ -262,7 +268,10 @@ export const en = {
   flightRouteSource: "Route source",
   flightRouteSourceCommunity: "Community route database (VRS standing data), not live schedule data",
   ferryFeedSource: "Transport for NSW GTFS-RT",
-  logAdsbLive: "Connected to live ADS-B feed ({n} aircraft near airfield)",
+  // The feed radius holds more targets than the field draws: the log said 3 while the tiles said 2 and
+  // only two labels were on the map (2026-07 GRU review: 'the aircraft counts disagree'). The line now
+  // names what it counts.
+  logAdsbLive: "Connected to live ADS-B feed ({n} targets in the feed radius)",
   logAdsbFallback: "Live ADS-B empty or unreachable: showing a simulated runway pattern (no callsigns)",
   logAdsbLiveOnly: "Live ADS-B only (refreshes every 20s)",
   zoneIcnT1: "Terminal 1 & Concourse",
