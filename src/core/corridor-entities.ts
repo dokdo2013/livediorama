@@ -202,7 +202,7 @@ export class CorridorEntityStore {
    * covered lines only); trains with no matching corridor are not drawn rather than placed on
    * another line's track. Position along the track is estimated from the live ETA.
    */
-  ingestLiveTrains(trains: readonly LiveRailRecord[], provider: string): number {
+  ingestLiveTrains(trains: readonly LiveRailRecord[], provider: string, stationNames: readonly string[] = []): number {
     if (this.compiled.length === 0) return 0;
     if (trains.length === 0) {
       this.markLiveFeedDown();
@@ -211,6 +211,15 @@ export class CorridorEntityStore {
     const nowMs = Date.now();
     const nowSec = nowMs / 1000;
     this.liveFeedActive = true;
+    // Case- and accent-insensitive compare, because the feed writes station names in their own
+    // language ("서울" and "Seoul" both name this station).
+    const norm = (v: string): string => v.trim().toLowerCase().replace(/\s+/g, " ");
+    const stationKeys = stationNames.map(norm).filter(Boolean);
+    const isTerminatingHere = (destination: string): boolean => {
+      const d = norm(destination || "");
+      if (!d) return false;
+      return stationKeys.some((k) => d === k || d.includes(k) || k.includes(d));
+    };
     // Which corridor is a surface one and which is below ground, from the bundled seeds: a live
     // Tube departure must not be put on a Eurostar approach, or it is drawn as a surface train.
     const levelByLine = new Map<string, number>();
@@ -262,6 +271,11 @@ export class CorridorEntityStore {
         source: live.source === "official_timetable" ? "rail_timetable" : "gtfs_rt",
         provider: live.provider || provider,
         phaseOffset: nextPhase,
+        // Direction from the feed itself. A record whose `destination` is this station is arriving
+        // here, so its map tag must not say "Boarding": an even-numbered KTX inbound to Seoul was
+        // labelled "KTX 212 (via Daejeon -> Seoul) - Boarding" (2026-07 Seoul Station review). The
+        // seeds carry no such field (sample-trains.json has none), so the live record supplies it.
+        anchorKind: isTerminatingHere(live.destination) ? "arrival" : "departure",
       };
       ct.liveAt = nowMs;
       usedTracks.add(trackIdx);

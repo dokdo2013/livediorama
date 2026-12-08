@@ -981,7 +981,16 @@ export class LiveDioramaApp {
       return;
     }
     const wasLive = this.corridorStore.liveCount > 0;
-    const matched = this.corridorStore.ingestLiveTrains(data.trains, data.provider);
+    // The station's own names, so a feed record whose destination is this station is tagged as
+    // arriving rather than boarding.
+    const stationNames = [
+      this.getSceneName(),
+      this.scene.nameEn,
+      this.scene.nameKo,
+      this.scene.shortEn,
+      this.scene.shortKo,
+    ].filter((v): v is string => Boolean(v));
+    const matched = this.corridorStore.ingestLiveTrains(data.trains, data.provider, stationNames);
     if (matched > 0) {
       this.liveAvailable = true;
       if (!wasLive) {
