@@ -31,16 +31,16 @@ describe("Istanbul Airport actual scene, not North Port fallback", () => {
     const refs = map.layers.runways.map((r) => r.ref).sort();
     // "09" was a partial designator; every other runway carries both ends, and the reciprocal of 09
     // is 27 (2026-07 Istanbul review).
-    expect(refs).toEqual(["09/27", "16L/34R", "16R/34L", "17L/35R", "17R/35L", "18/36"]);
+    // OSM for the IST field itself carries exactly three runways (ways 584275418, 612294181,
+    // 779050479). The scene used to include 09/27 and 16R/34L / 16L/34R, which belong to other
+    // historic Istanbul airfields inside its wide bbox (2026-07 review).
+    expect(refs).toEqual(["17L/35R", "17R/35L", "18/36"]);
     expect(rwy("17L/35R").width).toBe(60);
-    expect(rwy("16R/34L").width).toBe(60);
     expect(rwy("17R/35L").width).toBe(45);
     const len = (ref: string) => { const [a, b] = rwy(ref).pts; return distanceMeters(a[0], a[1], b[0], b[1]); };
     expect(len("17L/35R")).toBeGreaterThan(3900); // 4,100 m published
-    expect(len("16R/34L")).toBeGreaterThan(3600); // 3,750 m
     expect(len("18/36")).toBeGreaterThan(2900);   // 3,060 m
-    // 16-pair west of 17-pair west of the terminal, 18/36 east of it.
-    expect(lm("rwy-16r").lon).toBeLessThan(lm("rwy-17r").lon);
+    // 17-pair west of the terminal, 18/36 east of it.
     expect(lm("rwy-17l").lon).toBeLessThan(lm("terminal").lon);
     expect(lm("rwy-18").lon).toBeGreaterThan(lm("terminal").lon);
   });
