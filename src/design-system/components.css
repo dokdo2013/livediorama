@@ -714,14 +714,24 @@
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
-  flex-shrink: 2;
+  flex-shrink: 1;
+}
+
+/* Give the brand priority within the remaining space. */
+.ld-scene-panel__brand-row .ld-brand > span {
+  flex-shrink: 0;
 }
 
 .ld-scene-panel__brand-actions {
   display: inline-flex;
   align-items: center;
   gap: 5px;
-  flex-shrink: 0;
+  /* The code lives inside this group, so the group is what has to give up width before the brand:
+     `flex-shrink: 0` here kept "KRSEL · RAIL" at full width no matter what the code itself was set to
+     (review of the third ellipsis pass). The chevron and the pill keep their size; only the code
+     truncates. */
+  min-width: 0;
+  flex-shrink: 1;
 }
 
 .ld-scene-panel__collapse-btn {
