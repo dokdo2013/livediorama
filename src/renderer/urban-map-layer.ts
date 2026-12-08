@@ -1256,7 +1256,11 @@ export class UrbanMapLayer {
   private trackRunsShownAtGround(pts: readonly Pt[]): Pt[][] {
     const runs: Pt[][] = [];
     let run: Pt[] = [];
-    const covered = (p: Pt): boolean => this.underBuilding(p[0], p[1], 6);
+    // A little margin around the footprint. A track that runs flush along a wall, or whose vertex
+    // lands exactly on the outline, tested as open ground and was stroked right up against the building
+    // edge, which the review read as a line on the roof ("the orange 6th Ave lines run straight through
+    // building footprints"). 8 m covers a wall thickness at this scale without hiding real streets.
+    const covered = (p: Pt): boolean => this.underBuilding(p[0], p[1], 6) || this.withinBuildingPad(p, 8);
     for (let i = 0; i < pts.length; i++) {
       const p = pts[i];
       if (covered(p)) {
@@ -1269,6 +1273,26 @@ export class UrbanMapLayer {
     }
     if (run.length >= 2) runs.push(run);
     return runs;
+  }
+
+  /** True when a point sits within `pad` metres of a building footprint (a wall, not the open street). */
+  private withinBuildingPad(p: Pt, pad: number): boolean {
+    for (const b of this.buildings) {
+      if (b.overTrack || b.canopy || b.busDeck) continue;
+      if (b.height < 6) continue;
+      const reach = Math.sqrt(b.area) * 0.75 + pad;
+      if (Math.abs(p[0] - b.cx) > reach || Math.abs(p[1] - b.cy) > reach) continue;
+      for (let i = 0; i < b.pts.length; i++) {
+        const a = b.pts[i];
+        const c = b.pts[(i + 1) % b.pts.length];
+        const dx = c[0] - a[0];
+        const dy = c[1] - a[1];
+        const den = dx * dx + dy * dy || 1;
+        const t = Math.max(0, Math.min(1, ((p[0] - a[0]) * dx + (p[1] - a[1]) * dy) / den));
+        if (Math.hypot(p[0] - (a[0] + t * dx), p[1] - (a[1] + t * dy)) <= pad) return true;
+      }
+    }
+    return false;
   }
 
   /** True when the platform lies under a baked landmark whose roof is glazed (see-through). */
