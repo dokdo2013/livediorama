@@ -2657,7 +2657,10 @@ export class AirportMapLayer {
         // further 4 px each side left about 10 px of empty plate beside the text (review: "loose
         // horizontally, reads as a sticker"). 1 px keeps the plate as wide as the glyphs.
         const padX = 1;
-        const padY = 1;
+        // Negative vertical padding: the plate was taller than the runway band, spilling onto the
+        // shoulder and grass (review of the second plate). Insetting by 2 px keeps it inside the
+        // pavement while the text still sits on a clean plate.
+        const padY = -2;
         ctx.save();
         ctx.fillStyle = palette.night > 0.5 ? "rgba(11, 21, 35, 0.9)" : "rgba(246, 248, 250, 0.88)";
         ctx.beginPath();
