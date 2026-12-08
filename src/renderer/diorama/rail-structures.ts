@@ -11,7 +11,7 @@
  * Everything here is static geometry, baked with the rest of the city; the elevation lookup is a
  * grid built once per scene.
  */
-import { pointInPolygon, shade, type Pt } from "./geometry";
+import { hash01, pointInPolygon, shade, type Pt } from "./geometry";
 
 export interface HallRoofSpec {
   /** Ridge line over the platform, world metres. */
@@ -345,12 +345,21 @@ export function drawBusDeck(
   {
     const shrubs = night > 0.45 ? "#26382b" : "#5c8a4b";
     const rim = night > 0.45 ? "#31493a" : "#7aab63";
+    // Jittered positions and varied radii: a strict grid of identical dots reads as a pegboard or
+    // stamped texture rather than planting (review of the first pass). The inset is even on all four
+    // sides so the rows do not look like a tile cut off by the shape.
     const step = 4.0;
+    const inset = 3.4;
     ctx.fillStyle = shrubs;
-    for (let px = ix0 + 4; px <= ix1 - 4; px += step) {
-      for (let py = iy0 + 4; py <= iy1 - 4; py += step) {
+    let row = 0;
+    for (let py = iy0 + inset; py <= iy1 - inset; py += step, row++) {
+      let col = 0;
+      for (let px = ix0 + inset; px <= ix1 - inset; px += step, col++) {
+        const jx = px + (hash01(row * 7.3, col * 3.1) - 0.5) * 1.6;
+        const jy = py + (hash01(row * 2.9, col * 5.7) - 0.5) * 1.6;
+        const r = 0.75 + hash01(row * 4.1, col * 1.9) * 0.9;
         ctx.beginPath();
-        ctx.arc(px + zx, py + zy, 1.15, 0, Math.PI * 2);
+        ctx.arc(jx + zx, jy + zy, r, 0, Math.PI * 2);
         ctx.fill();
       }
     }
