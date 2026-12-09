@@ -138,12 +138,14 @@ export const OPERATOR_LIVERIES: ReadonlyArray<{ match: RegExp; livery: Livery }>
     match: /^ONE\s/,
     livery: {
       id: "one",
-      hull: "#c81e7e",
+      // ONE's magenta is deep, not near-neon: at #c81e7e the Kwai Tsing close review saw "quite a lot of
+      // saturated magenta/purple... a real yard has more muted tones".
+      hull: "#a32268",
       boot: "#5a2a2e",
       house: "#f0f0f0",
-      funnel: "#c8287a",
+      funnel: "#a82663",
       funnelTop: "#1a1a1a",
-      containers: ["#c8407e", "#c0307e"],
+      containers: ["#a53072", "#8d2a60"],
       classes: BOX_SHIPS,
     },
   },
