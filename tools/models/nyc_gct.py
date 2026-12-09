@@ -343,7 +343,7 @@ GCT_PAV_DEPTH = 2.35
 # so the review saw the facade as narrow with the outer arches cropped at its edges. 21.0 pushes the
 # outer arches to +-21 m (58 m span of the pavilion) and the 14.6 m stone mouldings still end at
 # 28.3 m, clear of the 57.7 m body.
-GCT_ARCH_DX = 21.0
+GCT_ARCH_DX = 15.0
 # Main Concourse volume: 84 x 37 m (published), long axis east-west (aerial photo), placement
 # north of the 42nd Street range and centred on the Park Avenue axis (estimate).
 GCT_CONC = (GCT_CX - 42.0, GCT_CX + 42.0, -10.0, 27.0)
