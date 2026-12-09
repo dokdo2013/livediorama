@@ -122,7 +122,10 @@ void main() {
   // floor: 50 % of its own colour. Grand Central's whole 42nd Street front faces south, which is why
   // its limestone rendered as mid grey-taupe no matter what colour the stone slot was - even
   // #ffffff came out as mid grey (#281 / #282 both closed on that measurement).
-  float shade = 0.66 + 0.46 * diff + 0.08 * nv.z;
+  // Floor 0.82, diffuse 0.30 (same total when fully lit). A measured follow-up on Grand Central:
+  // `#ffffff` at a 0.66 floor is about #a8a8a8, which still read as grey stone against a cream
+  // cornice whose upward faces get full light, while the south-facing band sits on the floor.
+  float shade = 0.82 + 0.30 * diff + 0.08 * nv.z;
   vec3 c = base * shade;
   if (kind > 0.5 && kind < 1.5) {
     // Glass: dark, with a sky highlight on faces turned upward and toward the light.
