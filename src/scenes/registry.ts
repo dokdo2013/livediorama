@@ -802,8 +802,13 @@ export const FRANKFURT_AIRPORT_SCENE: SceneManifest = {
   shortKo: "프랑크푸르트",
   bbox: { minLat: 50.012, minLon: 8.515, maxLat: 50.056, maxLon: 8.602 },
   aisBbox: { minLat: 50.012, minLon: 8.515, maxLat: 50.056, maxLon: 8.602 },
-  defaultCenter: { lon: 8.560, lat: 50.038 },
-  defaultZoomScale: 0.96,
+  // Framed on the whole airfield. The runways span lon 8.4971 (07L/25R, beyond the A3) to 8.5870
+  // (07C/25C), and the centre at 8.560 put 07L/25R's west end behind the info panel and cut T2 at the
+  // right edge ("the left panel covers the west end of 07L/25R, and T2 is cut off at the right edge",
+  // Frankfurt review). Centre moved 0.006 deg west and the scale eased so all four runways, T1/T2 and
+  // the cargo belt fit.
+  defaultCenter: { lon: 8.5540, lat: 50.0380 },
+  defaultZoomScale: 0.88,
   view: { headingDeg: 340, tiltDeg: 45 },
   weatherStation: "EDDF",
   mapUrl: "/scenes/frankfurt-airport/data/map-osm.json",
