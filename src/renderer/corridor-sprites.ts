@@ -6,7 +6,7 @@ import type { RenderedCorridorVehicle } from "../core/corridor-entities";
 import type { ResolvedMapPalette } from "./palette";
 import { resolveNonOverlappingLabels, type LabelCandidate } from "./vessel-sprites";
 import { pickLocale } from "../i18n";
-import { busLivery, railLivery } from "./diorama/rail-liveries";
+import { busLivery, railLivery, type VehicleLivery } from "./diorama/rail-liveries";
 
 /** Margin kept between a label chip and the canvas edge, so a chip is never cut off. */
 const LABEL_EDGE_PX = 6;
@@ -434,6 +434,19 @@ export class CorridorSpriteRenderer {
     isUnderground: boolean
   ): void {
     const livery = railLivery(v.lineCode ?? v.name);
+    // A European set is a locomotive plus coaches, and the locomotive carries the operator's colour:
+    // SBB 460s are red with a white band while the coaches stay light grey. Painting the loco with the
+    // coach body colour (as happened before the European family existed) made the whole train a pale
+    // sliver on a pale track bed - "light grey/white trains have almost no contrast" (Zurich review).
+    // A European set is a locomotive plus coaches, and the locomotive carries the operator's colour:
+    // SBB 460s are red with a white band while the coaches stay light grey. Painting the loco in the
+    // coach body colour made the whole train a pale sliver on a pale track bed ("light grey/white
+    // trains have almost no contrast" - Zurich review). The lead car is the last loop index because
+    // the consist is drawn tail-to-head.
+    const isLocoSet = railModel(v.lineCode ?? v.name, 0, v.carSegments.length).name === "train-loco";
+    const locoLivery: VehicleLivery = isLocoSet
+      ? { ...livery, body: livery.stripe, nose: livery.stripe }
+      : livery;
     const carLenPx = Math.max(10, Math.min(24, 18 * camera.zoom));
     // The drawn body is carWidPx wide and liftPx tall - these two, not the livery stretch, decide
     // whether a train reads as a train. At the default rail zoom (1.1) they were 4.8 and 4.2 px, so
@@ -484,7 +497,7 @@ export class CorridorSpriteRenderer {
         scale: [1, wide * stretch, wide * stretch],
         // `belt` is the upper body above the stripe. Single-colour stock sets it to the body
         // colour so the band disappears instead of showing the model's neutral grey.
-        colors: { body: livery.body, belt: livery.belt ?? livery.body, stripe: livery.stripe, nose: livery.nose, roof: livery.roof },
+        colors: { body: (i === 0 ? locoLivery : livery).body, belt: livery.belt ?? (i === 0 ? locoLivery : livery).body, stripe: livery.stripe, nose: (i === 0 ? locoLivery : livery).nose, roof: livery.roof },
         livery: `${v.lineCode ?? v.name}/${stretch.toFixed(2)}`,
         night: palette.night > 0.35,
         lit: true,
