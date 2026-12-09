@@ -1440,7 +1440,12 @@ export class UrbanMapLayer {
       // real crown height so the chip clears the silhouette.
       if (pointInPolygon(wx, wy, b.pts)) {
         const h = b.mesh.height;
-        const crown = h + (h < 80 ? 40 : 14);
+        // The clearance has to scale too. A flat 14 m above a 484 m crown is about 3 px on screen,
+        // which puts the chip's baseline right on the top face - "the label sits right on the crown
+        // and covers the part you are trying to judge" (ICC review). 4% of the height, minimum 14 m,
+        // leaves a readable gap without pushing the chip off a small building.
+        const gap = Math.max(14, h * 0.04);
+        const crown = h + gap;
         return h < 90 ? Math.min(crown, 90) : crown;
       }
     }

@@ -25,8 +25,8 @@ SCENE = "hong-kong-port"
 NAME = "landmark-hk-icc"
 HEIGHT = 484.0
 PODIUM_TOP = 34.0          # podium / mall roof (estimate from the Element podium photographs)
-SHAFT_TOP = 470.0         # shaft tapers to here, then the crown steps in
-CROWN_HEIGHT = 14.0
+SHAFT_TOP = 446.2         # 484 - 37.8 m of crown steps, so the overall height stays published 484 m
+CROWN_TOTAL = 37.8
 
 
 def _taper(ring, f):
@@ -105,12 +105,23 @@ def build():
         z += 28.0
         band += 1
 
-    # Crown: step in and cap.
+    # Crown: three stepped bands with a lit top band, total CROWN_TOTAL. One flat 14 m block (2.9 % of
+    # the tower, ~10 px on screen) read as "a flat cut on a plain box, with no taper, step or lit cap".
+    # Setbacks are 3.2 m per side per band and each step ends in a thin dark lip, so the step shows as
+    # a shadow line rather than only a width change.
     top_ring = rings[-1][0]
-    crown = _taper(top_ring, 0.94)
-    A.walls(m, "frame", crown, SHAFT_TOP, SHAFT_TOP + CROWN_HEIGHT / 2)
-    A.walls(m, "light", _taper(crown, 0.97), SHAFT_TOP + CROWN_HEIGHT / 2, SHAFT_TOP + CROWN_HEIGHT)
-    A.flat_cap(m, "frame", _taper(crown, 0.9), SHAFT_TOP + CROWN_HEIGHT)
+    heights = [CROWN_TOTAL * 0.18, CROWN_TOTAL * 0.33, CROWN_TOTAL * 0.49]   # 6.8 / 12.5 / 18.5 m
+    widths = [0.955, 0.925, 0.895]
+    z = SHAFT_TOP
+    prev = top_ring
+    prev_w = 1.0
+    for i, (dh, w) in enumerate(zip(heights, widths)):
+        nxt = _taper(prev, w / prev_w)
+        A.walls(m, "light" if i == len(heights) - 1 else "frame", nxt, z, z + dh)
+        A.flat_cap(m, "glassDark", nxt, z + dh)
+        prev, prev_w = nxt, w
+        z += dh
+    A.flat_cap(m, "frame", _taper(prev, 0.94), z)
 
     m.export({
         "class": "landmark",
