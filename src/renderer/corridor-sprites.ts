@@ -524,9 +524,9 @@ export class CorridorSpriteRenderer {
 
       // Ground shadow (surface trains only)
       if (!isUnderground) {
-        ctx.fillStyle = "rgba(10, 16, 26, 0.28)";
+        ctx.fillStyle = "rgba(8, 13, 22, 0.55)";
         ctx.beginPath();
-        ctx.roundRect(-carLenPx * 0.48 + 2, -carWidPx * 0.5 + 2.5, carLenPx * 0.96, carWidPx, 2);
+        ctx.roundRect(-carLenPx * 0.50 + 2, -carWidPx * 0.5 + 3, carLenPx, carWidPx + 1, 2);
         ctx.fill();
       }
 
@@ -548,7 +548,7 @@ export class CorridorSpriteRenderer {
       // now the two blend together" (Zurich review). A 1 px dark edge does that without changing the
       // livery, and it also marks the car breaks that the same review could not see.
       ctx.strokeStyle = palette.night > 0.35 ? "rgba(196, 208, 222, 0.55)" : "rgba(28, 34, 44, 0.72)";
-      ctx.lineWidth = 1;
+      ctx.lineWidth = 2;
       ctx.stroke();
 
       // Two-tone upper body (E5/E7): paint the half above the stripe, as the 3D `belt` band does.
