@@ -902,7 +902,12 @@ export class UrbanMapLayer {
     // ground pass so decks and buildings drawn later cover them.
     ctx.lineCap = "butt";
     for (const b of layerOff("bridges") ? [] : this.bridges) {
-      if (b.lift !== 0) continue;
+      // `lift` is undefined for a bridge that carries no deck height (every bridge in the GCT scene
+      // is like this). `b.lift !== 0` is true for undefined, so those bridges were skipped here AND
+      // drawn by the raised-deck pass below, which paints them after the blocks: the Park Avenue
+      // viaduct's ramp end showed on top of the MetLife tower's face (GCT review, day x1195-1225
+      // y535-570). Only a real deck height (lift > 0) belongs to the raised pass.
+      if ((b.lift ?? 0) > 0) continue;
       const foot = b.kind === "footway" || b.kind === "pedestrian" || b.kind === "steps";
       const rw = foot ? FOOTBRIDGE_WIDTH_M : ROAD_WIDTH_M[b.kind] ?? 12;
       this.tracePoly(ctx, b.pts, false);
