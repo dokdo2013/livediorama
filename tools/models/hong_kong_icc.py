@@ -25,7 +25,7 @@ SCENE = "hong-kong-port"
 NAME = "landmark-hk-icc"
 HEIGHT = 484.0
 PODIUM_TOP = 34.0          # podium / mall roof (estimate from the Element podium photographs)
-SHAFT_TOP = 470.0         # shaft tapers to here, then the crown steps in
+SHAFT_TOP = 446.2         # 484 - 37.8 m of crown steps, so the overall height stays the published 484 m
 CROWN_HEIGHT = 14.0
 
 
@@ -105,12 +105,24 @@ def build():
         z += 28.0
         band += 1
 
-    # Crown: step in and cap.
+    # Crown: three stepped bands with a lit band near the top, then a cap. The first version was one
+    # 14 m block (2.9 % of the tower, ~10 px at the usual zoom) and the reviews read the top as "a flat
+    # cut on a plain box, with no taper, step or lit cap". Real ICC steps in over the last ~30 m with
+    # a lit crown band, so the steps are taller and each one is a visibly different width.
     top_ring = rings[-1][0]
-    crown = _taper(top_ring, 0.94)
-    A.walls(m, "frame", crown, SHAFT_TOP, SHAFT_TOP + CROWN_HEIGHT / 2)
-    A.walls(m, "light", _taper(crown, 0.97), SHAFT_TOP + CROWN_HEIGHT / 2, SHAFT_TOP + CROWN_HEIGHT)
-    A.flat_cap(m, "frame", _taper(crown, 0.9), SHAFT_TOP + CROWN_HEIGHT)
+    step_heights = [CROWN_HEIGHT * 0.5, CROWN_HEIGHT * 0.9, CROWN_HEIGHT * 1.3]  # 7, 12.6, 18.2 -> 37.8 m
+    widths = [0.96, 0.93, 0.90]
+    z = SHAFT_TOP
+    prev = top_ring
+    for i, (dh, w) in enumerate(zip(step_heights, widths)):
+        nxt = _taper(prev, w / (widths[i - 1] if i else 1.0))
+        slot = "light" if i == len(step_heights) - 1 else "frame"
+        A.walls(m, slot, nxt, z, z + dh)
+        # a thin lip between steps so the step is visible as a shadow line, not just a width change
+        A.flat_cap(m, "glassDark", nxt, z + dh)
+        prev = nxt
+        z += dh
+    A.flat_cap(m, "frame", _taper(prev, 0.94), z)
 
     m.export({
         "class": "landmark",
