@@ -339,7 +339,11 @@ GCT_PAV_HALF = 50.0
 # inside the OSM ring with 1.5 m slack), so the break is 2.6 m and the columns sit ON the new front
 # rather than a further 1.9 m proud of it.
 GCT_PAV_DEPTH = 2.35
-GCT_ARCH_DX = 16.7          # arch-centre spacing (three arches across the 100 m pavilion)
+# 21.0: at 16.7 the three 13 m arches sat at -16.7, 0 and +16.7 m, only 46 % of the 100 m pavilion,
+# so the review saw the facade as narrow with the outer arches cropped at its edges. 21.0 pushes the
+# outer arches to +-21 m (58 m span of the pavilion) and the 14.6 m stone mouldings still end at
+# 28.3 m, clear of the 57.7 m body.
+GCT_ARCH_DX = 21.0
 # Main Concourse volume: 84 x 37 m (published), long axis east-west (aerial photo), placement
 # north of the 42nd Street range and centred on the Park Avenue axis (estimate).
 GCT_CONC = (GCT_CX - 42.0, GCT_CX + 42.0, -10.0, 27.0)
