@@ -754,6 +754,17 @@ export function planStands(input: StandInput, stats?: StandStats): StandPlan[] {
           doorY = gate.foot[1] + ny * along - nx * lateral;
           standPath = [gate.foot, [doorX, doorY]];
         }
+        // A bridge-planned stand puts its door on the mapped cab end. Where that cab is mapped
+        // INSIDE the pier outline, the airframe lands in the wall (San Francisco G5: its cab sits
+        // 2.8-4.8 m from the gate point while G6/G2/G1 sit further out, and only G5 shows no apron
+        // strip). Rejecting such stands wholesale emptied SFO (20+ -> 2, #322), so only the door is
+        // pushed out by the nose clearance - and only when the cab really is inside a wall ring.
+        // Every other bridge-planned stand, which is almost all of them, keeps its mapped cab exactly.
+        if (!gate && inside(doorEnd)) {
+          doorX = doorEnd[0] + nx * GATE_NOSE;
+          doorY = doorEnd[1] + ny * GATE_NOSE;
+          standPath = [...path.slice(0, -1), [doorX, doorY]];
+        }
         const s: StandPlan = {
           x: doorX - fx * f.doorF - lx * f.halfW,
           y: doorY - fy * f.doorF - ly * f.halfW,
