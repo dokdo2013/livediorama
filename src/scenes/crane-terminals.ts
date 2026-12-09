@@ -146,24 +146,29 @@ const BCT: CraneLivery = {
   source: "Esri World Imagery 128.7930-128.7995, 35.0630-35.0670 (0.3 m/px, hazy, 2026-12-07): seven off-white quay cranes with white houses and rust-red upper members (medium confidence)",
 };
 
+// The boom orange is knocked back ~20% in saturation. After the yard palette was desaturated (#363),
+// the review of Hamburg measured the cranes as the loudest thing left: "the orange crane booms are
+// now the most saturated thing in the left half and draw the eye first... knock crane orange back by
+// about 15-25% saturation or darken it". The hue and the blue-vs-orange split from the reference
+// photos are unchanged; only the chroma comes down so the cranes stop out-ranking the vessels.
 const HHLA: CraneLivery = {
   key: "hhla",
-  legs: "#22579e",
-  boom: "#e47a2a",
-  frame: "#22579e",
-  stripe: "#e47a2a",
+  legs: "#345d93",
+  boom: "#c57a45",
+  frame: "#345d93",
+  stripe: "#c57a45",
   house: "#e9e9e4",
-  source: "Wikimedia Commons Port_of_Hamburg (Burchardkai: blue legs, orange boom)",
+  source: "Wikimedia Commons Port_of_Hamburg (Burchardkai: blue legs, orange boom), chroma reduced ~20% per #365 review",
 };
 
 const EUROGATE: CraneLivery = {
   key: "eurogate",
-  legs: "#e0782f",
-  boom: "#e0782f",
-  frame: "#e0782f",
+  legs: "#c07b48",
+  boom: "#c07b48",
+  frame: "#c07b48",
   stripe: "#f2f0ea",
   house: "#f2f0ea",
-  source: "Wikimedia Commons Port_of_Hamburg (Eurogate cranes, orange)",
+  source: "Wikimedia Commons Port_of_Hamburg (Eurogate cranes, orange), chroma reduced ~20% per #365 review",
 };
 
 const PSA: CraneLivery = {
