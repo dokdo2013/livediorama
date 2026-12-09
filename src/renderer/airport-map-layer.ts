@@ -609,9 +609,29 @@ export class AirportMapLayer {
     // Tunnel roads are dropped: they run under the airfield in reality, and drawing them at ground
     // level put the Tokyo Expressway and two trunk roads straight across Haneda's Runway B and Runway
     // 04/22 (2026-07 review). A buried run has nothing to show at this camera.
+    // A surface road must not stop in open water. Seven Haneda roads end their last vertex inside the
+    // Tama River or Tokyo Bay, and the render draws the line right up to that vertex: the review saw
+    // "a white road line starts at the Haneda shore and runs southwest to a dead end in the middle of
+    // the Tama River" (tokyo-haneda review). Trim a run back to the last vertex that is still on land,
+    // and drop it when fewer than two vertices survive, so the road ends at the shore instead of in
+    // the water.
+    const waterRings = this.water.map((w) => ({ ring: w.pts, holes: w.holes }));
+    const inWater = (q: Pt): boolean =>
+      waterRings.some((w) => {
+        if (!pointInPolygon(q[0], q[1], w.ring)) return false;
+        return !w.holes.some((h) => pointInPolygon(q[0], q[1], h));
+      });
+    const trimToLand = (pts: Pt[]): Pt[] => {
+      let a = 0;
+      let b = pts.length - 1;
+      while (a <= b && inWater(pts[a])) a++;
+      while (b >= a && inWater(pts[b])) b--;
+      return pts.slice(a, b + 1);
+    };
     this.roads = (data.layers.roads ?? [])
       .filter((r) => r.pts && r.pts.length >= 2 && !r.tunnel)
-      .map((r) => toWorld(r.pts));
+      .map((r) => trimToLand(toWorld(r.pts)))
+      .filter((pts) => pts.length >= 2);
 
     this.parking = (data.layers.parking ?? [])
       .filter((p) => p.pts && p.pts.length >= 4)
