@@ -267,6 +267,15 @@ def get_scene(scene, coords):
             deadline = now + COLD_WAIT_SEC
             while e["body"] is None and not e["errors"] and time.monotonic() < deadline:
                 _cv.wait(deadline - time.monotonic())
+        elif now - e["fetched"] > MAX_SERVE_AGE:
+            # Scene went unwatched (> WATCH_SEC) and its cache aged out: the request above woke the
+            # poller, so wait for that refresh like a cold start instead of answering 502 "stale"
+            # (that left a just-opened airport empty until the next client poll).
+            _stats["cold"] += 1
+            attempted0 = e.get("attempted", 0.0)
+            deadline = now + COLD_WAIT_SEC
+            while e.get("attempted", 0.0) == attempted0 and time.monotonic() < deadline:
+                _cv.wait(deadline - time.monotonic())
         age = time.monotonic() - e["fetched"] if e["body"] is not None else None
         errors = dict(e["errors"])
         if age is None:
