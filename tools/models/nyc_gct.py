@@ -404,9 +404,13 @@ def build_gct():
         ax = GCT_CX + k * GCT_ARCH_DX
         # Sill above the granite balustrade band (GCT_Z_BASE 8.4): a sill at 6.0 let the glazing
         # hang below the base ledge in the model review.
-        prof = _arch_profile(9.1, 9.6, 24.3, seg=8)
+        # The real front's arches are about a sixth of its width and reach most of the way to the
+        # cornice. At the old 9.1 x 18.3 m they read as slits on the 100 m pavilion ("the south front
+        # has no three great arched windows... the facade is a small dark blob", GCT review), so they
+        # are 13.0 m wide and reach 27.5 m, still clear of the 31 m cornice.
+        prof = _arch_profile(13.0, 9.6, 29.2, seg=8)
         fy = y0 - GCT_PAV_DEPTH
-        _facade_prism(m, 'stone', (ax, fy), tdir, south, _arch_profile(11.0, 9.6, 25.3, seg=8), 0.0, 0.25)
+        _facade_prism(m, 'stone', (ax, fy), tdir, south, _arch_profile(14.6, 9.6, 29.6, seg=8), 0.0, 0.25)
         _facade_prism(m, 'glass', (ax, fy), tdir, south, prof, 0.25, 0.4)
     # Six columns a side, in pairs (photo: pair spacing about 3.8 m = 0.045 x pavilion width):
     # pair after the centre arch, the narrow-bay pair pattern repeated toward the outer arch, and an
@@ -442,8 +446,11 @@ def build_gct():
     # base used to be blank wall there, which the model review called out.
     for k in (-1, 0, 1):
         dx = GCT_CX + k * GCT_ARCH_DX
-        _slab(m, 'glass', (dx + 3.1, fy0), (dx - 3.1, fy0), south, 0.14, 0.4, 6.2)
-        m.box('stone', dx - 4.3, dx + 4.3, fy0, fy0 + 0.5, 6.2, 7.0)
+        # Doorway width follows the arch above it (13.0 m opening, 7.4 m doorway): at the old 6.2 m
+        # the lower openings did not line up with the arch bays ("the lower openings may not match
+        # the arch bays", GCT review).
+        _slab(m, 'glass', (dx + 4.6, fy0), (dx - 4.6, fy0), south, 0.14, 0.4, 7.4)
+        m.box('stone', dx - 5.8, dx + 5.8, fy0, fy0 + 0.5, 7.4, 8.2)
     # End bays either side: tall windows, one per structural bay. The 42nd Street wings carry
     # round-headed windows in vertical bays, not a dotted row of narrow slits - the model review read
     # the old 2.4 m slits as plain wall ("the wings have no detail, they read as neighbouring
