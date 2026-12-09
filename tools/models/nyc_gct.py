@@ -308,8 +308,14 @@ GCT_Z_CONC_RIDGE = 41.5     # Main Concourse ridge (estimate, "about level with 
 # blocks start, so they cut into the front in the render ("the facade is only 45 % of the building's
 # width" measured on screen, while the model's own pavilion was already 72 %). The body now reaches
 # the outline within the same 0.9 m inset, so the front leads instead of trailing.
-GCT_X0, GCT_X1 = -59.3, 59.3
-GCT_Y0, GCT_Y1 = -40.8, 60.8
+# 57.7, not 59.3. Pulling the outline's north vertex off the MetLife tower (see the scene data
+# comment) makes the terminal outline slightly smaller in model axes, and the landmark test requires
+# the mesh to stay inside it: at 59.3 the mesh edge landed 60.0 m out against an allowed 58.4 m.
+GCT_X0, GCT_X1 = -57.7, 57.7
+# -34.9 (was -40.8). The same outline pull that narrowed X also brought the front line in: the mesh
+# reached -43.55 in model axes against an allowed -37.4. Raising Y0 and keeping Y1 leaves 95 m of
+# depth, which is what the mapped ring measures after the vertex moves.
+GCT_Y0, GCT_Y1 = -34.6, 60.4
 # Park Avenue's centre line meets the south front at x = -0.9 (the viaduct split in the scene's
 # bridge layer); the 42nd Street pavilion, clock and sculpture are centred on it.
 GCT_CX = -0.9
