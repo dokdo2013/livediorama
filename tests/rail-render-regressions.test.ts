@@ -110,7 +110,7 @@ describe("The GCT house view", () => {
   it("looks at the 42nd Street front from the south", async () => {
     const { SCENE_MAP } = await import("../src/scenes/registry");
     const gct = SCENE_MAP["new-york-gct"];
-    expect(gct.view?.tiltDeg).toBe(45);
+    expect(gct.view?.tiltDeg).toBe(32);
     // 209, not 29: the headhouse's Beaux-Arts front faces 42nd Street to the south, and heading 29
     // pointed the camera north at its back. The front is the building's identifying feature, so the
     // house view now faces it (measured: the facade is unreadable at 29 however wide the pavilion is).
