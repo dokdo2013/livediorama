@@ -761,17 +761,6 @@ export function planStands(input: StandInput, stats?: StandStats): StandPlan[] {
           doorX, doorY, bridges: [standPath], seed, source, gateRef,
         };
         const hulls = standFootprints(s);
-        // A bridge-planned stand (gate === undefined) placed its door exactly on the mapped
-        // cab end. Where the cab itself is mapped hard against the wall, that put the nose
-        // inside the pier (San Francisco G5: "the nose reaches the pier's north edge... no
-        // visible gap"). The cab stays where the map draws it - Incheon's own test asserts
-        // cab-on-door - so such a stand is rejected instead of moved, and the pier keeps
-        // the stands that do clear. A gate node still searches GATE_SETBACKS for a better
-        // position, so only the bridge branch loses anything here.
-        if (!gate && hulls.some((h) => {
-          const o = obstacles.find((ring) => pointInPolygon(ring[0][0], ring[0][1], h)) ?? null;
-          return o ? pathHitsRingBoxed([...h, h[0]], o, obstacleBoxes[obstacles.indexOf(o)], 0) : false;
-        })) { reason = "building"; continue; }
         // A bridge must approach the port/front door from outside, never travel
         // through the fuselage or behind the door across the wing. Permit only
         // the cab's final 2 metres to touch the fuselage at the door.
