@@ -135,7 +135,12 @@ void main() {
     c = base * (0.80 + 0.25 * diff) + vec3(0.30, 0.36, 0.42) * 0.25 * max(nv.z, 0.0);
     if (uNight > 0.5) c = uLit > 0.5 ? mix(base * 0.35, vec3(1.0, 0.86, 0.60), 0.35) : base * 0.3;
   } else if (uNight > 0.5) {
-    c *= vec3(0.40, 0.45, 0.58);
+    // 0.62/0.66/0.78, not 0.40/0.45/0.58. A white Swiss body (#E8EBEB) fell to ~0.36-0.53 at night -
+    // darker than the platform roofs and the ballast - so the trains vanished into the station
+    // ("night is clearly worse... the train has no lights or bright outline, so it disappears into the
+    // dark tracks" - Zurich review). Station floodlighting does keep a standing train readable in real
+    // life, so the body keeps its form at night while the window band does the rest.
+    c *= vec3(0.62, 0.66, 0.78);
   }
   if (uNight > 0.5 && uLift > 0.0) {
     // Port lighting: floodlights keep the steel readable, a little warm and cool-mixed.
