@@ -441,6 +441,24 @@ export const CRANE_POLICIES: Partial<Record<LiveSceneId, SceneCranePolicy>> = {
     defaultSize: "large",
     terminals: [
       {
+        // Long Beach: the scene covers San Pedro Bay, and 37 of its 58 mapped cranes stand on the
+        // Long Beach side (lon -118.2028..-118.1871, lat 33.7364..33.7479). With only the Los Angeles
+        // terminals listed, `policy.sts` dropped every one of them as "untagged-outside-terminal", so
+        // the review saw "ship-to-shore gantry cranes are almost entirely missing" at Pier T, the
+        // Fenix and Everport yards and TraPac.
+        key: "longbeach",
+        name: "Long Beach container terminals (Pier T, ITS, TTI, Pier J)",
+        // Hand-drawn box, not one OSM area: the cranes span four terminals.
+        osm: null,
+        ring: [
+          [-118.2060, 33.7345],
+          [-118.1860, 33.7345],
+          [-118.1860, 33.7505],
+          [-118.2060, 33.7505],
+        ],
+        size: "large",
+      },
+      {
         key: "pier400",
         name: "APM Terminals Pier 400",
         osm: "r9256990",
