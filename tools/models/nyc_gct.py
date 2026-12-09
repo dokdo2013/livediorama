@@ -592,9 +592,15 @@ def _met_z(floor):
 
 def build_metlife():
     m = Model('landmark-nyc-metlife', [
-        ('concrete', '#e2ded0', 'solid'),  # light-tan precast Mo-Sai (photo sunlit #A9ABAD-#B0AFAA)
+        ('concrete', '#cfcaba', 'solid'),  # light-tan precast Mo-Sai (photo sunlit #A9ABAD-#B0AFAA)
         ('recess', '#5d6065', 'dark'),     # recessed mechanical colonnades and crown band (photo #6E7075/#4F5155)
-        ('glass', '#3a4048', 'glass'),     # windows (photo #3A4048)
+        # The window slot is lifted from #3a4048 to #5a6068. The review measured "the glass-to-concrete
+        # balance is reversed... the dark glass covers most of the facade and the concrete is reduced to
+        # hairlines. The result looks like a modern black glass tower, too dark compared with the
+        # Chrysler Building and the beige surroundings", and proposed "lighten the glass to about
+        # #5a6068" as the fix. The real facade is precast concrete with strip windows, so the glazing
+        # reads mid-grey in daylight, not near-black.
+        ('glass', '#5a6068', 'glass'),     # windows (photo #3A4048 in shade; #5A6068 in daylight)
         ('roof', '#8c8e90', 'solid'),
         ('sign', '#eef2f5', 'light'),      # METLIFE lettering on the north and south faces
     ])
@@ -631,7 +637,10 @@ def build_metlife():
         if f in MET_MECH or _met_z(f) + 3.3 > MET_CROWN:
             continue
         zf = _met_z(f)
-        _band(m, 'glass', tower, zf + 0.9, zf + 3.3, out=0.12)
+        # 1.7 m of a 4.08 m storey instead of 2.4 m. At 2.4 m the glazing covered 59 % of the facade
+        # and the precast read as hairlines, which is the opposite of the real strip-window elevation;
+        # the smaller band puts the concrete back to about 58 % of the storey.
+        _band(m, 'glass', tower, zf + 1.1, zf + 2.8, out=0.12)
 
     # Vertical precast mullions (published: about 13 in proud of the facade). Drawn on the published
     # 16 ft (4.9 m) colonnade spacing instead of one per 6 ft panel to stay within the size budget, and
