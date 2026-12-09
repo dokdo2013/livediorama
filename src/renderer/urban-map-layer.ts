@@ -1446,8 +1446,13 @@ export class UrbanMapLayer {
     // Solid, not dashed: at this scale a dashed stroke reads as "planned" or "under construction"
     // rather than a running line (review of the dashed version). The casing still separates it from
     // road paint.
-    ctx.setLineDash([]);
-    ctx.globalAlpha = palette.night > 0.45 ? 0.9 : 0.85;
+    // A tunnel is not a running line, and drawing it solid made it read as rail on the surface:
+    // "the rail overlay crosses open water and runs over buildings as solid lines, which is
+    // geographically misleading... These look like tunnel or underground segments drawn as solid
+    // surface track" (Zurich review). This layer IS the underground network, so every stroke here is
+    // dashed and dimmer; a solid stroke is reserved for surface track, which is drawn elsewhere.
+    ctx.setLineDash([7 * invZ, 5 * invZ]);
+    ctx.globalAlpha = palette.night > 0.45 ? 0.72 : 0.62;
     // Same rule as the x-ray pass: a span under a building is not drawn across its roof.
     for (const tr of this.subwayTracks) {
       const runs = this.trackRunsShownAtGround(tr.pts);
