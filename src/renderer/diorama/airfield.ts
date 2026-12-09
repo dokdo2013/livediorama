@@ -264,7 +264,7 @@ const GATE_NOSE = 5;
  * the planner searches this band outwards and takes the first setback that
  * clears every building and neighbouring stand.
  */
-const GATE_SETBACKS = [0, 3, 6, 9, 12, 16, 20] as const;
+const GATE_SETBACKS = [3, 6, 9, 12, 16, 20] as const;
 /** Longest wall-mounted bridge a gate node can evidence (m). */
 const GATE_MAX_BRIDGE = 40;
 /**
