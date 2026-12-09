@@ -21,8 +21,15 @@ GCT and Chrysler use 119 (their main facade is on 42nd Street, so the 42nd Stree
 MetLife and One Vanderbilt use 29 (+X points uptown, +Y points west toward Madison Avenue).
 """
 import math
+import os
+import sys
+
 import bmesh
 from mathutils import Vector
+
+# The landmark scripts are run with `blender -b -P tools/models/<name>.py`, which does not put this
+# directory on sys.path (build_all.py does). Without this the import fails and blender exits 0.
+sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 from ldm import Model
 
 
@@ -387,12 +394,14 @@ def build_gct():
     # Six columns a side, in pairs (photo: pair spacing about 3.8 m = 0.045 x pavilion width):
     # pair after the centre arch, the narrow-bay pair pattern repeated toward the outer arch, and an
     # end pair closing the pavilion. 12 columns in all, as on the real facade.
+    # Column positions are DERIVED from the pavilion width, not hardcoded. The old list reached
+    # +-39.4 m while the pavilion was 84 m wide; narrowing the pavilion to 50 m left the outer pairs
+    # standing in the wings, which is why the front looked unchanged in the render. Six pairs sit
+    # between the arches and the pavilion edge, in the real facade's alternating wide/narrow bays.
     cols = []
     for s in (-1, 1):
-        # Arch mouldings are 11 m wide: centre arch edge at 5.5, side arch at 22.2..33.2 m.
-        cols += [GCT_CX + s * 6.7, GCT_CX + s * 10.5,
-                 GCT_CX + s * 17.2, GCT_CX + s * 21.0,
-                 GCT_CX + s * 34.7, GCT_CX + s * 38.5]
+        for f in (0.24, 0.38, 0.58, 0.72, 0.88, 0.97):
+            cols.append(GCT_CX + s * GCT_PAV_HALF * f)
         nb = GCT_CX + s * GCT_ARCH_DX / 2
         # Narrow bay: tall window under a carved oculus.
         _facade_prism(m, 'glass', (nb, y0), tdir, south, _rect_prof(2.4, 9.5, 19.0), 0.0, 0.3)
@@ -880,3 +889,7 @@ def build():
     build_metlife()
     build_chrysler()
     build_one_vanderbilt()
+
+
+if __name__ == "__main__":
+    build()
