@@ -163,7 +163,13 @@ void main() {
   }
   // Clear glazing keeps about a third of its colour, so what stands under it shows through.
   float a = clear ? ${CLEAR_GLASS_ALPHA.toFixed(2)} : 1.0;
-  vColor = vec4(min(c, vec3(1.0)), a);
+  // The blended pass uses gl.blendFunc(ONE, ONE_MINUS_SRC_ALPHA), which expects PREMULTIPLIED colour.
+  // Handing it (c, a) with full-brightness c made the glass composite at close to full strength - the
+  // roof stayed opaque over the platforms and no train under it could be seen ("the roof is
+  // effectively opaque: you can't see platforms or tracks through it either", Zurich review of the
+  // newly clear Wannerhalle). Multiplying the colour by the alpha here is the premultiply that
+  // blendFunc(ONE, ...) requires.
+  vColor = clear ? vec4(min(c, vec3(1.0)) * a, a) : vec4(min(c, vec3(1.0)), a);
 }`;
 
 const FS = `
