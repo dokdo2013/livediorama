@@ -221,7 +221,12 @@ export function railModel(code: string, i: number, n: number): { name: string; f
   if (/shinkansen|nozomi|hikari|kodama|hayabusa|komachi|kagayaki|n700|e5|e7/.test(lc)) family = "shinkansen";
   else if (/line \d|\bline$|rapid|metro|subway|yamanote|keihin|chuo|sobu|keiyo|marunouchi|ueno/.test(lc)) family = "metro";
   else if (/mugunghwa|saemaeul/.test(lc) && !/itx/.test(lc)) family = "loco";
-  else if (/ktx/.test(lc) && !/eum|cheongryong/.test(lc)) family = "ktx";
+  else if (/ktx/.test(lc)) family = "ktx";
+  // European mainline stock. Without this every SBB IC/IR/EC/ICE in Zurich fell through to the
+  // Korean/Japanese EMU default, so Swiss trains were drawn as an EMU silhouette in a livery that
+  // did not match the stock - and five reviews of zurich-hb could not pick the trains out of the map.
+  // They run as a loco plus coaches, which is what IC/IR/EC sets actually are.
+  else if (/ic|ir|ec|ice|re|sbb|sncf|db|ns|trenitalia|cff|ffs|eurocity|intercity/.test(lc) && !/ktx|emu/.test(lc)) family = "loco";
   if (family === "loco") return { name: lead ? "train-loco" : "train-coach", flip: false };
   if (family === "ktx") return { name: lead || tail ? "train-ktx-power" : "train-ktx-car", flip: tail };
   return { name: lead || tail ? `train-${family}-end` : `train-${family}-car`, flip: tail };
