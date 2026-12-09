@@ -182,6 +182,15 @@ function detectInitialThemeMode(): ThemeMode {
   return "auto";
 }
 
+/**
+ * Share of the viewport the default fit fills. The rest is the canvas background, which is
+ * `--canvas-bg` (#79AEC2 day, #3A5A78 dusk, #0D1C2E night), so at 0.88 a flat sky-blue strip sat
+ * across the bottom of every scene ("the map stops at y 1000 and the last ~88 px is a flat blue
+ * strip" - reported on the Hong Kong, Sydney, GCT and Busan captures alike). 1.0 fits the map to the
+ * viewport edge to edge; the HUD panels sit above the map, so nothing is hidden behind them.
+ */
+const FIT_MARGIN = 1.0;
+
 export class LiveDioramaApp {
   private readonly root: HTMLElement;
   private readonly canvas: HTMLCanvasElement;
@@ -517,7 +526,7 @@ export class LiveDioramaApp {
     this.blockLayer.invalidate();
     this.roofLayer.invalidate();
     this.overheadLayer.invalidate();
-    this.camera.fitDefault(center.x, center.y, 0.88, this.scene.defaultZoomScale ?? 1.12);
+    this.camera.fitDefault(center.x, center.y, FIT_MARGIN, this.scene.defaultZoomScale ?? 1.12);
     // Deep link to an exact view: ?at=lon,lat,zoom (zoom in pixels per meter, optional).
     const at = detectInitialAt();
     // The deep link is re-applied for the first 20 s: the scene load resets the camera more than once
@@ -525,7 +534,7 @@ export class LiveDioramaApp {
     if (at && (!this.atApplied || performance.now() < 20_000)) {
       this.atApplied = true;
       const p = this.projection.lonLatToWorld(at.lon, at.lat);
-      this.camera.fitDefault(p.x, p.y, 0.88, this.scene.defaultZoomScale ?? 1.12);
+      this.camera.fitDefault(p.x, p.y, FIT_MARGIN, this.scene.defaultZoomScale ?? 1.12);
       if (at.zoom !== null) {
         this.camera.focusOn(p.x, p.y, at.zoom);
         this.camera.zoom = this.camera.targetZoom;
