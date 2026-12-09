@@ -1077,7 +1077,10 @@ export const SHANGHAI_YANGSHAN_SCENE: SceneManifest = {
   // bottom-left corner behind the info panel and the AIS bar; the review asked to "frame the default
   // camera so the crane line is visible rather than in the bottom-left corner".
   defaultCenter: { lon: 122.0660, lat: 30.6230 },
-  defaultZoomScale: 0.80,
+  // The review measured the centred default view "too far out to see the cranes as cranes" and said
+  // "zooming in about one step on the same centre would probably bring it to 8-9", so the scale goes
+  // up one step (0.80 -> 1.15) with the centre unchanged.
+  defaultZoomScale: 1.15,
   view: { headingDeg: 8, tiltDeg: 45 },
   weatherStation: "ZSPD",
   mapUrl: "/scenes/shanghai-yangshan/data/map-osm.json",
