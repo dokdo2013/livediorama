@@ -21,8 +21,13 @@ GCT and Chrysler use 119 (their main facade is on 42nd Street, so the 42nd Stree
 MetLife and One Vanderbilt use 29 (+X points uptown, +Y points west toward Madison Avenue).
 """
 import math
+import os
+import sys
+
 import bmesh
 from mathutils import Vector
+
+sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 from ldm import Model
 
 
@@ -309,8 +314,14 @@ GCT_CX = -0.9
 # wings - one bay each - so the review saw "plain wall either side, no wings" and scored the facade
 # 3/10. Half the mapped body is about 58 m: 29 m half-width, arches 9.7 m apart, which still reads as
 # three tall openings at diorama scale.
-GCT_PAV_HALF = 29.0         # half width of the 42nd Street pavilion (0.5 x the 58 m mapped body)
-GCT_ARCH_DX = 9.7           # arch-centre spacing (three arches across the 58 m pavilion)
+# The real 42nd Street front is a central arched pavilion of about half the facade with long wings
+# either side: reading the photographed elevation, the three-arch block spans roughly 40 % of the
+# 120 m front, not the 72 % it had (84 m of a 116 m body, leaving one 15 m bay each side). The
+# production review read the result as "a small dark front... a narrow pavilion squeezed between tan
+# blocks". 0.42 of the 120 m body gives a 50 m pavilion and 35 m wings, which is the published
+# proportion, and the arches stay 8.4 m apart so they still read as three tall openings.
+GCT_PAV_HALF = 25.0         # half width of the 42nd Street pavilion (0.42 x the 59.3 m half body)
+GCT_ARCH_DX = 8.4           # arch-centre spacing (three arches across the 50 m pavilion)
 # Main Concourse volume: 84 x 37 m (published), long axis east-west (aerial photo), placement
 # north of the 42nd Street range and centred on the Park Avenue axis (estimate).
 GCT_CONC = (GCT_CX - 42.0, GCT_CX + 42.0, -10.0, 27.0)
@@ -381,8 +392,8 @@ def build_gct():
         ax = GCT_CX + k * GCT_ARCH_DX
         # Sill above the granite balustrade band (GCT_Z_BASE 8.4): a sill at 6.0 let the glazing
         # hang below the base ledge in the model review.
-        prof = _arch_profile(9.1, 9.6, 24.3, seg=8)
-        _facade_prism(m, 'stone', (ax, y0), tdir, south, _arch_profile(11.0, 9.6, 25.3, seg=8), 0.0, 0.25)
+        prof = _arch_profile(8.0, 9.6, 24.3, seg=6)
+        _facade_prism(m, 'stone', (ax, y0), tdir, south, _arch_profile(9.6, 9.6, 25.3, seg=6), 0.0, 0.25)
         _facade_prism(m, 'glass', (ax, y0), tdir, south, prof, 0.25, 0.4)
     # Six columns a side, in pairs (photo: pair spacing about 3.8 m = 0.045 x pavilion width):
     # pair after the centre arch, the narrow-bay pair pattern repeated toward the outer arch, and an
@@ -880,3 +891,7 @@ def build():
     build_metlife()
     build_chrysler()
     build_one_vanderbilt()
+
+
+if __name__ == "__main__":
+    build()
