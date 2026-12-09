@@ -1374,7 +1374,14 @@ export class UrbanMapLayer {
             : deck
               ? deck.height + 12
               : Math.max(this.labelLiftAt(lm.x, lm.y), this.vehicleLift(lm.x, lm.y) + 12);
-        const p = camera.worldToScreen(lm.x, lm.y, lift);
+        // `textBaseline` is "middle", so the anchor is the centre of the chip, not its bottom edge.
+        // That cancelled most of the lift: the value is drawn centred, so the text's bottom sat half a
+        // chip lower than the computed point - on ICC the chip still touched a 484 m crown even after
+        // the lift was fixed ("the lift calculated from building height seems to put the label's
+        // anchor at about roof height, not the text's bottom edge... the text is centred on the
+        // anchor"). Add half the chip height so the *bottom* clears the crown.
+        const chipH = 19;
+        const p = camera.worldToScreen(lm.x, lm.y, lift + chipH / 2);
         if (p.sx < 40 || p.sx > camera.viewportW - 40 || p.sy < 40 || p.sy > camera.viewportH - 40) {
           continue;
         }
