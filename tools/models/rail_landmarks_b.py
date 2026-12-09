@@ -6,6 +6,13 @@ cited source gives are used as such; every other height is a photo-based approxi
 listed as such in docs/fidelity/zurich-hb.md and docs/fidelity/tokyo-station.md.
 """
 import math
+import os
+import sys
+
+# Run with `blender -b -P tools/models/rail_landmarks_b.py`: blender does not add this directory to
+# sys.path, so `from ldm import Model` failed with ModuleNotFoundError and none of the rail landmark
+# models was ever rebuilt from this file. Same defect nyc_gct.py and opera_house.py had.
+sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 
 from ldm import Model
 import arch as A
@@ -62,7 +69,12 @@ def zurich():
         ("stone", "#efe2c2", "solid"),   # sandstone facades (de.wikipedia: Fassaden aus Sandstein)
         ("trim", "#f6f0e0", "solid"),    # cornices, pilasters, attic
         ("roof", "#66707a", "solid"),    # grey roofs of the wings (photo impression)
-        ("hall", "#7d888d", "solid"),    # Wannerhalle roof
+        # `clear`, not `solid`: the Wannerhalle roof is glazed and a solid one hid every train
+        # standing at a platform under it. "The platform roof covers almost all the tracks, and it is
+        # opaque enough to hide whatever is under it... the panel says 5 Trains and nothing on the map
+        # matches" (Zurich review). `clear` draws the roof in the blended pass, so the trains below
+        # stay visible through it, which is what the real glazed shed looks like from above.
+        ("hall", "#7d888d", "clear"),    # Wannerhalle glazed roof
         ("glass", "#2c3b46", "glass"),   # windows, Querhalle glazing
         ("dark", "#3a3f44", "dark"),     # arcade shadows
         ("figure", "#b8a77a", "solid"),  # attic statues, Helvetia group
@@ -381,3 +393,9 @@ def build():
     for fn in (zurich, landesmuseum, tokyo):
         fr = fn()
         print(fn.__name__, "anchor", fr.anchor, "axis", fr.axis)
+
+
+if __name__ == "__main__":
+    zurich()
+    landesmuseum()
+    tokyo()
