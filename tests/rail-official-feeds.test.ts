@@ -6,6 +6,8 @@ import * as mta from "../functions/api/_mta.js";
 import * as korail from "../functions/api/_korail.js";
 // @ts-ignore -- JS module without declarations
 import * as uk from "../functions/api/_uk_rail.js";
+// @ts-ignore -- JS module without declarations
+import * as odptTokyo from "../functions/api/_odpt_tokyo.js";
 
 /* --- tiny protobuf encoder for GTFS-RT TripUpdate fixtures --- */
 function varint(n: number): number[] {
@@ -233,5 +235,38 @@ describe("Realtime Trains King's Cross (LNER) and cached line-up ageing", () => 
       { id: "c", etaSec: 0 },
     ]);
     expect(uk.ageRailRecords(null, at, NOW)).toEqual([]);
+  });
+});
+
+
+describe("ODPT Marunouchi trains around Tokyo Station", () => {
+  const ST = "odpt.Station:TokyoMetro.Marunouchi.";
+  const train = (n: string, from: string, to: string | null, dir: string) => ({
+    "odpt:railway": "odpt.Railway:TokyoMetro.Marunouchi",
+    "odpt:trainNumber": n,
+    "odpt:fromStation": ST + from,
+    "odpt:toStation": to ? ST + to : null,
+    "odpt:railDirection": "odpt.RailDirection:TokyoMetro." + dir,
+    "odpt:destinationStation": [ST + dir],
+    "odpt:delay": 120,
+  });
+  it("keeps only trains at, running into, or one stop before Tokyo, with position-derived ETAs", () => {
+    const out = odptTokyo.marunouchiNearTokyo([
+      train("A1", "Tokyo", null, "Ikebukuro"),
+      train("A2", "Ginza", "Tokyo", "Ikebukuro"),
+      train("A3", "Otemachi", null, "Ogikubo"),
+      train("X1", "Tokyo", "Otemachi", "Ikebukuro"), // already left Tokyo
+      train("X2", "Otemachi", null, "Ikebukuro"), // past Tokyo
+      train("X3", "Shinjuku", null, "Ogikubo"), // far away
+      { ...train("X4", "Tokyo", null, "Ikebukuro"), "odpt:railway": "odpt.Railway:TokyoMetro.Tozai" },
+    ]);
+    expect(out.map((t: { id: string }) => t.id)).toEqual(["odpt-A1", "odpt-A2", "odpt-A3"]);
+    expect(out.map((t: { etaSec: number }) => t.etaSec)).toEqual([0, 60, 150]);
+    expect(out[0].delayMin).toBe(2);
+    expect(out[0].lineCode).toBe("Marunouchi");
+  });
+  it("returns an empty list without a key instead of sample trains", async () => {
+    const r = await odptTokyo.fetchTokyoOdpt("");
+    expect(r.trains).toEqual([]);
   });
 });
