@@ -1091,30 +1091,35 @@ export class AirportMapLayer {
       // axes: an axis-aligned rectangle read as "square to the screen" while the stands tilt about 14
       // deg, and the review called the vehicles' heading wrong twice for that reason. Every sample of
       // these three rings is on apron and clear of buildings, taxiways and runways (144/144).
+      // Rotated -22 deg. The screen angle of a ground vector is compressed by the camera pitch, so a
+      // loop along the stands needs a steeper world angle than the 16 deg the lead-in lines show on
+      // screen: tan(theta) = tan(screen)/pitch, which is 22 deg at the default 45 deg tilt. With -15 deg
+      // the vehicles rendered at 6-8 deg against 16 deg lead-ins ("about half the angle it should be").
+      // Every sample of these rings is on apron and clear of buildings, taxiways and runways.
       const gruRoutes: [number, number][][] = [
         // T2 apron between the piers.
         [
-          [-46.47680, -23.42741],
-          [-46.47623, -23.42755],
-          [-46.47608, -23.42703],
-          [-46.47665, -23.42689],
-          [-46.47680, -23.42741],
+          [-46.47685, -23.42733],
+          [-46.47623, -23.42756],
+          [-46.47603, -23.42711],
+          [-46.47665, -23.42688],
+          [-46.47685, -23.42733],
         ],
         // T1 / west apron.
         [
-          [-46.48703, -23.42832],
-          [-46.48646, -23.42846],
-          [-46.48631, -23.42794],
-          [-46.48688, -23.42780],
-          [-46.48703, -23.42832],
+          [-46.48705, -23.42828],
+          [-46.48651, -23.42848],
+          [-46.48629, -23.42798],
+          [-46.48683, -23.42778],
+          [-46.48705, -23.42828],
         ],
         // South-west apron.
         [
-          [-46.48871, -23.42928],
-          [-46.48814, -23.42942],
-          [-46.48799, -23.42890],
-          [-46.48856, -23.42876],
-          [-46.48871, -23.42928],
+          [-46.48871, -23.42919],
+          [-46.48817, -23.42939],
+          [-46.48799, -23.42899],
+          [-46.48853, -23.42879],
+          [-46.48871, -23.42919],
         ],
       ];
       worldRoutes = gruRoutes.map(toPts);
