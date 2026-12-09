@@ -1514,7 +1514,12 @@ export class UrbanMapLayer {
    */
   underBuilding(wx: number, wy: number, minHeightM = 6, skipSeeThrough = false): boolean {
     for (const b of this.buildings) {
-      if (b.overTrack || b.canopy || b.busDeck) continue;
+      // An over-track hall IS a building to be hidden behind: skipping it here let the underground
+      // route overlay paint straight across Tokyo Station's roofs and walls in unbroken lines
+      // ("rail and subway lines are drawn on top of 3D buildings... which can't happen for a
+      // ground-level line in this tilted view", Tokyo review). Canopies stay skipped (open, meant to
+      // be seen through) and a bus deck stays skipped (thin slab over a working floor).
+      if (b.canopy || b.busDeck) continue;
       if (skipSeeThrough && this.seeThrough(b)) continue;
       if (b.height < minHeightM) continue;
       const reach = Math.sqrt(b.area) * 0.75 + 4;
