@@ -319,7 +319,10 @@ GCT_CX = -0.9
 GCT_PAV_HALF = 29.0         # half width of the 42nd Street pavilion (0.5 x the 58 m mapped body)
 # The pavilion is pushed this far out from the wall line so it reads as a volume from the overhead
 # camera; the arches, columns and entablature all sit on that front face.
-GCT_PAV_DEPTH = 6.0
+# The mapped outline allows only 2.83 m past the body's front line (the landmark test keeps the mesh
+# inside the OSM ring with 1.5 m slack), so the break is 2.6 m and the columns sit ON the new front
+# rather than a further 1.9 m proud of it.
+GCT_PAV_DEPTH = 2.6
 GCT_ARCH_DX = 9.7           # arch-centre spacing (three arches across the 58 m pavilion)
 # Main Concourse volume: 84 x 37 m (published), long axis east-west (aerial photo), placement
 # north of the 42nd Street range and centred on the Park Avenue axis (estimate).
@@ -411,9 +414,9 @@ def build_gct():
     assert len(cols) == 12
     fy0 = y0 - GCT_PAV_DEPTH
     for c in cols:
-        m.cyl('stone', (c, fy0 - 0.9, GCT_Z_BASE), (c, fy0 - 0.9, GCT_Z_COL_TOP - 1.0), 0.8, seg=8, caps=False)
-        m.box('stone', c - 1.0, c + 1.0, fy0 - 1.9, fy0, GCT_Z_COL_TOP - 1.0, GCT_Z_COL_TOP)
-        m.box('granite', c - 1.0, c + 1.0, fy0 - 1.9, fy0, GCT_Z_BASE - 0.6, GCT_Z_BASE)
+        m.cyl('stone', (c, fy0 + 0.55, GCT_Z_BASE), (c, fy0 + 0.55, GCT_Z_COL_TOP - 1.0), 0.8, seg=8, caps=False)
+        m.box('stone', c - 1.0, c + 1.0, fy0, fy0 + 1.4, GCT_Z_COL_TOP - 1.0, GCT_Z_COL_TOP)
+        m.box('granite', c - 1.0, c + 1.0, fy0, fy0 + 1.4, GCT_Z_BASE - 0.6, GCT_Z_BASE)
     pav0, pav1 = GCT_CX - GCT_PAV_HALF, GCT_CX + GCT_PAV_HALF
     # Project the pavilion forward as a real volume. The facade was almost flat in depth (arches
     # stood 0.4 m proud of the wall), so from the default overhead camera the headhouse read as one
@@ -422,7 +425,7 @@ def build_gct():
     # out to y0 - 6, gives the front a silhouette the overhead view can see.
     m.box('stone', pav0, pav1, y0 - GCT_PAV_DEPTH, y0, 0.0, GCT_Z_CORNICE - 1.2)
     # Entablature across the pavilion, proud of the new front line.
-    m.box('stone', pav0, pav1, y0 - GCT_PAV_DEPTH - 1.9, y0 - GCT_PAV_DEPTH, GCT_Z_COL_TOP, GCT_Z_CORNICE - 1.2)
+    m.box('stone', pav0, pav1, y0 - GCT_PAV_DEPTH, y0 - GCT_PAV_DEPTH + 1.9, GCT_Z_COL_TOP, GCT_Z_CORNICE - 1.2)
     # Balustrade line at the base (the viaduct itself is drawn by the map's bridge layer).
     m.box('granite', pav0, pav1, y0 - 1.2, y0, GCT_Z_BASE - 1.2, GCT_Z_BASE - 0.6)
     # Street-level entrances: the real 42nd Street front has a great doorway under each arch. The
@@ -430,7 +433,7 @@ def build_gct():
     for k in (-1, 0, 1):
         dx = GCT_CX + k * GCT_ARCH_DX
         _slab(m, 'glass', (dx + 3.1, fy0), (dx - 3.1, fy0), south, 0.14, 0.4, 6.2)
-        m.box('stone', dx - 4.3, dx + 4.3, fy0 - 0.5, fy0, 6.2, 7.0)
+        m.box('stone', dx - 4.3, dx + 4.3, fy0, fy0 + 0.5, 6.2, 7.0)
     # End bays either side: tall windows, one per structural bay. The 42nd Street wings carry
     # round-headed windows in vertical bays, not a dotted row of narrow slits - the model review read
     # the old 2.4 m slits as plain wall ("the wings have no detail, they read as neighbouring
