@@ -1383,7 +1383,11 @@ export class UrbanMapLayer {
         // so its bottom edge is py + height/2; raise py until bottom <= crownTop - MIN_GAP_PX.
         const MIN_GAP_PX = 12;
         const chipH = 19;
-        const crownTop = p.sy;
+        // The crown's actual screen position, projected from the BUILDING's height - not from `p.sy`,
+        // which is the chip's own anchor (already lifted). Comparing the chip against itself measured
+        // 2-4 px however large the requested gap was ("the gap is measured from the label's anchor or
+        // box rather than from the projected top of the crown" - ICC review).
+        const crownTop = camera.worldToScreen(lm.x, lm.y, this.crownHeightAt(lm.x, lm.y)).sy;
         const maxPy = crownTop - MIN_GAP_PX - chipH / 2;
         const py = Math.min(p.sy, maxPy);
         if (p.sx < 40 || p.sx > camera.viewportW - 40 || py < 40 || py > camera.viewportH - 40) {
@@ -1441,6 +1445,16 @@ export class UrbanMapLayer {
    * Height to pin a landmark label at: above a baked landmark whose outline holds the label point, so
    * the chip does not cover the facade, clock or crown; 18 m elsewhere.
    */
+  /** Height of the crown a label must clear: the landmark mesh height, else the building height. */
+  private crownHeightAt(wx: number, wy: number): number {
+    for (const b of this.buildings) {
+      if (!pointInPolygon(wx, wy, b.pts)) continue;
+      const h = b.mesh?.height ?? b.height ?? 0;
+      if (h > 0) return h;
+    }
+    return 0;
+  }
+
   private labelLiftAt(wx: number, wy: number): number {
     for (const b of this.buildings) {
       // A tall building's chip clears its crown whether or not its baked model has loaded: the lift
