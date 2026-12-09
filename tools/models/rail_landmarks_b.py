@@ -74,7 +74,13 @@ def zurich():
         # opaque enough to hide whatever is under it... the panel says 5 Trains and nothing on the map
         # matches" (Zurich review). `clear` draws the roof in the blended pass, so the trains below
         # stay visible through it, which is what the real glazed shed looks like from above.
-        ("hall", "#7d888d", "clear"),    # Wannerhalle glazed roof
+        # #b9c2c8, not #7d888d. The Wannerhalle roof covers most of the station footprint, so at
+        # the scene's default view it is most of what a viewer sees of the building - and at
+        # #7d888d it read as a dark slate block that merged with the Landesmuseum, while the real
+        # shed is pale glazing over light steel ("the real HB front is pale sandstone under dark
+        # roofs. So it stands out by being the wrong colour" - Zurich review). Raising the tint
+        # keeps it glazed and lets the sandstone walls read as sandstone.
+        ("hall", "#b9c2c8", "clear"),    # Wannerhalle glazed roof
         ("glass", "#2c3b46", "glass"),   # windows, Querhalle glazing
         ("dark", "#3a3f44", "dark"),     # arcade shadows
         ("figure", "#b8a77a", "solid"),  # attic statues, Helvetia group
