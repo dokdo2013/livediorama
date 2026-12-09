@@ -50,8 +50,11 @@ STEPS_Y = (-39.4, 16.0)  # east of the Bennelong corner
 # the whole building brown, so they are pulled toward the pale granite the podium top uses.
 SLOTS = [
     ("tile", "#f7f5f0", "solid"),
-    ("tileShade", "#e9e6dd", "solid"),
-    ("glass", "#7d6a55", "glass"),
+    # 0.69/0.82 of the tile tone, so neighbouring shells separate on screen. The close review asked for
+    # exactly this: "the contrast between tones is low, so each group still reads as one white mass...
+    # add a dark recessed face or glass panel at each shell's open end, plus a dark seam".
+    ("tileShade", "#c9c5bb", "solid"),
+    ("glass", "#4a3f33", "glass"),   # bronze glass in the open ends and seams: dark, so the sails read
     ("granite", "#c2a48a", "solid"),
     ("graniteDark", "#b39a80", "solid"),
     ("rib", "#e8e3d6", "solid"),

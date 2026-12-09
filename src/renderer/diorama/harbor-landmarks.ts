@@ -301,8 +301,8 @@ export const HARBOR_LANDMARKS: Readonly<Record<string, readonly HarborLandmark[]
         { pts: [[70, -36, 15], [32, -36, 60], [-15, -36, 28]], w: 34 },
       ],
       glows: [
-        { at: [35, 24, 40], r: 95, rgb: "226, 236, 255", alpha: 0.22 },
-        { at: [28, -36, 36], r: 85, rgb: "226, 236, 255", alpha: 0.2 },
+        { at: [35, 24, 40], r: 78, rgb: "226, 236, 255", alpha: 0.13 },
+        { at: [28, -36, 36], r: 70, rgb: "226, 236, 255", alpha: 0.12 },
         { at: [60, 0, 12], r: 70, rgb: "255, 196, 120", alpha: 0.14 },
       ],
     },
