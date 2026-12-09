@@ -60,6 +60,7 @@ def build():
         ("glassDark", "#6d8599", "glass"),    # shaded faces
         ("frame", "#c3ccd4", "solid"),        # mullion bands and the crown
         ("podium", "#b9bcc0", "solid"),       # granite podium
+        ("notch", "#4a5a66", "solid"),        # recessed corner channel, darker than either face
         ("light", "#ffe2a8", "light"),        # lit crown band at night
     ])
 
@@ -77,7 +78,7 @@ def build():
         # a vertex whose two neighbours are both further out than it is a notch
         prev, nxt = pod[i - 1], pod[(i + 1) % len(pod)]
         if _radius(p) < _radius(prev) - 1.0 and _radius(p) < _radius(nxt) - 1.0:
-            q = _toward_centroid(pod, p, 4.0)
+            q = _toward_centroid(pod, p, 6.0)
             shaft.append(q)
         else:
             shaft.append(p)
