@@ -23,20 +23,28 @@ export type CarrierKey =
  * grey, beige) and reefers (white).
  */
 export const CARRIER_HEX: Record<CarrierKey, string> = {
-  maersk: "#5aa9d6",
-  msc: "#e0b23a",
-  cma: "#283f7a",
-  cosco: "#2f63b0",
-  hapag: "#e8772e",
-  one: "#c2457f",
-  evergreen: "#3d7d4b",
-  hmm: "#c9512f",
-  yangming: "#b9b5ac",
-  rust: "#a24a34",
-  maroon: "#7b3030",
-  grey: "#8d9196",
-  beige: "#c8b48c",
-  reefer: "#e8e8e2",
+  // Desaturated against the first cut. The review of the Hamburg yards measured the boxes as
+  // "the most saturated thing on screen ... the yards stand out like confetti and pull the eye away
+  // from the vessels, which are the live data", counted "roughly 6-8 fully saturated hues in one
+  // small area, with no dominant colour", and asked to "drop saturation by about 40-50% and weight
+  // the mix towards 1-2 colours so each block reads as one mass rather than a checkerboard".
+  // Each hue keeps its carrier identity but loses ~45% of its chroma and a little lightness, so the
+  // yard reads as stacked steel at diorama scale instead of as a colour chart. The weights below are
+  // unchanged; the calm comes from the palette, not from removing carriers.
+  maersk: "#7f9fb2",
+  msc: "#bda169",
+  cma: "#4e5c78",
+  cosco: "#5c7699",
+  hapag: "#b78f72",
+  one: "#9b7385",
+  evergreen: "#6d8471",
+  hmm: "#a87a68",
+  yangming: "#a5a49e",
+  rust: "#8f6a5c",
+  maroon: "#6f5450",
+  grey: "#8b8e90",
+  beige: "#b3a794",
+  reefer: "#dedfd8",
 };
 
 /**
