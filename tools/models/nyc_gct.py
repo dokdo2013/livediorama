@@ -308,8 +308,8 @@ GCT_Z_CONC_RIDGE = 41.5     # Main Concourse ridge (estimate, "about level with 
 # blocks start, so they cut into the front in the render ("the facade is only 45 % of the building's
 # width" measured on screen, while the model's own pavilion was already 72 %). The body now reaches
 # the outline within the same 0.9 m inset, so the front leads instead of trailing.
-GCT_X0, GCT_X1 = -59.3, 59.3
-GCT_Y0, GCT_Y1 = -40.8, 60.8
+GCT_X0, GCT_X1 = -52.7, 42.6
+GCT_Y0, GCT_Y1 = -39.0, 57.3
 # Park Avenue's centre line meets the south front at x = -0.9 (the viaduct split in the scene's
 # bridge layer); the 42nd Street pavilion, clock and sculpture are centred on it.
 GCT_CX = -0.9
@@ -326,7 +326,7 @@ GCT_CX = -0.9
 # elevation gives (the three-arch block is most of the front, with one structural bay each side). At
 # 58 m the pavilion ran only 49 % of the body, which the review measured as "the facade is only 45 %
 # of the building's width" - the widest gap left on this landmark.
-GCT_PAV_HALF = 50.0
+GCT_PAV_HALF = 46.0
 # The pavilion is pushed this far out from the wall line so it reads as a volume from the overhead
 # camera; the arches, columns and entablature all sit on that front face.
 # The mapped outline allows only 2.83 m past the body's front line (the landmark test keeps the mesh
