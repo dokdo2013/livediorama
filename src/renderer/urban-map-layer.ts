@@ -902,7 +902,12 @@ export class UrbanMapLayer {
     // ground pass so decks and buildings drawn later cover them.
     ctx.lineCap = "butt";
     for (const b of layerOff("bridges") ? [] : this.bridges) {
-      if (b.lift !== 0) continue;
+      // `lift` is undefined for a bridge that carries no deck height (every bridge in the GCT scene
+      // is like this). `b.lift !== 0` is true for undefined, so those bridges were skipped here AND
+      // drawn by the raised-deck pass below, which paints them after the blocks: the Park Avenue
+      // viaduct's ramp end showed on top of the MetLife tower's face (GCT review, day x1195-1225
+      // y535-570). Only a real deck height (lift > 0) belongs to the raised pass.
+      if ((b.lift ?? 0) > 0) continue;
       const foot = b.kind === "footway" || b.kind === "pedestrian" || b.kind === "steps";
       const rw = foot ? FOOTBRIDGE_WIDTH_M : ROAD_WIDTH_M[b.kind] ?? 12;
       this.tracePoly(ctx, b.pts, false);
@@ -1232,7 +1237,7 @@ export class UrbanMapLayer {
       // Bridge shadow on ground
       ctx.strokeStyle = "rgba(10, 18, 28, 0.22)";
       for (const b of this.bridges) {
-        if (underRoof(b) || b.lift === 0) continue;
+        if (underRoof(b) || (b.lift ?? 0) <= 0) continue;
         const w = isSeoulloName(b.name) ? SEOULLO.widthM : b.kind === "pedestrian" || b.kind === "footway" ? 7 : 11;
         this.tracePoly(ctx, b.pts, false);
         ctx.lineWidth = w + 2;
@@ -1258,7 +1263,7 @@ export class UrbanMapLayer {
       for (let i = 0; i < this.bridges.length; i++) {
         const b = this.bridges[i];
         const prof = this.bridgeProfiles[i];
-        if (!prof || underRoof(b) || b.lift === 0) continue;
+        if (!prof || underRoof(b) || (b.lift ?? 0) <= 0) continue;
         ctx.strokeStyle = shade(palette.bridgeDeck, 0.62);
         ctx.lineWidth = 1.8;
         ctx.beginPath();
@@ -1286,7 +1291,7 @@ export class UrbanMapLayer {
       // Lifted bridge deck
       for (let bi = 0; bi < this.bridges.length; bi++) {
         const b = this.bridges[bi];
-        if (underRoof(b) || b.lift === 0) continue;
+        if (underRoof(b) || (b.lift ?? 0) <= 0) continue;
         const isSkygarden = b.kind === "pedestrian" || b.kind === "footway";
         const isSeoulloDeck = isSeoulloName(b.name) || Boolean(b.seoulloBranch);
         const w = deckWidth(b);
