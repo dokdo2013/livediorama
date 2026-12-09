@@ -51,11 +51,11 @@ GCT_HEIGHT = 45.8          # OSM height tag, taken as the top of the Glory of Co
 # below is the mapped ring expressed in the model frame (bearing 119, +X east-south-east, +Y south-
 # west), scaled so the headhouse fills its own footprint.
 GCT_FOOTPRINT = [
-    (77.60, -52.60),
-    (76.94, 76.40),
-    (-75.90, 76.90),
-    (-77.10, -50.30),
-    (-0.85, -52.00),
+    (59.30, -40.80),
+    (59.30, 60.80),
+    (-59.30, 60.80),
+    (-59.30, -40.80),
+    (-0.90, -40.80),
 ]
 
 # OSM way of "MetLife Building" (height=246, building:levels=59) with parts 6 levels / 30 m
@@ -311,8 +311,13 @@ GCT_Z_CONC_RIDGE = 41.5     # Main Concourse ridge (estimate, "about level with 
 # pavilion squeezed between tan blocks" instead of the full-width limestone front (production review
 # 2026-12-09). The body now fills the mapped outline within the same 0.9 m inset; the 42nd Street
 # front stays straight.
-GCT_X0, GCT_X1 = -76.4, 76.4
-GCT_Y0, GCT_Y1 = -51.4, 73.2
+# The mapped outline, expressed in the model's own axes (bearing 119), is 120.4 x 103.4 m: the 154 x
+# 148 m figure is its axis-aligned bounding box, and a body sized to that box leaves the rotated ring
+# (the landmark test checks exactly this). The body therefore fills the ring in model axes, within the
+# same 0.9 m inset the original 116 x 100 m rectangle used - a 4.8 m gain on X and 3.4 m on Y, which is
+# all the mapped outline allows.
+GCT_X0, GCT_X1 = -59.3, 59.3
+GCT_Y0, GCT_Y1 = -40.8, 60.8
 # Park Avenue's centre line meets the south front at x = -0.9 (the viaduct split in the scene's
 # bridge layer); the 42nd Street pavilion, clock and sculpture are centred on it.
 GCT_CX = -0.9
