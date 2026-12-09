@@ -535,15 +535,21 @@ export class CorridorSpriteRenderer {
           ctx.save();
           ctx.translate(base.sx, base.sy);
           ctx.rotate(angRad);
-          ctx.globalAlpha = (off ? off.alpha : 1) * Math.min(1, palette.night * 1.1) * 0.85;
-          // Segmented, not one slab: a single long band read as "wooden planks or lumber on a flatcar"
-          // rather than coach windows (Zurich night review). Eight panes separated by body-coloured
-          // gaps, thinner than the old band, keep the car reading as a passenger coach at night.
-          ctx.fillStyle = "#ffd9a0";
+          ctx.globalAlpha = (off ? off.alpha : 1) * Math.min(1, palette.night * 1.15) * 0.98;
+          // Two measured failures shaped this band. A single long strip read as "wooden planks or
+          // lumber on a flatcar"; eight equal panes then read as "caution tape", and brightening the
+          // colour changed nothing because at zoom 5 "the panes are probably only a pixel or two
+          // across". So the band is sized in SCREEN pixels, not in sprite fractions: a car keeps a
+          // readable window band however small the sprite is, and the panes stay wider than their
+          // gaps (70/30) so it reads as glazing.
+          ctx.fillStyle = "#ffe2b0";
+          const bandLen = Math.max(sz * 0.72, 18);
+          const bandH = Math.max(sz * 0.07, 2.2);
           const panes = 8;
-          const paneW = (sz * 0.72) / (panes * 1.45);
+          const pitch = bandLen / panes;
+          const paneW = pitch * 0.7;
           for (let p = 0; p < panes; p++) {
-            ctx.fillRect(-sz * 0.36 + p * paneW * 1.45, -sz * 0.085, paneW, sz * 0.055);
+            ctx.fillRect(-bandLen / 2 + p * pitch, -bandH * 1.3, paneW, bandH);
           }
           ctx.restore();
         }
