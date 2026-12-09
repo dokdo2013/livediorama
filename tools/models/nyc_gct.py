@@ -333,7 +333,7 @@ GCT_PAV_HALF = 50.0
 # inside the OSM ring with 1.5 m slack), so the break is 2.6 m and the columns sit ON the new front
 # rather than a further 1.9 m proud of it.
 GCT_PAV_DEPTH = 2.35
-GCT_ARCH_DX = 16.7          # arch-centre spacing (three arches across the 100 m pavilion)
+GCT_ARCH_DX = 15.0          # arch-centre spacing (three arches across the 100 m pavilion)
 # Main Concourse volume: 84 x 37 m (published), long axis east-west (aerial photo), placement
 # north of the 42nd Street range and centred on the Park Avenue axis (estimate).
 GCT_CONC = (GCT_CX - 42.0, GCT_CX + 42.0, -10.0, 27.0)
@@ -416,9 +416,13 @@ def build_gct():
         # cornice. At the old 9.1 x 18.3 m they read as slits on the 100 m pavilion ("the south front
         # has no three great arched windows... the facade is a small dark blob", GCT review), so they
         # are 13.0 m wide and reach 27.5 m, still clear of the 31 m cornice.
-        prof = _arch_profile(13.0, 9.6, 29.2, seg=8)
+        # 9.7 m wide, crown at 26.2: the review measured the arches as too wide and too close ("the arch
+        # tops nearly touch, so the piers look like leftover wedges"), and the crowns sat almost against
+        # the 31 m cornice with no spandrel. Narrowing by 25 % and dropping the crown leaves 2.3 m of
+        # rectangular pier each side of an arch and 4.8 m of spandrel band under the cornice.
+        prof = _arch_profile(9.7, 9.6, 26.2, seg=8)
         fy = y0 - GCT_PAV_DEPTH
-        _facade_prism(m, 'stone', (ax, fy), tdir, south, _arch_profile(14.6, 9.6, 29.6, seg=8), 0.0, 0.25)
+        _facade_prism(m, 'stone', (ax, fy), tdir, south, _arch_profile(11.3, 9.6, 26.6, seg=8), 0.0, 0.25)
         _facade_prism(m, 'glass', (ax, fy), tdir, south, prof, 0.25, 0.4)
     # Six columns a side, in pairs (photo: pair spacing about 3.8 m = 0.045 x pavilion width):
     # pair after the centre arch, the narrow-bay pair pattern repeated toward the outer arch, and an
