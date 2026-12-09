@@ -527,6 +527,19 @@ export class CorridorSpriteRenderer {
         ctx.save();
         if (off) ctx.globalAlpha *= off.alpha;
         ctx.drawImage(baked.sprite as CanvasImageSource, base.sx - sz / 2, base.sy - sz / 2, sz, sz);
+        // Lit window band over the baked body. A night review of Zurich could not find the trains at
+        // all and named this first: "Lit windows. A warm, emissive strip along each car, unaffected by
+        // scene lighting. This is the strongest night cue". The sprite is drawn axis-aligned in screen
+        // space at `sz`, so the band is placed in that same frame.
+        if (palette.night > 0.35 && sz > 8) {
+          ctx.save();
+          ctx.translate(base.sx, base.sy);
+          ctx.rotate(angRad);
+          ctx.globalAlpha = (off ? off.alpha : 1) * Math.min(1, palette.night * 1.1) * 0.85;
+          ctx.fillStyle = "#ffd9a0";
+          ctx.fillRect(-sz * 0.36, -sz * 0.10, sz * 0.72, sz * 0.09);
+          ctx.restore();
+        }
         ctx.restore();
         if (light) drawVehicleLamps(ctx, camera, light, lamp);
         continue;
