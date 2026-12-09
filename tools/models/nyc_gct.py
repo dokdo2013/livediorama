@@ -354,7 +354,11 @@ def build_gct():
         ('sculpture', '#8a8378', 'solid'), # Glory of Commerce, weathered limestone (shaded photo reads #313037)
         ('clock', '#e8d9a8', 'light'),     # Tiffany glass clock face, lit at night
         ('gilt', '#c9a24c', 'solid'),      # gilt bronze clock rim (night photo: white/gold ring)
-        ('glass', '#30363b', 'glass'),     # window glazing behind iron grilles (photo #30363B)
+        # Lifted from #30363b. The three arch openings dominate the front band, and at #30363b they read
+        # as black holes, so the whole facade looked dark taupe whatever colour the stone was
+        # ("the main facade with the three arches is still a mid-to-dark grey-taupe", GCT re-review).
+        # #4d545c keeps the glazing darker than the limestone while letting the stone read.
+        ('glass', '#4d545c', 'glass'),     # window glazing behind iron grilles (photo #30363B)
     ])
     x0, x1, y0, y1 = GCT_X0, GCT_X1, GCT_Y0, GCT_Y1
     body = _rect(x0, x1, y0, y1)
