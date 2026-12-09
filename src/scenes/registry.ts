@@ -695,9 +695,14 @@ export const NEW_YORK_GCT_SCENE: SceneManifest = {
   // arches and the clock were never in view and every review read the terminal as "a low block with
   // a green roof" however wide the pavilion was made (#254/#259/#260 measured 31 -> 45 -> 83 % of the
   // body with no visible change, because the front faced away).
-  // 209 deg looking north at the 42nd Street front, 32 deg tilt (was 45): a lower angle keeps the
-  // MetLife tower behind the headhouse instead of above it.
-  view: { headingDeg: 29, tiltDeg: 45 },
+  // The comments above go back and forth because #276 flipped this value and a later edit put 29
+  // back, leaving the note that says "29 deg pointed the camera north, i.e. at the BACK of the
+  // headhouse, so the Beaux-Arts front, its three arches and the clock were never in view" directly
+  // above a heading of 29. 42nd Street is south of the headhouse, so looking at its front means
+  // looking NORTH, which in screen-up terms is heading 209 (top of the screen = south). Set to 209
+  // as that note says, and drop the tilt to 32 (was 45) so the MetLife tower reads behind the
+  // headhouse rather than above it, which is what the same note asks for.
+  view: { headingDeg: 209, tiltDeg: 32 },
   weatherStation: "KLGA",
   mapUrl: "/scenes/new-york-gct/data/map-osm.json",
   sampleReplayUrl: "/scenes/new-york-gct/data/sample-trains.json",
