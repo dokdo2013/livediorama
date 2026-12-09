@@ -228,6 +228,22 @@ export const TOKYO_MARUNOUCHI_MESH: UrbanLandmarkMesh = {
   lit: true,
 };
 
+/** International Commerce Centre, Hong Kong (484 m, 118 floors). tools/models/hong_kong_icc.py */
+export const HK_ICC_MESH: UrbanLandmarkMesh = {
+  model: "landmark-hk-icc",
+  scene: "hong-kong-port",
+  anchor: { lon: 114.160134, lat: 22.303458 },
+  axis: { east: 0.927184, south: 0.374607 },
+  height: 484,
+  matches: (b) => (b.name ?? "") === "International Commerce Centre",
+  maxKb: 120,
+  slackM: 6,
+  detail: [
+    "ICC 484 m / 118 floors · tapering shaft on the mapped notch-vertex outline · taper estimate",
+    "ICC 484 m / 118층 · OSM 오목 정점 외곽선 위 테이퍼 샤프트 · 테이퍼는 근사",
+  ],
+};
+
 export const URBAN_LANDMARK_MESHES: readonly UrbanLandmarkMesh[] = [
   SEOUL284_MESH,
   GCT_MESH,
@@ -240,6 +256,7 @@ export const URBAN_LANDMARK_MESHES: readonly UrbanLandmarkMesh[] = [
   ZURICH_HB_MESH,
   LANDESMUSEUM_MESH,
   TOKYO_MARUNOUCHI_MESH,
+  HK_ICC_MESH,
 ];
 
 /** Meshes that can replace a building in this scene. */
