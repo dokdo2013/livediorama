@@ -20,6 +20,14 @@ Axes (src/renderer/diorama/harbor-landmarks.ts): +X along bearing 13 deg (toward
 left (west), +Z up, z = 0 the quay, origin at the centre of the mapped minimum-area rectangle.
 """
 import math
+import os
+import sys
+
+# Run with `blender -b -P tools/models/opera_house.py`: blender does not add this directory to
+# sys.path, so `from ldm import Model` failed with ModuleNotFoundError and the model was never
+# rebuilt. Same fix nyc_gct.py needed.
+sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+
 import bmesh
 from ldm import Model
 
@@ -42,8 +50,11 @@ STEPS_Y = (-39.4, 16.0)  # east of the Bennelong corner
 # the whole building brown, so they are pulled toward the pale granite the podium top uses.
 SLOTS = [
     ("tile", "#f7f5f0", "solid"),
-    ("tileShade", "#e9e6dd", "solid"),
-    ("glass", "#7d6a55", "glass"),
+    # 0.69/0.82 of the tile tone, so neighbouring shells separate on screen. The close review asked for
+    # exactly this: "the contrast between tones is low, so each group still reads as one white mass...
+    # add a dark recessed face or glass panel at each shell's open end, plus a dark seam".
+    ("tileShade", "#c9c5bb", "solid"),
+    ("glass", "#4a3f33", "glass"),   # bronze glass in the open ends and seams: dark, so the sails read
     ("granite", "#c2a48a", "solid"),
     ("graniteDark", "#b39a80", "solid"),
     ("rib", "#e8e3d6", "solid"),
@@ -89,7 +100,7 @@ def section(x, w, h, z0):
     return pts
 
 
-def shell(m, yc, xb, xf, w, h, slot="tile"):
+def shell(m, yc, xb, xf, w, h, slot="tile", tone=0):
     """One shell from its back foot xb to its open front xf (xf < xb opens to the south).
 
     The ridge rises from the back foot over a spherical-looking curve to the apex above the open front,
@@ -100,10 +111,16 @@ def shell(m, yc, xb, xf, w, h, slot="tile"):
     for i in range(n + 1):
         t = i / n
         x = xb + (xf - xb) * t
-        rise = h * math.sin(t * math.pi / 2) ** 0.9
+        # 3.4, not 0.9. The exponent shapes the ridge profile along the shell: below 1 the rise bulges
+        # out early, so the shell crowned early and rounded over ("the shells look like rounded humps or
+        # eggs, not sails... each shell should rise to a sharp tip with a clean ridge line"). Above 1
+        # the rise stays low and then climbs steeply to the tip, which is the sail's straight leading
+        # edge.
+        rise = h * math.sin(t * math.pi / 2) ** 3.4
         half = w * (0.45 + 0.55 * t ** 0.8)
         secs.append([(p[0], p[1] + yc, p[2]) for p in section(x, half, max(rise, 0.3), PODIUM)])
-    m.loft(slot, secs, cap_start=False, cap_end=False, smooth=True)
+    use = slot if tone % 2 == 0 else ("tileShade" if slot == "tile" else slot)
+    m.loft(use, secs, cap_start=False, cap_end=False, smooth=True)
     # Glass wall inside the open front, set back a little, with a rib along the shell edge.
     d = 1 if xf > xb else -1
     g0 = [(p[0] - d * 1.2, p[1] * 0.9 + yc * 0.1, PODIUM + (p[2] - PODIUM) * 0.94) for p in section(xf, w, h, PODIUM)]
@@ -117,9 +134,13 @@ def shell(m, yc, xb, xf, w, h, slot="tile"):
 def group(m, yc, front, shells, back_shell):
     """Shells in a row along -X from `front`: (depth, half width, height) each, lowest first."""
     x = front
-    for depth, w, h in shells:
-        shell(m, yc, x - depth, x, w, h)
-        x -= depth * 0.62                  # the next, taller shell rises behind and over this one
+    for i, (depth, w, h) in enumerate(shells):
+        shell(m, yc, x - depth, x, w, h, tone=i)
+        # 0.86, not 0.62: at 0.62 the next shell's back foot landed inside the one in front, so the
+        # three shells merged into one rounded mass and the review counted "about 2 large shells and 1
+        # small one" - the layered sail silhouette was lost. The real groups overlap only at their
+        # ridges: each shell's foot starts just behind the previous shell's crest.
+        x -= depth * 0.86
     depth, w, h = back_shell
     shell(m, yc, x + 6, x + 6 - depth, w, h, "tileShade")
 
@@ -161,3 +182,7 @@ def build():
         "https://en.wikipedia.org/wiki/Sydney_Opera_House",
         "https://www.openstreetmap.org/relation/9596872",
     ]})
+
+
+if __name__ == "__main__":
+    build()
