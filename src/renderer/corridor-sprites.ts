@@ -404,7 +404,7 @@ export class CorridorSpriteRenderer {
         : palette.night > 0.45
           ? "rgba(52, 73, 106, 0.85)"
           : "rgba(201, 191, 174, 0.85)";
-      ctx.lineWidth = 1;
+      ctx.lineWidth = 2;
       ctx.stroke();
 
       ctx.fillStyle = lbl.isSelected
@@ -540,7 +540,7 @@ export class CorridorSpriteRenderer {
       ctx.translate(0, -liftPx * 0.6);
       ctx.fillStyle = i === 0 ? livery.roof : livery.body;
       ctx.beginPath();
-      ctx.roundRect(-carLenPx * 0.45, -carWidPx * 0.48, carLenPx * 0.90, carWidPx * 0.96, i === 0 ? 3 : 1.5);
+      ctx.roundRect(-carLenPx * 0.40, -carWidPx * 0.48, carLenPx * 0.80, carWidPx * 0.96, i === 0 ? 3 : 1.5);
       ctx.fill();
       // Crisp edge around the deck. Swiss stock is white with a red stripe and the rail and route
       // overlays underneath are teal, so a white body on a teal line had nothing to separate it:
