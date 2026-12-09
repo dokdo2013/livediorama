@@ -332,7 +332,7 @@ GCT_PAV_HALF = 50.0
 # The mapped outline allows only 2.83 m past the body's front line (the landmark test keeps the mesh
 # inside the OSM ring with 1.5 m slack), so the break is 2.6 m and the columns sit ON the new front
 # rather than a further 1.9 m proud of it.
-GCT_PAV_DEPTH = 2.6
+GCT_PAV_DEPTH = 2.35
 GCT_ARCH_DX = 16.7          # arch-centre spacing (three arches across the 100 m pavilion)
 # Main Concourse volume: 84 x 37 m (published), long axis east-west (aerial photo), placement
 # north of the 42nd Street range and centred on the Park Avenue axis (estimate).
