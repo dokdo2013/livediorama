@@ -441,6 +441,39 @@ export const CRANE_POLICIES: Partial<Record<LiveSceneId, SceneCranePolicy>> = {
     defaultSize: "large",
     terminals: [
       {
+        // Long Beach, split by quay row. The scene covers San Pedro Bay and 37 of its 58 mapped
+        // cranes are on the Long Beach side, but only the Los Angeles terminals were listed, so
+        // `policy.sts` discarded every one as "untagged-outside-terminal" and the review saw "no
+        // cranes along Pier T, the Fenix and Everport yards, or TraPac". Each row gets its own tight
+        // box rather than one large one: with a single box the cranes are pulled to the nearest edge,
+        // which merges rows onto one quay and pushed some out over the water.
+        key: "lb-a",
+        name: "Long Beach outer quay (Pier T east)",
+        osm: null,
+        // Tight box on the crane row itself: every sample inside it is land (0/64 wet). A wider box
+        // mixed in water, and `planCranes` pulls a crane to the nearest edge, which then pushed it
+        // out over the channel.
+        ring: [
+          [-118.19450, 33.73634],
+          [-118.18707, 33.73634],
+          [-118.18707, 33.73646],
+          [-118.19450, 33.73646],
+        ],
+        size: "large",
+      },
+      {
+        key: "lb-b",
+        name: "Long Beach middle quay (ITS / TTI)",
+        osm: null,
+        ring: [
+          [-118.20219, 33.74041],
+          [-118.19691, 33.74041],
+          [-118.19691, 33.74053],
+          [-118.20219, 33.74053],
+        ],
+        size: "large",
+      },
+      {
         key: "pier400",
         name: "APM Terminals Pier 400",
         osm: "r9256990",
