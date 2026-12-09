@@ -2428,9 +2428,21 @@ export class AirportMapLayer {
 
     ctx.save();
 
-    // 2. Warm apron floodlight pools along terminal stands
-    for (let i = 0; i < this.parkedStands.length; i += 2) {
-      const s = this.parkedStands[i];
+    // 2. Warm apron floodlight pools along terminal stands. An apron is lit whether or not an airframe
+    // is parked on it: with only `parkedStands` as the source, an airport whose gate board is empty had
+    // no apron lighting at all ("every apron is black except a single halo around the spotted
+    // aircraft... floodlight pools at each stand would fix most of the gap", GRU night review). When no
+    // stand is occupied the mapped gates carry the pools instead, so a terminal pier stays a lit place
+    // at night instead of a black slab.
+    const standPoints: { x: number; y: number }[] =
+      this.parkedStands.length > 0
+        ? this.parkedStands
+        : this.gates.map((g) => {
+            const q = Array.isArray(g) ? (g as Pt) : (g as { pt: Pt }).pt;
+            return { x: q[0], y: q[1] };
+          });
+    for (let i = 0; i < standPoints.length; i += 2) {
+      const s = standPoints[i];
       const p = camera.worldToScreen(s.x, s.y, 0);
       if (p.sx < -80 || p.sx > camera.viewportW + 80 || p.sy < -80 || p.sy > camera.viewportH + 80) {
         continue;
