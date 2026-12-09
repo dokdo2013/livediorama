@@ -364,7 +364,10 @@ def build_gct():
         # as black holes, so the whole facade looked dark taupe whatever colour the stone was
         # ("the main facade with the three arches is still a mid-to-dark grey-taupe", GCT re-review).
         # #4d545c keeps the glazing darker than the limestone while letting the stone read.
-        ('glass', '#4d545c', 'glass'),     # window glazing behind iron grilles (photo #30363B)
+        # #66707a, up from #4d545c: the three arch openings are ~13 m wide on a 100 m front, so at
+        # #4d545c they read as near-black holes and the whole band looked dark whatever the stone was
+        # ("the arch fill should be a softer dark grey-blue instead of near-black", GCT review).
+        ('glass', '#66707a', 'glass'),     # window glazing behind iron grilles (photo #30363B)
     ])
     x0, x1, y0, y1 = GCT_X0, GCT_X1, GCT_Y0, GCT_Y1
     body = _rect(x0, x1, y0, y1)
