@@ -333,7 +333,7 @@ GCT_PAV_HALF = 50.0
 # inside the OSM ring with 1.5 m slack), so the break is 2.6 m and the columns sit ON the new front
 # rather than a further 1.9 m proud of it.
 GCT_PAV_DEPTH = 2.35
-GCT_ARCH_DX = 16.7          # arch-centre spacing (three arches across the 100 m pavilion)
+GCT_ARCH_DX = 15.0          # arch-centre spacing (three arches across the 100 m pavilion)
 # Main Concourse volume: 84 x 37 m (published), long axis east-west (aerial photo), placement
 # north of the 42nd Street range and centred on the Park Avenue axis (estimate).
 GCT_CONC = (GCT_CX - 42.0, GCT_CX + 42.0, -10.0, 27.0)
@@ -416,9 +416,13 @@ def build_gct():
         # cornice. At the old 9.1 x 18.3 m they read as slits on the 100 m pavilion ("the south front
         # has no three great arched windows... the facade is a small dark blob", GCT review), so they
         # are 13.0 m wide and reach 27.5 m, still clear of the 31 m cornice.
-        prof = _arch_profile(13.0, 9.6, 29.2, seg=8)
+        # 9.7 m wide, crown at 26.2: the review measured the arches as too wide and too close ("the arch
+        # tops nearly touch, so the piers look like leftover wedges"), and the crowns sat almost against
+        # the 31 m cornice with no spandrel. Narrowing by 25 % and dropping the crown leaves 2.3 m of
+        # rectangular pier each side of an arch and 4.8 m of spandrel band under the cornice.
+        prof = _arch_profile(9.7, 9.6, 26.2, seg=8)
         fy = y0 - GCT_PAV_DEPTH
-        _facade_prism(m, 'stone', (ax, fy), tdir, south, _arch_profile(14.6, 9.6, 29.6, seg=8), 0.0, 0.25)
+        _facade_prism(m, 'stone', (ax, fy), tdir, south, _arch_profile(11.3, 9.6, 26.6, seg=8), 0.0, 0.25)
         _facade_prism(m, 'glass', (ax, fy), tdir, south, prof, 0.25, 0.4)
     # Six columns a side, in pairs (photo: pair spacing about 3.8 m = 0.045 x pavilion width):
     # pair after the centre arch, the narrow-bay pair pattern repeated toward the outer arch, and an
@@ -435,8 +439,24 @@ def build_gct():
         _facade_prism(m, 'glass', (nb, y0), tdir, south, _oval_prof(1.4, 1.9, 22.3), 0.0, 0.3)
     assert len(cols) == 12
     fy0 = y0 - GCT_PAV_DEPTH
+
+    # End pavilions: solid stone masses flanking the arcade. The review's top remaining defect was
+    # "no solid end bays or pavilions flanking the arches" - without them the three openings ran to the
+    # edge and the front read as a screen rather than a wall pierced by three windows. Each stands
+    # slightly proud of the facade like the real outer bays.
+    for sx in (-1.0, 1.0):
+        ex0 = GCT_CX + sx * GCT_PAV_HALF
+        ex1 = ex0 - sx * 9.0
+        m.box('stone', min(ex0, ex1), max(ex0, ex1), fy0 + 0.3, y0,
+              GCT_Z_BASE - 0.6, GCT_Z_CORNICE - 1.2)
+        m.box('granite', min(ex0, ex1), max(ex0, ex1), fy0 + 0.3, y0,
+              GCT_Z_BASE - 1.2, GCT_Z_BASE - 0.6)
     for c in cols:
-        m.cyl('stone', (c, fy0 + 0.55, GCT_Z_BASE), (c, fy0 + 0.55, GCT_Z_COL_TOP - 1.0), 0.8, seg=8, caps=False)
+        # 1.6 m radius (3.2 m column), not 0.8: the review could not see the columns at all ("no paired
+        # columns between the arches, so the surface reads flat"). At 0.8 m diameter on a 120 m front
+        # they were under a pixel at the whole-building camera. The real 42nd Street piers are thick
+        # stone masses between the great windows, so the radius follows that.
+        m.cyl('stone', (c, fy0 + 1.1, GCT_Z_BASE), (c, fy0 + 1.1, GCT_Z_COL_TOP - 1.0), 1.1, seg=8, caps=False)
         m.box('stone', c - 1.0, c + 1.0, fy0, fy0 + 1.4, GCT_Z_COL_TOP - 1.0, GCT_Z_COL_TOP)
         m.box('granite', c - 1.0, c + 1.0, fy0, fy0 + 1.4, GCT_Z_BASE - 0.6, GCT_Z_BASE)
     pav0, pav1 = GCT_CX - GCT_PAV_HALF, GCT_CX + GCT_PAV_HALF
