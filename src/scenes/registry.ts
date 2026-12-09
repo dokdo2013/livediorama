@@ -683,7 +683,12 @@ export const NEW_YORK_GCT_SCENE: SceneManifest = {
   // the TOP of the screen (0 = north-up), so 29 puts 42nd Street at the bottom and looks north at the
   // headhouse with the MetLife tower behind it. #276 turned this to 209, which points the top of the
   // screen south and therefore draws the tower in FRONT of the terminal - the opposite of the intent.
-  defaultCenter: { lon: -73.9768, lat: 40.7535 },
+  // Framed south of the old centre so the 42nd Street front is inside the frame. The terminal's
+  // outline runs to lat 40.75198 on its south edge, and a centre at 40.7535 pushed that edge below
+  // the bottom of the map - a zoom-18 capture showed the stone facade at 0 px while the roof behind
+  // filled 710 px, with the MetLife tower covering 75 % of it. heading stays 29 (screen-up = north)
+  // and tilt stays 45, so MetLife still reads behind the headhouse; only the centre moves.
+  defaultCenter: { lon: -73.9769, lat: 40.7522 },
   defaultZoomScale: 1.48,
   // 209 deg: from the south-south-west, looking north at the 42nd Street front. The old 29 deg
   // pointed the camera north, i.e. at the BACK of the headhouse, so the Beaux-Arts front, its three
