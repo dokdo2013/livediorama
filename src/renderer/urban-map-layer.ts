@@ -185,6 +185,27 @@ function bboxOf(pts: readonly Pt[]): [number, number, number, number] {
   return [x0, y0, x1, y1];
 }
 
+/** Shared area of two rings, by sampling one ring on a grid: enough to tell "mostly inside" apart. */
+function polygonOverlapArea(a: readonly Pt[], b: readonly Pt[]): number {
+  let x0 = Infinity, y0 = Infinity, x1 = -Infinity, y1 = -Infinity;
+  for (const q of a) {
+    if (q[0] < x0) x0 = q[0];
+    if (q[0] > x1) x1 = q[0];
+    if (q[1] < y0) y0 = q[1];
+    if (q[1] > y1) y1 = q[1];
+  }
+  const N = 16;
+  let hits = 0;
+  for (let i = 0; i < N; i++) {
+    for (let j = 0; j < N; j++) {
+      const px = x0 + ((i + 0.5) / N) * (x1 - x0);
+      const py = y0 + ((j + 0.5) / N) * (y1 - y0);
+      if (pointInPolygon(px, py, a) && pointInPolygon(px, py, b)) hits++;
+    }
+  }
+  return (hits / (N * N)) * (x1 - x0) * (y1 - y0);
+}
+
 function lineColor(name: string): string | null {
   for (const [re, color] of LINE_COLORS) if (re.test(name)) return color;
   return null;
@@ -779,6 +800,27 @@ export class UrbanMapLayer {
         if (!pointInPolygon(b.cx, b.cy, big.pts)) continue;
         drop.add(b);
         break;
+      }
+    }
+    // A footprint that mostly lies inside a named building but whose centre falls outside it is not a
+    // sliver by the test above, yet it is still map fill painted across the landmark. Grand Central's
+    // terminal (12,294 m2) had an unnamed 30 m block of 10,003 m2 overlapping 81 % of it with its
+    // centroid just outside, so the detailed terminal was covered by a plain tan box on two sides
+    // ("plain tan boxes fill the terminal's own footprint inside the viaduct loop", GCT review).
+    // Measuring the shared area catches that case; only unnamed buildings against a named, larger
+    // neighbour are considered, so real neighbours and building:parts are untouched.
+    const named = order.filter((b) => Boolean(b.name) && !drop.has(b));
+    if (named.length > 0) {
+      for (const b of order) {
+        if (drop.has(b) || b.name) continue;
+        for (const big of named) {
+          if (big.area <= b.area) continue;
+          if (Math.abs(big.cx - b.cx) > 900 || Math.abs(big.cy - b.cy) > 900) continue;
+          const shared = polygonOverlapArea(b.pts, big.pts);
+          if (shared < b.area * 0.5) continue;
+          drop.add(b);
+          break;
+        }
       }
     }
     if (drop.size === 0) return;
