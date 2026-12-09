@@ -798,6 +798,18 @@ export class UrbanMapLayer {
     return this.overTrackCount > 0;
   }
 
+  /**
+   * True when a glazed shed covers the platforms, whether that shed is a mapped over-track roof or a
+   * baked landmark hall (`hallRoof`). `hasOverTrackRoofs` must stay tied to `overTrackCount` because
+   * it also gates whether the roof layer is painted at all - widening it made Zurich draw a large flat
+   * grey roof over the station ("the shed is now a large, flat grey surface that takes up the middle of
+   * the frame and hides all the platform detail"). This is only for deciding whether the trains need a
+   * second pass on top of that roof.
+   */
+  get sheltersPlatforms(): boolean {
+    return this.overTrackCount > 0 || this.buildings.some((b) => b.hallRoof);
+  }
+
   /** Backdrop fill before the static baked layer. */
   drawBackdrop(ctx: CanvasRenderingContext2D, camera: DioramaCamera, palette: ResolvedMapPalette): void {
     ctx.fillStyle = palette.land;

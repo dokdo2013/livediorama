@@ -3653,7 +3653,7 @@ export class LiveDioramaApp {
           // panel reported them ("the platform roof covers almost all the tracks, and it is opaque
           // enough to hide whatever is under it"). The shed roof is glazed, so redrawing here puts the
           // train where a viewer looking into a glass shed expects it.
-          if (urban.hasOverTrackRoofs) {
+          if (urban.sheltersPlatforms) {
             this.corridorRenderer.draw(this.ctx, this.camera, corridors, palette, {
               selectedId: this.selectedId,
               hoveredId: this.hoveredId,
