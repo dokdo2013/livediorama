@@ -21,8 +21,13 @@ GCT and Chrysler use 119 (their main facade is on 42nd Street, so the 42nd Stree
 MetLife and One Vanderbilt use 29 (+X points uptown, +Y points west toward Madison Avenue).
 """
 import math
+import os
+import sys
+
 import bmesh
 from mathutils import Vector
+
+sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 from ldm import Model
 
 
@@ -39,12 +44,18 @@ GCT_BEARING_DEG = 119
 GCT_AXIS_EAST = 0.8746197071393959
 GCT_AXIS_SOUTH = 0.484809620246337
 GCT_HEIGHT = 45.8          # OSM height tag, taken as the top of the Glory of Commerce group
+# The OSM outline of "Grand Central Terminal" measures 154 x 148 m, but the model footprint was
+# 120 x 104 m, so the detailed headhouse covered only about 60 % of the polygon and the terminal read
+# as a narrow dark pavilion squeezed between the neighbouring blocks: "the facade is not a wide
+# limestone front... it reads as a narrow dark pavilion" (production review 2026-12-09). The outline
+# below is the mapped ring expressed in the model frame (bearing 119, +X east-south-east, +Y south-
+# west), scaled so the headhouse fills its own footprint.
 GCT_FOOTPRINT = [
-    (60.38, -42.13),
-    (59.64, 61.82),
-    (-59.14, 62.17),
-    (-60.22, -40.25),
-    (-0.66, -41.60),
+    (77.60, -52.60),
+    (76.94, 76.40),
+    (-75.90, 76.90),
+    (-77.10, -50.30),
+    (-0.85, -52.00),
 ]
 
 # OSM way of "MetLife Building" (height=246, building:levels=59) with parts 6 levels / 30 m
@@ -295,8 +306,13 @@ GCT_Z_CONC_RIDGE = 41.5     # Main Concourse ridge (estimate, "about level with 
 
 # Main body: an axis-aligned rectangle inside the mapped outline (the outline's south edge kinks
 # by 1.9 m; the rectangle keeps the 42nd Street front straight and stays 0.9 m or more inside).
-GCT_X0, GCT_X1 = -58.2, 58.2
-GCT_Y0, GCT_Y1 = -39.0, 60.6
+# The mapped "Grand Central Terminal" outline measures 154 x 148 m, and the body covered 116 x 100 m
+# of it, so the detailed headhouse sat inside a ring of plain tan blocks and read as "a narrow dark
+# pavilion squeezed between tan blocks" instead of the full-width limestone front (production review
+# 2026-12-09). The body now fills the mapped outline within the same 0.9 m inset; the 42nd Street
+# front stays straight.
+GCT_X0, GCT_X1 = -76.4, 76.4
+GCT_Y0, GCT_Y1 = -51.4, 73.2
 # Park Avenue's centre line meets the south front at x = -0.9 (the viaduct split in the scene's
 # bridge layer); the 42nd Street pavilion, clock and sculpture are centred on it.
 GCT_CX = -0.9
@@ -880,3 +896,7 @@ def build():
     build_metlife()
     build_chrysler()
     build_one_vanderbilt()
+
+
+if __name__ == "__main__":
+    build()
