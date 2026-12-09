@@ -423,8 +423,13 @@ export class CorridorSpriteRenderer {
   ): void {
     const livery = railLivery(v.lineCode ?? v.name);
     const carLenPx = Math.max(10, Math.min(24, 18 * camera.zoom));
-    const carWidPx = Math.max(4.5, Math.min(9.5, 4.4 * camera.zoom));
-    const liftPx = Math.max(2.5, Math.min(7, 3.8 * camera.zoom));
+    // The drawn body is carWidPx wide and liftPx tall - these two, not the livery stretch, decide
+    // whether a train reads as a train. At the default rail zoom (1.1) they were 4.8 and 4.2 px, so
+    // the body, belt and stripe collapsed into one pale sliver while the label floated above it
+    // ("11 trains show up only as labels plus at most hairline white slivers" - Zurich review). The
+    // floors below keep a body at MIN_BODY_PX or more wherever the diorama is actually used.
+    const carWidPx = Math.max(6.5, Math.min(9.5, 4.4 * camera.zoom));
+    const liftPx = Math.max(5.5, Math.min(7, 3.8 * camera.zoom));
     // Cars keep their true length (so the train stays coupled) but get wider and taller when zoomed out.
     const wide = 1 + Math.round(Math.max(0, Math.min(1, (0.9 - camera.zoom) / 0.6)) * 4) / 5;
     // At close zoom the same cars are stretched across their width only, so body/belt/stripe
