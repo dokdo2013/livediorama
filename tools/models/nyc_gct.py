@@ -342,7 +342,11 @@ GCT_RING = 15.0             # depth of the perimeter range around the light cour
 
 def build_gct():
     m = Model('landmark-nyc-gct', [
-        ('stone', '#dccdb2', 'solid'),     # Indiana limestone (OSM facade colour #F7E8D1, photo #C9BCA6)
+        # Lightened from #dccdb2. In the render the facade came out dark taupe-brown against the
+        # surrounding grey-beige blocks and the review read it as "dark stone colour" that sinks into
+        # its neighbours ("the colour is off... it sinks into the surrounding grey-beige buildings").
+        # #ece2cc is the photo's lit face and still reads as limestone under the diorama shading.
+        ('stone', '#ece2cc', 'solid'),     # Indiana limestone (OSM facade colour #F7E8D1, photo #C9BCA6)
         ('granite', '#b7aa98', 'solid'),   # Stony Creek granite base
         ('copper', '#8fb09a', 'solid'),    # verdigris roofs (OSM roof:colour #A4BE93, photo lit #C3CE99, shade #526A60)
         ('court', '#7d8084', 'solid'),     # light-court roofs with plant (aerial photo)
@@ -350,7 +354,11 @@ def build_gct():
         ('sculpture', '#8a8378', 'solid'), # Glory of Commerce, weathered limestone (shaded photo reads #313037)
         ('clock', '#e8d9a8', 'light'),     # Tiffany glass clock face, lit at night
         ('gilt', '#c9a24c', 'solid'),      # gilt bronze clock rim (night photo: white/gold ring)
-        ('glass', '#30363b', 'glass'),     # window glazing behind iron grilles (photo #30363B)
+        # Lifted from #30363b. The three arch openings dominate the front band, and at #30363b they read
+        # as black holes, so the whole facade looked dark taupe whatever colour the stone was
+        # ("the main facade with the three arches is still a mid-to-dark grey-taupe", GCT re-review).
+        # #4d545c keeps the glazing darker than the limestone while letting the stone read.
+        ('glass', '#4d545c', 'glass'),     # window glazing behind iron grilles (photo #30363B)
     ])
     x0, x1, y0, y1 = GCT_X0, GCT_X1, GCT_Y0, GCT_Y1
     body = _rect(x0, x1, y0, y1)
