@@ -3646,6 +3646,24 @@ export class LiveDioramaApp {
             (bakeCtx, bakeCamera) => urban.drawStatic(bakeCtx, bakeCamera, palette, cast, "roofs"),
             cacheOpts
           );
+          // A train standing at a platform inside a glazed over-track shed has to be drawn again on
+          // top of that roof. `occludedByBuilding` deliberately lets an over-track hall through (it is
+          // painted after the trains), so such a train travels the ordinary surface pass and the roof
+          // then covers it - which is why Zurich's six platform trains could never be seen while the
+          // panel reported them ("the platform roof covers almost all the tracks, and it is opaque
+          // enough to hide whatever is under it"). The shed roof is glazed, so redrawing here puts the
+          // train where a viewer looking into a glass shed expects it.
+          if (urban.hasOverTrackRoofs) {
+            this.corridorRenderer.draw(this.ctx, this.camera, corridors, palette, {
+              selectedId: this.selectedId,
+              hoveredId: this.hoveredId,
+              nowSec,
+              only: surfaceOnly,
+              append: true,
+              skipLabels: true,
+              offsetOf: deckLift,
+            });
+          }
         }
         urban.drawOverhead(this.ctx, this.camera, palette, hudObstacleRects(
           [this.hudTopLeft, this.hudTopRight, this.hudBottomCenter, this.hudBottomRight],
