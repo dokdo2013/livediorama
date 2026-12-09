@@ -342,7 +342,11 @@ GCT_RING = 15.0             # depth of the perimeter range around the light cour
 
 def build_gct():
     m = Model('landmark-nyc-gct', [
-        ('stone', '#dccdb2', 'solid'),     # Indiana limestone (OSM facade colour #F7E8D1, photo #C9BCA6)
+        # Lightened from #dccdb2. In the render the facade came out dark taupe-brown against the
+        # surrounding grey-beige blocks and the review read it as "dark stone colour" that sinks into
+        # its neighbours ("the colour is off... it sinks into the surrounding grey-beige buildings").
+        # #ece2cc is the photo's lit face and still reads as limestone under the diorama shading.
+        ('stone', '#ece2cc', 'solid'),     # Indiana limestone (OSM facade colour #F7E8D1, photo #C9BCA6)
         ('granite', '#b7aa98', 'solid'),   # Stony Creek granite base
         ('copper', '#8fb09a', 'solid'),    # verdigris roofs (OSM roof:colour #A4BE93, photo lit #C3CE99, shade #526A60)
         ('court', '#7d8084', 'solid'),     # light-court roofs with plant (aerial photo)
