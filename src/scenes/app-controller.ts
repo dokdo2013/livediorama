@@ -479,6 +479,14 @@ export class LiveDioramaApp {
     const h = window.innerHeight;
     this.canvas.width = Math.round(w * dpr);
     this.canvas.height = Math.round(h * dpr);
+    // Pin the CSS box to the same px the bitmap uses. The stylesheet sizes the canvas 100% of
+    // .ld-stage, which resolves through `height: 100dvh`; where dvh and window.innerHeight disagree
+    // (headless captures, and any browser mid-resize) the canvas box came out ~88 px shorter than the
+    // bitmap, leaving a flat strip of the stage background across the bottom. Every scene review kept
+    // reporting that strip ("the map stops at y 1000 and the rest is flat blue"; "the canvas doesn't
+    // fill the window"). Setting the box explicitly makes the two agree by construction.
+    this.canvas.style.width = `${w}px`;
+    this.canvas.style.height = `${h}px`;
     this.ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
     this.dpr = dpr;
     this.staticLayer.invalidate();
