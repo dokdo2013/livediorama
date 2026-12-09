@@ -1237,7 +1237,7 @@ export class UrbanMapLayer {
       // Bridge shadow on ground
       ctx.strokeStyle = "rgba(10, 18, 28, 0.22)";
       for (const b of this.bridges) {
-        if (underRoof(b) || b.lift === 0) continue;
+        if (underRoof(b) || (b.lift ?? 0) <= 0) continue;
         const w = isSeoulloName(b.name) ? SEOULLO.widthM : b.kind === "pedestrian" || b.kind === "footway" ? 7 : 11;
         this.tracePoly(ctx, b.pts, false);
         ctx.lineWidth = w + 2;
@@ -1263,7 +1263,7 @@ export class UrbanMapLayer {
       for (let i = 0; i < this.bridges.length; i++) {
         const b = this.bridges[i];
         const prof = this.bridgeProfiles[i];
-        if (!prof || underRoof(b) || b.lift === 0) continue;
+        if (!prof || underRoof(b) || (b.lift ?? 0) <= 0) continue;
         ctx.strokeStyle = shade(palette.bridgeDeck, 0.62);
         ctx.lineWidth = 1.8;
         ctx.beginPath();
@@ -1291,7 +1291,7 @@ export class UrbanMapLayer {
       // Lifted bridge deck
       for (let bi = 0; bi < this.bridges.length; bi++) {
         const b = this.bridges[bi];
-        if (underRoof(b) || b.lift === 0) continue;
+        if (underRoof(b) || (b.lift ?? 0) <= 0) continue;
         const isSkygarden = b.kind === "pedestrian" || b.kind === "footway";
         const isSeoulloDeck = isSeoulloName(b.name) || Boolean(b.seoulloBranch);
         const w = deckWidth(b);
