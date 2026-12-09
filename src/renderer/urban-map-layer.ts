@@ -114,6 +114,8 @@ interface ProjectedPoly {
   ref?: string;
   /** OSM `level` on bridges: a floor inside a station complex. */
   level?: string;
+  /** OSM relation the feature came from; landmark meshes match on it (`byRelation`). */
+  relation?: string;
   /** OSM `covered=yes` on bridges: a roofed walkway. */
   covered?: boolean;
   /** Deck height override in metres (0 = a road bridge at street level over a rail cutting). */
@@ -340,6 +342,12 @@ export class UrbanMapLayer {
           holes: "holes" in item && item.holes ? item.holes.map((ring) => toWorld(ring)) : undefined,
           lift: "lift" in item && typeof item.lift === "number" ? item.lift : undefined,
           elev: "elev" in item && typeof item.elev === "number" ? item.elev : undefined,
+          // The OSM relation a feature came from. Three of the ten landmark meshes match on it
+          // (`matches: byRelation("5708936")` Zurich HB, `byRelation("4281153")` Landesmuseum,
+          // `byRelation("4856156")` Tokyo Marunouchi) and this projection dropped the field, so those
+          // meshes could never match and their landmarks were drawn as plain extruded blocks - the
+          // review saw "no main hall, the label points at an empty flat beige plaza".
+          relation: "relation" in item ? (item as { relation?: string }).relation : undefined,
         }));
 
     this.water = projectPolys(data.layers.water);
@@ -562,6 +570,7 @@ export class UrbanMapLayer {
           surveyed: Boolean((b.height && b.height > 1) || (b.levels && b.levels > 0)),
           replaced,
           mesh,
+          relation: b.relation,
           meshAt: mesh ? toPt(mesh.anchor) : undefined,
           part: Boolean(b.part),
           canopy: Boolean(b.canopy),
