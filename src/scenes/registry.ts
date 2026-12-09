@@ -1071,7 +1071,12 @@ export const SHANGHAI_YANGSHAN_SCENE: SceneManifest = {
   shortKo: "상하이항",
   bbox: { minLat: 30.595, minLon: 121.990, maxLat: 30.680, maxLon: 122.125 },
   aisBbox: { minLat: 30.570, minLon: 121.960, maxLat: 30.700, maxLon: 122.155 },
-  defaultCenter: { lon: 122.050, lat: 30.635 },
+  // The crane line is the subject, so the frame centres on it rather than on the bbox's north-west
+  // corner. The scene's 217 crane nodes span lon 122.0432-122.0888, lat 30.6052-30.6386, centre
+  // ~122.0660, 30.6219. The old centre (122.050, 30.635) pushed the whole terminal into the
+  // bottom-left corner behind the info panel and the AIS bar; the review asked to "frame the default
+  // camera so the crane line is visible rather than in the bottom-left corner".
+  defaultCenter: { lon: 122.0660, lat: 30.6230 },
   defaultZoomScale: 0.80,
   view: { headingDeg: 8, tiltDeg: 45 },
   weatherStation: "ZSPD",
