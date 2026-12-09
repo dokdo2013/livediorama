@@ -56,6 +56,13 @@ export function corridorLiveryStretch(zoom: number): number {
  */
 export const MIN_BODY_PX = 7;
 
+/**
+ * Floor for the baked train sprite's pixels-per-metre. Chosen from the review measurement that a car
+ * body must stay readable at the default rail zoom: 11 ppm at zoom 1.1 draws a 3.9 m body about 4 px
+ * tall before the sprite's own scale, which keeps body/belt/edge separable instead of a hairline.
+ */
+export const MIN_TRAIN_PPM = 11;
+
 /** Stretch a body needs to reach MIN_BODY_PX at this camera, never below 1. */
 export function bodyStretchForMinPx(lift: number, zoom: number): number {
   const natural = 3.9 * lift * zoom;
@@ -436,7 +443,13 @@ export class CorridorSpriteRenderer {
     // read as separate bands instead of collapsing into one dot. Length is untouched, so the
     // coupled consist keeps its spacing.
     const stretch = Math.max(corridorLiveryStretch(camera.zoom), bodyStretchForMinPx(camera.lift, camera.zoom));
-    const modelPpm = quantisePpm(Math.min(12, Math.max(2, camera.zoom * 2 * stretch)));
+    // Pixels per metre the baked train sprite is rasterised at. This, not carWidPx, is what sizes a
+    // train on screen: the baked path draws `baked.radius * 2 * camera.zoom` and the flat block below
+    // is only a loading fallback. At the default rail zoom (1.1) with stretch 2.3 the old formula gave
+    // 5.1 ppm and a car body about 2 px wide, so zooming in only scaled up a tiny, soft sprite.
+    // MIN_TRAIN_PPM keeps the raster sharp enough that the body, its belt and its edge survive the
+    // draw - two earlier attempts changed variables the baked path never reads.
+    const modelPpm = quantisePpm(Math.min(24, Math.max(MIN_TRAIN_PPM, camera.zoom * 2 * stretch)));
 
     ctx.save();
     // An underground train is an x-ray under the street: at 0.62 it read as a train running on the
