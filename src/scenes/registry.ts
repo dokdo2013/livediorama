@@ -635,9 +635,14 @@ export const ZURICH_HB_SCENE: SceneManifest = {
   shortKo: "취리히역",
   bbox: { minLat: 47.3720, minLon: 8.5260, maxLat: 47.3860, maxLon: 8.5495 },
   aisBbox: { minLat: 47.3720, minLon: 8.5260, maxLat: 47.3860, maxLon: 8.5495 },
-  defaultCenter: { lon: 8.5382, lat: 47.3786 },
+  // Framed on the station itself, from the town side. The old centre (8.5382, 47.3786) sat north-west
+  // of the headhouse with heading 342, looking at the back of it, so the review saw "no main hall...
+  // the label points at an empty flat beige plaza" and a train shed that read as a flat striped sheet
+  // with no roof height. Centre moved onto the building's own bbox centre (8.54015, 47.37794) and the
+  // heading turned to look at the south-east front.
+  defaultCenter: { lon: 8.54015, lat: 47.37794 },
   defaultZoomScale: 1.42,
-  view: { headingDeg: 342, tiltDeg: 45 },
+  view: { headingDeg: 146, tiltDeg: 45 },
   weatherStation: "LSZH",
   mapUrl: "/scenes/zurich-hb/data/map-osm.json",
   sampleReplayUrl: "/scenes/zurich-hb/data/sample-trains.json",
