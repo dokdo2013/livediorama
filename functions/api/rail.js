@@ -11,6 +11,7 @@
  * - seoul-station: Seoul real-time subway arrivals (live) + KORAIL main line from the official
  *   TAGO timetable (source "official_timetable", no live position), see _korail.js
  */
+import { fetchTokyoOdpt } from "./_odpt_tokyo.js";
 import { edgeCachedJson, getAllowedScene, jsonError } from "./_guard.js";
 import { TAGO_PAIRS, kstDate, parseTagoTrainInfo, seoulTimetableRecords } from "./_korail.js";
 import { lirrRecords, metroNorthRecords, parseTripUpdateCalls, subwayRecords } from "./_mta.js";
@@ -414,39 +415,6 @@ async function fetchSeoulMetro(apiKey) {
   });
   trains.sort((a, b) => a.etaSec - b.etaSec);
   return { provider: "Seoul Open Data Plaza (Live Subway)", trains };
-}
-
-async function fetchTokyoOdpt(apiKey) {
-  if (!apiKey) return { provider: "ODPT Tokyo (key pending)", trains: [] };
-  const url = `https://api.odpt.org/api/v4/odpt:Train?odpt:operator=odpt.Operator:TokyoMetro&acl:consumerKey=${encodeURIComponent(apiKey)}`;
-  const res = await fetch(url, {
-    headers: { Accept: "application/json" },
-    signal: AbortSignal.timeout(5000),
-  });
-  if (!res.ok) throw new Error(`odpt_${res.status}`);
-  const list = await res.json();
-  if (!Array.isArray(list)) return { provider: "ODPT Tokyo Metro", trains: [] };
-  const marunouchi = list.filter((t) => /Marunouchi/i.test(String(t["odpt:railway"] || "")));
-  const picked = (marunouchi.length > 0 ? marunouchi : list).slice(0, 10);
-  const trains = picked.map((t, i) => {
-    const num = String(t["odpt:trainNumber"] || i + 1);
-    const destRaw = Array.isArray(t["odpt:destinationStation"])
-      ? String(t["odpt:destinationStation"][0] || "")
-      : "";
-    const dest = destRaw.split(".").pop() || "Tokyo";
-    const lineRaw = String(t["odpt:railway"] || "Marunouchi").split(".").pop() || "Marunouchi";
-    return {
-      id: `odpt-${num}`,
-      lineCode: lineRaw,
-      name: `Tokyo Metro ${lineRaw} #${num} (${dest})`,
-      destination: dest,
-      platform: String(t["odpt:fromStation"] || "Tokyo").split(".").pop() || "Tokyo",
-      etaSec: 45 + (i % 5) * 35,
-      delayMin: Math.round(Number(t["odpt:delay"] || 0) / 60),
-      source: "gtfs_rt",
-    };
-  });
-  return { provider: "ODPT Tokyo Open Data (Live)", trains };
 }
 
 export async function onRequestGet(context) {
