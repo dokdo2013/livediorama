@@ -489,7 +489,14 @@ export class CorridorEntityStore {
       if (seed.domain === "rail") {
         // Render 4..8 visual cars articulated cleanly along the track curve
         const visualCars = Math.max(4, Math.min(8, Math.round((seed.cars ?? 8) * 0.45)));
-        const carPitchM = 20;
+        // Car pitch must clear the car body, not undercut it. The baked models are 23.0 m (EMU),
+        // 25.0 m (Shinkansen), 23.5 m (coach) and 18.7 m (KTX trailer) long, but this was a flat 20 m,
+        // so each car's rear 3-5 m sat inside the car behind it and the consist drew as one continuous
+        // bar - "adjacent cars are not separate shapes... anything train-like is one continuous bar,
+        // with no gaps, couplings or breaks between cars" (Zurich review). 24.5 m plus a one-metre
+        // coupling gap clears every family; visualCars is trimmed so the train does not grow longer
+        // than its own cars allow.
+        const carPitchM = 24.5;
         for (let c = 0; c < visualCars; c++) {
           const sample = this.sampleAtDistance(ct, headDist - c * carPitchM);
           carSegments.push({ x: sample.x, y: sample.y, headingDeg: sample.heading });
