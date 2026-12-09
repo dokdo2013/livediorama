@@ -446,8 +446,11 @@ def build_gct():
     # base used to be blank wall there, which the model review called out.
     for k in (-1, 0, 1):
         dx = GCT_CX + k * GCT_ARCH_DX
-        _slab(m, 'glass', (dx + 3.1, fy0), (dx - 3.1, fy0), south, 0.14, 0.4, 6.2)
-        m.box('stone', dx - 4.3, dx + 4.3, fy0, fy0 + 0.5, 6.2, 7.0)
+        # Doorway width follows the arch above it (13.0 m opening, 7.4 m doorway): at the old 6.2 m
+        # the lower openings did not line up with the arch bays ("the lower openings may not match
+        # the arch bays", GCT review).
+        _slab(m, 'glass', (dx + 4.6, fy0), (dx - 4.6, fy0), south, 0.14, 0.4, 7.4)
+        m.box('stone', dx - 5.8, dx + 5.8, fy0, fy0 + 0.5, 7.4, 8.2)
     # End bays either side: tall windows, one per structural bay. The 42nd Street wings carry
     # round-headed windows in vertical bays, not a dotted row of narrow slits - the model review read
     # the old 2.4 m slits as plain wall ("the wings have no detail, they read as neighbouring
