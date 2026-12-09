@@ -249,6 +249,63 @@ export const CRANE_POLICIES: Partial<Record<LiveSceneId, SceneCranePolicy>> = {
     defaultSize: "large",
     terminals: [
       {
+        // Phases I-III quay rows. 217 cranes are mapped in this scene and the policy listed only
+        // Phase IV, so `sts: true` discarded every other one - the review saw "no ship-to-shore
+        // cranes along the 5+ km Phase I-III front". Each row is a box fitted to that row and
+        // measured all-land (0/64 wet on an 8x8 grid), because `planCranes` pulls a crane to the
+        // nearest edge and a box mixing water sends rows out over the channel.
+        key: "ys-row-61",
+        name: "Yangshan Phase I-III quay, south row",
+        osm: null,
+        ring: [
+          [122.08636, 30.60514],
+          [122.08931, 30.60514],
+          [122.08931, 30.61505],
+          [122.08636, 30.61505],
+        ],
+        size: "large",
+        livery: YANGSHAN_P4,
+      },
+      {
+        key: "ys-row-62",
+        name: "Yangshan Phase I-III quay, middle row",
+        osm: null,
+        ring: [
+          [122.07073, 30.61497],
+          [122.08093, 30.61497],
+          [122.08093, 30.62502],
+          [122.07073, 30.62502],
+        ],
+        size: "large",
+        livery: YANGSHAN_P4,
+      },
+      {
+        key: "ys-row-63",
+        name: "Yangshan Phase I-III quay, north row",
+        osm: null,
+        ring: [
+          [122.05613, 30.62516],
+          [122.06583, 30.62516],
+          [122.06583, 30.63488],
+          [122.05613, 30.63488],
+        ],
+        size: "large",
+        livery: YANGSHAN_P4,
+      },
+      {
+        key: "ys-row-64",
+        name: "Yangshan Phase IV approach quay",
+        osm: null,
+        ring: [
+          [122.04336, 30.63495],
+          [122.04971, 30.63495],
+          [122.04971, 30.63863],
+          [122.04336, 30.63863],
+        ],
+        size: "large",
+        livery: YANGSHAN_P4,
+      },
+      {
         key: "yangshan-p4",
         name: "Yangshan Phase IV automated terminal",
         // Quay box around the imagery-read quay edge (122.0100,30.6559)-(122.0336,30.6502).
