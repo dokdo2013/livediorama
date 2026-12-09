@@ -680,7 +680,11 @@ export const NEW_YORK_GCT_SCENE: SceneManifest = {
   // and a camera straight above sees the tower on top of it. Centre moved 0.0027 deg south of the
   // front line (lat 40.75198) so the facade faces the viewer with the tower behind it.
   defaultCenter: { lon: -73.97738, lat: 40.7508 },
-  defaultZoomScale: 1.48,
+  // 2.4, not 1.48: the terminal was only about 135 px wide on a 1600 px frame at 1.48, so its three
+  // arches and the clock could not resolve however the model was built (#254/#259/#260 widened the
+  // pavilion to 83 % of the body and the render never changed). At 2.4 the headhouse is a third of the
+  // frame and still keeps MetLife and One Vanderbilt in shot, which is what makes it read as Midtown.
+  defaultZoomScale: 2.4,
   // 209 deg: from the south-south-west, looking north at the 42nd Street front. The old 29 deg
   // pointed the camera north, i.e. at the BACK of the headhouse, so the Beaux-Arts front, its three
   // arches and the clock were never in view and every review read the terminal as "a low block with

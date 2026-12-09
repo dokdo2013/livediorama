@@ -115,7 +115,7 @@ describe("The GCT house view", () => {
     // pointed the camera north at its back. The front is the building's identifying feature, so the
     // house view now faces it (measured: the facade is unreadable at 29 however wide the pavilion is).
     expect(gct.view?.headingDeg).toBe(209);
-    expect(gct.defaultZoomScale).toBe(1.48);
+    expect(gct.defaultZoomScale).toBe(2.4);
   });
 });
 
