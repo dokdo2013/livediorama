@@ -117,7 +117,12 @@ void main() {
   int slot = int(aSlot + 0.5);
   vec3 base = uColors[slot];
   float kind = uKinds[slot];
-  float shade = 0.50 + 0.62 * diff + 0.08 * nv.z;
+  // Floor raised from 0.50 to 0.66 and the diffuse term cut 0.62 -> 0.46 (same total when fully lit).
+  // The light points left-and-away, so a wall facing south gets diff ~0 and nv.z ~0 and lands on the
+  // floor: 50 % of its own colour. Grand Central's whole 42nd Street front faces south, which is why
+  // its limestone rendered as mid grey-taupe no matter what colour the stone slot was - even
+  // #ffffff came out as mid grey (#281 / #282 both closed on that measurement).
+  float shade = 0.66 + 0.46 * diff + 0.08 * nv.z;
   vec3 c = base * shade;
   if (kind > 0.5 && kind < 1.5) {
     // Glass: dark, with a sky highlight on faces turned upward and toward the light.
