@@ -702,7 +702,7 @@ export const NEW_YORK_GCT_SCENE: SceneManifest = {
   // looking NORTH, which in screen-up terms is heading 209 (top of the screen = south). Set to 209
   // as that note says, and drop the tilt to 32 (was 45) so the MetLife tower reads behind the
   // headhouse rather than above it, which is what the same note asks for.
-  view: { headingDeg: 209, tiltDeg: 32 },
+  view: { headingDeg: 209, tiltDeg: 45 },
   weatherStation: "KLGA",
   mapUrl: "/scenes/new-york-gct/data/map-osm.json",
   sampleReplayUrl: "/scenes/new-york-gct/data/sample-trains.json",

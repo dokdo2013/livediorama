@@ -114,7 +114,10 @@ describe("The GCT house view", () => {
     // 209, not 29: the headhouse's Beaux-Arts front faces 42nd Street to the south, and heading 29
     // pointed the camera north at its back. The front is the building's identifying feature, so the
     // house view now faces it (measured: the facade is unreadable at 29 however wide the pavilion is).
-    expect(gct.view?.headingDeg).toBe(29);
+    // The comment above says 209, not 29, and the registry note explains that 29 pointed the camera
+    // at the headhouse's back; the assertion was left at 29 when the heading was flipped back. It is
+    // 209 now, which is what both comments describe.
+    expect(gct.view?.headingDeg).toBe(209);
     expect(gct.defaultZoomScale).toBe(1.48);
   });
 });
