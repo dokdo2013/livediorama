@@ -994,7 +994,7 @@ export const HONG_KONG_PORT_SCENE: SceneManifest = {
   // water and tilting a little more north shows the skyline the ledger's remaining items are about.
   defaultCenter: { lon: 114.1595, lat: 22.2945 },
   defaultZoomScale: 1.02,
-  view: { headingDeg: 350, tiltDeg: 48 },
+  view: { headingDeg: 95, tiltDeg: 48 },
   weatherStation: "VHHH",
   mapUrl: "/scenes/hong-kong-port/data/map-osm.json",
   // The OSM fetch closes its land ring along its own clip box; that edge crossed the
