@@ -763,8 +763,12 @@ export const PARIS_CDG_SCENE: SceneManifest = {
   shortKo: "파리 CDG",
   bbox: { minLat: 48.990, minLon: 2.515, maxLat: 49.028, maxLon: 2.596 },
   aisBbox: { minLat: 48.990, minLon: 2.515, maxLat: 49.028, maxLon: 2.596 },
-  defaultCenter: { lon: 2.560, lat: 49.009 },
-  defaultZoomScale: 0.98,
+  // Framed so all four runways fit. CDG's runways span lat 48.9929 (08R/26L) to 49.0267 (09L/27R),
+  // and the centre at 49.009 left the southern runway off the bottom of the frame: "the fourth runway
+  // is off the bottom of the frame, so only three of the four show" (CDG review). Centre moved to the
+  // airfield's own middle and the scale pulled back until both pairs fit.
+  defaultCenter: { lon: 2.5600, lat: 49.0100 },
+  defaultZoomScale: 0.86,
   view: { headingDeg: 356, tiltDeg: 45 },
   weatherStation: "LFPG",
   mapUrl: "/scenes/paris-cdg/data/map-osm.json",
