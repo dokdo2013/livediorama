@@ -34,7 +34,7 @@
   --scrim: rgba(8, 18, 28, 0.45);
   --scrollbar-thumb: #B9AE99;
   --scrollbar-track: #F0EBE0;
-  --canvas-bg: #79AEC2;
+  --canvas-bg: #8EC0D1;
 
   /* Elevation */
   --elevation-1: 0 1px 2px rgba(15, 32, 48, 0.08), 0 4px 16px rgba(15, 32, 48, 0.10);
@@ -126,7 +126,7 @@
   --scrim: rgba(12, 10, 18, 0.56);
   --scrollbar-thumb: #6B5E75;
   --scrollbar-track: #332D3B;
-  --canvas-bg: #3A5A78;
+  --canvas-bg: #4C6C8A;
 
   --elevation-1: 0 2px 6px rgba(0, 0, 0, 0.34), 0 6px 18px rgba(0, 0, 0, 0.38);
   --elevation-2: 0 10px 30px rgba(0, 0, 0, 0.48);
@@ -158,7 +158,7 @@
   --scrim: rgba(4, 10, 18, 0.62);
   --scrollbar-thumb: #3F577A;
   --scrollbar-track: #16233A;
-  --canvas-bg: #0D1C2E;
+  --canvas-bg: #13273E;
 
   --elevation-1: 0 4px 16px rgba(0, 0, 0, 0.45);
   --elevation-2: 0 10px 30px rgba(0, 0, 0, 0.55);
