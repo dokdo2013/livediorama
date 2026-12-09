@@ -855,6 +855,13 @@ export class AirportMapLayer {
         // gate-evidenced setback search placed: the airframe overlapped the
         // shaft. A tower is as solid as a building for parking purposes.
         ...this.towerFootprints(),
+        // Jet bridges are solid too. A bridge-planned stand put its door on the mapped cab
+        // end, so where the cab is mapped hard against the wall the airframe ended up drawn
+        // across the bridge head (San Francisco G5: "the head of the jet bridge sits right
+        // beside the nose and appears to overlap it"). The planner's own `safePath` already
+        // permits the cab's final 2 m to touch the fuselage at the door, so the bridge body
+        // is what gets treated as an obstacle here.
+        ...this.jetBridges.map((j) => j.pts),
       ],
     }).filter((p) => !this.footprintOnTaxiway(standFootprints(p)));
 
