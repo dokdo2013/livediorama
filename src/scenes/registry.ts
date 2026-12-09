@@ -388,8 +388,12 @@ export const LONDON_HEATHROW_SCENE: SceneManifest = {
   shortKo: "히드로",
   bbox: { minLat: 51.454, minLon: -0.496, maxLat: 51.486, maxLon: -0.418 },
   aisBbox: { minLat: 51.454, minLon: -0.496, maxLat: 51.486, maxLon: -0.418 },
-  defaultCenter: { lon: -0.461, lat: 51.471 },
-  defaultZoomScale: 1.04,
+  // Framed on the whole airport, not the runway pair. Terminal 4 and the cargo area sit south of
+  // 09R/27L (the scene bbox runs to lat 51.454) and showed only as partial piers along the bottom
+  // edge ("Terminal 4 and cargo are cut off", Heathrow review). Centre moved 0.0025 deg south and the
+  // scale eased so T4, the cargo sheds and both runways fit together.
+  defaultCenter: { lon: -0.4612, lat: 51.4685 },
+  defaultZoomScale: 0.96,
   view: { headingDeg: 0, tiltDeg: 45 },
   weatherStation: "EGLL",
   mapUrl: "/scenes/london-heathrow/data/map-osm.json",
