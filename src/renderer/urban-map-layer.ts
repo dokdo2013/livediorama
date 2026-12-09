@@ -624,7 +624,15 @@ export class UrbanMapLayer {
         .map((r) => ({ pts: r.pts, kind: r.kind, elevated: false })),
       ...this.bridges
         .filter((b) => driveKinds.has(b.kind))
-        .map((b) => ({ pts: b.pts, kind: b.kind, elevated: b.lift !== 0 })),
+        .map((b) => ({
+          pts: b.pts,
+          kind: b.kind,
+          // Same `undefined` trap as the ground pass: `b.lift !== 0` is true for a bridge with no
+          // deck height, so every vehicle on it was drawn in the raised "deck" pass, after the
+          // blocks. The Park Avenue viaduct has no lift, so its bus was drawn on top of the MetLife
+          // tower (GCT review). A bridge without a lift is at grade.
+          elevated: (b.lift ?? 0) > 0,
+        })),
     ]).map((line) => buildChain(line, line.kind === "primary" ? 10 : 8));
     this.crosswalks = region.road.crosswalks
       ? findCrosswalks(this.roads.map((r) => ({ pts: r.pts, width: ROAD_WIDTH_M[r.kind] ?? 12 })))
