@@ -986,9 +986,15 @@ export const HONG_KONG_PORT_SCENE: SceneManifest = {
   shortKo: "홍콩항",
   bbox: { minLat: 22.278, minLon: 114.112, maxLat: 22.342, maxLon: 114.188 },
   aisBbox: { minLat: 22.270, minLon: 114.100, maxLat: 22.350, maxLon: 114.200 },
-  defaultCenter: { lon: 114.152, lat: 22.304 },
+  // The harbour itself, between ICC on the Kowloon side (114.16015, 22.30341, 484 m) and IFC2 on
+  // Hong Kong Island (114.15929, 22.28526, 415.8 m). The old centre (114.152, 22.304) put the default
+  // camera on empty reclaimed land west of the towers, so the scene's own opening frame showed no
+  // skyline at all: "wide.png is framed wrong. It shows a close view of empty reclaimed land. There is
+  // no harbour skyline and no Hong Kong Island across the water" (production review). Centring on the
+  // water and tilting a little more north shows the skyline the ledger's remaining items are about.
+  defaultCenter: { lon: 114.1595, lat: 22.2945 },
   defaultZoomScale: 1.02,
-  view: { headingDeg: 14, tiltDeg: 45 },
+  view: { headingDeg: 350, tiltDeg: 42 },
   weatherStation: "VHHH",
   mapUrl: "/scenes/hong-kong-port/data/map-osm.json",
   // The OSM fetch closes its land ring along its own clip box; that edge crossed the
