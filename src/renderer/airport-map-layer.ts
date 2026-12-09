@@ -2447,15 +2447,20 @@ export class AirportMapLayer {
       if (p.sx < -80 || p.sx > camera.viewportW + 80 || p.sy < -80 || p.sy > camera.viewportH + 80) {
         continue;
       }
-      const rad = Math.max(34, Math.min(96, 140 * camera.zoom));
+      // One stand per pool. At 140 px per metre of zoom the pools grew to a whole pier section, merged
+      // into one band and read as cotton balls over the roof and the aircraft ("too large... too
+      // opaque... they read as solid fuzzy discs, like low cloud, not light on the ground", GRU night
+      // review). Smaller radius, lower peak, longer fade: a pool on the slab, not a billboard.
+      const rad = Math.max(20, Math.min(58, 82 * camera.zoom));
       const g = ctx.createRadialGradient(p.sx, p.sy, 2, p.sx, p.sy, rad);
       // 2026-12-07 review: "the apron has no lit pools at all" — the pool was 0.20 alpha at a small
       // radius, invisible on the dark slab next to bright taxiway paint.
-      g.addColorStop(0, `rgba(255, 220, 150, ${(0.52 * nightGlow).toFixed(3)})`);
-      g.addColorStop(1, "rgba(255, 224, 152, 0)");
+      g.addColorStop(0, `rgba(255, 236, 199, ${(0.30 * nightGlow).toFixed(3)})`);
+      g.addColorStop(0.55, `rgba(255, 232, 190, ${(0.13 * nightGlow).toFixed(3)})`);
+      g.addColorStop(1, "rgba(255, 232, 190, 0)");
       ctx.fillStyle = g;
       ctx.beginPath();
-      ctx.ellipse(p.sx, p.sy, rad, rad * 0.65, 0, 0, Math.PI * 2);
+      ctx.ellipse(p.sx, p.sy, rad, rad * 0.55, 0, 0, Math.PI * 2);
       ctx.fill();
     }
 
