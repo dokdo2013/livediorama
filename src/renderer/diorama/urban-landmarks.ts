@@ -120,7 +120,7 @@ export const KINGS_CROSS_MESH: UrbanLandmarkMesh = {
 export const GCT_MESH: UrbanLandmarkMesh = {
   model: "landmark-nyc-gct",
   scene: "new-york-gct",
-  anchor: { lon: -73.977474, lat: 40.752494 },
+  anchor: { lon: -73.977378, lat: 40.752494 },
   axis: { east: 0.8746197071393959, south: 0.484809620246337 },
   height: 45.8,
   matches: byName("Grand Central Terminal"),

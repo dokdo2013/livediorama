@@ -308,8 +308,8 @@ GCT_Z_CONC_RIDGE = 41.5     # Main Concourse ridge (estimate, "about level with 
 # blocks start, so they cut into the front in the render ("the facade is only 45 % of the building's
 # width" measured on screen, while the model's own pavilion was already 72 %). The body now reaches
 # the outline within the same 0.9 m inset, so the front leads instead of trailing.
-GCT_X0, GCT_X1 = -52.7, 42.6
-GCT_Y0, GCT_Y1 = -39.0, 57.3
+GCT_X0, GCT_X1 = -42.1, 35.5
+GCT_Y0, GCT_Y1 = -43.0, 53.4
 # Park Avenue's centre line meets the south front at x = -0.9 (the viaduct split in the scene's
 # bridge layer); the 42nd Street pavilion, clock and sculpture are centred on it.
 GCT_CX = -0.9
@@ -326,17 +326,20 @@ GCT_CX = -0.9
 # elevation gives (the three-arch block is most of the front, with one structural bay each side). At
 # 58 m the pavilion ran only 49 % of the body, which the review measured as "the facade is only 45 %
 # of the building's width" - the widest gap left on this landmark.
-GCT_PAV_HALF = 46.0
+GCT_PAV_HALF = 32.0
 # The pavilion is pushed this far out from the wall line so it reads as a volume from the overhead
 # camera; the arches, columns and entablature all sit on that front face.
 # The mapped outline allows only 2.83 m past the body's front line (the landmark test keeps the mesh
 # inside the OSM ring with 1.5 m slack), so the break is 2.6 m and the columns sit ON the new front
 # rather than a further 1.9 m proud of it.
 GCT_PAV_DEPTH = 2.35
-GCT_ARCH_DX = 16.7          # arch-centre spacing (three arches across the 100 m pavilion)
+GCT_ARCH_DX = 14.0          # arch-centre spacing (three arches across the 100 m pavilion)
 # Main Concourse volume: 84 x 37 m (published), long axis east-west (aerial photo), placement
 # north of the 42nd Street range and centred on the Park Avenue axis (estimate).
-GCT_CONC = (GCT_CX - 42.0, GCT_CX + 42.0, -10.0, 27.0)
+# Derived from the body, not hardcoded at +-42: after the outline was trimmed off MetLife, the Hyatt
+# and One Vanderbilt, the body is only 77.6 m wide (X -42.1..35.5), so a +-42 concourse stuck out of
+# both ends and the landmark test failed at 41.6 m against an allowed 38.7 m.
+GCT_CONC = (GCT_CX - 36.0, GCT_CX + 30.0, -10.0, 27.0)
 GCT_RING = 15.0             # depth of the perimeter range around the light courts (estimate)
 
 
