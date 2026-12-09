@@ -20,6 +20,14 @@ Axes (src/renderer/diorama/harbor-landmarks.ts): +X along bearing 13 deg (toward
 left (west), +Z up, z = 0 the quay, origin at the centre of the mapped minimum-area rectangle.
 """
 import math
+import os
+import sys
+
+# Run with `blender -b -P tools/models/opera_house.py`: blender does not add this directory to
+# sys.path, so `from ldm import Model` failed with ModuleNotFoundError and the model was never
+# rebuilt. Same fix nyc_gct.py needed.
+sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+
 import bmesh
 from ldm import Model
 
@@ -119,7 +127,11 @@ def group(m, yc, front, shells, back_shell):
     x = front
     for depth, w, h in shells:
         shell(m, yc, x - depth, x, w, h)
-        x -= depth * 0.62                  # the next, taller shell rises behind and over this one
+        # 0.86, not 0.62: at 0.62 the next shell's back foot landed inside the one in front, so the
+        # three shells merged into one rounded mass and the review counted "about 2 large shells and 1
+        # small one" - the layered sail silhouette was lost. The real groups overlap only at their
+        # ridges: each shell's foot starts just behind the previous shell's crest.
+        x -= depth * 0.86
     depth, w, h = back_shell
     shell(m, yc, x + 6, x + 6 - depth, w, h, "tileShade")
 
@@ -161,3 +173,7 @@ def build():
         "https://en.wikipedia.org/wiki/Sydney_Opera_House",
         "https://www.openstreetmap.org/relation/9596872",
     ]})
+
+
+if __name__ == "__main__":
+    build()
