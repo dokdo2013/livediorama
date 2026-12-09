@@ -36,6 +36,19 @@ def _taper(ring, f):
     return [(cx + (p[0] - cx) * f, cy + (p[1] - cy) * f) for p in ring]
 
 
+def _radius(p):
+    return math.hypot(p[0], p[1])
+
+
+def _toward_centroid(ring, p, step):
+    """Move p the given number of metres toward the ring centroid."""
+    cx = sum(q[0] for q in ring) / len(ring)
+    cy = sum(q[1] for q in ring) / len(ring)
+    dx, dy = cx - p[0], cy - p[1]
+    d = math.hypot(dx, dy) or 1.0
+    return (p[0] + dx / d * step, p[1] + dy / d * step)
+
+
 def build():
     b = of.find(SCENE, name="International Commerce Centre")[0]
     fr = of.Frame(b["pts"])
@@ -55,14 +68,29 @@ def build():
     A.walls(m, "podium", pod, 0.0, PODIUM_TOP)
     A.flat_cap(m, "podium", pod, PODIUM_TOP)
 
-    # Shaft: from the podium roof up, tapering to SHAFT_TOP. A few rings so the taper is smooth.
+    # Re-entrant corners: the mapped ring only notches ~3 m deep, which is under a pixel at diorama
+    # scale ("Cut corners: I can't see them clearly... just two faces, a light left one and a darker
+    # right one" - review of the first ICC model). Each notch vertex is pushed a further 4 m toward the
+    # centroid, so the corner reads as a third face with its own shading rather than a flat edge.
+    shaft = []
+    for i, p in enumerate(pod):
+        # a vertex whose two neighbours are both further out than it is a notch
+        prev, nxt = pod[i - 1], pod[(i + 1) % len(pod)]
+        if _radius(p) < _radius(prev) - 1.0 and _radius(p) < _radius(nxt) - 1.0:
+            q = _toward_centroid(pod, p, 4.0)
+            shaft.append(q)
+        else:
+            shaft.append(p)
+
+    # Shaft: from the podium roof up, tapering to SHAFT_TOP. Stronger taper than the first version:
+    # 1.0 -> 0.74 (was 0.82), which the review asked for ("a stronger taper... would probably push it
+    # to 8-9").
     steps = 6
     rings = []
     for i in range(steps + 1):
         t = i / steps
-        # Taper 1.0 -> 0.82, easing in over the lower third like the photographs.
-        f = 1.0 - 0.18 * (t ** 1.4)
-        rings.append((_taper(pod, f), PODIUM_TOP + (SHAFT_TOP - PODIUM_TOP) * t))
+        f = 1.0 - 0.26 * (t ** 1.4)
+        rings.append((_taper(shaft, f), PODIUM_TOP + (SHAFT_TOP - PODIUM_TOP) * t))
     # Loft the whole shaft in one call for a clean shell.
     m.loft("glass", [A.ring(r, z) for r, z in rings], cap_start=True, cap_end=False, smooth=False)
 
