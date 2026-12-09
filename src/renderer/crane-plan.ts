@@ -92,7 +92,13 @@ export function tooBigForOneCrane(width: number, length: number): boolean {
  */
 export const ROW_MIN_LENGTH = 120;
 export const ROW_MAX_WIDTH = 100;
-export const ROW_MIN_ELONGATION = 8;
+// 8 rejected the Burchardkai and Tollerort quay crane ROWS outright, and 31 cranes in the Hamburg
+// scene were dropped as "not-one-crane" because of it. Measured from the scene's own crane survey,
+// those rows are 62-85 m across and 375-377 m long: ratio 4.4-6.0. They are rows (the wide side is
+// the boom reach, which the note above already allows up to ~100 m), just not very elongated ones.
+// The threshold drops to 4 so an outline 4x longer than it is wide counts as a row; anything
+// squarer stays a single crane.
+export const ROW_MIN_ELONGATION = 4;
 /**
  * Spacing of the cranes a row is spread into. A terminal works ships with its quay cranes spread
  * along the rail: Altenwerder's 2600 m quay carries 26 quay cranes, about 55 m apart, and the
