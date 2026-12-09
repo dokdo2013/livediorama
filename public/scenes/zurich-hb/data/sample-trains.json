@@ -13,7 +13,7 @@
    "level": 0,
    "speedMps": 22,
    "source": "simulated",
-   "stopRatio": 0.95,
+   "stopRatio": 0.965,
    "phaseOffset": 0.05,
    "track": [
     [
@@ -39,7 +39,7 @@
    "level": 0,
    "speedMps": 21,
    "source": "simulated",
-   "stopRatio": 0.83,
+   "stopRatio": 0.838,
    "phaseOffset": 0.3,
    "track": [
     [
@@ -91,7 +91,7 @@
    "level": 0,
    "speedMps": 23,
    "source": "simulated",
-   "stopRatio": 0.95,
+   "stopRatio": 0.968,
    "phaseOffset": 0.78,
    "track": [
     [
@@ -117,7 +117,7 @@
    "level": 0,
    "speedMps": 22,
    "source": "simulated",
-   "stopRatio": 0.95,
+   "stopRatio": 0.954,
    "phaseOffset": 0.18,
    "track": [
     [
