@@ -326,14 +326,23 @@ GCT_CX = -0.9
 # elevation gives (the three-arch block is most of the front, with one structural bay each side). At
 # 58 m the pavilion ran only 49 % of the body, which the review measured as "the facade is only 45 %
 # of the building's width" - the widest gap left on this landmark.
-GCT_PAV_HALF = 50.0
+# The pavilion box is what the front reads as. It was 50 m half-width inside a body that runs 59.3 m
+# half-width, so the 42nd Street front showed as a 100 m slab with 9 m of plain wing each side and the
+# review measured the facade as a narrow strip ("the whole terminal is squeezed into a narrow strip
+# between two large beige buildings"; "the outer arches are cut off at the edges of the facade").
+# Carrying the pavilion out to the body's own half-width makes the projecting front the full width of
+# the building, as the photographed elevation shows.
+GCT_PAV_HALF = 59.3
 # The pavilion is pushed this far out from the wall line so it reads as a volume from the overhead
 # camera; the arches, columns and entablature all sit on that front face.
 # The mapped outline allows only 2.83 m past the body's front line (the landmark test keeps the mesh
 # inside the OSM ring with 1.5 m slack), so the break is 2.6 m and the columns sit ON the new front
 # rather than a further 1.9 m proud of it.
 GCT_PAV_DEPTH = 2.35
-GCT_ARCH_DX = 16.7          # arch-centre spacing (three arches across the 100 m pavilion)
+# 22.5: across the now full-width 118.6 m pavilion the three 13 m arches sit at -22.5, 0 and +22.5 m
+# and their 14.6 m mouldings end at 29.8 m, leaving 29.5 m of wall each side. At 16.7 they occupied
+# 46 % of the front and the review called the facade narrow; at 15 m the arches were too small.
+GCT_ARCH_DX = 22.5
 # Main Concourse volume: 84 x 37 m (published), long axis east-west (aerial photo), placement
 # north of the 42nd Street range and centred on the Park Avenue axis (estimate).
 GCT_CONC = (GCT_CX - 42.0, GCT_CX + 42.0, -10.0, 27.0)
