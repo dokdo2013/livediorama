@@ -767,7 +767,10 @@ export const PARIS_CDG_SCENE: SceneManifest = {
   // and the centre at 49.009 left the southern runway off the bottom of the frame: "the fourth runway
   // is off the bottom of the frame, so only three of the four show" (CDG review). Centre moved to the
   // airfield's own middle and the scale pulled back until both pairs fit.
-  defaultCenter: { lon: 2.5600, lat: 49.0100 },
+  // 2.5592 rather than 2.5600: at 0.86 scale the left end of 09R/27L sat right against the info panel
+  // ("the 09R/27L threshold sits right against the panel edge", CDG review). Nudging the centre west
+  // keeps that threshold clear of the panel.
+  defaultCenter: { lon: 2.5592, lat: 49.0100 },
   defaultZoomScale: 0.86,
   view: { headingDeg: 356, tiltDeg: 45 },
   weatherStation: "LFPG",
