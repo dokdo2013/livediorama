@@ -536,6 +536,38 @@ export const CRANE_POLICIES: Partial<Record<LiveSceneId, SceneCranePolicy>> = {
         ring: [[-118.27997, 33.76839], [-118.27401, 33.75743], [-118.27215, 33.757], [-118.27175, 33.75719], [-118.26428, 33.76585], [-118.26439, 33.76646], [-118.26504, 33.76754], [-118.26549, 33.76799], [-118.26926, 33.7703], [-118.27047, 33.77054], [-118.27681, 33.77023], [-118.27852, 33.77012], [-118.27915, 33.76997], [-118.28003, 33.76921]],
         size: "large",
       },
+      {
+        // Three rows of cranes sat OUTSIDE every terminal ring, so `policy.sts` discarded them as
+        // "untagged-outside-terminal" and they never drew. Measured from the scene's own crane list:
+        // a north band of 10 (lon -118.23680..-118.21788, lat 33.76788..33.76981) and a north-west
+        // band of 4 (lon -118.27821..-118.27681, lat 33.76251..33.76493). The terminal's third loose
+        // cluster at -118.2695, 33.7299 is a SHIPYARD berth, not a container row - the existing test
+        // 'drops the scattered shipyard cranes' pins that it must stay empty, so it gets no ring.
+        // Each gets its own tight box on the row, as the Long Beach rows above do, so planCranes does
+        // not pull the cranes to a shared edge.
+        key: "north-band",
+        name: "San Pedro north quay row",
+        osm: null,
+        ring: [
+          [-118.2380, 33.7672],
+          [-118.2172, 33.7672],
+          [-118.2172, 33.7705],
+          [-118.2380, 33.7705],
+        ],
+        size: "large",
+      },
+      {
+        key: "northwest-band",
+        name: "Terminal Island north-west quay row",
+        osm: null,
+        ring: [
+          [-118.2790, 33.7620],
+          [-118.2761, 33.7620],
+          [-118.2761, 33.7656],
+          [-118.2790, 33.7656],
+        ],
+        size: "large",
+      },
     ],
   },
   "panama-canal": {
