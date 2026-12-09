@@ -1433,8 +1433,16 @@ export class UrbanMapLayer {
   private labelLiftAt(wx: number, wy: number): number {
     for (const b of this.buildings) {
       if (!b.mesh || !this.meshReady(b.mesh)) continue;
-      // A skyscraper's chip stays near its crown band rather than hundreds of metres up and off screen.
-      if (pointInPolygon(wx, wy, b.pts)) return Math.min(b.mesh.height + (b.mesh.height < 80 ? 40 : 14), 90);
+      // A skyscraper's chip sits just above its crown. The cap used to be 90 m, which put a 484 m
+      // tower's label a fifth of the way up its own shaft - on ICC the chip landed on the roof and hid
+      // the crown ("the label sits right on top of the roof, so the crown itself isn't visible").
+      // The cap now scales with the building: low landmarks keep the old 90 m, tall ones get their
+      // real crown height so the chip clears the silhouette.
+      if (pointInPolygon(wx, wy, b.pts)) {
+        const h = b.mesh.height;
+        const crown = h + (h < 80 ? 40 : 14);
+        return h < 90 ? Math.min(crown, 90) : crown;
+      }
     }
     return 18;
   }
