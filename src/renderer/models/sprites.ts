@@ -131,8 +131,15 @@ void main() {
     c = base * (0.62 + 0.4 * diff);
     if (uNight > 0.5) c *= 0.7;
   } else if (kind > 3.5) {
-    // Clear roof glazing (station sheds): a pale sky sheen; the pass below makes it translucent.
-    c = base * (0.80 + 0.25 * diff) + vec3(0.30, 0.36, 0.42) * 0.25 * max(nv.z, 0.0);
+    // Clear roof glazing (station sheds). A flat pale fill read as a wireframe grid laid over the
+    // tracks rather than as glass: "it reads as a hatched or wireframe overlay rather than a glass
+    // roof... no frame, no visible edge, no reflection and no tint change at the borders" (Zurich
+    // review of the newly translucent Wannerhalle). Glass needs a sky sheen that changes with the
+    // facing, so the slope and the ridge line separate, plus a cool tint that keeps it distinct from
+    // the grey platforms below it.
+    float fres = pow(1.0 - max(nv.z, 0.0), 2.0);          // grazing faces reflect most
+    c = base * (0.86 + 0.14 * diff) + vec3(0.34, 0.44, 0.56) * (0.16 + 0.34 * max(nv.z, 0.0))
+        + vec3(0.72, 0.80, 0.90) * 0.22 * fres;
     if (uNight > 0.5) c = uLit > 0.5 ? mix(base * 0.35, vec3(1.0, 0.86, 0.60), 0.35) : base * 0.3;
   } else if (uNight > 0.5) {
     // 0.62/0.66/0.78, not 0.40/0.45/0.58. A white Swiss body (#E8EBEB) fell to ~0.36-0.53 at night -
