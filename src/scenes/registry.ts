@@ -690,9 +690,11 @@ export const NEW_YORK_GCT_SCENE: SceneManifest = {
   // arches and the clock were never in view and every review read the terminal as "a low block with
   // a green roof" however wide the pavilion was made (#254/#259/#260 measured 31 -> 45 -> 83 % of the
   // body with no visible change, because the front faced away).
-  // 209 deg looking north at the 42nd Street front, 32 deg tilt (was 45): a lower angle keeps the
-  // MetLife tower behind the headhouse instead of above it.
-  view: { headingDeg: 209, tiltDeg: 32 },
+  // 209 deg looking north at the 42nd Street front, 60 deg tilt. `tiltDeg` is the angle away from
+  // straight down (0 = flat top-down, 45 = classic diorama), so 32 was CLOSER to a plan view than the
+  // 45 it replaced and showed more roof than wall. 60 lowers the camera toward street level, which is
+  // what the front needs, while MetLife stays behind the headhouse rather than over it.
+  view: { headingDeg: 209, tiltDeg: 60 },
   weatherStation: "KLGA",
   mapUrl: "/scenes/new-york-gct/data/map-osm.json",
   sampleReplayUrl: "/scenes/new-york-gct/data/sample-trains.json",
