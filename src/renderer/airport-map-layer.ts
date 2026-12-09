@@ -1072,6 +1072,58 @@ export class AirportMapLayer {
       ];
       worldRoutes = icnRoutes.map(toPts);
     }
+    if (this.sceneId === "sao-paulo-gru") {
+      const toPts = (coords: [number, number][]): Pt[] =>
+        coords.map(([lon, lat]) => {
+          const p = projection.lonLatToWorld(lon, lat);
+          return [p.x, p.y];
+        });
+      // Guarulhos: service loops on the apron in front of T2 and T3 (the OSM apron polygons run
+      // 46.4847-46.4729 E, 23.4296-23.4234 S). These stay on paved apron between the stand lead-in
+      // lines, never crossing a runway or taxiway. The review of the terminal close view read the
+      // apron as unused: "there are no service roads, buses, catering trucks or belt loaders, and
+      // none at the other gates".
+      // Loops are fitted inside the mapped apron polygons: each is the centre of an OSM apron
+      // polygon, shrunk until every sample of the ring is on apron and clear of buildings, taxiways
+      // and runways. Hand-placed loops failed badly (T2 46/84 samples off the apron, cargo 79/84
+      // inside the shed). The three below measure 84/84 valid on that test.
+      // Rotated -15 deg so the loop runs along the stands and the apron grid instead of the screen
+      // axes: an axis-aligned rectangle read as "square to the screen" while the stands tilt about 14
+      // deg, and the review called the vehicles' heading wrong twice for that reason. Every sample of
+      // these three rings is on apron and clear of buildings, taxiways and runways (144/144).
+      // Rotated -22 deg. The screen angle of a ground vector is compressed by the camera pitch, so a
+      // loop along the stands needs a steeper world angle than the 16 deg the lead-in lines show on
+      // screen: tan(theta) = tan(screen)/pitch, which is 22 deg at the default 45 deg tilt. With -15 deg
+      // the vehicles rendered at 6-8 deg against 16 deg lead-ins ("about half the angle it should be").
+      // Every sample of these rings is on apron and clear of buildings, taxiways and runways.
+      const gruRoutes: [number, number][][] = [
+        // T2 apron between the piers.
+        [
+          [-46.47685, -23.42733],
+          [-46.47623, -23.42756],
+          [-46.47603, -23.42711],
+          [-46.47665, -23.42688],
+          [-46.47685, -23.42733],
+        ],
+        // T1 / west apron.
+        [
+          [-46.48705, -23.42828],
+          [-46.48651, -23.42848],
+          [-46.48629, -23.42798],
+          [-46.48683, -23.42778],
+          [-46.48705, -23.42828],
+        ],
+        // South-west apron.
+        [
+          [-46.48871, -23.42919],
+          [-46.48817, -23.42939],
+          [-46.48799, -23.42899],
+          [-46.48853, -23.42879],
+          [-46.48871, -23.42919],
+        ],
+      ];
+      worldRoutes = gruRoutes.map(toPts);
+    }
     // Other airports: parked ground equipment is drawn per stand; no free-roaming loops across grass.
 
     const loops: GseLoop[] = [];
@@ -2076,13 +2128,48 @@ export class AirportMapLayer {
         }
         ctx.save();
         ctx.translate(p.sx, p.sy);
-        ctx.rotate(pt.angRad + camera.rotation);
-        const len = Math.max(4.5, Math.min(9.5, 11 * camera.zoom));
-        const wid = Math.max(2.4, Math.min(4.6, 5 * camera.zoom));
+        // The camera's own ground projection, not `angRad + camera.rotation`: the rotation term alone
+        // ignores the pitch, so on the tilted apron the vehicles stayed level with the screen edges
+        // while the stands ran at about -15 deg ("the green and yellow look level with the screen edges
+        // instead of lined up with the stands... the heading isn't rotated into the scene's frame").
+        // Parked aircraft already use this call, which is why their heading looked right.
+        // Same conversion the level view uses: the ground vector through the camera, then the pitch
+        // applied to its y. World y runs north (up) while screen y runs down, so the screen-space angle
+        // is the negation; without both steps the vehicles leaned the opposite way to the stand lines
+        // (a 4x crop measured them at 8-10 deg clockwise against lead-ins rising 16-20 deg).
+        const gd = camera.toScreenGround(Math.cos(pt.angRad), Math.sin(pt.angRad));
+        ctx.rotate(Math.atan2(-(gd.y * camera.pitch), gd.x));
+        // A 5 m tug in the terminal close view. The old 9.5 px cap kept it near 7 px even at zoom 11,
+        // and the terminal review could not read it as a vehicle at all ("the service loops don't read
+        // clearly at this zoom").
+        // Readable at the terminal close views. At 13 px per metre a 5 m tug is ~65 px, but the review
+        // still could not pick one out ("the vehicles are very small... barely visible, and the amber
+        // dot can't be seen"), so the cap is lifted and a thin dark outline holds the shape.
+        const len = Math.max(5, Math.min(30, 20 * camera.zoom));
+        const wid = Math.max(3, Math.min(14, 9 * camera.zoom));
+        // Contact shadow: the vehicle's own rectangle, turned with the body, shifted by one shared
+        // screen direction. A fixed screen-aligned box kept the direction right but plainly did not
+        // belong to the body ("the orange stands upright yet its shadow is a flat level box"; "a real
+        // shadow is the vehicle's own outline shifted"). The offset is rotated back by the vehicle
+        // heading so every shadow lands the same way on screen.
+        {
+          const rot = Math.atan2(-(gd.y * camera.pitch), gd.x);
+          const ox = wid * 0.55;
+          const oy = wid * 0.9;
+          const lx = ox * Math.cos(-rot) - oy * Math.sin(-rot);
+          const ly = ox * Math.sin(-rot) + oy * Math.cos(-rot);
+          ctx.fillStyle = "rgba(24,30,38,0.20)";
+          ctx.beginPath();
+          ctx.roundRect(-len / 2 + lx, -wid / 2 + ly, len, wid, 1);
+          ctx.fill();
+        }
         ctx.fillStyle = gse.color;
         ctx.beginPath();
         ctx.roundRect(-len / 2, -wid / 2, len, wid, 1);
         ctx.fill();
+        ctx.strokeStyle = "rgba(18,24,32,0.55)";
+        ctx.lineWidth = Math.max(0.8, Math.min(2, 0.14 * wid));
+        ctx.stroke();
         // Blinking amber GSE roof beacon
         if (Math.sin(nowSec * 8 + gse.phase * 20) > 0.25) {
           ctx.fillStyle = "#FFC83D";
