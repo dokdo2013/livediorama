@@ -40,7 +40,27 @@ export const LIVERY_STRETCH_MAX = 1.7;
  */
 export function corridorLiveryStretch(zoom: number): number {
   const t = Math.max(0, Math.min(1, (zoom - LIVERY_ZOOM_FLOOR) / (LIVERY_ZOOM_FULL - LIVERY_ZOOM_FLOOR)));
-  return 1 + (LIVERY_STRETCH_MAX - 1) * t;
+  const t2 = t * t * (3 - 2 * t);        // smoothstep: ease the paint in rather than jump at the floor
+  return 1 + (LIVERY_STRETCH_MAX - 1) * t2;
+}
+
+/**
+ * Minimum screen height of a train body, in pixels.
+ *
+ * The livery stretch above only reaches 1.7 at LIVERY_ZOOM_FULL and stays 1 below the floor, so at
+ * the module's own default zoom a 3.9 m car body is 3-5 px tall - the paint collapses and, worse, the
+ * whole train reads as a hairline while its label floats above nothing. The Zurich review put it
+ * exactly: "11 trains show up only as labels plus at most hairline white slivers, nothing that reads
+ * as a train". A floor of 7 px keeps the body, its belt and its stripe separable at every zoom the
+ * diorama actually uses, without changing length (cars stay coupled).
+ */
+export const MIN_BODY_PX = 7;
+
+/** Stretch a body needs to reach MIN_BODY_PX at this camera, never below 1. */
+export function bodyStretchForMinPx(lift: number, zoom: number): number {
+  const natural = 3.9 * lift * zoom;
+  if (!(natural > 0)) return 1;
+  return Math.max(1, MIN_BODY_PX / natural);
 }
 
 /** Nominal body height (m) used to clear labels above a vehicle, ignoring masts. */
@@ -258,7 +278,7 @@ export class CorridorSpriteRenderer {
 
     const candidates: LabelCandidate[] = [];
     // Sprite stretch at this zoom, used for both the body and the label clearance.
-    const stretch = corridorLiveryStretch(camera.zoom);
+    const stretch = Math.max(corridorLiveryStretch(camera.zoom), bodyStretchForMinPx(camera.lift, camera.zoom));
     ctx.font = '600 10.5px "IBM Plex Sans", "IBM Plex Sans KR", sans-serif';
 
     for (const v of sorted) {
@@ -403,14 +423,19 @@ export class CorridorSpriteRenderer {
   ): void {
     const livery = railLivery(v.lineCode ?? v.name);
     const carLenPx = Math.max(10, Math.min(24, 18 * camera.zoom));
-    const carWidPx = Math.max(4.5, Math.min(9.5, 4.4 * camera.zoom));
-    const liftPx = Math.max(2.5, Math.min(7, 3.8 * camera.zoom));
+    // The drawn body is carWidPx wide and liftPx tall - these two, not the livery stretch, decide
+    // whether a train reads as a train. At the default rail zoom (1.1) they were 4.8 and 4.2 px, so
+    // the body, belt and stripe collapsed into one pale sliver while the label floated above it
+    // ("11 trains show up only as labels plus at most hairline white slivers" - Zurich review). The
+    // floors below keep a body at MIN_BODY_PX or more wherever the diorama is actually used.
+    const carWidPx = Math.max(6.5, Math.min(9.5, 4.4 * camera.zoom));
+    const liftPx = Math.max(5.5, Math.min(7, 3.8 * camera.zoom));
     // Cars keep their true length (so the train stays coupled) but get wider and taller when zoomed out.
     const wide = 1 + Math.round(Math.max(0, Math.min(1, (0.9 - camera.zoom) / 0.6)) * 4) / 5;
     // At close zoom the same cars are stretched across their width only, so body/belt/stripe
     // read as separate bands instead of collapsing into one dot. Length is untouched, so the
     // coupled consist keeps its spacing.
-    const stretch = corridorLiveryStretch(camera.zoom);
+    const stretch = Math.max(corridorLiveryStretch(camera.zoom), bodyStretchForMinPx(camera.lift, camera.zoom));
     const modelPpm = quantisePpm(Math.min(12, Math.max(2, camera.zoom * 2 * stretch)));
 
     ctx.save();
@@ -569,7 +594,7 @@ export class CorridorSpriteRenderer {
     const liftPx = Math.max(3, Math.min(7.5, 4.2 * camera.zoom));
 
     const big = 1 + Math.max(0, Math.min(1, (0.9 - camera.zoom) / 0.6));
-    const stretch = corridorLiveryStretch(camera.zoom);
+    const stretch = Math.max(corridorLiveryStretch(camera.zoom), bodyStretchForMinPx(camera.lift, camera.zoom));
     const coach = sharedModelSprites().get("bus-coach", {
       angle: headingAngle(camera, v.heading),
       pitch: camera.pitch,
