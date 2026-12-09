@@ -3587,15 +3587,12 @@ export class LiveDioramaApp {
               return z > 0 ? { dx: 0, dy: -z * this.camera.lift * this.camera.zoom, alpha: 1 } : null;
             }
           : undefined;
-        if (!pulled) {
-          this.corridorRenderer.draw(this.ctx, this.camera, corridors, palette, {
-            selectedId: this.selectedId,
-            hoveredId: this.hoveredId,
-            nowSec,
-            only: isBelow,
-            skipLabels: true,
-          });
-        }
+        // Underground trains are NOT drawn in the ordinary view. They used to be painted here at
+        // 0.3 alpha on their ground-projected coordinates, so a tunnel train surfaced as a ghost
+        // crossing the river and the streets ("the only train sprite I can see is off the tracks...
+        // the rest of the consist sits on the light-blue river surface... It is marked Boarding, so it
+        // should be sitting in a platform track inside the hall" - Zurich review, SBB S5 Museumstrasse
+        // B1, level -1). The level view still draws them on the lifted diagram, where they belong.
         const shelteredCount = corridors.filter((v) => isSheltered(v)).length;
         if (shelteredCount > 0) {
           this.corridorRenderer.draw(this.ctx, this.camera, corridors, palette, {
