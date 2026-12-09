@@ -258,6 +258,13 @@ const SHARED_ROTUNDA = 8;
 const GATE_ONLY_MIN = 6;
 /** Nose clearance in front of the door line a gate node marks (wall-mounted bridge). */
 const GATE_NOSE = 5;
+
+/**
+ * Extra metres a bridge-planned airframe is pushed out when its mapped cab end lies inside the pier
+ * outline. About 15-25 screen px at zoom 8 (= 2-3 m) is what the G5 review measured as the missing
+ * apron strip, so 3 m above the nose clearance gives the same gap G6/G2/G1 show.
+ */
+const CAB_INSIDE_EXTRA = 3;
 /**
  * Extra metres out from the wall a wall-mounted stand may be set back while
  * its airframe still fits. OSM maps the gate node, not where the nose stops, so
@@ -761,8 +768,15 @@ export function planStands(input: StandInput, stats?: StandStats): StandPlan[] {
         // pushed out by the nose clearance - and only when the cab really is inside a wall ring.
         // Every other bridge-planned stand, which is almost all of them, keeps its mapped cab exactly.
         if (!gate && inside(doorEnd)) {
-          doorX = doorEnd[0] + nx * GATE_NOSE;
-          doorY = doorEnd[1] + ny * GATE_NOSE;
+          // Nose clearance alone (GATE_NOSE, 5 m) took the airframe out of the pier but left the
+          // nose on the wall and on the cab: "the push-out fixed the inside-the-pier problem, but
+          // the nose is still on the wall and the bridge... moving it back about another 15-25 px
+          // at zoom 8 would leave a strip like G6/G2/G1 have" (San Francisco G5 re-review). The
+          // extra exists only for this case, where the mapped cab itself was inside a wall ring, so
+          // every cab that is correctly outside the pier keeps its mapped position.
+          const out = GATE_NOSE + CAB_INSIDE_EXTRA;
+          doorX = doorEnd[0] + nx * out;
+          doorY = doorEnd[1] + ny * out;
           standPath = [...path.slice(0, -1), [doorX, doorY]];
         }
         const s: StandPlan = {
