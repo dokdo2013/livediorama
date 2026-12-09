@@ -671,9 +671,16 @@ export const NEW_YORK_GCT_SCENE: SceneManifest = {
   shortKo: "그랜드센트럴",
   bbox: { minLat: 40.7475, minLon: -73.9845, maxLat: 40.7615, maxLon: -73.9695 },
   aisBbox: { minLat: 40.7475, minLon: -73.9845, maxLat: 40.7615, maxLon: -73.9695 },
-  defaultCenter: { lon: -73.9768, lat: 40.7535 },
+  // Framed on the terminal front, not on MetLife above it. The 42nd Street facade sits at lat 40.7520
+  // and the old centre (40.7535) put it on the bottom edge with the camera looking down from the north,
+  // so the headhouse never showed its front: "the terminal doesn't read as Grand Central... the facade
+  // is not a wide limestone front" (production review 2026-12-09). Centre moved onto the headhouse and
+  // the heading turned to look at it from 42nd Street side.
+  defaultCenter: { lon: -73.97734, lat: 40.75235 },
   defaultZoomScale: 1.48,
-  view: { headingDeg: 29, tiltDeg: 45 },
+  // 209 deg: from the south-south-west, along the 42nd Street front, so the three-arch pavilion and
+  // the wings are both in view instead of edge-on.
+  view: { headingDeg: 209, tiltDeg: 45 },
   weatherStation: "KLGA",
   mapUrl: "/scenes/new-york-gct/data/map-osm.json",
   sampleReplayUrl: "/scenes/new-york-gct/data/sample-trains.json",
