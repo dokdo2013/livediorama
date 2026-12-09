@@ -397,8 +397,8 @@ def build_gct():
         ax = GCT_CX + k * GCT_ARCH_DX
         # Sill above the granite balustrade band (GCT_Z_BASE 8.4): a sill at 6.0 let the glazing
         # hang below the base ledge in the model review.
-        prof = _arch_profile(9.1, 9.6, 24.3, seg=8)
-        _facade_prism(m, 'stone', (ax, y0), tdir, south, _arch_profile(11.0, 9.6, 25.3, seg=8), 0.0, 0.25)
+        prof = _arch_profile(9.1, 9.6, 24.3, seg=6)
+        _facade_prism(m, 'stone', (ax, y0), tdir, south, _arch_profile(11.0, 9.6, 25.3, seg=6), 0.0, 0.25)
         _facade_prism(m, 'glass', (ax, y0), tdir, south, prof, 0.25, 0.4)
     # Six columns a side, in pairs (photo: pair spacing about 3.8 m = 0.045 x pavilion width):
     # pair after the centre arch, the narrow-bay pair pattern repeated toward the outer arch, and an
@@ -448,8 +448,8 @@ def build_gct():
     # Central attic, clock in a broken pediment, Glory of Commerce group.
     m.box('stone', GCT_CX - 12.0, GCT_CX + 12.0, y0 - 1.0, y0 + 9.5, GCT_Z_CORNICE, GCT_Z_ATTIC_C)
     m.box('stone', GCT_CX - 4.2, GCT_CX + 4.2, y0 - 1.2, y0 + 3.0, GCT_Z_ATTIC_C, GCT_Z_CLOCK + 2.6)
-    m.cyl('gilt', (GCT_CX, y0 - 1.4, GCT_Z_CLOCK), (GCT_CX, y0 - 1.15, GCT_Z_CLOCK), 2.45, seg=12, smooth=False)
-    m.cyl('clock', (GCT_CX, y0 - 1.5, GCT_Z_CLOCK), (GCT_CX, y0 - 1.15, GCT_Z_CLOCK), 2.0, seg=12, smooth=False)
+    m.cyl('gilt', (GCT_CX, y0 - 1.4, GCT_Z_CLOCK), (GCT_CX, y0 - 1.15, GCT_Z_CLOCK), 2.45, seg=10, smooth=False)
+    m.cyl('clock', (GCT_CX, y0 - 1.5, GCT_Z_CLOCK), (GCT_CX, y0 - 1.15, GCT_Z_CLOCK), 2.0, seg=10, smooth=False)
     _build_glory(m, GCT_CX, y0 + 1.0)
 
     # --- west (Vanderbilt Avenue), east (Depew Place) and north elevations --------------------
