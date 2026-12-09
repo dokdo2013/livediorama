@@ -117,7 +117,12 @@ void main() {
   int slot = int(aSlot + 0.5);
   vec3 base = uColors[slot];
   float kind = uKinds[slot];
-  float shade = 0.50 + 0.62 * diff + 0.08 * nv.z;
+  // Floor raised from 0.50 to 0.62. The light points left-and-away (-0.46, -0.36, 0.81), so a face
+  // turned south (normal -y) gets diff ~0 and lands on the floor - half the base colour. Grand
+  // Central's whole 42nd Street front faces south, so its limestone rendered as "dark taupe-brown,
+  // sinks into the surrounding grey-beige buildings" while the cream cornice just above (an upward
+  // face, nv.z ~1) stayed light. The floor lifts the shaded side without touching the lit side.
+  float shade = 0.62 + 0.52 * diff + 0.08 * nv.z;
   vec3 c = base * shade;
   if (kind > 0.5 && kind < 1.5) {
     // Glass: dark, with a sky highlight on faces turned upward and toward the light.
