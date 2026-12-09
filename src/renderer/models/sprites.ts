@@ -61,7 +61,11 @@ export interface SpriteResult {
  * Opacity of a "clear" slot (glazed station shed roofs). Low enough that a train under the roof
  * reads through it, high enough that the roof plane and its ribs still read as a roof.
  */
-export const CLEAR_GLASS_ALPHA = 0.34;
+// 0.22, not 0.34. At 0.34 the Zurich shed still cut a standing train into disconnected fragments -
+// "the shed roof cuts the train into disconnected pieces" (review of the buf-fer-end change) - because
+// each clear pane darkens the car under it. The roof stays visibly glazed, it just lets more of the
+// train through.
+export const CLEAR_GLASS_ALPHA = 0.22;
 
 const VS = `
 attribute vec3 aPos;
