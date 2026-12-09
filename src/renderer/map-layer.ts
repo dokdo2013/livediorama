@@ -178,7 +178,14 @@ export const YARD_BAY_ZOOM = 0.42;
  */
 export const PRISM_MIN_ZOOM = 0.06;
 /** Default machine paint per yard layout (terminals override from imagery). */
-const GANTRY_COLORS: Record<string, string> = { rtg: "#e2b33a", asc: "#e07a30", straddle: "#d9d4c4", stacker: "#e2b33a" };
+// Yard gantry colours, chroma reduced. After the container palette came down (#363) the review of
+// Hamburg measured the crane booms as the loudest thing left and, when #365 toned down the dock
+// STS liveries, reported that it was in fact the yard gantries that read loudest: "the orange crane
+// booms are now the most saturated thing in the left half... knock crane orange back by about 15-25%
+// saturation". A pixel sample of the Hamburg frame put the loudest pixels at HSV saturation 0.80,
+// which is exactly these values (asc/rtg 0.74-0.79), not the STS liveries. Hue is unchanged; only
+// chroma comes down, so a yard still reads as orange or yellow gantries.
+const GANTRY_COLORS: Record<string, string> = { rtg: "#dbba65", asc: "#d9925e", straddle: "#d2cec3", stacker: "#dbba65" };
 /** From this zoom the container rows are painted on each bay. */
 const YARD_STRIPE_ZOOM = 0.5;
 /** Yard high-mast height (m): 30-35 m masts are usual for container yards. */
