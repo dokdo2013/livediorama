@@ -21,8 +21,15 @@ GCT and Chrysler use 119 (their main facade is on 42nd Street, so the 42nd Stree
 MetLife and One Vanderbilt use 29 (+X points uptown, +Y points west toward Madison Avenue).
 """
 import math
+import os
+import sys
+
 import bmesh
 from mathutils import Vector
+
+# Run with `blender -b -P tools/models/<name>.py`: blender does not add this directory to sys.path
+# (build_all.py does it itself), so the `ldm` import fails and blender exits 0 with no output.
+sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 from ldm import Model
 
 
@@ -309,8 +316,18 @@ GCT_CX = -0.9
 # wings - one bay each - so the review saw "plain wall either side, no wings" and scored the facade
 # 3/10. Half the mapped body is about 58 m: 29 m half-width, arches 9.7 m apart, which still reads as
 # three tall openings at diorama scale.
-GCT_PAV_HALF = 29.0         # half width of the 42nd Street pavilion (0.5 x the 58 m mapped body)
-GCT_ARCH_DX = 9.7           # arch-centre spacing (three arches across the 58 m pavilion)
+# 42 m half-width = 84 m pavilion, which is 71 % of the 117.8 m body: the ratio the photographed
+# elevation gives (the three-arch block is most of the front, with one structural bay each side). At
+# 58 m the pavilion ran only 49 % of the body, which the review measured as "the facade is only 45 %
+# of the building's width" - the widest gap left on this landmark.
+GCT_PAV_HALF = 42.0
+# The pavilion is pushed this far out from the wall line so it reads as a volume from the overhead
+# camera; the arches, columns and entablature all sit on that front face.
+# The mapped outline allows only 2.83 m past the body's front line (the landmark test keeps the mesh
+# inside the OSM ring with 1.5 m slack), so the break is 2.6 m and the columns sit ON the new front
+# rather than a further 1.9 m proud of it.
+GCT_PAV_DEPTH = 2.6
+GCT_ARCH_DX = 14.0          # arch-centre spacing (three arches across the 84 m pavilion)
 # Main Concourse volume: 84 x 37 m (published), long axis east-west (aerial photo), placement
 # north of the 42nd Street range and centred on the Park Avenue axis (estimate).
 GCT_CONC = (GCT_CX - 42.0, GCT_CX + 42.0, -10.0, 27.0)
@@ -382,8 +399,9 @@ def build_gct():
         # Sill above the granite balustrade band (GCT_Z_BASE 8.4): a sill at 6.0 let the glazing
         # hang below the base ledge in the model review.
         prof = _arch_profile(9.1, 9.6, 24.3, seg=8)
-        _facade_prism(m, 'stone', (ax, y0), tdir, south, _arch_profile(11.0, 9.6, 25.3, seg=8), 0.0, 0.25)
-        _facade_prism(m, 'glass', (ax, y0), tdir, south, prof, 0.25, 0.4)
+        fy = y0 - GCT_PAV_DEPTH
+        _facade_prism(m, 'stone', (ax, fy), tdir, south, _arch_profile(11.0, 9.6, 25.3, seg=8), 0.0, 0.25)
+        _facade_prism(m, 'glass', (ax, fy), tdir, south, prof, 0.25, 0.4)
     # Six columns a side, in pairs (photo: pair spacing about 3.8 m = 0.045 x pavilion width):
     # pair after the centre arch, the narrow-bay pair pattern repeated toward the outer arch, and an
     # end pair closing the pavilion. 12 columns in all, as on the real facade.
@@ -398,21 +416,28 @@ def build_gct():
         _facade_prism(m, 'glass', (nb, y0), tdir, south, _rect_prof(2.4, 9.5, 19.0), 0.0, 0.3)
         _facade_prism(m, 'glass', (nb, y0), tdir, south, _oval_prof(1.4, 1.9, 22.3), 0.0, 0.3)
     assert len(cols) == 12
+    fy0 = y0 - GCT_PAV_DEPTH
     for c in cols:
-        m.cyl('stone', (c, y0 - 0.9, GCT_Z_BASE), (c, y0 - 0.9, GCT_Z_COL_TOP - 1.0), 0.8, seg=8, caps=False)
-        m.box('stone', c - 1.0, c + 1.0, y0 - 1.9, y0, GCT_Z_COL_TOP - 1.0, GCT_Z_COL_TOP)
-        m.box('granite', c - 1.0, c + 1.0, y0 - 1.9, y0, GCT_Z_BASE - 0.6, GCT_Z_BASE)
+        m.cyl('stone', (c, fy0 + 0.55, GCT_Z_BASE), (c, fy0 + 0.55, GCT_Z_COL_TOP - 1.0), 0.8, seg=8, caps=False)
+        m.box('stone', c - 1.0, c + 1.0, fy0, fy0 + 1.4, GCT_Z_COL_TOP - 1.0, GCT_Z_COL_TOP)
+        m.box('granite', c - 1.0, c + 1.0, fy0, fy0 + 1.4, GCT_Z_BASE - 0.6, GCT_Z_BASE)
     pav0, pav1 = GCT_CX - GCT_PAV_HALF, GCT_CX + GCT_PAV_HALF
-    # Entablature across the pavilion, proud of the wall line.
-    m.box('stone', pav0, pav1, y0 - 1.9, y0, GCT_Z_COL_TOP, GCT_Z_CORNICE - 1.2)
+    # Project the pavilion forward as a real volume. The facade was almost flat in depth (arches
+    # stood 0.4 m proud of the wall), so from the default overhead camera the headhouse read as one
+    # flat band and the pavilion never separated from its wings - which is why three attempts to
+    # change its width showed nothing on screen. A 6 m deep break, with the pavilion front carried
+    # out to y0 - 6, gives the front a silhouette the overhead view can see.
+    m.box('stone', pav0, pav1, y0 - GCT_PAV_DEPTH, y0, 0.0, GCT_Z_CORNICE - 1.2)
+    # Entablature across the pavilion, proud of the new front line.
+    m.box('stone', pav0, pav1, y0 - GCT_PAV_DEPTH, y0 - GCT_PAV_DEPTH + 1.9, GCT_Z_COL_TOP, GCT_Z_CORNICE - 1.2)
     # Balustrade line at the base (the viaduct itself is drawn by the map's bridge layer).
     m.box('granite', pav0, pav1, y0 - 1.2, y0, GCT_Z_BASE - 1.2, GCT_Z_BASE - 0.6)
     # Street-level entrances: the real 42nd Street front has a great doorway under each arch. The
     # base used to be blank wall there, which the model review called out.
     for k in (-1, 0, 1):
         dx = GCT_CX + k * GCT_ARCH_DX
-        _slab(m, 'glass', (dx + 3.1, y0), (dx - 3.1, y0), south, 0.14, 0.4, 6.2)
-        m.box('stone', dx - 4.3, dx + 4.3, y0 - 0.5, y0, 6.2, 7.0)
+        _slab(m, 'glass', (dx + 3.1, fy0), (dx - 3.1, fy0), south, 0.14, 0.4, 6.2)
+        m.box('stone', dx - 4.3, dx + 4.3, fy0, fy0 + 0.5, 6.2, 7.0)
     # End bays either side: tall windows, one per structural bay. The 42nd Street wings carry
     # round-headed windows in vertical bays, not a dotted row of narrow slits - the model review read
     # the old 2.4 m slits as plain wall ("the wings have no detail, they read as neighbouring
@@ -880,3 +905,7 @@ def build():
     build_metlife()
     build_chrysler()
     build_one_vanderbilt()
+
+
+if __name__ == "__main__":
+    build()
