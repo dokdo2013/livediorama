@@ -63,6 +63,12 @@ export const MIN_BODY_PX = 7;
  */
 export const MIN_TRAIN_PPM = 11;
 
+/**
+ * Smallest on-screen size, in CSS pixels, a baked vehicle sprite is drawn at. Below this a car body
+ * is a few pixels on a pale track bed and cannot be picked out of the map at the default zoom.
+ */
+export const MIN_TRAIN_PX = 13;
+
 /** Stretch a body needs to reach MIN_BODY_PX at this camera, never below 1. */
 export function bodyStretchForMinPx(lift: number, zoom: number): number {
   const natural = 3.9 * lift * zoom;
@@ -489,7 +495,12 @@ export class CorridorSpriteRenderer {
         lit: true,
       });
       if (baked) {
-        const sz = baked.radius * 2 * camera.zoom;
+        // A train must keep a readable size on screen. This is the size the baked sprite is actually
+        // drawn at - not carWidPx, not the livery stretch, both of which are fallback or raster only.
+        // At the default rail zoom a car came out a few pixels tall on a pale grey track bed and four
+        // reviews could not count the trains: "a minimum on-screen size, so trains don't shrink to a
+        // few pixels when you zoom out". The floor only raises the draw; it never shrinks one.
+        const sz = Math.max(baked.radius * 2 * camera.zoom, MIN_TRAIN_PX);
         const last = v.carSegments.length - 1;
         const lamp = lampLevel(palette.night);
         const hr = (seg.headingDeg * Math.PI) / 180;
