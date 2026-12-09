@@ -535,15 +535,19 @@ export class CorridorSpriteRenderer {
           ctx.save();
           ctx.translate(base.sx, base.sy);
           ctx.rotate(angRad);
-          ctx.globalAlpha = (off ? off.alpha : 1) * Math.min(1, palette.night * 1.1) * 0.85;
+          ctx.globalAlpha = (off ? off.alpha : 1) * Math.min(1, palette.night * 1.15) * 0.98;
           // Segmented, not one slab: a single long band read as "wooden planks or lumber on a flatcar"
           // rather than coach windows (Zurich night review). Eight panes separated by body-coloured
           // gaps, thinner than the old band, keep the car reading as a passenger coach at night.
-          ctx.fillStyle = "#ffd9a0";
+          ctx.fillStyle = "#ffe2b0";
+          // Panes 70/30 against their gaps, not 1:1: at equal widths the band read as a caution-tape
+          // checkerboard rather than glazing (Zurich night review). Slightly taller too, so a lit
+          // window holds at zoom 5 where a car is only a few pixels high.
           const panes = 8;
-          const paneW = (sz * 0.72) / (panes * 1.45);
+          const pitch = (sz * 0.72) / panes;
+          const paneW = pitch * 0.7;
           for (let p = 0; p < panes; p++) {
-            ctx.fillRect(-sz * 0.36 + p * paneW * 1.45, -sz * 0.085, paneW, sz * 0.055);
+            ctx.fillRect(-sz * 0.36 + p * pitch, -sz * 0.09, paneW, sz * 0.07);
           }
           ctx.restore();
         }
