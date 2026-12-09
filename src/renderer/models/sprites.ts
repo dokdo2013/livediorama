@@ -121,7 +121,13 @@ void main() {
   int slot = int(aSlot + 0.5);
   vec3 base = uColors[slot];
   float kind = uKinds[slot];
-  float shade = 0.50 + 0.62 * diff + 0.08 * nv.z;
+  // The diffuse floor was 0.50, which put a shaded face below the glass slot: MetLife's precast
+  // #cfcaba came out (103,101,93) against its own #5a6068 glazing at (67,72,78) - the concrete darker
+  // than the windows, the opposite of the real strip-window elevation, and the reason the tower kept
+  // reading as a black slab after #366 lightened the materials ("MetLife is still near-black with a
+  // dark window grid"). Raising the floor to 0.62 keeps the sun/shade contrast but stops a shaded
+  // stone or concrete face from falling under dark glazing.
+  float shade = 0.62 + 0.50 * diff + 0.08 * nv.z;
   vec3 c = base * shade;
   if (kind > 0.5 && kind < 1.5) {
     // Glass: dark, with a sky highlight on faces turned upward and toward the light.
