@@ -436,7 +436,11 @@ def build_gct():
     assert len(cols) == 12
     fy0 = y0 - GCT_PAV_DEPTH
     for c in cols:
-        m.cyl('stone', (c, fy0 + 0.55, GCT_Z_BASE), (c, fy0 + 0.55, GCT_Z_COL_TOP - 1.0), 0.8, seg=8, caps=False)
+        # 1.6 m radius (3.2 m column), not 0.8: the review could not see the columns at all ("no paired
+        # columns between the arches, so the surface reads flat"). At 0.8 m diameter on a 120 m front
+        # they were under a pixel at the whole-building camera. The real 42nd Street piers are thick
+        # stone masses between the great windows, so the radius follows that.
+        m.cyl('stone', (c, fy0 + 1.1, GCT_Z_BASE), (c, fy0 + 1.1, GCT_Z_COL_TOP - 1.0), 1.1, seg=8, caps=False)
         m.box('stone', c - 1.0, c + 1.0, fy0, fy0 + 1.4, GCT_Z_COL_TOP - 1.0, GCT_Z_COL_TOP)
         m.box('granite', c - 1.0, c + 1.0, fy0, fy0 + 1.4, GCT_Z_BASE - 0.6, GCT_Z_BASE)
     pav0, pav1 = GCT_CX - GCT_PAV_HALF, GCT_CX + GCT_PAV_HALF
