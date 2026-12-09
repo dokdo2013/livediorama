@@ -133,7 +133,13 @@ void main() {
     // Glass: dark, with a sky highlight on faces turned upward and toward the light.
     vec3 h = normalize(light + vec3(0.0, uView.y, uView.x));
     float spec = pow(max(dot(nv, h), 0.0), 10.0);
-    c = base * (0.75 + 0.35 * diff) + vec3(0.55, 0.68, 0.80) * (0.18 * max(nv.z, 0.0) + 0.55 * spec);
+    // Daylight glazing lifted from 0.75 to 0.92 at the shaded end. With base #5a6068 the old floor
+    // drew (68,72,78) lum 72, measured on the MetLife tower across 741 px - the tower's window grid
+    // was still the darkest thing in the scene next to shaded concrete at lum 125, which is the
+    // opposite of the real strip-window elevation where the glazing reads only a little under the
+    // precast. 0.92 puts a shaded window at (83,88,96) lum 89, still clearly below the concrete but no
+    // longer a black grid.
+    c = base * (0.92 + 0.28 * diff) + vec3(0.55, 0.68, 0.80) * (0.18 * max(nv.z, 0.0) + 0.55 * spec);
     if (uNight > 0.5) c = uLit > 0.5 ? mix(c * 0.5, vec3(1.0, 0.84, 0.55), 0.55) : c * 0.4;
   } else if (kind > 1.5 && kind < 2.5) {
     c = uNight > 0.5 ? base * 1.3 : base * (0.72 + 0.3 * diff);
