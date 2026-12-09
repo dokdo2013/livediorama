@@ -408,9 +408,9 @@ def build_gct():
         # cornice. At the old 9.1 x 18.3 m they read as slits on the 100 m pavilion ("the south front
         # has no three great arched windows... the facade is a small dark blob", GCT review), so they
         # are 13.0 m wide and reach 27.5 m, still clear of the 31 m cornice.
-        prof = _arch_profile(13.0, 9.6, 27.5, seg=8)
+        prof = _arch_profile(13.0, 9.6, 29.2, seg=8)
         fy = y0 - GCT_PAV_DEPTH
-        _facade_prism(m, 'stone', (ax, fy), tdir, south, _arch_profile(14.6, 9.6, 28.5, seg=8), 0.0, 0.25)
+        _facade_prism(m, 'stone', (ax, fy), tdir, south, _arch_profile(14.6, 9.6, 29.6, seg=8), 0.0, 0.25)
         _facade_prism(m, 'glass', (ax, fy), tdir, south, prof, 0.25, 0.4)
     # Six columns a side, in pairs (photo: pair spacing about 3.8 m = 0.045 x pavilion width):
     # pair after the centre arch, the narrow-bay pair pattern repeated toward the outer arch, and an
