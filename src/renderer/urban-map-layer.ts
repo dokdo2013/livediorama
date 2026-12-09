@@ -1381,7 +1381,11 @@ export class UrbanMapLayer {
         // anchor at about roof height, not the text's bottom edge... the text is centred on the
         // anchor"). Add half the chip height so the *bottom* clears the crown.
         const chipH = 19;
-        const p = camera.worldToScreen(lm.x, lm.y, lift + chipH / 2);
+        // A fixed extra clearance on top of the half-chip offset. The review measured the chip still
+        // 0-5 px above the crown and asked for 8-12 px more ("raising it by roughly another 8-12 px...
+        // would put it around 8-9"). 12 m at the usual camera is ~6 px, so the pair of offsets together
+        // give the requested gap without pushing the chip off a small building's roof.
+        const p = camera.worldToScreen(lm.x, lm.y, lift + chipH / 2 + 12);
         if (p.sx < 40 || p.sx > camera.viewportW - 40 || p.sy < 40 || p.sy > camera.viewportH - 40) {
           continue;
         }
