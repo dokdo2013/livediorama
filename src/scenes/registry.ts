@@ -677,7 +677,12 @@ export const NEW_YORK_GCT_SCENE: SceneManifest = {
   aisBbox: { minLat: 40.7475, minLon: -73.9845, maxLat: 40.7615, maxLon: -73.9695 },
   defaultCenter: { lon: -73.9768, lat: 40.7535 },
   defaultZoomScale: 1.48,
-  view: { headingDeg: 29, tiltDeg: 45 },
+  // 209 deg: from the south-south-west, looking north at the 42nd Street front. The old 29 deg
+  // pointed the camera north, i.e. at the BACK of the headhouse, so the Beaux-Arts front, its three
+  // arches and the clock were never in view and every review read the terminal as "a low block with
+  // a green roof" however wide the pavilion was made (#254/#259/#260 measured 31 -> 45 -> 83 % of the
+  // body with no visible change, because the front faced away).
+  view: { headingDeg: 209, tiltDeg: 45 },
   weatherStation: "KLGA",
   mapUrl: "/scenes/new-york-gct/data/map-osm.json",
   sampleReplayUrl: "/scenes/new-york-gct/data/sample-trains.json",
