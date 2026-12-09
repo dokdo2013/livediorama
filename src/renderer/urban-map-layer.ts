@@ -340,6 +340,11 @@ export class UrbanMapLayer {
           holes: "holes" in item && item.holes ? item.holes.map((ring) => toWorld(ring)) : undefined,
           lift: "lift" in item && typeof item.lift === "number" ? item.lift : undefined,
           elev: "elev" in item && typeof item.elev === "number" ? item.elev : undefined,
+          // The OSM relation a building came from. Landmark meshes match on it
+          // (`matches: byRelation("5708936")`), and dropping it here meant no landmark mesh ever
+          // matched: Zurich HB and the Landesmuseum were drawn as plain extruded blocks and the
+          // review saw "no main hall, the label points at an empty flat beige plaza".
+          relation: "relation" in item ? (item as { relation?: string }).relation : undefined,
         }));
 
     this.water = projectPolys(data.layers.water);
@@ -562,6 +567,7 @@ export class UrbanMapLayer {
           surveyed: Boolean((b.height && b.height > 1) || (b.levels && b.levels > 0)),
           replaced,
           mesh,
+          relation: b.relation,
           meshAt: mesh ? toPt(mesh.anchor) : undefined,
           part: Boolean(b.part),
           canopy: Boolean(b.canopy),
