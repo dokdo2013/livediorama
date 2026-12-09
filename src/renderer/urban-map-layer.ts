@@ -1375,7 +1375,18 @@ export class UrbanMapLayer {
               ? deck.height + 12
               : Math.max(this.labelLiftAt(lm.x, lm.y), this.vehicleLift(lm.x, lm.y) + 12);
         const p = camera.worldToScreen(lm.x, lm.y, lift);
-        if (p.sx < 40 || p.sx > camera.viewportW - 40 || p.sy < 40 || p.sy > camera.viewportH - 40) {
+        // Minimum clearance in SCREEN PIXELS, not metres. Three metre-based offsets in a row each
+        // measured 0-5 px on a 484 m crown under the tilted camera, because the projection shrinks a
+        // metre gap and the chip is centred on its anchor. The review asked for exactly this: "a
+        // pixel-based minimum (at least 10 px above the projected crown) would hold up better across
+        // zoom levels than a fixed number of metres". The chip is drawn with textBaseline "middle",
+        // so its bottom edge is py + height/2; raise py until bottom <= crownTop - MIN_GAP_PX.
+        const MIN_GAP_PX = 12;
+        const chipH = 19;
+        const crownTop = p.sy;
+        const maxPy = crownTop - MIN_GAP_PX - chipH / 2;
+        const py = Math.min(p.sy, maxPy);
+        if (p.sx < 40 || p.sx > camera.viewportW - 40 || py < 40 || py > camera.viewportH - 40) {
           continue;
         }
         // A below-ground station (its name carries the floor, "(B2)") is marked as such, so its chip
@@ -1387,7 +1398,7 @@ export class UrbanMapLayer {
           id: lm.id,
           text,
           px: p.sx,
-          py: p.sy,
+          py,
           width: tw,
           height: 19,
           priority: lm.kind === "station" || lm.kind === "terminal" ? 500 : 300,
@@ -1432,14 +1443,18 @@ export class UrbanMapLayer {
    */
   private labelLiftAt(wx: number, wy: number): number {
     for (const b of this.buildings) {
-      if (!b.mesh || !this.meshReady(b.mesh)) continue;
+      // A tall building's chip clears its crown whether or not its baked model has loaded: the lift
+      // is a property of the building, not of the asset. Requiring `meshReady` meant the first frames
+      // fell through to the 18 m default and that value was cached, so a 484 m tower kept a chip on
+      // its roof no matter how long the model had been available.
+      if (!b.mesh && !(b.height && b.height > 90)) continue;
       // A skyscraper's chip sits just above its crown. The cap used to be 90 m, which put a 484 m
       // tower's label a fifth of the way up its own shaft - on ICC the chip landed on the roof and hid
       // the crown ("the label sits right on top of the roof, so the crown itself isn't visible").
       // The cap now scales with the building: low landmarks keep the old 90 m, tall ones get their
       // real crown height so the chip clears the silhouette.
       if (pointInPolygon(wx, wy, b.pts)) {
-        const h = b.mesh.height;
+        const h = b.mesh?.height ?? b.height ?? 0;
         const crown = h + (h < 80 ? 40 : 14);
         return h < 90 ? Math.min(crown, 90) : crown;
       }
