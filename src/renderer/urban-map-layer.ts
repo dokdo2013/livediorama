@@ -1432,14 +1432,20 @@ export class UrbanMapLayer {
    */
   private labelLiftAt(wx: number, wy: number): number {
     for (const b of this.buildings) {
-      if (!b.mesh || !this.meshReady(b.mesh)) continue;
+      // A tall building's chip clears its crown whether or not its baked model has loaded. Requiring
+      // `meshReady` here meant that on the first frames - landmarks load asynchronously - the chip
+      // fell through to the 18 m default and was then cached, so a 484 m tower kept a chip 2-6 px
+      // above its roof however long the model had been available ("the label clearance rule is
+      // visibly broken, about 0-5 px instead of at least 30 px" - ICC review). The lift is a property
+      // of the building, not of the asset.
+      if (!b.mesh && !(b.height && b.height > 90)) continue;
       // A skyscraper's chip sits just above its crown. The cap used to be 90 m, which put a 484 m
       // tower's label a fifth of the way up its own shaft - on ICC the chip landed on the roof and hid
       // the crown ("the label sits right on top of the roof, so the crown itself isn't visible").
       // The cap now scales with the building: low landmarks keep the old 90 m, tall ones get their
       // real crown height so the chip clears the silhouette.
       if (pointInPolygon(wx, wy, b.pts)) {
-        const h = b.mesh.height;
+        const h = b.mesh?.height ?? b.height ?? 0;
         const crown = h + (h < 80 ? 40 : 14);
         return h < 90 ? Math.min(crown, 90) : crown;
       }
