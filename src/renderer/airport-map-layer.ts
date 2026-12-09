@@ -2128,17 +2128,6 @@ export class AirportMapLayer {
         }
         ctx.save();
         ctx.translate(p.sx, p.sy);
-        // Contact shadow, drawn BEFORE the rotation so every shadow falls the same way on screen.
-        // Inside the rotated frame it turned with the vehicle and the four shadows pointed four ways
-        // ("with one sun, every shadow should fall the same way... that's the first thing you notice").
-        {
-          const sLen = Math.max(5, Math.min(30, 20 * camera.zoom));
-          const sWid = Math.max(3, Math.min(14, 9 * camera.zoom));
-          ctx.fillStyle = "rgba(24,30,38,0.20)";
-          ctx.beginPath();
-          ctx.roundRect(-sLen / 2 + sWid * 0.5, -sWid / 2 + sWid * 0.8, sLen, sWid, 1);
-          ctx.fill();
-        }
         // The camera's own ground projection, not `angRad + camera.rotation`: the rotation term alone
         // ignores the pitch, so on the tilted apron the vehicles stayed level with the screen edges
         // while the stands ran at about -15 deg ("the green and yellow look level with the screen edges
@@ -2158,6 +2147,22 @@ export class AirportMapLayer {
         // dot can't be seen"), so the cap is lifted and a thin dark outline holds the shape.
         const len = Math.max(5, Math.min(30, 20 * camera.zoom));
         const wid = Math.max(3, Math.min(14, 9 * camera.zoom));
+        // Contact shadow: the vehicle's own rectangle, turned with the body, shifted by one shared
+        // screen direction. A fixed screen-aligned box kept the direction right but plainly did not
+        // belong to the body ("the orange stands upright yet its shadow is a flat level box"; "a real
+        // shadow is the vehicle's own outline shifted"). The offset is rotated back by the vehicle
+        // heading so every shadow lands the same way on screen.
+        {
+          const rot = Math.atan2(-(gd.y * camera.pitch), gd.x);
+          const ox = wid * 0.55;
+          const oy = wid * 0.9;
+          const lx = ox * Math.cos(-rot) - oy * Math.sin(-rot);
+          const ly = ox * Math.sin(-rot) + oy * Math.cos(-rot);
+          ctx.fillStyle = "rgba(24,30,38,0.20)";
+          ctx.beginPath();
+          ctx.roundRect(-len / 2 + lx, -wid / 2 + ly, len, wid, 1);
+          ctx.fill();
+        }
         ctx.fillStyle = gse.color;
         ctx.beginPath();
         ctx.roundRect(-len / 2, -wid / 2, len, wid, 1);
