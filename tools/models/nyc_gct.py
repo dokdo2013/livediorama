@@ -346,7 +346,12 @@ def build_gct():
         # surrounding grey-beige blocks and the review read it as "dark stone colour" that sinks into
         # its neighbours ("the colour is off... it sinks into the surrounding grey-beige buildings").
         # #ece2cc is the photo's lit face and still reads as limestone under the diorama shading.
-        ('stone', '#ece2cc', 'solid'),     # Indiana limestone (OSM facade colour #F7E8D1, photo #C9BCA6)
+        # Indiana limestone, dropped from #ece2cc to the photo value #c9bca6. At the top of the shared
+        # shade range (0.62 + 0.50 * diff = 1.12, plus nv.z) #ece2cc clipped to (255,255,244) - flat
+        # white, which is why the attic band above the arches read as "flat and much brighter than the
+        # facade, so it reads as a gap rather than a stone attic" (GCT close-up review). #c9bca6 tops
+        # out at (241,225,199) and keeps the limestone tone at every angle.
+        ('stone', '#c9bca6', 'solid'),     # Indiana limestone (OSM facade colour #F7E8D1, photo #C9BCA6)
         ('granite', '#b7aa98', 'solid'),   # Stony Creek granite base
         ('copper', '#8fb09a', 'solid'),    # verdigris roofs (OSM roof:colour #A4BE93, photo lit #C3CE99, shade #526A60)
         ('court', '#7d8084', 'solid'),     # light-court roofs with plant (aerial photo)
