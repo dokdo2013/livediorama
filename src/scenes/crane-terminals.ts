@@ -257,6 +257,20 @@ export const CRANE_POLICIES: Partial<Record<LiveSceneId, SceneCranePolicy>> = {
         size: "large",
         livery: YANGSHAN_P4,
       },
+      {
+        key: "yangshan-p123",
+        name: "Yangshan Phase I-III quay",
+        // The scene's crane survey holds 217 crane nodes and NONE of them falls inside the Phase IV
+        // ring above; every one sits in lon 122.0432-122.0888, lat 30.6052-30.6386 with code c. Only
+        // Phase IV had a policy entry, so all 217 fell through to the small-harbour default and the
+        // review measured "1~3단계 크레인 스케일이 Phase IV보다 작음" (Phase I-III cranes smaller
+        // than Phase IV). These are ship-to-shore cranes, so they get the same class as Phase IV.
+        // The ring is the measured node extent, padded slightly.
+        osm: null,
+        ring: [[122.0420, 30.6040], [122.0900, 30.6040], [122.0900, 30.6395], [122.0420, 30.6395]],
+        size: "large",
+        livery: YANGSHAN_P4,
+      },
     ],
   },
   "busan-north-port": {
