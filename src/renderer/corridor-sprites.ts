@@ -523,12 +523,20 @@ export class CorridorSpriteRenderer {
       ctx.roundRect(-carLenPx * 0.48, -carWidPx * 0.5, carLenPx * 0.96, carWidPx, i === 0 ? 3 : 1.5);
       ctx.fill();
 
-      // Elevated roof deck
+      // Elevated roof deck.
       ctx.translate(0, -liftPx * 0.6);
       ctx.fillStyle = i === 0 ? livery.roof : livery.body;
       ctx.beginPath();
-      ctx.roundRect(-carLenPx * 0.47, -carWidPx * 0.48, carLenPx * 0.94, carWidPx * 0.96, i === 0 ? 3 : 1.5);
+      ctx.roundRect(-carLenPx * 0.45, -carWidPx * 0.48, carLenPx * 0.90, carWidPx * 0.96, i === 0 ? 3 : 1.5);
       ctx.fill();
+      // Crisp edge around the deck. Swiss stock is white with a red stripe and the rail and route
+      // overlays underneath are teal, so a white body on a teal line had nothing to separate it:
+      // "a train colour that differs from the teal used for the track and route lines, since right
+      // now the two blend together" (Zurich review). A 1 px dark edge does that without changing the
+      // livery, and it also marks the car breaks that the same review could not see.
+      ctx.strokeStyle = palette.night > 0.35 ? "rgba(196, 208, 222, 0.55)" : "rgba(28, 34, 44, 0.72)";
+      ctx.lineWidth = 1;
+      ctx.stroke();
 
       // Two-tone upper body (E5/E7): paint the half above the stripe, as the 3D `belt` band does.
       if (livery.belt && i !== 0) {
