@@ -592,7 +592,12 @@ export class UrbanMapLayer {
       );
       // A baked landmark is a solid building: it covers what stands inside it in the block pass.
       this.buildings.forEach((b, i) => (b.overTrack = flags[i] && !b.mesh && !b.hiddenBy));
-      this.overTrackCount = flags.filter(Boolean).length;
+      // A glazed train shed that is drawn by a baked landmark (`mesh`) still shelters the trains
+      // under it, but the `!b.mesh` guard above clears its `overTrack` flag - Zurich's Wannerhalle
+      // is exactly that case, so the scene reported zero over-track roofs and the redraw that puts
+      // platform trains on top of the shed never ran. Reviewers kept measuring "the platform trains
+      // are missing" while every other scene with a mapped hall was fine.
+      this.overTrackCount = flags.filter(Boolean).length + this.buildings.filter((b) => b.hallRoof && !b.overTrack).length;
     }
 
     this.stationRoofRole = seoulStationRoofRoles(this.buildings);
