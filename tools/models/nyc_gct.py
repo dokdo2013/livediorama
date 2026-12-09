@@ -439,6 +439,18 @@ def build_gct():
         _facade_prism(m, 'glass', (nb, y0), tdir, south, _oval_prof(1.4, 1.9, 22.3), 0.0, 0.3)
     assert len(cols) == 12
     fy0 = y0 - GCT_PAV_DEPTH
+
+    # End pavilions: solid stone masses flanking the arcade. The review's top remaining defect was
+    # "no solid end bays or pavilions flanking the arches" - without them the three openings ran to the
+    # edge and the front read as a screen rather than a wall pierced by three windows. Each stands
+    # slightly proud of the facade like the real outer bays.
+    for sx in (-1.0, 1.0):
+        ex0 = GCT_CX + sx * GCT_PAV_HALF
+        ex1 = ex0 - sx * 9.0
+        m.box('stone', min(ex0, ex1), max(ex0, ex1), fy0 + 0.3, y0,
+              GCT_Z_BASE - 0.6, GCT_Z_CORNICE - 1.2)
+        m.box('granite', min(ex0, ex1), max(ex0, ex1), fy0 + 0.3, y0,
+              GCT_Z_BASE - 1.2, GCT_Z_BASE - 0.6)
     for c in cols:
         # 1.6 m radius (3.2 m column), not 0.8: the review could not see the columns at all ("no paired
         # columns between the arches, so the surface reads flat"). At 0.8 m diameter on a 120 m front
