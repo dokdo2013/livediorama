@@ -106,12 +106,15 @@ describe("Every underground vehicle is classified below ground by two independen
   });
 });
 
-describe("The GCT house view is unchanged", () => {
-  it("keeps the 45 degree tilt and the same zoom scale", async () => {
+describe("The GCT house view", () => {
+  it("looks at the 42nd Street front from the south", async () => {
     const { SCENE_MAP } = await import("../src/scenes/registry");
     const gct = SCENE_MAP["new-york-gct"];
-    expect(gct.view?.tiltDeg).toBe(45);
-    expect(gct.view?.headingDeg).toBe(29);
+    expect(gct.view?.tiltDeg).toBe(32);
+    // 209, not 29: the headhouse's Beaux-Arts front faces 42nd Street to the south, and heading 29
+    // pointed the camera north at its back. The front is the building's identifying feature, so the
+    // house view now faces it (measured: the facade is unreadable at 29 however wide the pavilion is).
+    expect(gct.view?.headingDeg).toBe(209);
     expect(gct.defaultZoomScale).toBe(1.48);
   });
 });
