@@ -1358,8 +1358,14 @@ export class UrbanMapLayer {
       this.landmarkLabelRects = [];
       return;
     }
+    // `meshLoaded` belongs in the key. Landmark models load asynchronously, so the first bake ran
+    // before any of them existed: `labelLiftAt` fell through to its 18 m default and the chip was
+    // cached there. Once the model arrived the key was unchanged, so the chip kept its 18 m lift and
+    // sat on a 484 m tower's roof ("the label clearance rule is visibly broken, about 0-5 px instead
+    // of at least 30 px" - ICC review). Counting the loaded meshes re-bakes when they arrive.
+    const meshLoaded = this.buildings.reduce((n, b) => n + (b.mesh && this.meshReady(b.mesh) ? 1 : 0), 0);
     const bakeKey = JSON.stringify([staticKey, camera.x, camera.y, camera.zoom, camera.headingDeg,
-      camera.tiltDeg, camera.viewportW, camera.viewportH, obstacles, pickLocale("en", "ko")]);
+      camera.tiltDeg, camera.viewportW, camera.viewportH, obstacles, pickLocale("en", "ko"), meshLoaded]);
     ctx.save();
     if (bakeKey !== this.labelBakeKey) {
       const candidates: LabelCandidate[] = [];
