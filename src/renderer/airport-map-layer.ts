@@ -2147,6 +2147,13 @@ export class AirportMapLayer {
         // dot can't be seen"), so the cap is lifted and a thin dark outline holds the shape.
         const len = Math.max(5, Math.min(30, 20 * camera.zoom));
         const wid = Math.max(3, Math.min(14, 9 * camera.zoom));
+        // A faint contact shadow so the vehicle sits on the apron instead of reading as a flat sticker
+        // ("they look more like flat stickers placed on top of the image... nothing anchors them to the
+        // surface"). Offset down-screen, the same direction the other props shadow.
+        ctx.fillStyle = "rgba(24,30,38,0.22)";
+        ctx.beginPath();
+        ctx.roundRect(-len / 2 + wid * 0.28, -wid / 2 + wid * 0.42, len, wid, 1);
+        ctx.fill();
         ctx.fillStyle = gse.color;
         ctx.beginPath();
         ctx.roundRect(-len / 2, -wid / 2, len, wid, 1);
