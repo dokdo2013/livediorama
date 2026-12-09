@@ -352,7 +352,12 @@ def build_gct():
         # washing the attic out: the review kept reading "the main facade with the three arches is
         # still mid-to-dark grey-taupe" next to a light cornice of the SAME material. #f4ecd8 is the
         # lit face, a step above the attic so the band holds up under the south-facing shading.
-        ('stoneband', '#f4ecd8', 'solid'), # lit 42nd Street wall band
+        # Pure white, deliberately above any real limestone. The south-facing wall sits on the bake's
+        # shading floor (diff ~0 for a face whose normal points away from the light at
+        # (-0.46, -0.36, 0.81)), so it renders at roughly 60 % of the slot colour while the attic's
+        # upward faces render near full. #f4ecd8 still read as "mid-dark warm grey-taupe" next to the
+        # cream cornice, so this slot compensates for the face factor instead of matching it.
+        ('stoneband', '#ffffff', 'solid'), # 42nd Street wall band, compensated for south-face shading
         ('granite', '#b7aa98', 'solid'),   # Stony Creek granite base
         ('copper', '#8fb09a', 'solid'),    # verdigris roofs (OSM roof:colour #A4BE93, photo lit #C3CE99, shade #526A60)
         ('court', '#7d8084', 'solid'),     # light-court roofs with plant (aerial photo)
