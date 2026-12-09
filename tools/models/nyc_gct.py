@@ -404,9 +404,13 @@ def build_gct():
         ax = GCT_CX + k * GCT_ARCH_DX
         # Sill above the granite balustrade band (GCT_Z_BASE 8.4): a sill at 6.0 let the glazing
         # hang below the base ledge in the model review.
-        prof = _arch_profile(9.1, 9.6, 24.3, seg=8)
+        # The real front's arches are about a sixth of its width and reach most of the way to the
+        # cornice. At the old 9.1 x 18.3 m they read as slits on the 100 m pavilion ("the south front
+        # has no three great arched windows... the facade is a small dark blob", GCT review), so they
+        # are 13.0 m wide and reach 27.5 m, still clear of the 31 m cornice.
+        prof = _arch_profile(13.0, 9.6, 27.5, seg=8)
         fy = y0 - GCT_PAV_DEPTH
-        _facade_prism(m, 'stone', (ax, fy), tdir, south, _arch_profile(11.0, 9.6, 25.3, seg=8), 0.0, 0.25)
+        _facade_prism(m, 'stone', (ax, fy), tdir, south, _arch_profile(14.6, 9.6, 28.5, seg=8), 0.0, 0.25)
         _facade_prism(m, 'glass', (ax, fy), tdir, south, prof, 0.25, 0.4)
     # Six columns a side, in pairs (photo: pair spacing about 3.8 m = 0.045 x pavilion width):
     # pair after the centre arch, the narrow-bay pair pattern repeated toward the outer arch, and an
