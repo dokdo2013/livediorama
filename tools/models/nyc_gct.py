@@ -347,6 +347,12 @@ def build_gct():
         # its neighbours ("the colour is off... it sinks into the surrounding grey-beige buildings").
         # #ece2cc is the photo's lit face and still reads as limestone under the diorama shading.
         ('stone', '#ece2cc', 'solid'),     # Indiana limestone (OSM facade colour #F7E8D1, photo #C9BCA6)
+        # The wall below the arch crowns gets its own slot. One `stone` slot covered both the tall
+        # 42nd Street band and the cream attic above it, so the render could not lift the band without
+        # washing the attic out: the review kept reading "the main facade with the three arches is
+        # still mid-to-dark grey-taupe" next to a light cornice of the SAME material. #f4ecd8 is the
+        # lit face, a step above the attic so the band holds up under the south-facing shading.
+        ('stoneband', '#f4ecd8', 'solid'), # lit 42nd Street wall band
         ('granite', '#b7aa98', 'solid'),   # Stony Creek granite base
         ('copper', '#8fb09a', 'solid'),    # verdigris roofs (OSM roof:colour #A4BE93, photo lit #C3CE99, shade #526A60)
         ('court', '#7d8084', 'solid'),     # light-court roofs with plant (aerial photo)
@@ -366,7 +372,9 @@ def build_gct():
 
     # --- walls: granite base, limestone above, cornice ---------------------------------------
     m.loft('granite', [_ring(body, 0.0), _ring(body, GCT_Z_BASE)], cap_start=False, cap_end=False, smooth=False)
-    m.loft('stone', [_ring(body, GCT_Z_BASE), _ring(body, GCT_Z_CORNICE - 1.2)], cap_start=False, cap_end=False, smooth=False)
+    # Arched band (granite base to just under the cornice) in its own lighter limestone; the narrow
+    # strip between the arch crowns and the cornice stays in `stone`.
+    m.loft('stoneband', [_ring(body, GCT_Z_BASE), _ring(body, GCT_Z_CORNICE - 1.2)], cap_start=False, cap_end=False, smooth=False)
     corn = _offset(_ccw(body), -0.7)
     m.loft('stone', [_ring(corn, GCT_Z_CORNICE - 1.2), _ring(corn, GCT_Z_CORNICE)], cap_start=True, cap_end=True, smooth=False)
     attic = _offset(_ccw(body), 0.2)
