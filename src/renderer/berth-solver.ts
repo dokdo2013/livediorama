@@ -61,7 +61,7 @@ export interface ShipPose {
 /** Fender gap between hull and quay wall (m). */
 export const FENDER_M = 3;
 /** Ships at or below this speed are treated as stopped (knots). */
-export const STOPPED_KT = 0.5;
+export const STOPPED_KT = 1.5;
 
 /**
  * Stopped: (almost) no speed over ground, or AIS navigational status 5 "moored" while creeping
