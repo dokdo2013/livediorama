@@ -428,8 +428,12 @@ export class StationLevels {
         });
         ctx.stroke();
       }
-      // Platform edge safety line
-      ctx.strokeStyle = "#e8c454";
+      // Platform edge safety line. Dimmed at night: it was a fixed daylight yellow, so at night it
+      // outshone the trains' lit windows and pulled the eye away from them ("The brightest things on
+      // screen are the yellow platform-edge lines. They stay at full daytime strength, so they
+      // outshine the train windows" - Zurich night review). Safety paint does read under station
+      // lighting, so it keeps its hue and only loses brightness.
+      ctx.strokeStyle = palette.night > 0.45 ? "#8a7434" : "#e8c454";
       ctx.lineWidth = Math.max(0.6, 0.7 * camera.zoom);
       for (const pf of g.platforms) {
         ctx.beginPath();
