@@ -435,10 +435,6 @@ export class CorridorSpriteRenderer {
   ): void {
     const livery = railLivery(v.lineCode ?? v.name);
     // A European set is a locomotive plus coaches, and the locomotive carries the operator's colour:
-    // SBB 460s are red with a white band while the coaches stay light grey. Painting the loco with the
-    // coach body colour (as happened before the European family existed) made the whole train a pale
-    // sliver on a pale track bed - "light grey/white trains have almost no contrast" (Zurich review).
-    // A European set is a locomotive plus coaches, and the locomotive carries the operator's colour:
     // SBB 460s are red with a white band while the coaches stay light grey. Painting the loco in the
     // coach body colour made the whole train a pale sliver on a pale track bed ("light grey/white
     // trains have almost no contrast" - Zurich review). The lead car is the last loop index because
