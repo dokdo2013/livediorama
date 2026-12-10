@@ -417,6 +417,14 @@ interface ExtrudedAirportBuilding {
   isTower: boolean;
   /** Passenger terminal: glazed walls and a detailed roof. */
   glass: boolean;
+  /**
+   * Named as a cargo building (cargo / cargas / teca). It keeps the airport building style -
+   * `glass` stays true so roof cells, wall tones and sub-zoom detail remain - but it takes the plain
+   * roof and wall tones instead of the passenger glazing, because a freight shed has truck dock doors
+   * and a metal roof. Removing it from `glass` instead was measured worse: #383 took the cargo area
+   * 6.5 -> 4.5 ("the sheds lost their roof material, the rooftop units and skylight grids").
+   */
+  isCargo: boolean;
   roofCells: RoofCell[];
   /** Drawn by a baked landmark model (AirportTowerModel.replaces): no extruded block. */
   replaced?: boolean;
@@ -702,6 +710,7 @@ export class AirportMapLayer {
           isTerminal,
           isTower,
           glass,
+          isCargo,
           roofCells: glass && area >= 1500 ? planRoofCells(ring, seed) : [],
         };
       })
@@ -2940,8 +2949,15 @@ export class AirportMapLayer {
     const pts = b.pts;
     const inkWidth = Math.max(0.3, px);
 
-    const wallLit = b.glass ? t.glassLit : b.isTerminal ? t.plainWall : shade(palette.building, 0.96);
-    const wallDark = b.glass ? t.glassDark : b.isTerminal ? shade(t.plainWall, 0.84) : shade(palette.building, 0.74);
+    // A cargo shed keeps the building style but takes plain wall tones. The review of #384, which
+    // suppressed only the glass band, measured the result as "swapping a glazed band for a flat blue
+    // slab still reads as a facade band, and a heavier one", because the glass COLOUR reaches the
+    // front through these wall tones as well; the same review said "if the front face is drawn in the
+    // building's normal wall or concrete colour instead of the glass blue, I'd expect pr to land
+    // around 7-7.5".
+    const glazedWall = b.glass && !b.isCargo;
+    const wallLit = glazedWall ? t.glassLit : b.isTerminal ? t.plainWall : shade(palette.building, 0.96);
+    const wallDark = glazedWall ? t.glassDark : b.isTerminal ? shade(t.plainWall, 0.84) : shade(palette.building, 0.74);
     const mullions: number[] = [];
     const detail = b.glass && camera.zoom >= 0.45;
 
@@ -3073,7 +3089,7 @@ export class AirportMapLayer {
     };
     roofPath();
     const concourse = /concourse/i.test(b.name);
-    ctx.fillStyle = b.glass
+    ctx.fillStyle = b.glass && !b.isCargo
       ? concourse
         ? t.concourseRoof
         : t.roof
@@ -3086,7 +3102,7 @@ export class AirportMapLayer {
       // Parapet: a darker band just inside the roof edge
       ctx.save();
       ctx.clip();
-      ctx.strokeStyle = b.glass ? (concourse ? t.concourseBand : t.roofBand) : shade(t.plainRoof, 0.9);
+      ctx.strokeStyle = b.glass && !b.isCargo ? (concourse ? t.concourseBand : t.roofBand) : shade(t.plainRoof, 0.9);
       ctx.lineWidth = Math.min(7, Math.max(3.2, 2.4 * px));
       roofPath();
       ctx.stroke();
