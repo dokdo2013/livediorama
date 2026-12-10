@@ -568,10 +568,54 @@ export class AirportMapLayer {
       .filter((w) => w.pts && w.pts.length >= 4)
       .map((w) => ({ pts: toWorld(w.pts), holes: (w.holes ?? []).filter((h) => h.length >= 4).map((h) => toWorld(h)) }));
 
+    // Clip a runway centreline to the scene bbox before projecting it. The fetch keeps whole OSM ways,
+    // so a runway whose threshold lies outside the clip still arrives with its full coordinates: Frankfurt
+    // 07L/25R ships a 2,796 m centreline whose west end is 1,282 m outside the bbox, and only 1,428 m of it
+    // is inside the drawn area. The edge lights step along start..end, so the stretch beyond the bbox was
+    // painted outside the map and read as lights running past the runway end ("07L/25R lights continue past
+    // the runway", operating review 2026-12-10).
+    const bb = data.bbox;
+    const clipLonLat = (pts: Array<[number, number]>): Array<[number, number]> => {
+      if (!bb) return pts;
+      const inside = (p: [number, number]): boolean =>
+        p[0] >= bb.minLon && p[0] <= bb.maxLon && p[1] >= bb.minLat && p[1] <= bb.maxLat;
+      const a = pts[0];
+      const b = pts[pts.length - 1];
+      if (inside(a) && inside(b)) return pts;
+      // Parametric clip of the single segment against the box; keep the part that is inside.
+      let t0 = 0;
+      let t1 = 1;
+      const dx = b[0] - a[0];
+      const dy = b[1] - a[1];
+      const edges: Array<[number, number]> = [
+        [-dx, a[0] - bb.minLon],
+        [dx, bb.maxLon - a[0]],
+        [-dy, a[1] - bb.minLat],
+        [dy, bb.maxLat - a[1]],
+      ];
+      for (const [p, q] of edges) {
+        if (p === 0) {
+          if (q < 0) return pts;
+          continue;
+        }
+        const r = q / p;
+        if (p < 0) {
+          if (r > t1) return pts;
+          if (r > t0) t0 = r;
+        } else {
+          if (r < t0) return pts;
+          if (r < t1) t1 = r;
+        }
+      }
+      return [
+        [a[0] + dx * t0, a[1] + dy * t0],
+        [a[0] + dx * t1, a[1] + dy * t1],
+      ];
+    };
     this.runways = (data.layers.runways ?? [])
       .filter((r) => r.pts && r.pts.length >= 2)
       .map((r) => {
-        const pts = toWorld(r.pts);
+        const pts = toWorld(clipLonLat(r.pts as Array<[number, number]>));
         const start = pts[0];
         const end = pts[pts.length - 1];
         const dx = end[0] - start[0];
