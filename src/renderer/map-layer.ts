@@ -1063,8 +1063,11 @@ export class HarborMapLayer {
         const gl = Math.hypot(gx, gy) || 1;
         const span = Math.sqrt(b.area) / 2 || 1;
         const grad = ctx.createLinearGradient(nx - (gx / gl) * span, ny - (gy / gl) * span, nx + (gx / gl) * span, ny + (gy / gl) * span);
-        grad.addColorStop(0, `rgba(255, 214, 150, ${0.36 * palette.night})`);
-        grad.addColorStop(0.55, `rgba(255, 200, 124, ${0.12 * palette.night})`);
+        // The review put the target at "roughly 15-25 % brightness at the mast row fading to 0 at the
+        // back edge", and measured the previous gradient as no change at all. The stops are set so the
+        // blend actually reaches that band over the dark stack colours rather than sitting inside them.
+        grad.addColorStop(0, `rgba(255, 222, 166, ${0.62 * palette.night})`);
+        grad.addColorStop(0.5, `rgba(255, 206, 136, ${0.30 * palette.night})`);
         grad.addColorStop(1, "rgba(255, 200, 124, 0)");
         ctx.fillStyle = grad;
         ctx.beginPath();
