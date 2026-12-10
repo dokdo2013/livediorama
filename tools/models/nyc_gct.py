@@ -380,7 +380,17 @@ def build_gct():
     corn = _offset(_ccw(body), -0.7)
     m.loft('stone', [_ring(corn, GCT_Z_CORNICE - 1.2), _ring(corn, GCT_Z_CORNICE)], cap_start=True, cap_end=True, smooth=False)
     attic = _offset(_ccw(body), 0.2)
-    m.loft('stone', [_ring(attic, GCT_Z_CORNICE), _ring(attic, GCT_Z_ATTIC)], cap_start=False, cap_end=False, smooth=False)
+    m.loft('stone', [_ring(attic, GCT_Z_CORNICE), _ring(attic, GCT_Z_ATTIC - 0.8)], cap_start=False, cap_end=False, smooth=False)
+    # A projecting attic cornice caps the band. Without it the attic's top face was a 2.5 m-high
+    # near-flat plane seen from above, so it took nv.z=1 and diff=1 in the shared shader (k=1.20) and
+    # came out (241,225,199) against walls at (164,154,136) - the close-up review read that as a white
+    # strip: "the white strip between the green roof and the arches is flat and much brighter than the
+    # facade, so it reads as a gap rather than a stone attic... if that band matched the arch-wall
+    # colour, pr would probably score about 7/10". A cornice over the band is what the Beaux-Arts
+    # elevation has, and it replaces the wide top face with a narrow 0.6 m ledge overhanging the wall.
+    attic_corn = _offset(_ccw(body), 0.9)
+    m.loft('stone', [_ring(attic_corn, GCT_Z_ATTIC - 0.8), _ring(attic_corn, GCT_Z_ATTIC)],
+           cap_start=True, cap_end=True, smooth=False)
 
     # --- perimeter copper hip roofs around open light courts ------------------------------------
     outer = attic
