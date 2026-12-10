@@ -2084,8 +2084,10 @@ export class UrbanMapLayer {
         }
         ctx.stroke();
         ctx.restore();
-        // Re-establish the cap path: the outline below strokes the current path, not the cap.
-        this.fillPoly(ctx, capPts, capHoles);
+        // Re-establish the cap path for the outline below - PATH only. `fillPoly` would fill it as well,
+        // and a second opaque fill measured "the canopy is a solid flat taupe block, so the bays are
+        // hidden" (review of the first path fix). `tracePoly` moves the current path without painting.
+        this.tracePoly(ctx, capPts, true);
       }
       if (!layerOff("roofcaps")) {
         ctx.strokeStyle = shade(roofBase, 0.78);
