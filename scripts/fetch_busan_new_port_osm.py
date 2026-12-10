@@ -264,15 +264,18 @@ for ch in stitch_chains(raw_coast):
         layers["landPolygons"].append({"pts": bbox_close_polygon(simplified, S, W, N, E), "kind": "mainland"})
 
 landmarks = [
+    # South quay names sit 25 m inland (35.062 / 35.0638 / 35.0658): at the quay edge the pills met the
+    # crane legs with about 1 px of apron between them, so the row read as label-on-crane while the north
+    # quay read cleanly after the same treatment (#450, review 2026-12-10).
     # North quay names sit 35.0835, well back on the yard: at 35.0802 the pills were 15-20 px above the
     # crane row and the STS booms rose into them ("terminal labels cover the cranes and ships on the
     # quay", Busan New Port operating review 2026-12-10). The yard runs back to about 35.083.
     {"id": "pnit-terminal", "lat": 35.0835, "lon": 128.7920, "en": "PNIT (Terminal 1)", "ko": "PNIT 1부두", "kind": "pier"},
     {"id": "pnc-terminal", "lat": 35.0835, "lon": 128.8100, "en": "PNC (Terminal 2)", "ko": "PNC 2부두", "kind": "pier"},
     {"id": "hjnc-terminal", "lat": 35.0835, "lon": 128.8268, "en": "HJNC (Terminal 3)", "ko": "HJNC 3부두", "kind": "pier"},
-    {"id": "hpnt-terminal", "lat": 35.0680, "lon": 128.8265, "en": "HPNT (Terminal 4)", "ko": "HPNT 4부두", "kind": "pier"},
-    {"id": "bnct-terminal", "lat": 35.0660, "lon": 128.8125, "en": "BNCT (Terminal 5)", "ko": "BNCT 5부두", "kind": "pier"},
-    {"id": "bct-terminal", "lat": 35.0642, "lon": 128.7995, "en": "BCT (Terminal 6)", "ko": "BCT 6부두", "kind": "pier"},
+    {"id": "hpnt-terminal", "lat": 35.0658, "lon": 128.8265, "en": "HPNT (Terminal 4)", "ko": "HPNT 4부두", "kind": "pier"},
+    {"id": "bnct-terminal", "lat": 35.0638, "lon": 128.8125, "en": "BNCT (Terminal 5)", "ko": "BNCT 5부두", "kind": "pier"},
+    {"id": "bct-terminal", "lat": 35.0620, "lon": 128.7995, "en": "BCT (Terminal 6)", "ko": "BCT 6부두", "kind": "pier"},
     {"id": "dgt-terminal", "lat": 35.0800, "lon": 128.7650, "en": "DGT Automated (T7)", "ko": "DGT 서컨 완전자동화", "kind": "pier"},
     {"id": "new-port-basin", "lat": 35.0735, "lon": 128.8120, "en": "Busan New Port Basin", "ko": "부산신항 내항", "kind": "channel"},
     {"id": "gadeok-channel", "lat": 35.0420, "lon": 128.7980, "en": "Gadeokdo Approach Channel", "ko": "가덕수도 진입항로", "kind": "channel"},
