@@ -133,15 +133,23 @@ export const MAP_PALETTE_HEX: Record<ThemeName, MapPaletteHex> = {
     park: "#BDD1A4",
     pier: "#B4B2AA",
     breakwater: "#9DA4AA",
-    roadMajor: "#F6F0E2",
-    roadMinor: "#E4DDD0",
+    // The asphalt now sits between the land (226) and the roof (165): #C9C0AE is 33 under the land and
+    // 28 over the roof, so a street separates from both surfaces it touches.
+    roadMajor: "#C9C0AE",
+    roadMinor: "#D6CDBC",
     roadCasing: "#B8B0A1",
     rail: "#7C7A74",
     bridgeDeck: "#EBE6DC",
     bridgeTower: "#FFFFFF",
     building: "#D9CFBE",
-    buildingRoof: "#C6BBA7",
-    buildingShadow: "#A99E8B",
+    // Roofs drop to #A89C86 so the land (226) and the roof (165) leave a corridor for the asphalt.
+    // Nine attempts on the GCT grid ended with the palette, not the road: with land 226 and roof 188
+    // only 38 apart, any road tone that cleared the land landed within a few levels of the roofs and
+    // "the difference from the roof tone is too small to outline the blocks" (review of #423). Widening
+    // the two surfaces apart is the fix; the road tone then sits between them and reads as its own
+    // material. buildingShadow follows the roof down so the wall/shadow relationship is unchanged.
+    buildingRoof: "#A89C86",
+    buildingShadow: "#8F8573",
     crane: "#D9534F",
     labelText: "#293847",
     labelHalo: "#F7F4EC",
