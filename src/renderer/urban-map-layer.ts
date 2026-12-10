@@ -1065,13 +1065,13 @@ export class UrbanMapLayer {
     // the Park Ave viaduct loop is drawn over Grand Central". A street only has to lie over the low
     // blocks that border it; anything tall enough to be a skyline landmark must stay visible, so those
     // are redrawn after the road pass.
-    if (part === "blocks" && !layerOff("roads")) {
+    if (part === "blocks" && !layerOff("roads") && !layerOff("roadprobe")) {
       this.paintSurfaceRoads(ctx, palette);
       // The surface rail comes back with the roads. Before the repaint it sat in the ground pass, so
       // moving the asphalt over the blocks buried it: "the green and blue rail track lines ... are
       // mostly hidden under the roads now, so the rail layer probably needs to be drawn above the
       // roads" (review of #429). Rails are the sharper mark, so they go over the carriageway.
-      if (!layerOff("s6")) this.paintGroundTracks(ctx, palette);
+      if (!layerOff("s6") && !layerOff("railprobe")) this.paintGroundTracks(ctx, palette);
       this.drawExtrudedBuildings(ctx, camera, palette, cast, "bodies", (b) => !b.overTrack && b.height >= TALL_OVER_ROADS_M);
     }
 
