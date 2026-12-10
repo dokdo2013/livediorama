@@ -1250,6 +1250,11 @@ export class AirportMapLayer {
       // darker than the apron without becoming a night colour.
       cargoRoof: m("#AEB6BC", "#1A222D"),
       plainWall: m("#D8D2C6", "#2A3B52"),
+      // Cargo walls take a neutral, slightly cooler tone. On plainWall #D8D2C6 the shed's south
+      // band read as a cream office front: "the cream band along the south edge ... reads a bit like
+      // windows or an office front rather than plain cladding with loading doors" (review of #386).
+      // #C4C6C6 is uncoloured so the ribbed band stops looking like glazing.
+      cargoWall: m("#C4C6C6", "#28313C"),
       glassLit: m("#3E96B8", "#2E435E"),
       glassDark: m("#2C6F8C", "#23344A"),
       fascia: m("#EFE2D3", "#3D5573"),
@@ -2962,8 +2967,20 @@ export class AirportMapLayer {
     // building's normal wall or concrete colour instead of the glass blue, I'd expect pr to land
     // around 7-7.5".
     const glazedWall = b.glass && !b.isCargo;
-    const wallLit = glazedWall ? t.glassLit : b.isTerminal ? t.plainWall : shade(palette.building, 0.96);
-    const wallDark = glazedWall ? t.glassDark : b.isTerminal ? shade(t.plainWall, 0.84) : shade(palette.building, 0.74);
+    const wallLit = glazedWall
+      ? t.glassLit
+      : b.isCargo
+        ? t.cargoWall
+        : b.isTerminal
+          ? t.plainWall
+          : shade(palette.building, 0.96);
+    const wallDark = glazedWall
+      ? t.glassDark
+      : b.isCargo
+        ? shade(t.cargoWall, 0.84)
+        : b.isTerminal
+          ? shade(t.plainWall, 0.84)
+          : shade(palette.building, 0.74);
     const mullions: number[] = [];
     const detail = b.glass && camera.zoom >= 0.45;
 
