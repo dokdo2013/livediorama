@@ -353,7 +353,14 @@ def build_gct():
         # out at (241,225,199) and keeps the limestone tone at every angle.
         ('stone', '#c9bca6', 'solid'),     # Indiana limestone (OSM facade colour #F7E8D1, photo #C9BCA6)
         ('granite', '#b7aa98', 'solid'),   # Stony Creek granite base
-        ('copper', '#8fb09a', 'solid'),    # verdigris roofs (OSM roof:colour #A4BE93, photo lit #C3CE99, shade #526A60)
+        # Verdigris roof brought down from #8fb09a to #6d8a7a. The old slot sat at OSM's #A4BE93 /
+        # photo-lit #C3CE99 end, which on the large copper-hip surfaces came out as a bright mint
+        # (#8fb09a at k=1.0 -> (143,176,154), k=1.12 -> (160,197,172)) and the close-up review read the
+        # headhouse as "the pale mint block ... looks like a modern glass pavilion" rather than as
+        # weathered copper. The slot comment already carries the shaded photo reading #526A60, and
+        # #6d8a7a sits between it and the lit end, so the roof keeps its green cast without reading as
+        # a glazed screen.
+        ('copper', '#6d8a7a', 'solid'),    # verdigris roofs (OSM roof:colour #A4BE93, photo lit #C3CE99, shade #526A60)
         ('court', '#7d8084', 'solid'),     # light-court roofs with plant (aerial photo)
         ('skylight', '#d9d6c8', 'solid'),  # covered skylight panels on the concourse roof (aerial #F0ECE0 / #B7B8A8)
         ('sculpture', '#8a8378', 'solid'), # Glory of Commerce, weathered limestone (shaded photo reads #313037)
