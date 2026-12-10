@@ -181,6 +181,11 @@ AIRPORT_CONFIGS = {
             {"id": "dxb-t3", "lat": 25.24824, "lon": 55.361963, "en": "Terminal 3 & Concourse B (Emirates)", "ko": "제3터미널 · 콘코스 B (에미레이트)", "kind": "terminal"},
             {"id": "dxb-ca", "lat": 25.242068, "lon": 55.374273, "en": "Concourse A (Emirates)", "ko": "콘코스 A (에미레이트)", "kind": "concourse"},
             {"id": "dxb-t1", "lat": 25.250166, "lon": 55.351357, "en": "Terminal 1 & Concourse D", "ko": "제1터미널 · 콘코스 D", "kind": "terminal"},
+            # Concourse C was the one concourse with no label: A, B and D were listed, C was missing,
+            # and the review recorded it as "콘코스 C·D 라벨 없음". OSM has a `Concourse C` outline
+            # (7 verts, 55.350510..55.357510 x 25.250560..25.254760); its polygon centroid is
+            # 55.353963, 25.252670, which is inside every wall.
+            {"id": "dxb-cc", "lat": 25.25267, "lon": 55.353963, "en": "Concourse C", "ko": "콘코스 C", "kind": "concourse"},
             {"id": "dxb-t2", "lat": 25.267477, "lon": 55.354576, "en": "Terminal 2 (flydubai)", "ko": "제2터미널 (플라이두바이)", "kind": "terminal"},
             {"id": "dxb-tower", "lat": 25.2507036, "lon": 55.3576175, "en": "DXB Control Tower (87m)", "ko": "두바이 관제탑 (87m)", "kind": "station"},
             {"id": "dxb-rwy-n", "lat": 25.2615451, "lon": 55.355951, "en": "Runway 12L / 30R", "ko": "북측 활주로 12L·30R", "kind": "runway"},
