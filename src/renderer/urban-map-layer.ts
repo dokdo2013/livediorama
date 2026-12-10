@@ -2056,6 +2056,35 @@ export class UrbanMapLayer {
           ? baseRoof
           : regionalRoofColor(this.region, subject, baseRoof, night);
       if (b.canopy) {
+        // Drawn BEFORE the cap: the translucent cap then tints the posts, so they read as standing
+        // under the roof rather than floating on it (review: "fully opaque, so they seem to sit on top
+        // of the roof or poke through it").
+        // Posts, in a tone that contrasts with the cap rather than a darkened copy of it (#490's lesson),
+        // drawn here on purpose. `ctx.save()/restore()` restores the drawing state but NOT the current
+        // path, so a `beginPath()` in a save/restore block leaves the caller's path pointing at the
+        // posts - and the cap outline below is a bare `ctx.stroke()` on whatever path is current. That
+        // is why two earlier attempts (colour, width) lost the cap's long edges instead of gaining posts.
+        ctx.save();
+        ctx.strokeStyle = night > 0.45 ? "#0f151c" : "#5b6068";
+        ctx.lineWidth = Math.max(1.2, Math.min(3, 2.2 * camera.zoom * 8));
+        // Posts INSIDE the footprint, not on its perimeter. The wall loop above already runs for a
+        // canopy (`globalAlpha = b.canopy ? 0.82 : 1`) and draws a glass skirt on every edge, so posts at
+        // the corners land exactly on that skirt and change nothing - measured over five attempts
+        // (2-7 px per corner, never a visible post). A real platform canopy is carried by a row of
+        // columns set back from the edge, which is what the review asked for.
+        const [ccx, ccy] = centroid(pts);
+        const inset = 0.62; // fraction of the way from the centroid to the edge
+        ctx.beginPath();
+        for (const q of pts) {
+          const gx = ccx + (q[0] - ccx) * inset;
+          const gy = ccy + (q[1] - ccy) * inset;
+          ctx.moveTo(gx, gy);
+          ctx.lineTo(gx + ux, gy + uy);
+        }
+        ctx.stroke();
+        ctx.restore();
+      }
+      if (b.canopy) {
         ctx.globalAlpha = 0.78;
         this.fillPoly(ctx, capPts, capHoles);
         ctx.globalAlpha = 1;
