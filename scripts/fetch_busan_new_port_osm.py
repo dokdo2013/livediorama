@@ -280,6 +280,11 @@ landmarks = [
     {"id": "new-port-basin", "lat": 35.0735, "lon": 128.8120, "en": "Busan New Port Basin", "ko": "부산신항 내항", "kind": "channel"},
     {"id": "gadeok-channel", "lat": 35.0420, "lon": 128.7980, "en": "Gadeokdo Approach Channel", "ko": "가덕수도 진입항로", "kind": "channel"},
     {"id": "gadeokdo", "lat": 35.0440, "lon": 128.8360, "en": "Gadeokdo Island", "ko": "가덕도", "kind": "island"},
+    # Jinudo sits at the Nakdong mouth west of Gadeokdo. It is merged into the mainland land polygon
+    # (no separate island ring in this clip), so it had no label while every other geography did:
+    # "Jinudo has no label. Gadeokdo Island is the only geographic label" (operating review
+    # 2026-12-10). Named at its centre, 35.0450 N 128.8760 E.
+    {"id": "jinudo", "lat": 35.0450, "lon": 128.8760, "en": "Jinudo", "ko": "진우도", "kind": "island"},
     {"id": "ungdong-logistics", "lat": 35.0910, "lon": 128.8140, "en": "Ungdong Logistics", "ko": "웅동 배후단지", "kind": "park"},
     {"id": "new-port-rail", "lat": 35.0875, "lon": 128.8440, "en": "Busan New Port Rail Yard", "ko": "부산신항역 철도기지", "kind": "station"},
 ]
