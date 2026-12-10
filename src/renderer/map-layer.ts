@@ -1459,6 +1459,13 @@ export class HarborMapLayer {
         ctx.fill();
         ctx.globalAlpha = 1;
         continue;
+      } else if (lu.kind === "construction") {
+        // Reclaimed land under construction is sand and fill, not a finished yard. Falling through to
+        // `industrial` painted a 1,239 x 1,131 m and a 1,282 x 1,781 m polygon in the yard grey at
+        // Busan New Port, which the review measured as "large reclaimed areas are untextured flat fills
+        // ... grey slab" (2026-12-10). A warm fill sits just below the land tone instead, so a site
+        // reads as bare ground being built on.
+        ctx.fillStyle = shade(palette.land, 0.9);
       } else {
         ctx.fillStyle = palette.industrial;
       }
