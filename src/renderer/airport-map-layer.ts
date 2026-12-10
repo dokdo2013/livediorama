@@ -1276,6 +1276,20 @@ export class AirportMapLayer {
   private sceneSurface(
     m: (day: string, night: string) => string
   ): Partial<Record<"roof" | "roofBand" | "panel" | "skylight" | "concourseRoof" | "concourseBand", string>> {
+    if (this.sceneId === "dubai-airport") {
+      // DXB's concourses carry long curved silver roofs. With the default cream concourseRoof
+      // (#FCECDC) the review measured them as flat lids that "blend into the ground ... looks generic
+      // rather than like DXB ... the curved silver roof is what makes B and C recognisable, and it
+      // isn't there", and asked for "a cool silver-grey colour (about #c9ced3 to #e3e6e9) with faint
+      // lines across the roof for the ribs". The roof tone is the silver the review named; the band is
+      // the darker edge that reads as the roof's curve at this scale.
+      return {
+        roof: m("#D2D6DA", "#232C38"),
+        roofBand: m("#B4BAC1", "#1B232E"),
+        concourseRoof: m("#DFE3E6", "#2A3440"),
+        concourseBand: m("#C9CED3", "#1E2733"),
+      };
+    }
     if (this.sceneId === "incheon-airport") {
       return {
         // T1 and T2: blue-grey metal roof (#9ca6b8, panels #7c8698 to #c8d0dc) with a mint glazed
