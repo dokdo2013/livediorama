@@ -1039,7 +1039,39 @@ export class HarborMapLayer {
       }
       ctx.stroke();
     }
+    // Apron and yard-surface wash, drawn under the lamp heads. A terminal at night is lit across its
+    // whole paved area by the high-mast rows: measured on the operating frame the yard surfaces sat
+    // flat grey with "almost no apron or crane lighting", so the lamp dots read as isolated points
+    // rather than a lit terminal. This is a broad warm band over the block footprints, at low alpha
+    // so the stack colours underneath stay readable.
     if (palette.night > 0.3) {
+      // A uniform band is not what a floodlit yard looks like: "the wash needs to be warmer and brighter
+      // near the lamp/crane lines and to fade toward the back of each block". So each block gets a
+      // gradient from its lamp-facing edge inward - bright at the mast row, gone by the far side.
+      // 0.10 measured as no change at all (2,478 -> 2,492 warm-grey pixels), so the near end is 0.34.
+      for (const b of this.yardBlockPrisms) {
+        let nx = 0, ny = 0;
+        for (const [x, y] of b.ring) { nx += x; ny += y; }
+        nx /= b.ring.length; ny /= b.ring.length;
+        // Nearest mast decides which way the light falls for this block.
+        let best = Infinity; let lx = 0; let ly = 0;
+        for (const m of this.yardMasts) {
+          const d = (m[0] - nx) ** 2 + (m[1] - ny) ** 2;
+          if (d < best) { best = d; lx = m[0]; ly = m[1]; }
+        }
+        const gx = lx - nx, gy = ly - ny;
+        const gl = Math.hypot(gx, gy) || 1;
+        const span = Math.sqrt(b.area) / 2 || 1;
+        const grad = ctx.createLinearGradient(nx - (gx / gl) * span, ny - (gy / gl) * span, nx + (gx / gl) * span, ny + (gy / gl) * span);
+        grad.addColorStop(0, `rgba(255, 214, 150, ${0.36 * palette.night})`);
+        grad.addColorStop(0.55, `rgba(255, 200, 124, ${0.12 * palette.night})`);
+        grad.addColorStop(1, "rgba(255, 200, 124, 0)");
+        ctx.fillStyle = grad;
+        ctx.beginPath();
+        b.ring.forEach(([x, y], i) => (i === 0 ? ctx.moveTo(x, y) : ctx.lineTo(x, y)));
+        ctx.closePath();
+        ctx.fill();
+      }
       const halo = Math.min(10, 5 / camera.zoom);
       const bulb = Math.min(2.6, 1.5 / camera.zoom);
       ctx.fillStyle = `rgba(255, 210, 140, ${0.32 * palette.night})`;
