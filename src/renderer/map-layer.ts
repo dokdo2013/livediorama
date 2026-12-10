@@ -1070,10 +1070,17 @@ export class HarborMapLayer {
         grad.addColorStop(0.5, `rgba(255, 206, 136, ${0.30 * palette.night})`);
         grad.addColorStop(1, "rgba(255, 200, 124, 0)");
         ctx.fillStyle = grad;
+        // Additive, not painted on. A normal fill at 0.62 still measured as "the same flat dark grey"
+        // because it mixes toward the warm colour instead of adding light to it; a floodlit yard adds
+        // light to what is already there. `lighter` sums the channels, which is what makes the pool
+        // register over the dark stack colours.
+        const prevOp = ctx.globalCompositeOperation;
+        ctx.globalCompositeOperation = "lighter";
         ctx.beginPath();
         b.ring.forEach(([x, y], i) => (i === 0 ? ctx.moveTo(x, y) : ctx.lineTo(x, y)));
         ctx.closePath();
         ctx.fill();
+        ctx.globalCompositeOperation = prevOp;
       }
       const halo = Math.min(10, 5 / camera.zoom);
       const bulb = Math.min(2.6, 1.5 / camera.zoom);
