@@ -1975,8 +1975,18 @@ export class UrbanMapLayer {
   private drawBusDeckLanes(ctx: CanvasRenderingContext2D, capPts: Pt[], night: number): void {
     // TEMPORARY probe: count the call and its extent so an inert result can be told from a covered
     // one. Removed before the PR is finalised.
-    const g = globalThis as unknown as { __bustaLanes?: number; __bustaSpan?: number };
+    const g = globalThis as unknown as { __bustaLanes?: number; __bustaSpan?: number; __bustaOut?: HTMLElement };
     g.__bustaLanes = (g.__bustaLanes ?? 0) + 1;
+    if (typeof document !== "undefined") {
+      if (!g.__bustaOut) {
+        const el = document.createElement("output");
+        el.id = "busta-probe";
+        el.style.cssText = "position:fixed;left:8px;top:8px;z-index:99999;background:#000;color:#0f0;font:12px monospace;padding:4px";
+        document.body.appendChild(el);
+        g.__bustaOut = el;
+      }
+      g.__bustaOut.textContent = `lanes=${g.__bustaLanes} span=${(g.__bustaSpan ?? 0).toFixed(1)}`;
+    }
     if (capPts.length < 4) return;
     let x0 = Infinity, y0 = Infinity, x1 = -Infinity, y1 = -Infinity;
     for (const q of capPts) {
