@@ -1300,14 +1300,52 @@ export class UrbanMapLayer {
       const underRoof = (b: ProjectedPoly): boolean => this.isStationPassage(b);
       const hasSeoullo = this.seoullo.edges.length > 0;
 
+      // One predicate for "is this point of a raised deck visible from here", used by EVERY pass that
+      // draws part of a deck: ground shadow, piers, stair cores, the deck stroke and its markings.
+      //
+      // Clipping one pass at a time measured what the others do (GCT reviews of #513 and #514,
+      // 2026-12-10): after the deck stroke was clipped, "its shadow, lane markings, end-caps and the
+      // vehicles on it still land on the terminal roof"; after shadow and stroke, "vehicles and
+      // markings are not filtered". A raised deck has to be hidden as an OBJECT.
+      //
+      // Vehicles are NOT covered here: they come from `roadChains` via `diorama/traffic.ts`, which
+      // does not read the chain's `elevated` flag at all - a separate leak, recorded in the notes.
+      const deckHidden = (b: ProjectedPoly, x: number, y: number, h: number): boolean => {
+        // Seoullo is the subject of its own scene and sits above everything it crosses by design.
+        if (isSeoulloName(b.name) || b.seoulloBranch) return false;
+        // includeRoofed: an over-track hall is painted after the deck and must not suppress it.
+        // skipSeeThrough: glass does not hide a deck.
+        return this.occludedByBuilding(camera, x, y, h, true, true);
+      };
+      const visibleRuns = (b: ProjectedPoly, heights: number[] | undefined, fallback: number): Pt[][] => {
+        const runs: Pt[][] = [];
+        let run: Pt[] = [];
+        b.pts.forEach((p, i) => {
+          const h = heights?.[i] ?? fallback;
+          if (deckHidden(b, p[0], p[1], h)) {
+            if (run.length >= 2) runs.push(run);
+            run = [];
+            return;
+          }
+          run.push([p[0] + up.ux * h, p[1] + up.uy * h]);
+        });
+        if (run.length >= 2) runs.push(run);
+        return runs;
+      };
+
       // Bridge shadow on ground
       ctx.strokeStyle = "rgba(10, 18, 28, 0.22)";
       for (const b of this.bridges) {
         if (underRoof(b) || (b.lift ?? 0) <= 0) continue;
         const w = isSeoulloName(b.name) ? SEOULLO.widthM : b.kind === "pedestrian" || b.kind === "footway" ? 7 : 11;
-        this.tracePoly(ctx, b.pts, false);
-        ctx.lineWidth = w + 2;
-        ctx.stroke();
+        // The shadow is cast on the ground but belongs to the deck: where the deck is hidden the shadow
+        // goes too, or a roof gets a deck-shaped band with nothing above it.
+        const bi = this.bridges.indexOf(b);
+        for (const run of visibleRuns(b, this.bridgeProfiles[bi]?.heights, bridgeDeckHeight(b))) {
+          this.tracePoly(ctx, run, false);
+          ctx.lineWidth = w + 2;
+          ctx.stroke();
+        }
       }
 
       // Piers under the Seoullo deck at the official mean span of the main viaduct.
@@ -1333,12 +1371,15 @@ export class UrbanMapLayer {
         ctx.strokeStyle = shade(palette.bridgeDeck, 0.62);
         ctx.lineWidth = 1.8;
         ctx.beginPath();
+        let anyPier = false;
         for (const p of prof.piers) {
           const h = heightAt(b.pts, prof.heights, p);
+          if (deckHidden(b, p[0], p[1], h)) continue;
           ctx.moveTo(p[0], p[1]);
           ctx.lineTo(p[0] + up.ux * h, p[1] + up.uy * h);
+          anyPier = true;
         }
-        ctx.stroke();
+        if (anyPier) ctx.stroke();
         if (prof.cores.length > 0) {
           const h = prof.heights[0];
           ctx.lineWidth = 3.4;
@@ -1365,12 +1406,10 @@ export class UrbanMapLayer {
         const hgt = bridgeDeckHeight(b);
         // A road deck coming down to grade ends square on the road, not in a round cap.
         ctx.lineCap = isSkygarden || isSeoulloDeck ? "round" : "butt";
+        const deckRuns = visibleRuns(b, heights, hgt);
+        if (deckRuns.length === 0) continue;
         ctx.beginPath();
-        b.pts.forEach((p, i) => {
-          const h = heights?.[i] ?? hgt;
-          if (i === 0) ctx.moveTo(p[0] + up.ux * h, p[1] + up.uy * h);
-          else ctx.lineTo(p[0] + up.ux * h, p[1] + up.uy * h);
-        });
+        for (const run of deckRuns) this.tracePoly(ctx, run, false);
         // The Seoullo deck darkens at night so the pot rings read one by one on it. It used to stop at
         // 0.7 of `bridgeDeck`, which at night is #33445A: the deck measured (87,96,108) against
         // surrounding buildings at (52,59,68), so the focal object of the scene was the brightest

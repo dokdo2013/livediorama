@@ -222,7 +222,18 @@ export class AmbientTraffic {
   constructor(
     roadChains: readonly Chain[],
     railChains: readonly Chain[] = [],
-    private readonly region: RegionStyle = GENERIC_REGION
+    private readonly region: RegionStyle = GENERIC_REGION,
+    /**
+     * True when a raised-deck vehicle at this world point and height must NOT be drawn because a
+     * nearer building covers it.
+     *
+     * A vehicle on a viaduct is painted in the "deck" layer, after the blocks, so without this test a
+     * car drives across a tower face. That is what the GCT review kept measuring after the deck itself
+     * was clipped: deck slabs with "a car on each" on the MetLife tower (2026-12-10, #513 and #514).
+     * The deck's own passes cannot fix it because vehicles are built here, from the chain's `z`,
+     * not from the deck draw call. `null` keeps the old behaviour for scenes that pass nothing.
+     */
+    private readonly hiddenAt: ((x: number, y: number, z: number) => boolean) | null = null
   ) {
     const side = region.driveSide === "left" ? -1 : 1;
     for (const chain of roadChains) {
@@ -324,7 +335,10 @@ export class AmbientTraffic {
       const zRaw = chain.z[p.i] + (chain.z[p.i + 1] - chain.z[p.i]) * p.t;
       // Vehicles on a raised deck are drawn after the deck, the rest before it.
       if ((zRaw > 0.4 || chain.edgeBridge[p.i]) !== (layer === "deck")) return;
+      // A raised vehicle behind a nearer building is not drawn at all: the deck layer paints after the
+      // blocks, so it would otherwise appear on that building's face or roof.
       const z = zRaw * hs;
+      if (this.hiddenAt !== null && this.hiddenAt(x, y, z)) return;
       const scr = camera.worldToScreen(x, y, z);
       const fwd = camera.toScreenGround(fx, fy);
       const angle = Math.atan2(fwd.y, fwd.x);
