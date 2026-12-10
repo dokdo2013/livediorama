@@ -1497,6 +1497,27 @@ export class HarborMapLayer {
       ctx.restore();
     }
 
+    // 4d. Paved port yards again, over the baked relief overlay.
+    // A terminal apron is flat concrete, so the hillshade in `terrain.webp` has nothing to say about it -
+    // but it is drawn after the land-use fills, so the Sinseondae slope's shading lands on the yard
+    // paving: "the hill's dark shading spills onto the yard paving and the stacks run straight into the
+    // slope" (operating review 2026-12-10). The previous attempt gated on `this.terrain` (the PNG-shade
+    // path, which only Panama uses) and changed nothing here; this scene bakes `terrain.webp` instead, so
+    // the repaint has to follow `terrainImage`.
+    if (this.terrainImage && this.landClip.length) {
+      ctx.save();
+      ctx.beginPath();
+      for (const ring of this.landClip) this.traceSubpath(ctx, ring);
+      ctx.clip();
+      ctx.fillStyle = palette.portYard;
+      for (const lu of this.landuseSorted) {
+        if (!(lu.kind === "port" || lu.kind === "harbour" || (lu.kind === "industrial" && this.areaHasCrane(lu.pts)))) continue;
+        this.tracePath(ctx, lu.pts, true);
+        ctx.fill();
+      }
+      ctx.restore();
+    }
+
     // 5. Inland water cutouts (islands inside a water multipolygon stay land)
     for (const wp of this.waterPolygons) {
       this.tracePath(ctx, wp.pts, true);
