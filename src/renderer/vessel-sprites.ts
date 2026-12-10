@@ -449,6 +449,28 @@ export class VesselRenderer {
         }
         if (!wet) continue;
       }
+      // The centre test above cannot catch a hull that straddles the shoreline: the centre sits on
+      // water (or just off it) while the bow or quarter crosses the quay. The Singapore Strait review
+      // measured exactly that - "the red vessel overlaps the north pier edge", "the tanker lies on the
+      // sand edge" - and widening the centre search (80 -> 250 m) changed nothing (2026-12-10).
+      // So the hull's own footprint is tested: if the bow, stern and both quarters are all on land,
+      // the ship is not drawn. One wet corner keeps it, which is what a berth along a quay looks like.
+      if (opts.isWater) {
+        const dims = getEffectiveDimensions(v);
+        const hl = (dims.length || 40) / 2;
+        const hb = (dims.beam || 12) / 2;
+        const heading = (v.heading ?? 0) * (Math.PI / 180);
+        const ux = Math.sin(heading);
+        const uy = -Math.cos(heading);
+        const px = -uy;
+        const py = ux;
+        let wet = false;
+        for (const [a, b] of [[hl, 0], [-hl, 0], [hl * 0.7, hb], [hl * 0.7, -hb],
+                              [-hl * 0.7, hb], [-hl * 0.7, -hb]]) {
+          if (opts.isWater(v.x + ux * a + px * b, v.y + uy * a + py * b)) { wet = true; break; }
+        }
+        if (!wet) continue;
+      }
       const { sx, sy } = camera.worldToScreen(v.x, v.y);
       const { length, beam, cat } = getEffectiveDimensions(v);
       // Small craft keep a readable minimum, but only as far as the hull stays clear of the quay
