@@ -3201,6 +3201,51 @@ export class AirportMapLayer {
           : shade(palette.buildingRoof, 0.92 + b.seed * 0.14);
     ctx.fill();
 
+    // Frankfurt T1's sawtooth shell: the hall roof is a run of shallow curved vaults along the long
+    // axis, and at the airport overview it is the terminal's most recognisable feature. The operating
+    // review measured its absence as "T1 is a flat footprint with no wave roof" (terminals 6/10,
+    // 2026-12-10). Drawn as ribs over the roof fill, so it costs no geometry and survives the static bake.
+    if (this.sceneId === "frankfurt-airport" && b.isTerminal && camera.zoom >= 0.08) {
+      let minX = Infinity, minY = Infinity, maxX = -Infinity, maxY = -Infinity;
+      for (const [x, y] of pts) {
+        if (x < minX) minX = x;
+        if (x > maxX) maxX = x;
+        if (y < minY) minY = y;
+        if (y > maxY) maxY = y;
+      }
+      const alongX = maxX - minX >= maxY - minY;
+      const span = alongX ? maxY - minY : maxX - minX;
+      const run = alongX ? maxX - minX : maxY - minY;
+      // 26 m spacing lands on 2.9 px at the overview and the review measured no visible change. 60 m
+      // puts a seam every ~6.8 px, and the tone step doubles so each seam survives the downscale.
+      const stepM = 60;
+      const ribs = Math.min(24, Math.floor(run / stepM));
+      if (ribs >= 2 && span > 8) {
+        ctx.save();
+        ctx.clip();
+        ctx.strokeStyle = shade(t.roofBand, palette.night > 0.35 ? 0.72 : 0.86);
+        ctx.lineWidth = Math.max(1.1, Math.min(3, 2.4 * camera.zoom * 6));
+        ctx.globalAlpha = 0.85;
+        ctx.beginPath();
+        for (let i = 1; i < ribs; i++) {
+          const f = i / ribs;
+          const c = alongX ? minX + (maxX - minX) * f : minY + (maxY - minY) * f;
+          // A shallow arc, not a straight line: a sawtooth shell reads as a curve from above.
+          if (alongX) {
+            const cx = c;
+            ctx.moveTo(cx, minY);
+            ctx.quadraticCurveTo(cx + span * 0.06, (minY + maxY) / 2, cx, maxY);
+          } else {
+            const cy = c;
+            ctx.moveTo(minX, cy);
+            ctx.quadraticCurveTo((minX + maxX) / 2, cy + span * 0.06, maxX, cy);
+          }
+        }
+        ctx.stroke();
+        ctx.restore();
+      }
+    }
+
     if (b.glass || b.isTerminal) {
       // Parapet: a darker band just inside the roof edge
       ctx.save();
