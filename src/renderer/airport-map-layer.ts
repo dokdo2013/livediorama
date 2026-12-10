@@ -3210,14 +3210,16 @@ export class AirportMapLayer {
       const alongX = maxX - minX >= maxY - minY;
       const span = alongX ? maxY - minY : maxX - minX;
       const run = alongX ? maxX - minX : maxY - minY;
-      const stepM = 26;
-      const ribs = Math.min(40, Math.floor(run / stepM));
-      if (ribs >= 3 && span > 8) {
+      // 26 m spacing lands on 2.9 px at the overview and the review measured no visible change. 60 m
+      // puts a seam every ~6.8 px, and the tone step doubles so each seam survives the downscale.
+      const stepM = 60;
+      const ribs = Math.min(24, Math.floor(run / stepM));
+      if (ribs >= 2 && span > 8) {
         ctx.save();
         ctx.clip();
-        ctx.strokeStyle = shade(t.roofBand, palette.night > 0.35 ? 0.9 : 1.08);
-        ctx.lineWidth = Math.max(0.8, Math.min(2.4, 1.6 * camera.zoom * 6));
-        ctx.globalAlpha = 0.5;
+        ctx.strokeStyle = shade(t.roofBand, palette.night > 0.35 ? 0.72 : 0.86);
+        ctx.lineWidth = Math.max(1.1, Math.min(3, 2.4 * camera.zoom * 6));
+        ctx.globalAlpha = 0.85;
         ctx.beginPath();
         for (let i = 1; i < ribs; i++) {
           const f = i / ribs;
