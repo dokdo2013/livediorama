@@ -338,7 +338,34 @@ export function drawBusDeck(
   ctx.setLineDash([7, 5]);
   rect(lx0 + lane / 2, ly0 + lane / 2, lx1 - lane / 2, ly1 - lane / 2);
   ctx.stroke();
+  // Per-bay divider stubs on the loop's long sides. The loop paint alone read as "an outline around the
+  // deck's edge rather than separate bus bays, so it doesn't yet read as bus parking" (review of #416),
+  // so each stand gets a short tick across its bay, spaced at the official 4F stand pitch.
   ctx.setLineDash([]);
+  ctx.strokeStyle = night > 0.45 ? "rgba(228, 232, 238, 0.85)" : "rgba(255, 255, 255, 0.88)";
+  ctx.lineWidth = 1.2;
+  const pitch = 12.5;                       // ~one 12 m coach plus gap, as the 4F bays are laid out
+  const bayDepth = lane * 1.6;
+  // north and south sides of the loop
+  for (const yy of [ly0 + lane / 2, ly1 - lane / 2]) {
+    const dir = yy < (ly0 + ly1) / 2 ? 1 : -1;
+    for (let x = lx0 + lane / 2 + pitch; x < lx1 - lane / 2 - 2; x += pitch) {
+      ctx.beginPath();
+      ctx.moveTo(x, yy);
+      ctx.lineTo(x, yy + dir * bayDepth);
+      ctx.stroke();
+    }
+  }
+  // west and east sides
+  for (const xx of [lx0 + lane / 2, lx1 - lane / 2]) {
+    const dir = xx < (lx0 + lx1) / 2 ? 1 : -1;
+    for (let y = ly0 + lane / 2 + pitch; y < ly1 - lane / 2 - 2; y += pitch) {
+      ctx.beginPath();
+      ctx.moveTo(xx, y);
+      ctx.lineTo(xx + dir * bayDepth, y);
+      ctx.stroke();
+    }
+  }
   // The island is inset by the bay depth plus the drive lane, not by a single lane. With only `lane` the
   // island filled 60-70 % of the deck and the review read it as a park on a roof ("the island takes up
   // roughly 60-70 % of the deck... a bus deck should be mostly paving with a small island"). The
