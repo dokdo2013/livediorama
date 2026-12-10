@@ -355,7 +355,13 @@ def build_gct():
         ('granite', '#b7aa98', 'solid'),   # Stony Creek granite base
         ('copper', '#8fb09a', 'solid'),    # verdigris roofs (OSM roof:colour #A4BE93, photo lit #C3CE99, shade #526A60)
         ('court', '#7d8084', 'solid'),     # light-court roofs with plant (aerial photo)
-        ('skylight', '#d9d6c8', 'solid'),  # covered skylight panels on the concourse roof (aerial #F0ECE0 / #B7B8A8)
+        # Skylight panels dropped from #d9d6c8 to the photo's shaded reading #b7b8a8. The slot comment
+        # itself carries two aerial values, #F0ECE0 (sunlit) and #B7B8A8 (shade); #d9d6c8 sits at the
+        # sunlit end, and on a sloping roof face the shared shader lifts it further, so the panels
+        # clipped to white and the band between the copper roof and the arches read as "a flat and
+        # much brighter strip ... a gap rather than a stone attic" (GCT close-up review). At #b7b8a8
+        # the panels stay lighter than the copper (#8fb09a) without going white.
+        ('skylight', '#b7b8a8', 'solid'),  # covered skylight panels on the concourse roof (aerial #F0ECE0 / #B7B8A8)
         ('sculpture', '#8a8378', 'solid'), # Glory of Commerce, weathered limestone (shaded photo reads #313037)
         ('clock', '#e8d9a8', 'light'),     # Tiffany glass clock face, lit at night
         ('gilt', '#c9a24c', 'solid'),      # gilt bronze clock rim (night photo: white/gold ring)
