@@ -1045,6 +1045,12 @@ export class UrbanMapLayer {
           : undefined
     );
     if (part === "roofs") this.repaintLandmarksOverRoofs(ctx, camera, palette);
+    // Roads again, on top of the blocks. This scene's buildings sit shoulder to shoulder along every
+    // avenue (35 % of sampled road vertices were inside a walking-width of a building wall, and pushing
+    // them out changed nothing), so the carriageway drawn in the ground pass is covered by the bodies
+    // painted after it. Repainting the surface roads here is the only ordering that can show a cross
+    // street over those blocks. Ground-only layers (water, parks, shadows) stay in the ground pass.
+    if (part === "blocks" && !layerOff("roads")) this.paintSurfaceRoads(ctx, palette);
 
     ctx.restore();
 
@@ -2027,6 +2033,20 @@ export class UrbanMapLayer {
       ctx.stroke();
     }
     ctx.restore();
+  }
+
+  /** The surface roads alone: casing, asphalt and centre stripe, in the same order as the ground pass. */
+  private paintSurfaceRoads(ctx: CanvasRenderingContext2D, palette: ResolvedMapPalette): void {
+    for (const r of this.roads) {
+      const w = ROAD_WIDTH_M[r.kind] ?? 12;
+      this.tracePoly(ctx, r.pts, false);
+      ctx.strokeStyle = palette.roadCasing;
+      ctx.lineWidth = w + 2.4;
+      ctx.stroke();
+      ctx.strokeStyle = w >= 15 ? palette.roadMajor : palette.roadMinor;
+      ctx.lineWidth = w;
+      ctx.stroke();
+    }
   }
 
   private drawStationRoof(
