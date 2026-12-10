@@ -685,6 +685,41 @@ export class HarborMapLayer {
    * `landuse=industrial` rather than `port`, so this is what tells terminal paving apart from the
    * backland behind it.
    */
+  /**
+   * True when the polygon's own edge sits on mapped water.
+   *
+   * A port yard is grey paving and an inland factory's yard is not, but `areaHasCrane` cannot separate
+   * them: Hamburg maps 44 industrial polygons and 78 cranes, and only **3** of those polygons contain a
+   * crane - the big yards (1,494 x 1,033 m, 1,318 x 1,156 m) lie outside the crane rows, so they stayed
+   * cream and the review measured "지면 재질(야드 바닥이 크림색, 회색 아스팔트 아님)" (2026-12-10).
+   *
+   * This checks the **water polygons only**, not `isWater`: that helper falls back to "not land is
+   * water", and a scene whose land ring does not cover the bbox then reports its whole margin as sea -
+   * with the fallback every one of Hamburg's 44 industrial polygons matched, with this test 8 do.
+   */
+  private areaIsQuayside(ring: readonly Pt[]): boolean {
+    if (this.waterPolygons.length === 0) return false;
+    const stepOut = 8; // metres past the edge: a yard's own paving is not water, the basin beside it is
+    const n = ring.length;
+    for (let i = 0; i < n; i++) {
+      const a = ring[i];
+      const b = ring[(i + 1) % n];
+      const mx = (a[0] + b[0]) / 2;
+      const my = (a[1] + b[1]) / 2;
+      const ex = b[0] - a[0];
+      const ey = b[1] - a[1];
+      const len = Math.hypot(ex, ey) || 1;
+      for (const sgn of [1, -1]) {
+        const x = mx + (-ey / len) * stepOut * sgn;
+        const y = my + (ex / len) * stepOut * sgn;
+        for (const w of this.waterPolygons) {
+          if (pointInPolygon(x, y, w.pts)) return true;
+        }
+      }
+    }
+    return false;
+  }
+
   private areaHasCrane(ring: readonly Pt[]): boolean {
     const xs = ring.map((p) => p[0]);
     const ys = ring.map((p) => p[1]);
@@ -1452,7 +1487,7 @@ export class HarborMapLayer {
       } else if (
         lu.kind === "port" ||
         lu.kind === "harbour" ||
-        (lu.kind === "industrial" && this.areaHasCrane(lu.pts))
+        (lu.kind === "industrial" && (this.areaHasCrane(lu.pts) || this.areaIsQuayside(lu.pts)))
       ) {
         ctx.fillStyle = palette.portYard;
       } else if (lu.kind === "bare_rock") {
@@ -1535,7 +1570,14 @@ export class HarborMapLayer {
       ctx.clip();
       ctx.fillStyle = palette.portYard;
       for (const lu of this.landuseSorted) {
-        if (!(lu.kind === "port" || lu.kind === "harbour" || (lu.kind === "industrial" && this.areaHasCrane(lu.pts)))) continue;
+        if (
+          !(
+            lu.kind === "port" ||
+            lu.kind === "harbour" ||
+            (lu.kind === "industrial" && (this.areaHasCrane(lu.pts) || this.areaIsQuayside(lu.pts)))
+          )
+        )
+          continue;
         this.tracePath(ctx, lu.pts, true);
         ctx.fill();
       }
