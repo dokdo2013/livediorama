@@ -946,11 +946,24 @@ export class HarborMapLayer {
     ];
     const hb = g.base / 2;
     const hw = g.span / 2;
-    const color = night > 0.5 ? shade(g.color, 0.45) : g.color;
+    // Night: a gantry keeps a neutral steel body. Darkening the terminal's own orange (`shade(colour,
+    // 0.45)`) left an amber frame on an amber-lit yard, so at Busan New Port the review measured "the yard
+    // cranes only show up as slightly brighter orange bars ... you can't tell them apart from the lighting
+    // itself", with the yard face at rgb(144,96,60) and the crane at rgb(238,192,94) - the same hue. A
+    // neutral body under the same floodlight reads as a silhouette whatever colour the terminal paints it.
+    // 0.42 was measured as worse than the original: "too faint ... the gantries mostly fade away", 5 -> 4.
+    // 0.55 measured 4 -> 6.5 ("a clear chain of pale steel bars ... you can see where each RTG sits"), so
+    // that stays. The remaining complaint at 0.55 was that they read as light streaks rather than solid
+    // frames, which is a fill/opacity question in the gantry pass, not a colour value.
+    const color = night > 0.5 ? shade("#8f949a", 0.55) : g.color;
     ctx.save();
     ctx.lineCap = "butt";
     ctx.strokeStyle = shade(color, 0.78);
-    ctx.lineWidth = 0.9;
+    // 0.9 world units is under a pixel at the yard zooms (0.45 px at 0.5 px/m), so at night the legs and
+    // beams came out as half-covered strokes that read see-through: "you can't make out legs or a top
+    // beam, so they read as faint light bands ... they need to be fully opaque". Night draws the frame a
+    // little heavier so it covers its own pixels; the day yard is unchanged.
+    ctx.lineWidth = night > 0.5 ? 1.8 : 0.9;
     ctx.beginPath();
     for (const w of [-hw, hw]) {
       for (const u of [-hb, hb]) {
