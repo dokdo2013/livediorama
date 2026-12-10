@@ -1365,11 +1365,36 @@ export class UrbanMapLayer {
         const hgt = bridgeDeckHeight(b);
         // A road deck coming down to grade ends square on the road, not in a round cap.
         ctx.lineCap = isSkygarden || isSeoulloDeck ? "round" : "butt";
+        // A raised deck is painted after the blocks, so where a NEARER building stands in front of it
+        // the deck used to be stroked straight over that building's face and roof. Turning a deck
+        // height on without this measured exactly that (GCT review of #512, 2026-12-10): "both side
+        // arms lie across the terminal's green roof ... a detached piece with a car on it floats on
+        // the MetLife tower face at (880-935, 80-125)". The renderer's own note had recorded the same
+        // failure for the Park Avenue ramp end before that.
+        //
+        // Each vertex is tested against `occludedByBuilding` at its own deck height, so a deck is
+        // drawn only over spans that are actually in the open. The rule is off for the Seoullo deck,
+        // which is the subject of its own scene and sits above everything it crosses by design.
+        const skip = (i: number): boolean => {
+          if (isSeoulloDeck) return false;
+          const p = b.pts[i];
+          const h = heights?.[i] ?? hgt;
+          return this.occludedByBuilding(camera, p[0], p[1], h, true, true);
+        };
+        let pen = false;
         ctx.beginPath();
         b.pts.forEach((p, i) => {
           const h = heights?.[i] ?? hgt;
-          if (i === 0) ctx.moveTo(p[0] + up.ux * h, p[1] + up.uy * h);
-          else ctx.lineTo(p[0] + up.ux * h, p[1] + up.uy * h);
+          if (skip(i)) {
+            pen = false;
+            return;
+          }
+          if (!pen) {
+            ctx.moveTo(p[0] + up.ux * h, p[1] + up.uy * h);
+            pen = true;
+          } else {
+            ctx.lineTo(p[0] + up.ux * h, p[1] + up.uy * h);
+          }
         });
         // The Seoullo deck darkens at night so the pot rings read one by one on it. It used to stop at
         // 0.7 of `bridgeDeck`, which at night is #33445A: the deck measured (87,96,108) against
