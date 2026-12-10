@@ -251,7 +251,13 @@ const TALL_OVER_ROADS_M = 60;
 const ROAD_WIDTH_M: Record<string, number> = {
   motorway: 24,
   trunk: 20,
-  primary: 16,
+  // 16 m is a real Manhattan carriageway, but at diorama scale it is wider than the gap the scene leaves
+  // between neighbouring blocks: 928 low-block vertices sit inside the 8 m keep-out, so the road pass
+  // (which now paints over the blocks) eats the ground floor of both blocks it runs between - "a few low
+  // blocks still nibble the cross-street edges" (review of #427). 11 m keeps the street continuous
+  // without covering both kerbs, and it still clears the 15 m major/minor split only for the widest
+  // arterials, so primary keeps the major tone at 15 m instead of here.
+  primary: 15,
   // 12 m put a secondary road in roadMinor (the `w >= 15 ? major : minor` split at the paint site), and on
   // a Manhattan grid 12 m scaleds to ~12 px at the default view, which reads as a seam rather than a
   // street: the review counted zero east-west cross streets at zoom 2.0 ("each strip between avenues
