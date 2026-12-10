@@ -2065,8 +2065,12 @@ export class UrbanMapLayer {
         // posts - and the cap outline below is a bare `ctx.stroke()` on whatever path is current. That
         // is why two earlier attempts (colour, width) lost the cap's long edges instead of gaining posts.
         ctx.save();
-        ctx.strokeStyle = night > 0.45 ? "#0f151c" : "#5b6068";
-        ctx.lineWidth = Math.max(1.2, Math.min(3, 2.2 * camera.zoom * 8));
+        // A column, not a line: two faces (lit and shaded) of a small square post, so it reads as a
+        // 3D support rather than a flat tab (review #502: "single flat grey rectangle ... no lit and
+        // shaded side, no base where it meets the ground").
+        const lit = night > 0.45 ? "#3a444f" : "#8d939b";
+        const dark = night > 0.45 ? "#0f151c" : "#4c525a";
+        const halfW = Math.max(1.1, Math.min(3.2, 1.9 * camera.zoom * 8));
         // Posts INSIDE the footprint, not on its perimeter. The wall loop above already runs for a
         // canopy (`globalAlpha = b.canopy ? 0.82 : 1`) and draws a glass skirt on every edge, so posts at
         // the corners land exactly on that skirt and change nothing - measured over five attempts
@@ -2074,14 +2078,36 @@ export class UrbanMapLayer {
         // columns set back from the edge, which is what the review asked for.
         const [ccx, ccy] = centroid(pts);
         const inset = 0.62; // fraction of the way from the centroid to the edge
-        ctx.beginPath();
+        // The post's footprint is a short segment across the viewing direction, so its two faces are
+        // the two sides of that segment: one catches the sun, one does not.
+        const [pvx, pvy] = [view.vx, view.vy];
+        const [sx, sy] = [-pvy, pvx];
         for (const q of pts) {
           const gx = ccx + (q[0] - ccx) * inset;
           const gy = ccy + (q[1] - ccy) * inset;
-          ctx.moveTo(gx, gy);
+          const ax = gx - sx * halfW;
+          const ay = gy - sy * halfW;
+          const bx = gx + sx * halfW;
+          const by = gy + sy * halfW;
+          // Shaded face (the far side of the post, away from the sun).
+          ctx.fillStyle = dark;
+          ctx.beginPath();
+          ctx.moveTo(ax, ay);
+          ctx.lineTo(gx, gy);
           ctx.lineTo(gx + ux, gy + uy);
+          ctx.lineTo(ax + ux, ay + uy);
+          ctx.closePath();
+          ctx.fill();
+          // Lit face.
+          ctx.fillStyle = lit;
+          ctx.beginPath();
+          ctx.moveTo(gx, gy);
+          ctx.lineTo(bx, by);
+          ctx.lineTo(bx + ux, by + uy);
+          ctx.lineTo(gx + ux, gy + uy);
+          ctx.closePath();
+          ctx.fill();
         }
-        ctx.stroke();
         ctx.restore();
       }
       if (b.canopy) {
