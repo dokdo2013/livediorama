@@ -417,6 +417,15 @@ interface ExtrudedAirportBuilding {
   isTower: boolean;
   /** Passenger terminal: glazed walls and a detailed roof. */
   glass: boolean;
+  /**
+   * Named as a cargo building (cargo / cargas / teca). It keeps the airport building style -
+   * `glass` may still be true so the walls, roof cells and sub-zoom detail stay - but the passenger
+   * glass band down the front is suppressed, because a freight shed has truck dock doors there.
+   * Turning `glass` off instead removed the style wholesale: #383 did that and the review measured
+   * the cargo area 6.5 -> 4.5 ("the sheds lost their roof material, the rooftop units and skylight
+   * grids, and any sense of height ... look like empty lots").
+   */
+  isCargo: boolean;
   roofCells: RoofCell[];
   /** Drawn by a baked landmark model (AirportTowerModel.replaces): no extruded block. */
   replaced?: boolean;
@@ -702,6 +711,7 @@ export class AirportMapLayer {
           isTerminal,
           isTower,
           glass,
+          isCargo,
           roofCells: glass && area >= 1500 ? planRoofCells(ring, seed) : [],
         };
       })
@@ -3004,7 +3014,7 @@ export class AirportMapLayer {
           ctx.fill();
         }
       }
-      if (b.glass) {
+      if (b.glass && !b.isCargo) {
         band(0, 0.13, lit ? t.base : shade(t.base, 0.84));
         band(0.62, 1, lit ? t.fascia : shade(t.fascia, 0.86));
         // Lit concourse glazing at night: a warm wash plus windows one by one, so a long hall reads
