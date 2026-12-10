@@ -1073,7 +1073,19 @@ export class UrbanMapLayer {
       // mostly hidden under the roads now, so the rail layer probably needs to be drawn above the
       // roads" (review of #429). Rails are the sharper mark, so they go over the carriageway.
       if (!layerOff("s6")) this.paintGroundTracks(ctx, palette);
-      this.drawExtrudedBuildings(ctx, camera, palette, cast, "bodies", (b) => !b.overTrack && b.height >= TALL_OVER_ROADS_M);
+      // A landmark is repainted over the road pass whatever its height.
+      //
+      // Grand Central Terminal is 45.8 m, under TALL_OVER_ROADS_M, so it was left out here and the
+      // 42nd Street / Park Avenue pavement was painted over its front. Measured on production
+      // (zoom 4.0): the pixel at (900,540) inside the flat tan mass to the right of the arched facade
+      // resolves to Grand Central Terminal itself (depth 250, height 45.8) - its own roof drawn over
+      // its own front - and the same mass covers ground-level roads, which a roof never could. Two
+      // data moves (#507 Graybar, #508 Hyatt) changed that area by 0 and 143 samples, which is what a
+      // draw-order fault looks like when you try to fix it by moving footprints.
+      this.drawExtrudedBuildings(
+        ctx, camera, palette, cast, "bodies",
+        (b) => !b.overTrack && (b.height >= TALL_OVER_ROADS_M || b.isLandmark)
+      );
     }
 
     ctx.restore();
