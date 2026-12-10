@@ -1869,7 +1869,12 @@ export class UrbanMapLayer {
       }
 
       // This building's own wall tones, spread from its seed (see the note on `wallLight` above).
-      const spread = (((b.seed ?? 0) * 9301 + 49297) % 233280) / 233280; // 0..1, deterministic
+      // `b.seed` is already a uniform 0..1 (`hash01(cx, cy)`). Passing it through the textbook
+      // `(seed * 9301 + 49297) % 233280` LCG first collapsed the range: seeds 0.03..0.60 all came out at
+      // 0.21..0.24, i.e. every building got the same 4 % darkening instead of a spread - "every sunlit
+      // face I sampled went from about 204 to 196 ... none got lighter, so the area still reads as one
+      // cream mass" (review of the first attempt).
+      const spread = b.seed ?? 0.5;
       const bLight = shade(wallLight, 1 + (spread - 0.5) * 0.14);
       const bDark = shade(wallDark, 1 + (spread - 0.5) * 0.14);
 
