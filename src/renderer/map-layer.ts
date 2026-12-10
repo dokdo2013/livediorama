@@ -2259,7 +2259,12 @@ export class HarborMapLayer {
 
     // Obstruction light on the apex and the boom tip.
     if (palette.night > 0.25 && flashOn(nowSec, 1.4, 0.45, (idx * 0.37) % 1)) {
-      const br = Math.max(2, 4 * camera.zoom);
+      // At the port overview (0.113 px/m) the old 2 px lamp with a 6.4 px halo, two per crane and
+      // cranes about 4.5 px apart, stacked into red clumps along the quay ("the red warning lights
+      // ... stack into red clumps", Busan New Port review 2026-12-10). The floors are now sized
+      // under the crane spacing. From zoom 1 up, both sizes are unchanged.
+      const br = Math.max(1.3, 4 * camera.zoom);
+      const halo = Math.max(br * 2, 12.8 * camera.zoom);
       for (const p of [P(APEX_X, 0, spec.apexZ + 1), P(TIP - 1, 0, H + 3.4)]) {
         ctx.fillStyle = "rgba(255, 60, 50, 0.95)";
         ctx.beginPath();
@@ -2267,7 +2272,7 @@ export class HarborMapLayer {
         ctx.fill();
         ctx.fillStyle = "rgba(255, 60, 50, 0.25)";
         ctx.beginPath();
-        ctx.arc(p.sx, p.sy, br * 3.2, 0, Math.PI * 2);
+        ctx.arc(p.sx, p.sy, halo, 0, Math.PI * 2);
         ctx.fill();
       }
     }
