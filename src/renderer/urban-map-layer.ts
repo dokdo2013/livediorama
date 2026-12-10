@@ -1815,6 +1815,12 @@ export class UrbanMapLayer {
     const roofBase = palette.buildingRoof;
     const wallLight = shade(wallBase, 0.94);
     const wallDark = shade(wallBase, 0.74);
+    // Per-building wall tone. One global `palette.building` made a whole district read as identical
+    // cream boxes, and the Shinjuku review measured exactly that: "buildings are all the same cream box
+    // (Shinjuku's landmarks can't be picked out)" (2026-12-10). This scene carries 1,337 footprints with
+    // 488 names and heights to 223 m, so the shapes are there; only the colour was flat. A small
+    // deterministic spread from the building's own seed keeps the palette while letting one tower stand
+    // apart from its neighbour, and it is stable frame to frame and across the static bake.
     // Over-track concourse curtain wall: teal glass seen in Korail's official station photo.
     const hallLight = night > 0.45 ? "#2F4F5A" : "#6E9EA3";
     const hallDark = night > 0.45 ? "#22394A" : "#4E7C84";
@@ -1862,6 +1868,11 @@ export class UrbanMapLayer {
         return;
       }
 
+      // This building's own wall tones, spread from its seed (see the note on `wallLight` above).
+      const spread = (((b.seed ?? 0) * 9301 + 49297) % 233280) / 233280; // 0..1, deterministic
+      const bLight = shade(wallLight, 1 + (spread - 0.5) * 0.14);
+      const bDark = shade(wallDark, 1 + (spread - 0.5) * 0.14);
+
       // Visible front-facing walls. An open platform canopy is a thin translucent slab: its
       // edge is drawn as a glass skirt so the platforms and trains underneath stay readable.
       const ccw = signedArea(pts) > 0;
@@ -1886,7 +1897,7 @@ export class UrbanMapLayer {
         const sunDot = -(nx * sunX + ny * sunY) / len;
         ctx.fillStyle = b.overTrack
           ? sunDot > 0 ? hallLight : hallDark
-          : sunDot > 0 ? wallLight : wallDark;
+          : sunDot > 0 ? bLight : bDark;
         ctx.beginPath();
         ctx.moveTo(a[0], a[1]);
         ctx.lineTo(c[0], c[1]);
