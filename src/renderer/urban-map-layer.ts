@@ -1566,6 +1566,26 @@ export class UrbanMapLayer {
    * tracks over the MetLife block and the Park Avenue strip). Splitting the polyline here lets every
    * caller draw only what stands in the open.
    */
+  /**
+   * Height at which a ground-level line is tested for occlusion: a third of the nearest tall wall's
+   * height, capped, so the sample sits where that wall screens it rather than at its foot.
+   */
+  private occlusionTestHeightM(x: number, y: number): number {
+    let best = 0;
+    let bestDist = Infinity;
+    for (const b of this.buildings) {
+      if (b.overTrack || b.canopy || b.height < 6) continue;
+      const d = Math.hypot(b.cx - x, b.cy - y);
+      if (d < bestDist) {
+        bestDist = d;
+        best = b.height;
+      }
+    }
+    // 40 m of search: beyond that the wall cannot screen this point at a 45-degree tilt.
+    if (bestDist > 40) return 0;
+    return Math.min(30, Math.max(4, best / 3));
+  }
+
   private trackRunsShownAtGround(pts: readonly Pt[], camera?: DioramaCamera): Pt[][] {
     const runs: Pt[][] = [];
     let run: Pt[] = [];
@@ -1575,9 +1595,16 @@ export class UrbanMapLayer {
     // widening the margin (6 -> 10 m, #434) measured 4 -> 4 with no change. occludedByBuilding is the
     // test that matches the complaint, and it is the one already used to stop a bus behind the
     // terminal from appearing on its roof.
+    //
+    // The test height is not zero. `occludedByBuilding` asks whether the target's SCREEN point falls
+    // inside a nearer building's screen prism, and a ground point sits at the FOOT of that prism, not
+    // behind it - with `wz = 0` the test can only be true where the point is literally inside a
+    // footprint. That is why the Seoul Express Bus Terminal routes still crossed their buildings: of
+    // 315 nodes, 13 were inside a footprint (4 %) and every node in front of a wall returned false.
+    // Testing at a third of the wall height puts the point where the wall actually screens it.
     const covered = (p: Pt): boolean =>
       this.underBuilding(p[0], p[1], 6) ||
-      (camera !== undefined && this.occludedByBuilding(camera, p[0], p[1], 0));
+      (camera !== undefined && this.occludedByBuilding(camera, p[0], p[1], this.occlusionTestHeightM(p[0], p[1])));
     for (let i = 0; i < pts.length; i++) {
       const p = pts[i];
       if (covered(p)) {
