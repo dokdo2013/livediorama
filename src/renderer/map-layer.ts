@@ -1040,8 +1040,33 @@ export class HarborMapLayer {
       ctx.stroke();
     }
     if (palette.night > 0.3) {
-      const halo = Math.min(10, 5 / camera.zoom);
-      const bulb = Math.min(2.6, 1.5 / camera.zoom);
+      // A working container yard is the brightest thing in a night port: high-mast lamps stand every
+      // aisle and their pools overlap. Measured on the operating night frame, the yard band held 669
+      // warm lamp pixels against 1,063 outside it, i.e. the terminal itself read DARKER than the rest
+      // of the map - "no yard night lighting (night 870-1600, 250-580)" in the ledger. The old bulb
+      // capped at 2.6 px and the halo at 10 px, so at the default view the lamps were barely above a
+      // pixel. Both grow, and the wash under them is drawn so the pools read as light on asphalt
+      // rather than as isolated dots.
+      const halo = Math.min(18, 9 / camera.zoom);
+      const bulb = Math.min(4.4, 2.6 / camera.zoom);
+      ctx.fillStyle = `rgba(255, 208, 132, ${0.34 * palette.night})`;
+      ctx.beginPath();
+      for (const m of seen) {
+        const x = m[0] + up.ux * h;
+        const y = m[1] + up.uy * h;
+        ctx.moveTo(x + halo, y);
+        ctx.arc(x, y, halo, 0, Math.PI * 2);
+      }
+      ctx.fill();
+      ctx.fillStyle = `rgba(255, 206, 128, ${0.2 * palette.night})`;
+      ctx.beginPath();
+      for (const m of seen) {
+        const x = m[0] + up.ux * h;
+        const y = m[1] + up.uy * h;
+        ctx.moveTo(x + halo * 2.2, y);
+        ctx.arc(x, y, halo * 2.2, 0, Math.PI * 2);
+      }
+      ctx.fill();
       ctx.fillStyle = `rgba(255, 210, 140, ${0.32 * palette.night})`;
       ctx.beginPath();
       for (const m of seen) {
