@@ -1566,6 +1566,29 @@ export class UrbanMapLayer {
    * tracks over the MetLife block and the Park Avenue strip). Splitting the polyline here lets every
    * caller draw only what stands in the open.
    */
+  /**
+   * Height at which a ground-level line is tested for occlusion: a third of the nearest tall wall's
+   * height, capped, so the sample sits where that wall screens it rather than at its foot.
+   */
+  private occlusionTestHeightM(x: number, y: number): number {
+    let best = 0;
+    let bestDist = Infinity;
+    for (const b of this.buildings) {
+      if (b.overTrack || b.canopy || b.height < 6) continue;
+      const d = Math.hypot(b.cx - x, b.cy - y);
+      if (d < bestDist) {
+        bestDist = d;
+        best = b.height;
+      }
+    }
+    // Only a wall that actually stands between the camera and the point can screen it. Searching 40 m
+    // was too wide: the review measured "it only runs beside a wall ... testing occlusion at wall height
+    // seems to make the line count as hidden whenever it passes close to a wall", cutting the green lane
+    // on open road. 16 m keeps the test to walls the line runs into rather than past.
+    if (bestDist > 16) return 0;
+    return Math.min(30, Math.max(4, best / 3));
+  }
+
   private trackRunsShownAtGround(pts: readonly Pt[], camera?: DioramaCamera): Pt[][] {
     const runs: Pt[][] = [];
     let run: Pt[] = [];
@@ -1575,11 +1598,35 @@ export class UrbanMapLayer {
     // widening the margin (6 -> 10 m, #434) measured 4 -> 4 with no change. occludedByBuilding is the
     // test that matches the complaint, and it is the one already used to stop a bus behind the
     // terminal from appearing on its roof.
+    //
+    // The test height is not zero. `occludedByBuilding` asks whether the target's SCREEN point falls
+    // inside a nearer building's screen prism, and a ground point sits at the FOOT of that prism, not
+    // behind it - with `wz = 0` the test can only be true where the point is literally inside a
+    // footprint. That is why the Seoul Express Bus Terminal routes still crossed their buildings: of
+    // 315 nodes, 13 were inside a footprint (4 %) and every node in front of a wall returned false.
+    // Testing at a third of the wall height puts the point where the wall actually screens it.
     const covered = (p: Pt): boolean =>
       this.underBuilding(p[0], p[1], 6) ||
-      (camera !== undefined && this.occludedByBuilding(camera, p[0], p[1], 0));
-    for (let i = 0; i < pts.length; i++) {
-      const p = pts[i];
+      (camera !== undefined && this.occludedByBuilding(camera, p[0], p[1], this.occlusionTestHeightM(p[0], p[1])));
+    // Walk the line at a fixed world step. An OSM way is node-sparse (this scene: 14 tracks, 315 nodes,
+    // tens of metres apart), so a 40 m building can sit entirely between two nodes and the cut never
+    // fires even with the height fixed. Sampling every `sampleStep` metres is what puts a test point
+    // inside every wall the line crosses.
+    const sampleStep = 10;
+    const probes: Pt[] = [];
+    for (let i = 0; i < pts.length - 1; i++) {
+      const a = pts[i];
+      const b = pts[i + 1];
+      const len = Math.hypot(b[0] - a[0], b[1] - a[1]);
+      const n = Math.max(1, Math.ceil(len / sampleStep));
+      for (let k = 0; k < n; k++) {
+        const t = k / n;
+        probes.push([a[0] + (b[0] - a[0]) * t, a[1] + (b[1] - a[1]) * t]);
+      }
+    }
+    if (pts.length > 0) probes.push(pts[pts.length - 1]);
+    for (let i = 0; i < probes.length; i++) {
+      const p = probes[i];
       if (covered(p)) {
         if (run.length >= 2) runs.push(run);
         run = [];
