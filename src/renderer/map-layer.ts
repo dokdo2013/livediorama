@@ -1063,14 +1063,31 @@ export class HarborMapLayer {
         const gl = Math.hypot(gx, gy) || 1;
         const span = Math.sqrt(b.area) / 2 || 1;
         const grad = ctx.createLinearGradient(nx - (gx / gl) * span, ny - (gy / gl) * span, nx + (gx / gl) * span, ny + (gy / gl) * span);
-        grad.addColorStop(0, `rgba(255, 214, 150, ${0.36 * palette.night})`);
-        grad.addColorStop(0.55, `rgba(255, 200, 124, ${0.12 * palette.night})`);
-        grad.addColorStop(1, "rgba(255, 200, 124, 0)");
+        // The review put the target at "roughly 15-25 % brightness at the mast row fading to 0 at the
+        // back edge", and measured the previous gradient as no change at all. The stops are set so the
+        // blend actually reaches that band over the dark stack colours rather than sitting inside them.
+        // With additive blending the stops are light ADDED, not a mix target, so they sit far lower and
+        // warmer than a painted fill: 0.62 of a near-white added to the pale stack stripes blew them out
+        // ("the DGT block stripes ... read as a bright white grille", review of the additive cut). A
+        // sodium tone (strong red, less green, little blue) lifts the pavement without saturating it.
+        // Bracketed on the operating view: 0.62 near-white blew the stripes out, 0.34 of this tone
+        // measured as no visible change (5 -> 5). The sodium tone carries little blue, so it can go
+        // higher than the near-white without clipping the pale stripes.
+        grad.addColorStop(0, `rgba(235, 140, 56, ${0.58 * palette.night})`);
+        grad.addColorStop(0.5, `rgba(210, 122, 48, ${0.30 * palette.night})`);
+        grad.addColorStop(1, "rgba(180, 100, 36, 0)");
         ctx.fillStyle = grad;
+        // Additive, not painted on. A normal fill at 0.62 still measured as "the same flat dark grey"
+        // because it mixes toward the warm colour instead of adding light to it; a floodlit yard adds
+        // light to what is already there. `lighter` sums the channels, which is what makes the pool
+        // register over the dark stack colours.
+        const prevOp = ctx.globalCompositeOperation;
+        ctx.globalCompositeOperation = "lighter";
         ctx.beginPath();
         b.ring.forEach(([x, y], i) => (i === 0 ? ctx.moveTo(x, y) : ctx.lineTo(x, y)));
         ctx.closePath();
         ctx.fill();
+        ctx.globalCompositeOperation = prevOp;
       }
       const halo = Math.min(10, 5 / camera.zoom);
       const bulb = Math.min(2.6, 1.5 / camera.zoom);
