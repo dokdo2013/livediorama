@@ -633,9 +633,17 @@ function berthAlong(
       return pose;
     }
   }
+  // Fallback: the ship is too far from a crane-free spot for the 90 m slide above, or its own place
+  // is the only one that fits. A crane standing over the deckhouse is not an acceptable answer just
+  // because nothing better was found - the Hamburg review saw exactly that: "the orange boom ...
+  // crosses the face of the white deckhouse" (2026-12-10). So the deckhouse test is applied here too,
+  // and when no candidate survives it the ship is laid down anyway ONLY if it is short enough to have
+  // no deckhouse to cross.
+  const hasDeckhouse = cranes && cranes.length > 0 && ship.length >= DECKHOUSE_MIN_LEN;
   for (const c of cands) {
     const cx = ox + q.nx * c.off + q.dx * c.slide;
     const cy = oy + q.ny * c.off + q.dy * c.slide;
+    if (hasDeckhouse && deckhouseUnderCrane(cx, cy, ux, uy, hl, cranes)) continue;
     const half = c.off === centred ? fitHb : hb;
     const o: Obb = { cx, cy, ux, uy, hl: hl + MARGIN, hb: half + MARGIN };
     if (shore.hullHitsLand(o)) continue;
