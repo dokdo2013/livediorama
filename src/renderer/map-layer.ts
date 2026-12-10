@@ -2228,9 +2228,13 @@ export class HarborMapLayer {
       // the sprite is opaque: a `source-atop` pass would tint the empty corners of the square bake.
       if (!night) {
         ctx.save();
-        ctx.globalAlpha = 0.5;
-        ctx.shadowColor = "rgba(24,32,44,0.9)";
-        ctx.shadowBlur = Math.max(2, 3.2 * camera.zoom);
+        // Bracketed on the operating frame: at 0.5 alpha / 3.2x blur the rim darkened about 4.3k crane
+        // pixels by roughly 20 luminance levels and the review still called the side-by-side "almost
+        // impossible to tell apart". Full alpha with a wider blur is the next step up; the check that
+        // follows it is for halos on the water and the container rows.
+        ctx.globalAlpha = 1;
+        ctx.shadowColor = "rgba(16,22,32,0.95)";
+        ctx.shadowBlur = Math.max(2.6, 4.6 * camera.zoom);
         ctx.drawImage(baked.sprite as CanvasImageSource, base.sx - r, base.sy - r, r * 2, r * 2);
         ctx.restore();
       }
