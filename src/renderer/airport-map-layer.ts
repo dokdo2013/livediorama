@@ -1243,6 +1243,12 @@ export class AirportMapLayer {
       // 71) was brighter than the apron slab and read as daytime concrete, so it takes the apron
       // hue and a lower value here (2026-12-07 Istanbul night review).
       plainRoof: m("#D7D9D5", "#1B2433"),
+      // Cargo sheds take a cooler, darker roof. With plainRoof #D7D9D5 a shed's roof was within a few
+      // levels of the apron ground beside it, so after #385 removed the passenger glazing the review
+      // measured "the tan roof is close to the ground colour ... the buildings stand out again only if
+      // the roof is cooler or greyer, or darker than the ground". #AEB6BC is cooler and clearly
+      // darker than the apron without becoming a night colour.
+      cargoRoof: m("#AEB6BC", "#1A222D"),
       plainWall: m("#D8D2C6", "#2A3B52"),
       glassLit: m("#3E96B8", "#2E435E"),
       glassDark: m("#2C6F8C", "#23344A"),
@@ -3093,9 +3099,11 @@ export class AirportMapLayer {
       ? concourse
         ? t.concourseRoof
         : t.roof
-      : b.isTerminal
-        ? t.plainRoof
-        : shade(palette.buildingRoof, 0.92 + b.seed * 0.14);
+      : b.isCargo
+        ? t.cargoRoof
+        : b.isTerminal
+          ? t.plainRoof
+          : shade(palette.buildingRoof, 0.92 + b.seed * 0.14);
     ctx.fill();
 
     if (b.glass || b.isTerminal) {
