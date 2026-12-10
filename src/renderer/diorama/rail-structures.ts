@@ -330,9 +330,12 @@ export function drawBusDeck(
   // still carries white bay paint.
   ctx.fillStyle = night > 0.45 ? "#343a42" : "#a29d93";
   ctx.fill();
-  ctx.strokeStyle = "rgba(255, 255, 255, 0.9)";
-  ctx.lineWidth = 0.4;
-  ctx.setLineDash([3, 3]);
+  // 0.4 m of white on a 124 m deck is well under a pixel at the default zoom, so the bay paint the scene
+  // already had never read: every review of this deck kept reporting "no markings ... a plain slab". The
+  // line is drawn at 1.6 m so it survives the ~1 px/m default view, and the dashes lengthen with it.
+  ctx.strokeStyle = night > 0.45 ? "rgba(228, 232, 238, 0.95)" : "rgba(255, 255, 255, 0.95)";
+  ctx.lineWidth = 1.6;
+  ctx.setLineDash([7, 5]);
   rect(lx0 + lane / 2, ly0 + lane / 2, lx1 - lane / 2, ly1 - lane / 2);
   ctx.stroke();
   ctx.setLineDash([]);
