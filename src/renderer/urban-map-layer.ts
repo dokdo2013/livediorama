@@ -1041,17 +1041,28 @@ export class UrbanMapLayer {
     // Station-floor passages run under the over-track concourse roof (OSM layer 1, level 2, against
     // the concourse's layer 5), so they are baked into the roof layer just before the roofs.
     if (part === "roofs" && !layerOff("passages")) this.drawStationPassages(ctx, camera, palette);
+    const dbgFilter: ((b: { overTrack?: boolean; part?: boolean }) => boolean) | undefined =
+      part === "blocks"
+        ? (b) => !b.overTrack && !(layerOff("parts") && b.part)
+        : part === "roofs"
+          ? (b) => Boolean(b.overTrack)
+          : undefined;
+    if (typeof window !== "undefined" && new URLSearchParams(window.location.search).has("blocklog")) {
+      const total = this.buildings.length;
+      const pass = dbgFilter ? this.buildings.filter(dbgFilter).length : total;
+      const gct = this.buildings.filter((b) => /Express Bus Terminal/i.test(String((b as { name?: string }).name ?? ""))).length;
+      const line = `[blocklog] part=${part} buildings=${total} passing=${pass} terminalNamed=${gct}`;
+      (window as unknown as { __blocklog?: string[] }).__blocklog ??= [];
+      (window as unknown as { __blocklog: string[] }).__blocklog.push(line);
+      console.warn(line);
+    }
     this.drawExtrudedBuildings(
       ctx,
       camera,
       palette,
       cast,
       part === "ground" ? "shadows" : part === "all" ? "all" : "bodies",
-      part === "blocks"
-        ? (b) => !b.overTrack && !(layerOff("parts") && b.part)
-        : part === "roofs"
-          ? (b) => Boolean(b.overTrack)
-          : undefined
+      dbgFilter
     );
     if (part === "roofs") this.repaintLandmarksOverRoofs(ctx, camera, palette);
     // Roads again, on top of the blocks. This scene's buildings sit shoulder to shoulder along every
