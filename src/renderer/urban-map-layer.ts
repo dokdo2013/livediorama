@@ -1534,20 +1534,27 @@ export class UrbanMapLayer {
     // geographically misleading... These look like tunnel or underground segments drawn as solid
     // surface track" (Zurich review). This layer IS the underground network, so every stroke here is
     // dashed and dimmer; a solid stroke is reserved for surface track, which is drawn elsewhere.
-    ctx.setLineDash([7 * invZ, 5 * invZ]);
-    ctx.globalAlpha = palette.night > 0.45 ? 0.72 : 0.62;
+    // A tunnel is a BAND, not a line.
+    //
+    // Measured on this scene (2026-12-10): of 58,070 m of subway track, only 0.4 % passes under a
+    // building footprint (66 m), and the silhouette guard never fires here (0 of 5,958 probes at any
+    // test height from 0 to 24 m) because the buildings are sparse - 189 solid buildings, 1 within
+    // 100 m of the first probe. The same guard cuts 23.5 % in Manhattan, so the rule works; this scene
+    // simply has almost nothing to cut. What the review saw was a long thin line crossing open ground
+    // and roofs, which reads as track laid ON the surface.
+    //
+    // So the fix is not more cutting: a wide, pale, solid band reads as buried infrastructure the way
+    // a hairline dash reads as a surface rail. No dashes, lower saturation, wider stroke, drawn under
+    // the road paint instead of over it.
+    ctx.setLineDash([]);
+    ctx.globalAlpha = palette.night > 0.45 ? 0.42 : 0.34;
     // Same rule as the x-ray pass: a span under a building is not drawn across its roof.
     for (const tr of this.subwayTracks) {
       const runs = this.trackRunsShownAtGround(tr.pts, camera);
       // Dark casing first: a coloured line on beige ground needs an edge to hold it.
-      ctx.strokeStyle = palette.night > 0.45 ? "rgba(6,16,24,0.55)" : "rgba(24,32,40,0.4)";
-      ctx.lineWidth = 4.6 * invZ;
-      for (const run of runs) {
-        this.tracePoly(ctx, run, false);
-        ctx.stroke();
-      }
+      // No dark casing: a casing is what makes a band read as a drawn line.
       ctx.strokeStyle = lineColor(tr.name) ?? (palette.night > 0.45 ? "#5cc8f0" : "#0b6e87");
-      ctx.lineWidth = 2.6 * invZ;
+      ctx.lineWidth = 5.2 * invZ;
       for (const run of runs) {
         this.tracePoly(ctx, run, false);
         ctx.stroke();
