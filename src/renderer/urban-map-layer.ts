@@ -1890,7 +1890,12 @@ export class UrbanMapLayer {
       // 0.96 of the light wall keeps the brightest face under the ground tone so a pale tower still
       // has an edge against the plaza.
       const bLight = warmShade(shade(wallLight, tint * 0.96));
-      const bDark = warmShade(shade(wallDark, tint));
+      // The cool half needs a wider face step. Its wall (#cfd6e0 blend) sits close to neutral, so lit and
+      // shaded faces came out at 200 vs 193 and "the corner edge almost disappears, so those towers look
+      // like flat cutouts" (review of the warm/cool split). Dropping the cool shaded face a further 8 %
+      // restores the corner without touching the warm towers, which kept a clear step already.
+      const cool = spread <= 0.5;
+      const bDark = warmShade(shade(wallDark, tint * (cool ? 0.865 : 1)));
 
       // Visible front-facing walls. An open platform canopy is a thin translucent slab: its
       // edge is drawn as a glass skirt so the platforms and trains underneath stay readable.
