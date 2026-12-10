@@ -3049,14 +3049,18 @@ export class AirportMapLayer {
         // horizontal lines (a slat hint or a top header strip) inside each door ... group the doors into
         // bays of 3 or 4 with a wider pier between groups". So the fill is lighter, each door gets a
         // header line, and the rhythm is broken every fourth door.
-        const doorBand = shade(t.plainWall, 0.56);
-        const doorEdge = shade(t.plainWall, 1.0);
-        const doorSlat = shade(t.plainWall, 0.42);
-        const doors = Math.floor(len / 9);
+        // "Their uneven widths and solid black fill make them look more like a dashed barcode strip
+        // than framed roller doors, so evenly spaced, slightly lighter doors with a thin frame or slat
+        // lines would read better" - so the pitch is fixed at 9 m with identical door width, the fill
+        // lifts to a mid slate, and the frame plus slat lines carry the definition.
+        const doorBand = shade(t.plainWall, 0.70);
+        const doorEdge = shade(t.plainWall, 0.98);
+        const doorSlat = shade(t.plainWall, 0.58);
+        const doors = Math.max(1, Math.round(len / 9));
         for (let k = 0; k < doors; k++) {
-          const pier = k > 0 && k % 4 === 0 ? 0.06 : 0;
-          const f0 = (k + 0.24) / doors;
-          const f1 = (k + 0.86) / doors + pier;
+          const bay = 9 / len;
+          const f0 = (k + 0.22) * bay;
+          const f1 = (k + 0.78) * bay;
           ctx.beginPath();
           ctx.moveTo(a[0] + ex * f0 + ux * 0.04, a[1] + ey * f0 + uy * 0.04);
           ctx.lineTo(a[0] + ex * f1 + ux * 0.04, a[1] + ey * f1 + uy * 0.04);
