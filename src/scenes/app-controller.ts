@@ -3796,6 +3796,9 @@ export class LiveDioramaApp {
         hoveredId: this.hoveredId,
         nowSec,
         cast,
+        // The harbour layer already knows the water polygons; a vessel whose AIS fix lands inland
+        // (Singapore Strait review: "TRANSLUB and GLORY end inside the island") is not drawn.
+        isWater: this.mapLayer ? (x: number, y: number) => this.mapLayer!.isWater(x, y) : undefined,
       });
       this.blockLayer.draw(
         this.ctx,

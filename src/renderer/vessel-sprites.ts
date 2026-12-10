@@ -377,6 +377,13 @@ export class VesselRenderer {
       nowSec: number;
       /** Scene sun, world axes. The hull's own shadow is baked along it, so it is not fixed south-east. */
       cast?: { dx: number; dy: number; strength?: number };
+      /**
+       * Water test in world metres. AIS positions are radio fixes and sit a few metres off true, but
+       * some are far enough inland that the hull resolves on the land: a Singapore Strait review measured
+       * "TRANSLUB and GLORY end inside the island ... vessels resolve onto land". A vessel whose centre
+       * is not on water and has no water within one hull length is not drawn.
+       */
+      isWater?: (x: number, y: number) => boolean;
     }
   ): void {
     const { selectedId, hoveredId, nowSec } = opts;
@@ -432,6 +439,16 @@ export class VesselRenderer {
     ctx.font = '600 11px "IBM Plex Sans", "IBM Plex Sans KR", sans-serif';
 
     for (const v of vessels) {
+      // A fix that resolves inland is not drawn: see the isWater note on the draw options.
+      if (opts.isWater && !opts.isWater(v.x, v.y)) {
+        const reach = Math.max(80, (v.length || 40) * 1.2);
+        let wet = false;
+        for (let k = 0; k < 12 && !wet; k++) {
+          const a = (k / 12) * Math.PI * 2;
+          if (opts.isWater(v.x + Math.cos(a) * reach, v.y + Math.sin(a) * reach)) wet = true;
+        }
+        if (!wet) continue;
+      }
       const { sx, sy } = camera.worldToScreen(v.x, v.y);
       const { length, beam, cat } = getEffectiveDimensions(v);
       // Small craft keep a readable minimum, but only as far as the hull stays clear of the quay

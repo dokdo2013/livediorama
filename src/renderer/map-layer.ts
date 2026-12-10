@@ -1064,7 +1064,8 @@ export class HarborMapLayer {
   }
 
   /** Inside mapped water. Scenes without land polygons only know their water polygons. */
-  private isWater(x: number, y: number): boolean {
+  /** Water test in world metres, shared with the vessel pass so an inland AIS fix is not drawn. */
+  isWater(x: number, y: number): boolean {
     for (const wp of this.waterPolygons) {
       if (pointInPolygon(x, y, wp.pts)) return true;
     }
