@@ -87,7 +87,12 @@ export const BUSAN_NEW_PORT_SCENE: SceneManifest = {
   shortKo: "신항",
   bbox: { minLat: 34.992, minLon: 128.765, maxLat: 35.098, maxLon: 128.882 },
   aisBbox: { minLat: 34.965, minLon: 128.75, maxLat: 35.105, maxLon: 128.89 },
-  defaultCenter: { lon: 128.811, lat: 35.056 },
+  // 128.795 / 35.064: the yards sit west of the old centre (their clips span world x -4,694 .. +355 m
+  // against 128.811), so the previous default put the terminal on the left of the frame and left the
+  // right half empty. Measured on the operating night frame at 1600x1000: the old centre drew 138
+  // warm yard-lamp pixels with 79.6 % of the frame under luminance 40; this centre draws 1,073 lamps
+  // (7.8x) with 38.1 % dark. Same zoom, same heading, only the centre moves.
+  defaultCenter: { lon: 128.795, lat: 35.064 },
   // 1.06: the default overview lands at about 0.113 px/m on a 1600 x 1000 window, above the 0.1 where
   // the merged yard blocks and the quay cranes are drawn and the 0.11 where buildings are (0.78 gave
   // 0.083: empty slabs, no cranes, no back-land buildings).
