@@ -130,3 +130,27 @@ Still open:
 - 전체 after: 4.5 (후속 작업 전 운영 재검수) ([PR #61](https://github.com/dokdo2013/livediorama/pull/61)). 기존 부분점수나 과거 점수를 새 전체 점수로 바꾸지 않았습니다.
 - 시도/막힘: 공용 크레인 모델/운영사색 [PR #24](https://github.com/dokdo2013/livediorama/pull/24), 공용 선박 배치 [PR #36](https://github.com/dokdo2013/livediorama/pull/36), 야드 생성 [PR #39](https://github.com/dokdo2013/livediorama/pull/39), 위성 판독 크레인·DEM 지형·라벨 [PR #61](https://github.com/dokdo2013/livediorama/pull/61). 막힘: [야드 검수](maritime-yards.md#review-round-4-pr-39-preview-264d552)는 부분점수만, [크레인 조사](busan-new-port.md)의 위성 날짜·일부 도장 미확정, 후속 전체 재검수 없음.
 - 결함/판정: 후속 전체 씬 결함 검수 없음. 7 미달.
+
+## Merge and shadow follow-up (2026-12-07)
+
+Facts read back from GitHub on 2026-12-07:
+
+- PR #92 merged 2026-12-07T05:42:14Z, merge commit `7dfc7974b4aef7a60fc7218a7fada3ef3ddb8a00`. Head `5fd8ac3`
+  ran verify (success), preview (success), GitGuardian (success), deploy (skipped).
+- The one direction defect on the round 4 list, "shadows fall south", was not the solar model: every
+  model sprite baked to a bitmap (quay cranes, berthed ships) added its own cast shadow with a fixed
+  screen offset `vec2(0.30, 0.22)`. PR #139 fixed it but never started CI (its head predated the
+  wrangler pin in #140), so it was superseded by PR #143, merged 2026-12-07T21:15:47Z (merge commit
+  `a1ff99c49ff37933b206348f7d67b79f5ac6b244`): `spriteCastFor` rotates the scene sun's offset into
+  screen-ground axes and feeds `uCast`, `map-layer` and `vessel-sprites` pass the same cast the static
+  layer uses, the bake key includes the direction, and a zero-strength cast draws nothing (night).
+
+So on `main` today the crane and hull shadows follow the sun at every hour. The ledger keeps
+`after 7.0 (PR #92)` and stays `in-progress` only because the remaining list below is still open and
+the round 4 numbers came from a preview build, not from a production capture after the merge:
+
+- DGT yard reads as one slab without aisles; the quay steps back into water south of the yard and the
+  reclamation and islet south-west of DGT are sea (OSM coastline).
+- Jinudo green (ESA WorldCover classes), the north-east industrial estate empty (few OSM buildings),
+  a paving seam where BCT meets BNCT, the fairway dashes ending at the BCT quay wall, no cranes on
+  HJNC's east third, dark yards at night, no ships at HJNC, BCT and DGT (berth feed).
