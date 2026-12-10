@@ -302,6 +302,12 @@ export const AIRPORT_TOWERS: Readonly<Record<string, { main: AirportTowerModel; 
       clearance: 16,
       lit: true,
       cabZ: 70.5,
+      // Night slots. The tower had `lit: true` but no `nightColors`, so at night the gold lattice and
+      // the cab glazing fell back to their day values and the shaft read as an unlit navy column -
+      // the gap list's "밤 기둥 조명 없음". The gold wrap is the tower's identifying feature since
+      // ~2022, so it keeps a warm luminous value, and the two cab glass slots stay cool and bright
+      // like the other airport towers' lit cabs.
+      nightColors: { gold: "#8a6f2e", rib: "#6a7078", glass: "#3f7480", glass2: "#5f9fa8", deck: "#8f9396" },
       fallback: [
         { box: [30, 27, 0, 9.6], colors: { top: "#e2e4e4", sideLit: "#2c6e86", sideDark: "#22566a" } },
         { box: [11.4, 11.4, 9.6, 61], colors: { top: "#24325a", sideLit: "#24325a", sideDark: "#1b2645" } },
