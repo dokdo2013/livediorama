@@ -1993,7 +1993,11 @@ export class UrbanMapLayer {
     // across six attempts the deck box measured 0 px when the code path was wrong, 278 with faint
     // stalls, 4,696 with opaque stalls, and 665 when the stall count was halved - so reducing the count
     // cut the painted area by 7x. A full-roof apron maximises it, and the stalls then sit on top.
-    ctx.fillStyle = night > 0.45 ? "rgba(150,146,128,0.35)" : "rgba(232,230,220,0.55)";
+    // Dark asphalt, not pale paint. Seven attempts painted a bright apron onto the deck roof and every
+    // review reported "no markings ... a bigger plain slab is still a plain slab", because the roof is
+    // already a light grey and a 55 % white fill over it barely changes the value. The deck reads as a
+    // bus apron only if it is DARKER than the buildings around it, with the stands painted light on top.
+    ctx.fillStyle = night > 0.45 ? "rgba(38,42,46,0.72)" : "rgba(92,96,94,0.62)";
     ctx.beginPath();
     ctx.rect(x0, y0, w, hgt);
     ctx.fill();
