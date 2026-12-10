@@ -464,10 +464,16 @@ export class VesselRenderer {
         const uy = -Math.cos(heading);
         const px = -uy;
         const py = ux;
+        // A sparse six-point sample still let a hull through when only a middle section of one side
+        // crossed the bank (review: "KHATIM still straddles the shoreline"). Sample a 5 x 3 grid along
+        // and across the hull so any wet part of it keeps the ship; an all-dry footprint is dropped.
         let wet = false;
-        for (const [a, b] of [[hl, 0], [-hl, 0], [hl * 0.7, hb], [hl * 0.7, -hb],
-                              [-hl * 0.7, hb], [-hl * 0.7, -hb]]) {
-          if (opts.isWater(v.x + ux * a + px * b, v.y + uy * a + py * b)) { wet = true; break; }
+        for (let i = 0; i <= 4 && !wet; i++) {
+          const a = -hl + (hl * 2 * i) / 4;
+          for (let j = -1; j <= 1 && !wet; j++) {
+            const b = (hb * j) / 1;
+            if (opts.isWater(v.x + ux * a + px * b, v.y + uy * a + py * b)) wet = true;
+          }
         }
         if (!wet) continue;
       }
