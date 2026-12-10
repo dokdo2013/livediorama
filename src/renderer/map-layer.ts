@@ -2222,6 +2222,18 @@ export class HarborMapLayer {
     const legW = Math.max(1.1, 2.4 * camera.zoom);
     if (baked) {
       const r = baked.radius * camera.zoom;
+      // The white-legged terminals (PNIT, PNC) and HJNC's pale house sit on pale apron concrete, and the
+      // operating review measured them as "thin white ticks" that disappear into the quay. A tight dark
+      // rim under the sprite holds the crane against whatever paving is behind it. It is drawn only where
+      // the sprite is opaque: a `source-atop` pass would tint the empty corners of the square bake.
+      if (!night) {
+        ctx.save();
+        ctx.globalAlpha = 0.5;
+        ctx.shadowColor = "rgba(24,32,44,0.9)";
+        ctx.shadowBlur = Math.max(2, 3.2 * camera.zoom);
+        ctx.drawImage(baked.sprite as CanvasImageSource, base.sx - r, base.sy - r, r * 2, r * 2);
+        ctx.restore();
+      }
       ctx.drawImage(baked.sprite as CanvasImageSource, base.sx - r, base.sy - r, r * 2, r * 2);
     } else {
       // Loading or no WebGL: the same crane in strokes.
