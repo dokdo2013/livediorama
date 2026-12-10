@@ -2629,6 +2629,12 @@ export class HarborMapLayer {
     for (const sm of this.seamarks) {
       const { sx, sy } = camera.worldToScreen(sm.x, sm.y);
       if (sx < -80 || sx > camera.viewportW + 80 || sy < -80 || sy > camera.viewportH + 80) continue;
+      // A navaid stands in navigable water. Some OSM rows carry a coarse position that lands on the
+      // bank: Panama ships 78 seamarks and 27 of them fall outside every water polygon, which the
+      // operating review saw as "a green buoy pin sits on the road and rail corridor ... away from any
+      // water" (2026-12-10). A buoy drawn on land is worse than a missing buoy, so the marker is
+      // skipped where there is no water under it.
+      if (!this.isWater(sm.x, sm.y)) continue;
       const isLighted =
         Boolean(sm.color) ||
         /light|beacon|buoy_lateral|buoy_cardinal|buoy_safe_water|buoy_isolated/i.test(sm.kind);
