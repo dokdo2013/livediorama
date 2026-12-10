@@ -3034,19 +3034,30 @@ export class AirportMapLayer {
         // ribs, maybe a few large dock-door blocks)". One low band of door-width panels along the
         // ground floor, spaced by a deterministic 11 m pitch so a shed reads as a shed at diorama
         // scale without turning into a striped office front.
-        const doorBand = shade(t.plainWall, 0.78);
+        // Doors read faint at the first size: the review of that build said "the doors are too faint
+        // at this zoom ... make the panels about twice as tall, nearly the full height of the strip,
+        // so they read as roller doors ... give them a bit more contrast, or a lighter frame". So they
+        // run almost the full band height (0.06-0.44 of the wall) with a darker fill and a light frame
+        // line, which is what separates a roller door from wall cladding at 1 px/m.
+        const storey = b.height <= 0 ? 12 : b.height;
+        const doorTop = Math.min(0.46, 9 / storey);
+        const doorBand = shade(t.plainWall, 0.62);
+        const doorEdge = shade(t.plainWall, 0.92);
         const doors = Math.floor(len / 11);
         for (let k = 0; k < doors; k++) {
-          const f0 = (k + 0.28) / doors;
-          const f1 = (k + 0.82) / doors;
+          const f0 = (k + 0.24) / doors;
+          const f1 = (k + 0.86) / doors;
           ctx.beginPath();
-          ctx.moveTo(a[0] + ex * f0 + ux * 0.03, a[1] + ey * f0 + uy * 0.03);
-          ctx.lineTo(a[0] + ex * f1 + ux * 0.03, a[1] + ey * f1 + uy * 0.03);
-          ctx.lineTo(a[0] + ex * f1 + ux * 0.42, a[1] + ey * f1 + uy * 0.42);
-          ctx.lineTo(a[0] + ex * f0 + ux * 0.42, a[1] + ey * f0 + uy * 0.42);
+          ctx.moveTo(a[0] + ex * f0 + ux * 0.04, a[1] + ey * f0 + uy * 0.04);
+          ctx.lineTo(a[0] + ex * f1 + ux * 0.04, a[1] + ey * f1 + uy * 0.04);
+          ctx.lineTo(a[0] + ex * f1 + ux * doorTop, a[1] + ey * f1 + uy * doorTop);
+          ctx.lineTo(a[0] + ex * f0 + ux * doorTop, a[1] + ey * f0 + uy * doorTop);
           ctx.closePath();
           ctx.fillStyle = doorBand;
           ctx.fill();
+          ctx.strokeStyle = doorEdge;
+          ctx.lineWidth = inkWidth * 0.8;
+          ctx.stroke();
         }
       }
       if (b.glass && !b.isCargo) {
