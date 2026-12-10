@@ -1300,14 +1300,50 @@ export class UrbanMapLayer {
       const underRoof = (b: ProjectedPoly): boolean => this.isStationPassage(b);
       const hasSeoullo = this.seoullo.edges.length > 0;
 
+      // One predicate for "is this point of a raised deck visible from here", used by every pass that
+      // draws part of a deck: its ground shadow, the deck stroke and its markings.
+      //
+      // Clipping only the deck stroke measured what the rest of the object does (GCT review of #513,
+      // 2026-12-10): the surface disappeared where a building covered it, but "its shadow, lane
+      // markings, end-caps and the vehicles on it still land on the terminal roof and on the MetLife
+      // tower face" - white slabs with a car on each near (640,80) and (920,115). A raised deck has to
+      // be hidden as an OBJECT, not as a stroke.
+      const deckHidden = (b: ProjectedPoly, x: number, y: number, h: number): boolean => {
+        // Seoullo is the subject of its own scene and sits above everything it crosses by design.
+        if (isSeoulloName(b.name) || b.seoulloBranch) return false;
+        // includeRoofed: an over-track hall is painted after the deck and must not suppress it.
+        // skipSeeThrough: glass does not hide a deck.
+        return this.occludedByBuilding(camera, x, y, h, true, true);
+      };
+      // Visible runs of a deck polyline, already lifted to its deck height.
+      const visibleRuns = (b: ProjectedPoly, heights: number[] | undefined, fallback: number): Pt[][] => {
+        const runs: Pt[][] = [];
+        let run: Pt[] = [];
+        b.pts.forEach((p, i) => {
+          const h = heights?.[i] ?? fallback;
+          if (deckHidden(b, p[0], p[1], h)) {
+            if (run.length >= 2) runs.push(run);
+            run = [];
+            return;
+          }
+          run.push([p[0] + up.ux * h, p[1] + up.uy * h]);
+        });
+        if (run.length >= 2) runs.push(run);
+        return runs;
+      };
+
       // Bridge shadow on ground
       ctx.strokeStyle = "rgba(10, 18, 28, 0.22)";
       for (const b of this.bridges) {
         if (underRoof(b) || (b.lift ?? 0) <= 0) continue;
         const w = isSeoulloName(b.name) ? SEOULLO.widthM : b.kind === "pedestrian" || b.kind === "footway" ? 7 : 11;
-        this.tracePoly(ctx, b.pts, false);
-        ctx.lineWidth = w + 2;
-        ctx.stroke();
+        // The shadow lies on the ground but belongs to the deck: where the deck is hidden the shadow
+        // must go too, or the roof gets a deck-shaped band with nothing above it.
+        for (const run of visibleRuns(b, this.bridgeProfiles[this.bridges.indexOf(b)]?.heights, bridgeDeckHeight(b))) {
+          this.tracePoly(ctx, run, false);
+          ctx.lineWidth = w + 2;
+          ctx.stroke();
+        }
       }
 
       // Piers under the Seoullo deck at the official mean span of the main viaduct.
@@ -1365,12 +1401,10 @@ export class UrbanMapLayer {
         const hgt = bridgeDeckHeight(b);
         // A road deck coming down to grade ends square on the road, not in a round cap.
         ctx.lineCap = isSkygarden || isSeoulloDeck ? "round" : "butt";
+        const deckRuns = visibleRuns(b, heights, hgt);
+        if (deckRuns.length === 0) continue;
         ctx.beginPath();
-        b.pts.forEach((p, i) => {
-          const h = heights?.[i] ?? hgt;
-          if (i === 0) ctx.moveTo(p[0] + up.ux * h, p[1] + up.uy * h);
-          else ctx.lineTo(p[0] + up.ux * h, p[1] + up.uy * h);
-        });
+        for (const run of deckRuns) this.tracePoly(ctx, run, false);
         // The Seoullo deck darkens at night so the pot rings read one by one on it. It used to stop at
         // 0.7 of `bridgeDeck`, which at night is #33445A: the deck measured (87,96,108) against
         // surrounding buildings at (52,59,68), so the focal object of the scene was the brightest
