@@ -1066,9 +1066,13 @@ export class HarborMapLayer {
         // The review put the target at "roughly 15-25 % brightness at the mast row fading to 0 at the
         // back edge", and measured the previous gradient as no change at all. The stops are set so the
         // blend actually reaches that band over the dark stack colours rather than sitting inside them.
-        grad.addColorStop(0, `rgba(255, 222, 166, ${0.62 * palette.night})`);
-        grad.addColorStop(0.5, `rgba(255, 206, 136, ${0.30 * palette.night})`);
-        grad.addColorStop(1, "rgba(255, 200, 124, 0)");
+        // With additive blending the stops are light ADDED, not a mix target, so they sit far lower and
+        // warmer than a painted fill: 0.62 of a near-white added to the pale stack stripes blew them out
+        // ("the DGT block stripes ... read as a bright white grille", review of the additive cut). A
+        // sodium tone (strong red, less green, little blue) lifts the pavement without saturating it.
+        grad.addColorStop(0, `rgba(200, 120, 48, ${0.34 * palette.night})`);
+        grad.addColorStop(0.5, `rgba(180, 104, 40, ${0.16 * palette.night})`);
+        grad.addColorStop(1, "rgba(160, 90, 30, 0)");
         ctx.fillStyle = grad;
         // Additive, not painted on. A normal fill at 0.62 still measured as "the same flat dark grey"
         // because it mixes toward the warm colour instead of adding light to it; a floodlit yard adds
