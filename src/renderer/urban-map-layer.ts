@@ -2074,7 +2074,11 @@ export class UrbanMapLayer {
         ctx.setLineDash([10, 10]);
         ctx.strokeStyle =
           palette.night > 0.45 ? "rgba(255, 224, 150, 0.25)" : "rgba(186, 156, 98, 0.45)";
-        ctx.lineWidth = 1.2;
+        // 1.2 px is the ground-pass stroke and reads fine where nothing covers it, but over the repainted
+        // asphalt the review of #429 could not make the dashes out at zoom 2.0 ("the avenues now look
+        // like blank asphalt ribbons with no lane markings"). The repaint gets a stroke the screen
+        // actually shows.
+        ctx.lineWidth = 2.2;
         ctx.stroke();
         ctx.restore();
       }
