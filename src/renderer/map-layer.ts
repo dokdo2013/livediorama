@@ -47,7 +47,7 @@ import {
 } from "./diorama/harbor-landmarks";
 import { quantisePpm, sharedModelSprites, spriteCastFor } from "./models/sprites";
 import { CanalLocks } from "./diorama/canal-locks";
-import { TerrainShade, canopyPattern, coverTone, type GroundCover } from "./diorama/terrain";
+import { TerrainShade, canopyPattern, coverTone, mixHex, type GroundCover } from "./diorama/terrain";
 import { cablePolyline, layoutSuspension, suspenders, type SuspensionLayout, type SuspensionSpec } from "./diorama/suspension";
 import type { ShadowCast } from "./diorama/sun";
 import { ShoreIndex, solveShipPoses, type ShipInput, type ShipPose } from "./berth-solver";
@@ -1465,10 +1465,11 @@ export class HarborMapLayer {
         // Busan New Port, which the review measured as "large reclaimed areas are untextured flat fills
         // ... grey slab" (2026-12-10). A warm fill sits just below the land tone instead, so a site
         // reads as bare ground being built on.
-        // 0.9 sat within a few levels of the surrounding land and the review called it "too close to
-        // base land"; a slightly warmer, more saturated sand separates a site from the ground it sits on
-        // without turning it into a second yard colour.
-        ctx.fillStyle = shade(palette.land, 0.86);
+        // Sand, not land darkened. `shade` only scales toward black, so it produced taupe and the review
+        // measured it as "taupe rather than sand ... to get sand, tint toward something like
+        // (232,214,178)". Mixing land toward a warm tan keeps the site in the scene's palette while
+        // shifting it off the neutral axis the land and the yard grey both sit on.
+        ctx.fillStyle = mixHex(palette.land, "#DCD0A8", 0.85);
       } else {
         ctx.fillStyle = palette.industrial;
       }
