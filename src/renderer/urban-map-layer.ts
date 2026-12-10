@@ -1828,8 +1828,8 @@ export class UrbanMapLayer {
     if (typeof window !== "undefined" && new URLSearchParams(window.location.search).has("drawlog")) {
       const w = window as unknown as { __drawlog?: string[] };
       w.__drawlog ??= [];
-      w.__drawlog.push(`bodies t=${performance.now().toFixed(1)} part=${part}`);
-      console.warn(`[drawlog] bodies t=${performance.now().toFixed(1)} part=${part}`);
+      w.__drawlog.push(`bodies t=${performance.now().toFixed(1)} mode=${mode}`);
+      console.warn(`[drawlog] bodies t=${performance.now().toFixed(1)} mode=${mode}`);
     }
     // One building body: shadow, visible walls with night window bands, then the roof cap.
     const drawBody = (b: ExtrudedUrbanBuilding): void => {
