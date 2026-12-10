@@ -3026,7 +3026,30 @@ export class AirportMapLayer {
           ctx.fill();
         }
       }
-      if (b.glass) {
+      if (b.isCargo) {
+        // A freight shed's front is loading doors, not glazing. #387 neutralised the wall tone and the
+        // review measured it worse ("roof and walls read as one grey mass, the stepped south edge
+        // loses definition, and nothing replaces the lost warmth", 6.5 -> 6.0), so the warmth stays and
+        // the wanted feature is added instead: "make the south wall band plainer (fewer window-like
+        // ribs, maybe a few large dock-door blocks)". One low band of door-width panels along the
+        // ground floor, spaced by a deterministic 11 m pitch so a shed reads as a shed at diorama
+        // scale without turning into a striped office front.
+        const doorBand = shade(t.plainWall, 0.78);
+        const doors = Math.floor(len / 11);
+        for (let k = 0; k < doors; k++) {
+          const f0 = (k + 0.28) / doors;
+          const f1 = (k + 0.82) / doors;
+          ctx.beginPath();
+          ctx.moveTo(a[0] + ex * f0 + ux * 0.03, a[1] + ey * f0 + uy * 0.03);
+          ctx.lineTo(a[0] + ex * f1 + ux * 0.03, a[1] + ey * f1 + uy * 0.03);
+          ctx.lineTo(a[0] + ex * f1 + ux * 0.42, a[1] + ey * f1 + uy * 0.42);
+          ctx.lineTo(a[0] + ex * f0 + ux * 0.42, a[1] + ey * f0 + uy * 0.42);
+          ctx.closePath();
+          ctx.fillStyle = doorBand;
+          ctx.fill();
+        }
+      }
+      if (b.glass && !b.isCargo) {
         band(0, 0.13, lit ? t.base : shade(t.base, 0.84));
         band(0.62, 1, lit ? t.fascia : shade(t.fascia, 0.86));
         // Lit concourse glazing at night: a warm wash plus windows one by one, so a long hall reads
