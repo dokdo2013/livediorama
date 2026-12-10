@@ -2232,9 +2232,11 @@ export class HarborMapLayer {
         // pixels by roughly 20 luminance levels and the review still called the side-by-side "almost
         // impossible to tell apart". Full alpha with a wider blur is the next step up; the check that
         // follows it is for halos on the water and the container rows.
-        ctx.globalAlpha = 1;
-        ctx.shadowColor = "rgba(16,22,32,0.95)";
-        ctx.shadowBlur = Math.max(2.6, 4.6 * camera.zoom);
+        // Full alpha read well on the cranes (legibility 4 -> 7) but the legs over open water came out
+        // near-black and the dense clusters clumped, so the rim is pulled back one step.
+        ctx.globalAlpha = 0.8;
+        ctx.shadowColor = "rgba(18,25,35,0.92)";
+        ctx.shadowBlur = Math.max(2.4, 4.0 * camera.zoom);
         ctx.drawImage(baked.sprite as CanvasImageSource, base.sx - r, base.sy - r, r * 2, r * 2);
         ctx.restore();
       }
