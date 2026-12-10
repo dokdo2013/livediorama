@@ -890,7 +890,14 @@ def build_one_vanderbilt():
         ('glass', '#7f8e9b', 'glass'),     # curtain wall (photo lit #8A9BAB-#BAC4C9, shade #5F5A60)
         ('terracotta', '#e2ddd3', 'solid'),  # glazed terracotta spandrels (photo ~#E2DED6)
         ('fin', '#e6eaed', 'solid'),       # crown screens, fins and lobby soffit (photo ~#E8ECEF)
-        ('crown', '#9fb0bd', 'glass'),     # sloped glass crown tops (photo crown glass #7B8697, lit)
+        # Crown glass dropped from #9fb0bd to the photo value #7b8697 that this slot's own comment
+        # already cites. Measured on the production frame, the pale patch that the review called
+        # "floating glass pieces ... loose white shards" is (201,227,247) over 295 px at x 620-642,
+        # y 180-212 and it is THIS slot: reverse-solving every slot in the model against the shared
+        # glass term, only crown #9fb0bd lands within d=17 ((196,221,241) at diff 0.5, spec 0.2).
+        # Lowering One Vanderbilt's glass base (#378) left those 295 px unchanged, which is what
+        # proved the shards were the crown and not the curtain wall.
+        ('crown', '#7b8697', 'glass'),     # sloped glass crown tops (photo crown glass #7B8697, lit)
         ('spire', '#d0d8e0', 'solid'),
     ])
 
