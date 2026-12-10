@@ -1578,8 +1578,27 @@ export class UrbanMapLayer {
     const covered = (p: Pt): boolean =>
       this.underBuilding(p[0], p[1], 6) ||
       (camera !== undefined && this.occludedByBuilding(camera, p[0], p[1], 0));
-    for (let i = 0; i < pts.length; i++) {
-      const p = pts[i];
+    // Walk the line at a fixed world step instead of trusting the mapped vertices. An OSM way is
+    // node-sparse: this scene's 14 tracks carry 315 nodes, about 22 per line and tens of metres apart,
+    // so a 40 m building could sit between two nodes and the cut never fired - the review measured
+    // "the orange dashed line cuts across the Shinsegae/Central City roof" and "the green dotted route
+    // passes through the terminal" while only 13 of those 315 nodes were inside any footprint (4 %).
+    // Sampling every `sampleStep` metres is what lets the silhouette test see the wall it crosses.
+    const sampleStep = 8;
+    const dense: Pt[] = [];
+    for (let i = 0; i < pts.length - 1; i++) {
+      const a = pts[i];
+      const b = pts[i + 1];
+      const len = Math.hypot(b[0] - a[0], b[1] - a[1]);
+      const n = Math.max(1, Math.ceil(len / sampleStep));
+      for (let k = 0; k < n; k++) {
+        const t = k / n;
+        dense.push([a[0] + (b[0] - a[0]) * t, a[1] + (b[1] - a[1]) * t]);
+      }
+    }
+    if (pts.length > 0) dense.push(pts[pts.length - 1]);
+    for (let i = 0; i < dense.length; i++) {
+      const p = dense[i];
       if (covered(p)) {
         if (run.length >= 2) runs.push(run);
         run = [];
