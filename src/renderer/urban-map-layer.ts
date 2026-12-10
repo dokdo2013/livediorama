@@ -909,6 +909,12 @@ export class UrbanMapLayer {
       ctx.stroke();
     }
 
+    if (typeof window !== "undefined" && new URLSearchParams(window.location.search).has("drawlog")) {
+      const w = window as unknown as { __drawlog?: string[] };
+      w.__drawlog ??= [];
+      w.__drawlog.push(`roads t=${performance.now().toFixed(1)} part=${part}`);
+      console.warn(`[drawlog] roads t=${performance.now().toFixed(1)} part=${part}`);
+    }
     // Major roads (casing -> asphalt -> subtle center stripe)
     for (const r of this.roads) {
       const w = ROAD_WIDTH_M[r.kind] ?? 12;
@@ -1819,6 +1825,12 @@ export class UrbanMapLayer {
     const hallLight = night > 0.45 ? "#2F4F5A" : "#6E9EA3";
     const hallDark = night > 0.45 ? "#22394A" : "#4E7C84";
 
+    if (typeof window !== "undefined" && new URLSearchParams(window.location.search).has("drawlog")) {
+      const w = window as unknown as { __drawlog?: string[] };
+      w.__drawlog ??= [];
+      w.__drawlog.push(`bodies t=${performance.now().toFixed(1)} part=${part}`);
+      console.warn(`[drawlog] bodies t=${performance.now().toFixed(1)} part=${part}`);
+    }
     // One building body: shadow, visible walls with night window bands, then the roof cap.
     const drawBody = (b: ExtrudedUrbanBuilding): void => {
       const h = b.height;
