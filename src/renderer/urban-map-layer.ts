@@ -1581,11 +1581,18 @@ export class UrbanMapLayer {
         best = b.height;
       }
     }
-    // Only a wall that actually stands between the camera and the point can screen it. Searching 40 m
-    // was too wide: the review measured "it only runs beside a wall ... testing occlusion at wall height
-    // seems to make the line count as hidden whenever it passes close to a wall", cutting the green lane
-    // on open road. 16 m keeps the test to walls the line runs into rather than past.
-    if (bestDist > 16) return 0;
+    // Always test: the height does not decide *whether* the sample is cut, the screen prism does.
+    //
+    // The 16 m cap was wrong for a different reason than it looked. Measured on this scene, 5,958 line
+    // probes at a 10 m step: only 4 sit inside a footprint and only 48 within 16 m of a wall, i.e. **99 %
+    // of the line runs far from every building** - yet the review still sees it "cross the roof". That is
+    // the 45-degree projection: a line on the ground and a wall behind it overlap on screen without being
+    // near each other in plan. Capping the search at 16 m disabled the test exactly where it was needed
+    // and left `occludedByBuilding` to decide, which is the test built for that overlap.
+    //
+    // The nearest wall still sets the sample height (a third of it, 4..30 m); with no wall nearby the
+    // sample stays at ground level, where nothing can screen it.
+    if (!Number.isFinite(bestDist)) return 0;
     return Math.min(30, Math.max(4, best / 3));
   }
 
