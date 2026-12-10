@@ -1879,11 +1879,17 @@ export class UrbanMapLayer {
       // moved 8+ levels, "at normal zoom the cream mass still reads as one tone" (review 7 -> 7.5). The
       // spread goes to +-12 %, and the upper half of the seed range also warms its wall slightly, so a
       // tower separates from its neighbour by value *and* by temperature rather than by value alone.
+      // Second review: the value spread works (144-209 -> 136-214) but "the warm shift is very small
+      // (red-minus-blue +2..+5) ... most of the separation comes from value, not hue", and the lightest
+      // faces at 214 were close enough to the cream ground to lose their edge. So the temperature split
+      // is doubled and the light end is capped below the land tone.
       const spread = b.seed ?? 0.5;
-      const warm = spread > 0.5 ? 1 : 0;
       const tint = 1 + (spread - 0.5) * 0.24;
-      const warmShade = (col: string): string => (warm ? mixHex(col, "#e8d9bd", 0.25) : col);
-      const bLight = warmShade(shade(wallLight, tint));
+      const warmShade = (col: string): string =>
+        spread > 0.5 ? mixHex(col, "#e2cba6", 0.5) : mixHex(col, "#cfd6e0", 0.5);
+      // 0.96 of the light wall keeps the brightest face under the ground tone so a pale tower still
+      // has an edge against the plaza.
+      const bLight = warmShade(shade(wallLight, tint * 0.96));
       const bDark = warmShade(shade(wallDark, tint));
 
       // Visible front-facing walls. An open platform canopy is a thin translucent slab: its
