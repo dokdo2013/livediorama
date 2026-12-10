@@ -1989,8 +1989,11 @@ export class UrbanMapLayer {
     ctx.beginPath();
     this.tracePoly(ctx, capPts, true);
     ctx.clip();
-    // Stall fills first, then dividers, so the lines sit on top of the paint.
-    ctx.fillStyle = night > 0.45 ? "rgba(210,190,130,0.26)" : "rgba(252,248,232,0.42)";
+    // Stall fills first, then dividers, so the lines sit on top of the paint. The first version measured
+    // only 278 px changed in the deck box at the default view and both reviews said they could not see
+    // it, so the paint is now opaque enough to read at 1 px/m: a near-white stall on the grey roof and
+    // a dark apron stripe under each stall edge to give the strip an outline the roof tone cannot hide.
+    ctx.fillStyle = night > 0.45 ? "rgba(216,196,136,0.72)" : "rgba(255,252,244,0.94)";
     for (let i = 0; i < bays; i++) {
       const bx0 = x0 + (w * (i + 0.06)) / bays;
       const bx1 = x0 + (w * (i + 0.94)) / bays;
@@ -2002,8 +2005,8 @@ export class UrbanMapLayer {
       ctx.closePath();
       ctx.fill();
     }
-    ctx.strokeStyle = night > 0.45 ? "rgba(220,200,140,0.60)" : "rgba(238,232,204,0.95)";
-    ctx.lineWidth = Math.max(1.4, hgt / 22);
+    ctx.strokeStyle = night > 0.45 ? "rgba(90,84,60,0.85)" : "rgba(96,90,72,0.80)";
+    ctx.lineWidth = Math.max(1.6, hgt / 16);
     for (let i = 1; i < bays; i++) {
       const x = x0 + (w * i) / bays;
       ctx.beginPath();
