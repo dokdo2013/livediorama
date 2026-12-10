@@ -441,7 +441,14 @@ export class VesselRenderer {
     for (const v of vessels) {
       // A fix that resolves inland is not drawn: see the isWater note on the draw options.
       if (opts.isWater && !opts.isWater(v.x, v.y)) {
-        const reach = Math.max(80, (v.length || 40) * 1.2);
+        // 80 m was one hull length for a Panamax ship and it kept a fix whose centre had fallen onto
+        // the quay while its real berth was just offshore: the Singapore Strait review still measured
+        // "two ships sit on land" - one on the north pier of the southern island and one on the
+        // south-west island's sand edge (2026-12-10). AIS is a radio fix and these anchorages sit a
+        // couple of hundred metres off the reclamation, so 250 m is used: wide enough to keep a ship
+        // whose centre drifted onto the bank, narrow enough that a position deep inland is still
+        // dropped.
+        const reach = Math.max(250, (v.length || 40) * 1.2);
         let wet = false;
         for (let k = 0; k < 12 && !wet; k++) {
           const a = (k / 12) * Math.PI * 2;
