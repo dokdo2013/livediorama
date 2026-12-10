@@ -1082,7 +1082,39 @@ export class HarborMapLayer {
     for (const pier of this.piers) {
       if (pier.closed && pointInPolygon(x, y, pier.pts)) return true;
     }
+    // Coastline rings, including the open ones. The most detailed shore in Singapore Strait (241
+    // vertices, signed area 2.85e-03) is an OPEN ring, so consulting only `closed` skipped exactly the
+    // outline the review asked for: "a few vessels still sit on coastlines and islands, so the land
+    // check looks coarse (possibly a low-resolution coastline polygon)". OSM often traces an island as
+    // a way whose ends meet, so an open ring that winds back within 30 m counts as an outline.
+    for (const c of this.coastlines) {
+      const closes = c.closed || this.ringCloses(c.pts, 30);
+      if (closes && this.coastlineWrapsLand(c) && pointInPolygon(x, y, c.pts)) return true;
+    }
     return false;
+  }
+
+  /** True when the first and last vertex of an open ring lie within `tolM` metres. */
+  private ringCloses(pts: Pt[], tolM: number): boolean {
+    if (pts.length < 4) return false;
+    const a = pts[0];
+    const b = pts[pts.length - 1];
+    return Math.hypot(a[0] - b[0], a[1] - b[1]) <= tolM;
+  }
+
+  /**
+   * Whether a coastline ring encloses land. OSM winds coastlines with land on the left of travel, so
+   * a positive signed area in the local y-down frame encloses land; an inland-edge ring does not.
+   */
+  private coastlineWrapsLand(c: ProjectedPoly): boolean {
+    let area = 0;
+    const pts = c.pts;
+    for (let i = 0; i < pts.length; i++) {
+      const a = pts[i];
+      const b = pts[(i + 1) % pts.length];
+      area += a[0] * b[1] - b[0] * a[1];
+    }
+    return area > 0;
   }
 
   /**
