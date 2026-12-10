@@ -1070,9 +1070,12 @@ export class HarborMapLayer {
         // warmer than a painted fill: 0.62 of a near-white added to the pale stack stripes blew them out
         // ("the DGT block stripes ... read as a bright white grille", review of the additive cut). A
         // sodium tone (strong red, less green, little blue) lifts the pavement without saturating it.
-        grad.addColorStop(0, `rgba(200, 120, 48, ${0.34 * palette.night})`);
-        grad.addColorStop(0.5, `rgba(180, 104, 40, ${0.16 * palette.night})`);
-        grad.addColorStop(1, "rgba(160, 90, 30, 0)");
+        // Bracketed on the operating view: 0.62 near-white blew the stripes out, 0.34 of this tone
+        // measured as no visible change (5 -> 5). The sodium tone carries little blue, so it can go
+        // higher than the near-white without clipping the pale stripes.
+        grad.addColorStop(0, `rgba(235, 140, 56, ${0.58 * palette.night})`);
+        grad.addColorStop(0.5, `rgba(210, 122, 48, ${0.30 * palette.night})`);
+        grad.addColorStop(1, "rgba(180, 100, 36, 0)");
         ctx.fillStyle = grad;
         // Additive, not painted on. A normal fill at 0.62 still measured as "the same flat dark grey"
         // because it mixes toward the warm colour instead of adding light to it; a floodlit yard adds
