@@ -1939,6 +1939,10 @@ export class UrbanMapLayer {
       }
       if (!b.isLandmark && !b.canopy && !layerOff("details")) drawRoofDetails(ctx, camera, this.region, subject, h, night);
       if (stationRole) this.drawStationRoof(ctx, b, capPts, stationRole, night);
+      // Bus deck stands (Busta Shinjuku): the markings go on the deck roof itself. Two attempts added
+      // `platforms` at deck height and then lifted them 45 cm, and both measured inert because a
+      // platform fills with palette.pier, within a few levels of the deck roof in the same light.
+      if (b.busDeck) this.drawBusDeckLanes(ctx, capPts, night);
     };
 
     for (const b of sorted) {
@@ -1965,6 +1969,50 @@ export class UrbanMapLayer {
    * Seoul Station roof finish read off Esri imagery: the concourse is a pale grey metal roof with a
    * lighter rim, the north block a rooftop car park (asphalt, white bay lines along its long axis).
    */
+  /** Bay markings on a bus deck's roof: four stand stalls so the surface reads as a terminal. */
+  private drawBusDeckLanes(ctx: CanvasRenderingContext2D, capPts: Pt[], night: number): void {
+    if (capPts.length < 4) return;
+    let x0 = Infinity, y0 = Infinity, x1 = -Infinity, y1 = -Infinity;
+    for (const q of capPts) {
+      if (q[0] < x0) x0 = q[0];
+      if (q[1] < y0) y0 = q[1];
+      if (q[0] > x1) x1 = q[0];
+      if (q[1] > y1) y1 = q[1];
+    }
+    const w = x1 - x0;
+    const hgt = y1 - y0;
+    if (w <= 0 || hgt <= 0) return;
+    // Stand lines run along the deck's long axis, four bays with a divider between each.
+    const bays = 4;
+    ctx.save();
+    ctx.beginPath();
+    this.tracePoly(ctx, capPts, true);
+    ctx.clip();
+    ctx.strokeStyle = night > 0.45 ? "rgba(220,200,140,0.55)" : "rgba(246,240,214,0.92)";
+    ctx.lineWidth = Math.max(1.2, hgt / 26);
+    for (let i = 1; i < bays; i++) {
+      const x = x0 + (w * i) / bays;
+      ctx.beginPath();
+      ctx.moveTo(x, y0 + hgt * 0.10);
+      ctx.lineTo(x, y1 - hgt * 0.10);
+      ctx.stroke();
+    }
+    // Each bay gets a pale stall fill so the strip reads as painted ground, not just a line.
+    ctx.fillStyle = night > 0.45 ? "rgba(210,190,130,0.20)" : "rgba(252,248,232,0.30)";
+    for (let i = 0; i < bays; i++) {
+      const bx0 = x0 + (w * (i + 0.08)) / bays;
+      const bx1 = x0 + (w * (i + 0.92)) / bays;
+      ctx.beginPath();
+      ctx.moveTo(bx0, y0 + hgt * 0.18);
+      ctx.lineTo(bx1, y0 + hgt * 0.18);
+      ctx.lineTo(bx1, y1 - hgt * 0.18);
+      ctx.lineTo(bx0, y1 - hgt * 0.18);
+      ctx.closePath();
+      ctx.fill();
+    }
+    ctx.restore();
+  }
+
   private drawStationRoof(
     ctx: CanvasRenderingContext2D,
     b: ExtrudedUrbanBuilding,
