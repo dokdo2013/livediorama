@@ -142,7 +142,12 @@ export const GCT_MESH: UrbanLandmarkMesh = {
   // mesh's 12,606 m2 - 55 % covered). Stretching it in plan to the outline is what makes the front
   // span from one viaduct road to the other instead of standing as a narrow strip with grey boxes
   // filling both gaps. Height stays 45.8 m: only the ground plan was under-built.
-  planScale: [1.28, 1.42],
+  // [east, south] is the AXIS pair, and the sprite's own X is the facade axis (the model's local X
+  // spans -60..60 m and its Y is the depth), so the stretch that puts the front between the roads is
+  // the FIRST value. Stretching the depth instead pushed the front back under the roof - the review
+  // measured exactly that: "the arched stone face that touched the curved viaduct in prod is gone,
+  // replaced by a strip of green roof".
+  planScale: [1.28, 1.0],
   lit: true,
 };
 
