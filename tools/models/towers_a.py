@@ -322,7 +322,13 @@ def _rib_r(z):
 
 def build_dxb_tower():
     m = Model('landmark-dxb-tower', [
-        ('shaft', '#24325a', 'solid'), ('gold', '#c9a54a', 'solid'),
+        # Gold lifted from #c9a54a to #e8c469. The wrap is a 0.6 m ribbon on an 8.8 m shaft, and at the
+        # closest camera the review measured "the intended gold accent doesn't come through, so the
+        # shaft is mostly navy and grey and looks generic rather than like DXB" - the slot's own
+        # brightest value under the shared shade (1.12 x #c9a54a = (225,184,82)) was still close to the
+        # navy it sits on. #e8c469 reaches (255,220,118) at the top of the range and stays clearly gold
+        # at the shaded end.
+        ('shaft', '#24325a', 'solid'), ('gold', '#e8c469', 'solid'),
         ('rib', '#dfe2e4', 'dark'), ('tie', '#c9cdd1', 'dark'),
         ('deck', '#e6e8e8', 'solid'), ('glass', '#2f4a48', 'glass'),
         ('glass2', '#4f7f84', 'glass'), ('frame', '#d6d9db', 'dark'),
@@ -351,8 +357,11 @@ def build_dxb_tower():
         for k in range(6):
             a0 = k * math.tau / 6
             pts = [(10.0 + 34.0 * t / 10, a0 + sgn * math.pi * t / 10) for t in range(11)]
-            lo = [(4.46 * math.cos(a), 4.46 * math.sin(a), z - 0.3) for z, a in pts]
-            hi = [(4.46 * math.cos(a), 4.46 * math.sin(a), z + 0.3) for z, a in pts]
+            # Ribbon half-width 0.75 m instead of 0.3 m: at the closest camera the 0.6 m band was
+            # sub-pixel on an 8.8 m shaft, so "make the lower-shaft lattice clearly gold ... so it shows
+            # at zoom 3" needed width as well as colour.
+            lo = [(4.46 * math.cos(a), 4.46 * math.sin(a), z - 0.75) for z, a in pts]
+            hi = [(4.46 * math.cos(a), 4.46 * math.sin(a), z + 0.75) for z, a in pts]
             m.loft('gold', [lo, hi], cap_start=False, cap_end=False, smooth=False, close=False)
     # Flush gold logo panel on the neck.
     la = _bearing(210.0)
