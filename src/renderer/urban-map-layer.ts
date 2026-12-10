@@ -1067,6 +1067,11 @@ export class UrbanMapLayer {
     // are redrawn after the road pass.
     if (part === "blocks" && !layerOff("roads")) {
       this.paintSurfaceRoads(ctx, palette);
+      // The surface rail comes back with the roads. Before the repaint it sat in the ground pass, so
+      // moving the asphalt over the blocks buried it: "the green and blue rail track lines ... are
+      // mostly hidden under the roads now, so the rail layer probably needs to be drawn above the
+      // roads" (review of #429). Rails are the sharper mark, so they go over the carriageway.
+      if (!layerOff("s6")) this.paintGroundTracks(ctx, palette);
       this.drawExtrudedBuildings(ctx, camera, palette, cast, "bodies", (b) => !b.overTrack && b.height >= TALL_OVER_ROADS_M);
     }
 
@@ -2054,6 +2059,33 @@ export class UrbanMapLayer {
   }
 
   /** The surface roads alone: casing, asphalt and centre stripe, in the same order as the ground pass. */
+  /** Surface ballast bed, sleeper texture and steel spine, for the ground and the repaint pass alike. */
+  private paintGroundTracks(ctx: CanvasRenderingContext2D, palette: ResolvedMapPalette): void {
+    const groundTracks = this.surfaceTracks.filter((t) => !t.elev);
+    if (groundTracks.length === 0) return;
+    ctx.strokeStyle = palette.night > 0.45 ? "#263142" : "#BFB5A3";
+    ctx.lineWidth = 6.2;
+    for (const tr of groundTracks) {
+      this.tracePoly(ctx, tr.pts, false);
+      ctx.stroke();
+    }
+    ctx.save();
+    ctx.setLineDash([2.2, 4.2]);
+    ctx.strokeStyle = palette.night > 0.45 ? "#39485E" : "#8E8473";
+    ctx.lineWidth = 4.4;
+    for (const tr of groundTracks) {
+      this.tracePoly(ctx, tr.pts, false);
+      ctx.stroke();
+    }
+    ctx.restore();
+    ctx.strokeStyle = palette.night > 0.45 ? "#7C93B0" : "#5F5E5A";
+    ctx.lineWidth = 1.6;
+    for (const tr of groundTracks) {
+      this.tracePoly(ctx, tr.pts, false);
+      ctx.stroke();
+    }
+  }
+
   private paintSurfaceRoads(ctx: CanvasRenderingContext2D, palette: ResolvedMapPalette): void {
     for (const r of this.roads) {
       const w = ROAD_WIDTH_M[r.kind] ?? 12;
