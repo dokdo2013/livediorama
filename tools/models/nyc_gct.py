@@ -340,7 +340,12 @@ GCT_PAV_DEPTH = 2.35
 # arches only shows from about x 722 to 765 ... it reads as a narrow central block, not a front that
 # covers nearly the whole width". 24 m keeps each arch clear of the pavilion edges (a centre at
 # +-24 m with a 9.7 m arch leaves 21 m of wall outboard) while widening the block to 48 m of 100 m.
-GCT_ARCH_DX = 24.0
+# 19 m, not the photographed 33 m and not the old 15 m. At 24 m the review of the zoom-5 crop measured
+# "only one and a half arches show, so the 'three big windows' look is lost ... it looks like a single
+# arched doorway" (7 -> 4), because the neighbouring buildings cover the outer ends at this angle. 19 m
+# keeps all three arches in frame while spreading the block to 38 m of the 100 m front - between the
+# old 30 m and the photograph's 66 m.
+GCT_ARCH_DX = 19.0
 # Main Concourse volume: 84 x 37 m (published), long axis east-west (aerial photo), placement
 # north of the 42nd Street range and centred on the Park Avenue axis (estimate).
 GCT_CONC = (GCT_CX - 42.0, GCT_CX + 42.0, -10.0, 27.0)
