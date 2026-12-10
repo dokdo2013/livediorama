@@ -43,6 +43,16 @@ export interface UrbanLandmarkMesh extends LandmarkPlacement {
   maxKb?: number;
   /** How far the mesh may stand proud of the outline (cornices, turrets, steps), metres. */
   slackM?: number;
+  /**
+   * Ground stretch of the mesh, as [east, south] multiples of its baked size.
+   *
+   * The Blender headhouse was built to a 120 x 105 m box while its OSM footprint is 154 x 149 m, so
+   * it covered 54 % of the block: "the stone front is only about 140 px wide and reaches neither
+   * road" and "the terminal appears as separate pieces stacked on top of each other" (operating
+   * review of the Grand Central rescore). The building's height is the measured 45.8 m and correct,
+   * so the mesh is stretched in plan only and never in elevation.
+   */
+  planScale?: readonly [number, number];
 }
 
 const byName =
@@ -128,6 +138,16 @@ export const GCT_MESH: UrbanLandmarkMesh = {
     "Beaux-Arts headhouse: three arched windows, clock and Glory of Commerce on 42nd Street, copper roof",
     "보자르 양식 본관: 42번가 정면 아치 창 3개·시계·조각상군, 구리 지붕",
   ],
+  // The baked headhouse is 120 x 105 m; the OSM footprint is 154 x 149 m (22,977 m2 against the
+  // mesh's 12,606 m2 - 55 % covered). Stretching it in plan to the outline is what makes the front
+  // span from one viaduct road to the other instead of standing as a narrow strip with grey boxes
+  // filling both gaps. Height stays 45.8 m: only the ground plan was under-built.
+  // [east, south] is the AXIS pair, and the sprite's own X is the facade axis (the model's local X
+  // spans -60..60 m and its Y is the depth), so the stretch that puts the front between the roads is
+  // the FIRST value. Stretching the depth instead pushed the front back under the roof - the review
+  // measured exactly that: "the arched stone face that touched the curved viaduct in prod is gone,
+  // replaced by a strip of green roof".
+  planScale: [1.28, 1.0],
   lit: true,
 };
 
