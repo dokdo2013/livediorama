@@ -1045,7 +1045,10 @@ export class HarborMapLayer {
     // rather than a lit terminal. This is a broad warm band over the block footprints, at low alpha
     // so the stack colours underneath stay readable.
     if (palette.night > 0.3) {
-      ctx.fillStyle = `rgba(255, 198, 120, ${0.10 * palette.night})`;
+      // 0.10 measured as no change at all (warm-grey surface pixels 2,478 -> 2,492 between frames), so
+      // the band was below the noise of the existing stack colours. 0.22 puts the paved area clearly
+      // above the surrounding dark without flattening the boxes.
+      ctx.fillStyle = `rgba(255, 200, 124, ${0.22 * palette.night})`;
       for (const b of this.yardBlockPrisms) {
         ctx.beginPath();
         b.ring.forEach(([x, y], i) => (i === 0 ? ctx.moveTo(x, y) : ctx.lineTo(x, y)));
