@@ -2068,6 +2068,25 @@ export class UrbanMapLayer {
       // platforms at deck height, platforms 45 cm above it, and lanes hooked into the roofs-only path
       // (measured 0 of 17,600 px in the deck area, proving the code never ran).
       if (b.busDeck) this.drawBusDeckLanes(ctx, capPts, night);
+      if (b.canopy) {
+        // Posts, in a tone that contrasts with the cap rather than a darkened copy of it (#490's lesson),
+        // drawn here on purpose. `ctx.save()/restore()` restores the drawing state but NOT the current
+        // path, so a `beginPath()` in a save/restore block leaves the caller's path pointing at the
+        // posts - and the cap outline below is a bare `ctx.stroke()` on whatever path is current. That
+        // is why two earlier attempts (colour, width) lost the cap's long edges instead of gaining posts.
+        ctx.save();
+        ctx.strokeStyle = night > 0.45 ? "#0f151c" : "#5b6068";
+        ctx.lineWidth = Math.max(1.2, Math.min(3, 2.2 * camera.zoom * 8));
+        ctx.beginPath();
+        for (const q of pts) {
+          ctx.moveTo(q[0], q[1]);
+          ctx.lineTo(q[0] + ux, q[1] + uy);
+        }
+        ctx.stroke();
+        ctx.restore();
+        // Re-establish the cap path: the outline below strokes the current path, not the cap.
+        this.fillPoly(ctx, capPts, capHoles);
+      }
       if (!layerOff("roofcaps")) {
         ctx.strokeStyle = shade(roofBase, 0.78);
         ctx.lineWidth = 0.8;
