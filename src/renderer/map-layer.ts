@@ -2296,7 +2296,12 @@ export class HarborMapLayer {
     if (palette.night > 0.35) {
       // Boom floodlights over the ship's bays.
       const lamp = P(G + spec.outreach * 0.3, 0, H);
-      const r = Math.max(22, 90 * camera.zoom);
+      // The pool is about 90 m across the ship's bays. A 22 px floor made it 2x that at the port
+      // overview (0.113 px/m gives 10 px), and with cranes about 4.5 px apart the pools merged into
+      // one orange band over the quay: "the crane light halos merge into continuous orange blobs ...
+      // the cranes themselves disappear into the glow" (Busan New Port operating review 2026-12-10).
+      // An 8 px floor keeps a visible pool per crane without burying the crane under it.
+      const r = Math.max(8, 90 * camera.zoom);
       const glow = ctx.createRadialGradient(lamp.sx, lamp.sy, 1, lamp.sx, lamp.sy, r);
       glow.addColorStop(0, `rgba(255, 224, 150, ${0.46 * palette.night})`);
       glow.addColorStop(1, "rgba(255, 224, 150, 0)");
