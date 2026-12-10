@@ -181,7 +181,16 @@ body {
   padding: 0;
   width: 100%;
   height: 100%;
-  height: 100dvh;
+  /* dvh is the viewport WITHOUT the browser's reserved strip, so a canvas sized from it stops 87 px
+   * short of the window and the last band of the screen is painted nothing at all: measured on the
+   * operating build, window 1000 -> canvas 913 and window 1200 -> canvas 1113, an identical 87 px
+   * shortfall both times, and the independent review read it as "the map doesn't fill the viewport:
+   * a solid empty band runs across the bottom in all three captures". `#app` and `.ld-stage` are both
+   * height:100%, so the chain only needs a real height at its root. Order matters: dvh is declared
+   * first so a phone that truly needs the dynamic bar keeps it, and vh is declared last so every
+   * other engine resolves the full window. */
+  height: 100dvh; /* phones: the dynamic bar is real there */
+  height: 100vh;  /* everyone else: the full window, no reserved strip */
   overflow: hidden;
   overscroll-behavior: none;
   font-family: var(--font-ui);
