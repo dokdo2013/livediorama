@@ -221,8 +221,12 @@ void main() {
       if (t > .82) ink = vec3(1.0,.73,.07);
       if (t > 1.07) ink = vec3(.12,.33,.61);
     } else if (uPattern < 3.5) { // Emirates UAE flag, red leading edge
-      ink = uv.y > .66 ? vec3(0.0,.60,.28) : uv.y > .33 ? vec3(1.0) : vec3(.03);
-      if (uv.x > .72 + .12*uv.y) ink = uTailAccent;
+      // The flag was drawn edge to edge, so it covered the whole fin and the gold tail (#C89B3C)
+      // never showed: the review measured "the tail mark is too small and muddled to read as the UAE
+      // flag, and there's no gold at all". On the real fin the gold field is most of the tail and the
+      // flag sits in the upper part, so the bands now fill only the top 55 % and leave the gold below.
+      ink = uv.y > .78 ? vec3(0.0,.60,.28) : uv.y > .68 ? vec3(1.0) : vec3(.03);
+      if (uv.y > .55 && uv.x > .72 + .12*uv.y) ink = uTailAccent;
     } else if (uPattern < 4.5) { // BA flowing Union flag cue, not rectangular flag art
       float t = uv.y - .60*uv.x;
       if (abs(t-.13) < .14 || abs(uv.y+.55*uv.x-.82) < .09) ink = vec3(1.0);
