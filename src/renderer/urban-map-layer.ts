@@ -1502,6 +1502,7 @@ export class UrbanMapLayer {
   }
 
   private labelLiftAt(wx: number, wy: number): number {
+    let best = 0;
     for (const b of this.buildings) {
       // A tall building's chip clears its crown whether or not its baked model has loaded: the lift
       // is a property of the building, not of the asset. Requiring `meshReady` meant the first frames
@@ -1515,11 +1516,17 @@ export class UrbanMapLayer {
       // real crown height so the chip clears the silhouette.
       if (pointInPolygon(wx, wy, b.pts)) {
         const h = b.mesh?.height ?? b.height ?? 0;
+        // Several rings can contain one point: a tower and its own building:part volumes overlap, and
+        // the first one met is not the tallest. The Chrysler landmark sits inside three of them - its
+        // 228 m part, the 282 m shell and a 199 m part - and returning on the first put the chip at
+        // 242 m instead of 296 m, on the crown (GCT review 2026-12-10: adding the 282 m height "had
+        // no effect on where the label sits"). Take the tallest instead.
         const crown = h + (h < 80 ? 40 : 14);
-        return h < 90 ? Math.min(crown, 90) : crown;
+        const lift = h < 90 ? Math.min(crown, 90) : crown;
+        if (lift > best) best = lift;
       }
     }
-    return 18;
+    return best > 0 ? best : 18;
   }
 
   /**
