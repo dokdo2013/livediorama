@@ -689,7 +689,12 @@ export class AirportMapLayer {
             lname.includes("terminal") ||
             lname.includes("concourse") ||
             lname.includes("boarding area")) &&
-          !lname.includes("cargo");
+          // `!lname.includes("cargo")` only caught the English spelling, so a shed named
+          // "Terminal de Cargas" or "TECA III" still took the passenger glazing and the close-up
+          // review read "The Cargo Terminal has a blue glass strip along its whole front, which looks
+          // like a passenger terminal. A cargo building would have truck dock doors". Reuse the same
+          // cargo test the height rule uses so PT names are covered too.
+          !isCargo;
         const seed = hash01(cx, cy);
         return {
           pts: ring,
