@@ -139,8 +139,14 @@ export const MAP_PALETTE_HEX: Record<ThemeName, MapPaletteHex> = {
     // avenues reads as one long building mass" even after the missing OSM roads were merged and stitched
     // (#421/#422). Manhattan's carriageway is a clear step UNDER the pale blocks, so the asphalt moves
     // below the land tone and the casing stays as its edge.
-    roadMajor: "#CFC6B6",
-    roadMinor: "#DCD5C7",
+    // Clearly darker than the ROOFS, not just the ground. The first cut (#CFC6B6, luminance 199) sat
+    // level with buildingRoof (#C6BBA7, 188) and the review measured the result as worse than before:
+    // "the new asphalt is almost the same tone as the building roofs, so the streets look like dark gaps
+    // between buildings rather than roads ... prod's light corridors actually read more clearly as a
+    // grid". #B8AE9C is 13 under the roofs and 51 under the land, so a carriageway separates from both
+    // surfaces it touches.
+    roadMajor: "#B8AE9C",
+    roadMinor: "#C4BAA6",
     roadCasing: "#B8B0A1",
     rail: "#7C7A74",
     bridgeDeck: "#EBE6DC",
