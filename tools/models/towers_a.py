@@ -388,12 +388,12 @@ def build_dxb_tower():
             # was ~1.4 px - the review measured "bracing members are about 1 px or less, which is why
             # they mostly disappear". 1.5 m puts it just over 2 px, which is the smallest width that
             # survives the diorama's line rendering.
-            _rod(m, 'tie', (ux * rs(z), uy * rs(z), z), (ux * (_rib_r(z) - 0.8), uy * (_rib_r(z) - 0.8), z), 0.75)
+            _rod(m, 'tie', (ux * rs(z), uy * rs(z), z), (ux * (_rib_r(z) - 0.8), uy * (_rib_r(z) - 0.8), z), 1.1)
         for k in range(3):
             z0, z1 = lv[k], lv[k + 1]
             a = (_rib_r(z0) - 0.8, z0) if k % 2 == 0 else (rs(z0), z0)
             c = (rs(z1), z1) if k % 2 == 0 else (_rib_r(z1) - 0.8, z1)
-            _rod(m, 'tie', (ux * a[0], uy * a[0], a[1]), (ux * c[0], uy * c[0], c[1]), 0.65)
+            _rod(m, 'tie', (ux * a[0], uy * a[0], a[1]), (ux * c[0], uy * c[0], c[1]), 1.0)
     # Lower deck with railing, lower glazing, upper deck with railing (1 m beyond the glass),
     # main cab leaning slightly outward, then the flared roof fascia. Glass Ø ~13-14 m (between
     # the 12.8 m satellite roof read and the photo proportions).
