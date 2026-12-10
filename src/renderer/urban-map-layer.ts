@@ -246,7 +246,13 @@ interface ProjectedLandmark extends LandmarkDef {
 }
 
 /** From this height a building is redrawn over the road pass so a street never cuts its base. */
-const TALL_OVER_ROADS_M = 60;
+// A building this tall is redrawn over the road pass so a street never crosses its roof. 60 m was set
+// from the Grand Central skyline, where the towers are 200-400 m and the street only has to lie over the
+// low blocks. Scene scales differ: Seoul Express Bus Terminal's own hall is 51 m, and the review measured
+// a road dashed across its roof and buses that "sit on top of the podium roof instead of at a
+// ground-level bay" (2026-12-10). 25 m is a seven-storey building - above it nothing on the map is a
+// street any more - so the repainted roads stay on the ground where they belong in every scene.
+const TALL_OVER_ROADS_M = 25;
 
 const ROAD_WIDTH_M: Record<string, number> = {
   motorway: 24,
