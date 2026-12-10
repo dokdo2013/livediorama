@@ -503,7 +503,7 @@ export class AircraftSpriteRenderer {
       // only when the model is rendering.
       const lengthPx = mdl
         ? (ac.onGround
-            ? Math.max(mdl.length * camera.zoom, 22)
+            ? Math.max(mdl.length * camera.zoom, 34)
             : Math.max(mdl.length * camera.zoom, size * 1.6))
         : 0;
       const plane = mdl
