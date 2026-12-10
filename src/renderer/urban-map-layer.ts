@@ -1493,12 +1493,21 @@ export class UrbanMapLayer {
    */
   /** Height of the crown a label must clear: the landmark mesh height, else the building height. */
   private crownHeightAt(wx: number, wy: number): number {
+    // The TALLEST ring containing the point, not the first.
+    //
+    // A tower and its own `building:part` volumes overlap: the Chrysler landmark sits inside three
+    // rings (228 m part, 282 m shell, 199 m part). Returning the first gave a crown of 228 m while the
+    // spire reaches 319 m, so the chip's 12 px clearance was measured from a surface 91 m below the
+    // tip and the label touched the spire with 0-1 px of margin (GCT review 2026-12-10: "with no gap
+    // at the tip, a small change in camera tilt or zoom could put the label back over the spire").
+    // `labelLiftAt` had the same early-return and was fixed the same way.
+    let best = 0;
     for (const b of this.buildings) {
       if (!pointInPolygon(wx, wy, b.pts)) continue;
       const h = b.mesh?.height ?? b.height ?? 0;
-      if (h > 0) return h;
+      if (h > best) best = h;
     }
-    return 0;
+    return best;
   }
 
   private labelLiftAt(wx: number, wy: number): number {
