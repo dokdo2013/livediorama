@@ -307,7 +307,12 @@ export const AIRPORT_TOWERS: Readonly<Record<string, { main: AirportTowerModel; 
       // the gap list's "밤 기둥 조명 없음". The gold wrap is the tower's identifying feature since
       // ~2022, so it keeps a warm luminous value, and the two cab glass slots stay cool and bright
       // like the other airport towers' lit cabs.
-      nightColors: { gold: "#8a6f2e", rib: "#6a7078", glass: "#3f7480", glass2: "#5f9fa8", deck: "#8f9396" },
+      // Night values are BRIGHTER than the day slot, not darker. The first attempt used a dim
+      // #8a6f2e and the review measured it worse than production (6 -> 5): "the pr night slots only
+      // darken the lattice so it fades into the dark tower core, while prod's lighter lattice stands
+      // out better". A lit architectural wrap at night is emissive against a dark shaft, so gold goes
+      // up to #d9b964 and the ribs stay silver-grey enough to separate from the shaft.
+      nightColors: { gold: "#d9b964", rib: "#8a9099", glass: "#4f86b8", glass2: "#6fb0c0", deck: "#a6abae" },
       fallback: [
         { box: [30, 27, 0, 9.6], colors: { top: "#e2e4e4", sideLit: "#2c6e86", sideDark: "#22566a" } },
         { box: [11.4, 11.4, 9.6, 61], colors: { top: "#24325a", sideLit: "#24325a", sideDark: "#1b2645" } },
