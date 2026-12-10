@@ -1402,7 +1402,11 @@ export class AirportMapLayer {
         // measured them as "still a flat, even fill with no texture, tree shapes or height, so it reads as
         // dark green land more than woodland". The same canopy pattern the tropical ground cover uses gives
         // the block a mottled surface at diorama scale without adding geometry.
-        ctx.fillStyle = canopyPattern(ctx, shade(t.grass, 0.62)) || shade(t.grass, 0.74);
+        // The base has to stay in the scene's olive band: at 0.62 the review measured the patches as
+        // "nearly black ... look like holes or burnt ground and are the darkest thing on a daytime scene,
+        // darker than the buildings and the runway asphalt", and scored the scene 7 -> 6. 0.86 keeps the
+        // mottling while the fill stays a canopy green rather than a void.
+        ctx.fillStyle = canopyPattern(ctx, shade(t.grass, 0.86)) || shade(t.grass, 0.74);
         for (const p of this.woods) {
           this.tracePoly(ctx, p, true);
           ctx.fill();
