@@ -24,6 +24,7 @@ import {
   type Crosswalk,
 } from "./diorama/polyline";
 import { drawApartmentNumber, drawRoofDetails, regionalRoofColor } from "./diorama/roofs";
+import { mixHex } from "./diorama/terrain";
 import { SEOUL284 } from "./diorama/seoul284";
 import { SEOUL284_MESH, landmarkMeshesFor, type UrbanLandmarkMesh } from "./diorama/urban-landmarks";
 import {
@@ -1815,6 +1816,12 @@ export class UrbanMapLayer {
     const roofBase = palette.buildingRoof;
     const wallLight = shade(wallBase, 0.94);
     const wallDark = shade(wallBase, 0.74);
+    // Per-building wall tone. One global `palette.building` made a whole district read as identical
+    // cream boxes, and the Shinjuku review measured exactly that: "buildings are all the same cream box
+    // (Shinjuku's landmarks can't be picked out)" (2026-12-10). This scene carries 1,337 footprints with
+    // 488 names and heights to 223 m, so the shapes are there; only the colour was flat. A small
+    // deterministic spread from the building's own seed keeps the palette while letting one tower stand
+    // apart from its neighbour, and it is stable frame to frame and across the static bake.
     // Over-track concourse curtain wall: teal glass seen in Korail's official station photo.
     const hallLight = night > 0.45 ? "#2F4F5A" : "#6E9EA3";
     const hallDark = night > 0.45 ? "#22394A" : "#4E7C84";
@@ -1862,6 +1869,29 @@ export class UrbanMapLayer {
         return;
       }
 
+      // This building's own wall tones, spread from its seed (see the note on `wallLight` above).
+      // `b.seed` is already a uniform 0..1 (`hash01(cx, cy)`). Passing it through the textbook
+      // `(seed * 9301 + 49297) % 233280` LCG first collapsed the range: seeds 0.03..0.60 all came out at
+      // 0.21..0.24, i.e. every building got the same 4 % darkening instead of a spread - "every sunlit
+      // face I sampled went from about 204 to 196 ... none got lighter, so the area still reads as one
+      // cream mass" (review of the first attempt).
+      // +-7 % measured as a real but under-powered effect: stdev 13.5 -> 15.5, only 9 % of the scene
+      // moved 8+ levels, "at normal zoom the cream mass still reads as one tone" (review 7 -> 7.5). The
+      // spread goes to +-12 %, and the upper half of the seed range also warms its wall slightly, so a
+      // tower separates from its neighbour by value *and* by temperature rather than by value alone.
+      // Second review: the value spread works (144-209 -> 136-214) but "the warm shift is very small
+      // (red-minus-blue +2..+5) ... most of the separation comes from value, not hue", and the lightest
+      // faces at 214 were close enough to the cream ground to lose their edge. So the temperature split
+      // is doubled and the light end is capped below the land tone.
+      const spread = b.seed ?? 0.5;
+      const tint = 1 + (spread - 0.5) * 0.24;
+      const warmShade = (col: string): string =>
+        spread > 0.5 ? mixHex(col, "#e2cba6", 0.5) : mixHex(col, "#cfd6e0", 0.5);
+      // 0.96 of the light wall keeps the brightest face under the ground tone so a pale tower still
+      // has an edge against the plaza.
+      const bLight = warmShade(shade(wallLight, tint * 0.96));
+      const bDark = warmShade(shade(wallDark, tint));
+
       // Visible front-facing walls. An open platform canopy is a thin translucent slab: its
       // edge is drawn as a glass skirt so the platforms and trains underneath stay readable.
       const ccw = signedArea(pts) > 0;
@@ -1886,7 +1916,7 @@ export class UrbanMapLayer {
         const sunDot = -(nx * sunX + ny * sunY) / len;
         ctx.fillStyle = b.overTrack
           ? sunDot > 0 ? hallLight : hallDark
-          : sunDot > 0 ? wallLight : wallDark;
+          : sunDot > 0 ? bLight : bDark;
         ctx.beginPath();
         ctx.moveTo(a[0], a[1]);
         ctx.lineTo(c[0], c[1]);
