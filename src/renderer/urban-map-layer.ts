@@ -2189,26 +2189,71 @@ export class UrbanMapLayer {
   private paintGroundTracks(ctx: CanvasRenderingContext2D, palette: ResolvedMapPalette): void {
     const groundTracks = this.surfaceTracks.filter((t) => !t.elev);
     if (groundTracks.length === 0) return;
+    // Split a ground track where it runs under a building, exactly as the underground x-ray layer does.
+    //
+    // Grand Central review of production (2026-12-10): "the dashes run continuously ... across the roof
+    // edge and down the roof slope ... it looks like rail laid on the roof, which isn't plausible."
+    // Measured 346 teal pixels inside the terminal's roof band (x 472-598, y 220-456), and 279 in the
+    // capture taken before the landmark fix, so this predates it. The underground layer already cuts
+    // these spans with `trackRunsShownAtGround`; the ground layer never did.
+    //
+    // `trackRunsShownAtGround` needs a camera, and this method is called from the static ground bake
+    // where the camera is not passed in, so the footprint test alone is used here (`underBuilding`).
+    // That is the weaker half of the rule - it cuts spans whose footprint the line enters - and it is
+    // the part that matters for a track running into a terminal.
+    const split = (tr: { pts: readonly Pt[] }): Pt[][] => {
+      const runs: Pt[][] = [];
+      let run: Pt[] = [];
+      const step = 10;
+      const probes: Pt[] = [];
+      for (let i = 0; i < tr.pts.length - 1; i++) {
+        const a = tr.pts[i];
+        const b = tr.pts[i + 1];
+        const len = Math.hypot(b[0] - a[0], b[1] - a[1]);
+        const n = Math.max(1, Math.ceil(len / step));
+        for (let k = 0; k < n; k++) {
+          const t = k / n;
+          probes.push([a[0] + (b[0] - a[0]) * t, a[1] + (b[1] - a[1]) * t]);
+        }
+      }
+      if (tr.pts.length > 0) probes.push(tr.pts[tr.pts.length - 1] as Pt);
+      for (const q of probes) {
+        if (this.underBuilding(q[0], q[1], 6)) {
+          if (run.length >= 2) runs.push(run);
+          run = [];
+          continue;
+        }
+        run.push(q);
+      }
+      if (run.length >= 2) runs.push(run);
+      return runs;
+    };
     ctx.strokeStyle = palette.night > 0.45 ? "#263142" : "#BFB5A3";
     ctx.lineWidth = 6.2;
     for (const tr of groundTracks) {
-      this.tracePoly(ctx, tr.pts, false);
-      ctx.stroke();
+      for (const run of split(tr)) {
+        this.tracePoly(ctx, run, false);
+        ctx.stroke();
+      }
     }
     ctx.save();
     ctx.setLineDash([2.2, 4.2]);
     ctx.strokeStyle = palette.night > 0.45 ? "#39485E" : "#8E8473";
     ctx.lineWidth = 4.4;
     for (const tr of groundTracks) {
-      this.tracePoly(ctx, tr.pts, false);
-      ctx.stroke();
+      for (const run of split(tr)) {
+        this.tracePoly(ctx, run, false);
+        ctx.stroke();
+      }
     }
     ctx.restore();
     ctx.strokeStyle = palette.night > 0.45 ? "#7C93B0" : "#5F5E5A";
     ctx.lineWidth = 1.6;
     for (const tr of groundTracks) {
-      this.tracePoly(ctx, tr.pts, false);
-      ctx.stroke();
+      for (const run of split(tr)) {
+        this.tracePoly(ctx, run, false);
+        ctx.stroke();
+      }
     }
   }
 
