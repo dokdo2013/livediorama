@@ -3205,7 +3205,13 @@ export class AirportMapLayer {
     // axis, and at the airport overview it is the terminal's most recognisable feature. The operating
     // review measured its absence as "T1 is a flat footprint with no wave roof" (terminals 6/10,
     // 2026-12-10). Drawn as ribs over the roof fill, so it costs no geometry and survives the static bake.
-    if (this.sceneId === "frankfurt-airport" && b.isTerminal && camera.zoom >= 0.08) {
+    // SFO's International Terminal is the same idea: a long hall whose roof is a run of shallow vaults,
+    // and the SFO review measured "the International Terminal ... has no wave roof" (2026-12-10). Only
+    // the hall building carries it, not the boarding areas.
+    const waveRoofScene =
+      this.sceneId === "frankfurt-airport" ||
+      (this.sceneId === "san-francisco-airport" && /international terminal/i.test(b.name ?? ""));
+    if (waveRoofScene && b.isTerminal && camera.zoom >= 0.08) {
       let minX = Infinity, minY = Infinity, maxX = -Infinity, maxY = -Infinity;
       for (const [x, y] of pts) {
         if (x < minX) minX = x;
