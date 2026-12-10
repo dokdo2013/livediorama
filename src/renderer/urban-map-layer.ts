@@ -1984,7 +1984,12 @@ export class UrbanMapLayer {
     const w = x1 - x0;
     const hgt = y1 - y0;
     if (w <= 0 || hgt <= 0) return;
-    const bays = 4;
+    // Two stands, not four. At the default view the deck roof is only a few tens of pixels across, so
+    // four stalls came out under 10 px each and neither review could see them however opaque the paint
+    // was (the deck box went 0 -> 278 -> 4,696 changed px and still read as "a flat grey roof"). Two
+    // lanes are wide enough to read as lane structure at that size, which is the point: the deck has to
+    // look like a bus terminal, not carry the exact A-D bay count.
+    const bays = 2;
     ctx.save();
     ctx.beginPath();
     this.tracePoly(ctx, capPts, true);
