@@ -655,12 +655,21 @@ export class AirportMapLayer {
         const kind = (b.kind ?? "yes").toLowerCase();
         const name = b.name ?? "";
         const isTower = isControlTowerBuilding(kind, name);
+        // A cargo shed is not a passenger terminal. `Terminal de Cargas` and `TECA III` carry
+        // kind=terminal with no height or levels, so the name/kind test gave them the 28 m passenger
+        // floor and the review of GRU measured that as "화물터미널이 여객 터미널처럼 보임" (the cargo
+        // terminal looks like a passenger terminal). The glass test below already excludes anything
+        // named cargo; the height test has to exclude it too, or a low freight shed stands as tall as
+        // a check-in hall.
+        const lnameLower = name.toLowerCase();
+        const isCargo = lnameLower.includes("cargo") || lnameLower.includes("cargas") || lnameLower.includes("teca");
         const isTerminal =
-          kind === "terminal" ||
-          kind === "transportation" ||
-          name.toLowerCase().includes("terminal") ||
-          name.toLowerCase().includes("concourse") ||
-          area > 18000;
+          !isCargo &&
+          (kind === "terminal" ||
+            kind === "transportation" ||
+            lnameLower.includes("terminal") ||
+            lnameLower.includes("concourse") ||
+            area > 18000);
         const baseH = estimateBuildingHeight(
           { height: b.height, levels: b.levels, kind },
           area,
