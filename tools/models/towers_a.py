@@ -374,7 +374,11 @@ def build_dxb_tower():
         ux, uy, px, py = _oriented(b)
         secs = []
         for z in zs:
-            d = 1.1 - 0.5 * z / 61.0
+            # The rib tapers from 2.2 m at the base to 1.2 m at the top, which at the tower's 1.5 px/m
+            # is 3.3 px down to 1.8 px - the upper half fell under the width where the diorama's line
+            # rendering keeps an edge, so the legs faded out going up ("the frame is thin and gets lost
+            # against the core at this zoom"). Held at 2.0 m (3 px) so the whole leg reads.
+            d = max(1.0, 1.1 - 0.5 * z / 61.0)
             w = 0.85
             r = _rib_r(z)
             secs.append([(ux * (r + s2) + px * s1, uy * (r + s2) + py * s1, z) for s1, s2 in ((-w, -d), (w, -d), (w, d), (-w, d))])
