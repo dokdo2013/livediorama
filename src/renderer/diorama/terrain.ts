@@ -33,9 +33,16 @@ const TROPICAL = {
   wetland: { day: "#7f9a6a", night: "#142C28" },
 };
 
-const rgb = (hex: string): [number, number, number] => {
-  const v = parseInt(hex.slice(1), 16);
-  return [(v >> 16) & 255, (v >> 8) & 255, v & 255];
+const rgb = (color: string): [number, number, number] => {
+  // `#rrggbb` and `rgb(r,g,b)` both reach here. Accepting only the hex form made `parseInt` return NaN
+  // for every rgb() input, which painted the whole canopy black: the airport passes `shade(...)`, and
+  // `shade` always returns rgb() (Frankfurt review: "the forest fill is exactly rgb(0,0,0)").
+  if (color.startsWith("#")) {
+    const v = parseInt(color.slice(1), 16);
+    return [(v >> 16) & 255, (v >> 8) & 255, v & 255];
+  }
+  const m = color.match(/(\d+(?:\.\d+)?)\s*,\s*(\d+(?:\.\d+)?)\s*,\s*(\d+(?:\.\d+)?)/);
+  return m ? [Number(m[1]), Number(m[2]), Number(m[3])] : [128, 128, 128];
 };
 
 /** Linear blend of two '#rrggbb' colours (t = 0 gives a, 1 gives b). */
