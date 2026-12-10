@@ -139,7 +139,13 @@ void main() {
     // opposite of the real strip-window elevation where the glazing reads only a little under the
     // precast. 0.92 puts a shaded window at (83,88,96) lum 89, still clearly below the concrete but no
     // longer a black grid.
-    c = base * (0.92 + 0.28 * diff) + vec3(0.55, 0.68, 0.80) * (0.18 * max(nv.z, 0.0) + 0.55 * spec);
+    // The sky reflection term is capped. At a grazing face turned straight into the light (nv.z = 0,
+    // spec = 1) it added 0.55 * (0.55,0.68,0.80), which on One Vanderbilt's glass #7f8e9b produced
+    // (193,226,254) - measured as (201,227,247) on the production frame, 293 px of it, and read as
+    // "loose white shards floating around ... they look like broken geometry". The shards were not
+    // detached geometry at all, they were facets carrying a full-strength specular highlight. 0.30
+    // instead of 0.55 keeps a glint while staying under the pale-blue of the crown and spire.
+    c = base * (0.92 + 0.28 * diff) + vec3(0.55, 0.68, 0.80) * (0.18 * max(nv.z, 0.0) + 0.30 * spec);
     // Lit glazing at night warms, it does not turn stone-coloured. The mix was 0.55 of the way to
     // (1.0,0.84,0.55), which on a glass tower painted the whole facade tan: a night review of the GCT
     // scene measured One Vanderbilt's body as "about #8c7652 ... the glass tower also turns tan at
