@@ -2514,7 +2514,13 @@ export class AirportMapLayer {
       if (p.sx < -80 || p.sx > camera.viewportW + 80 || p.sy < -80 || p.sy > camera.viewportH + 80) {
         continue;
       }
-      const rad = Math.max(34, Math.min(96, 140 * camera.zoom));
+      // 140 m pool, floored so it survives a close view. The old floor of 34 px was 2.1x the real pool
+      // at the airport overview (140 x 0.113 = 15.8 px), while stands sit 6.8-9.0 px apart there - so
+      // every pool covered 4-5 of its neighbours and the apron became one smeared blob: "Night apron
+      // glow is an overblown blur ... wash over the piers and the aircraft at the gates. The light should
+      // be pooled under the mast lights instead" (Frankfurt operating review 2026-12-10). A 10 px floor
+      // keeps the pool visible and inside its own stand.
+      const rad = Math.max(10, Math.min(96, 140 * camera.zoom));
       const g = ctx.createRadialGradient(p.sx, p.sy, 2, p.sx, p.sy, rad);
       // 2026-12-07 review: "the apron has no lit pools at all" — the pool was 0.20 alpha at a small
       // radius, invisible on the dark slab next to bright taxiway paint.
