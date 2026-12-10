@@ -277,6 +277,8 @@ export interface VesselLabelCandidate extends LabelCandidate {
   /** Screen point on the hull the leader line points at. */
   ax: number;
   ay: number;
+  /** Font size the label was measured with, so the painter draws it at the same size. */
+  fontPx?: number;
   /** Alternative label centres (the first entry is px, py). */
   spots: Array<{ px: number; py: number }>;
 }
@@ -284,6 +286,8 @@ export interface VesselLabelCandidate extends LabelCandidate {
 export interface PlacedVesselLabel extends PlacedLabel {
   ax: number;
   ay: number;
+  /** Carried through from the candidate so the painter matches the measured size. */
+  fontPx?: number;
 }
 
 /**
@@ -436,7 +440,13 @@ export class VesselRenderer {
     // 3. Vessels + collect candidate callout labels (painted later by drawLabels)
     this.pendingLabels = [];
     this.hullRects = [];
-    ctx.font = '600 11px "IBM Plex Sans", "IBM Plex Sans KR", sans-serif';
+    // Label size follows the zoom. A 100 m ship is 11 px long at the Busan New Port overview (0.113
+    // px/m) while this label is a fixed 11 px, so the name was as big as the hull it named and the
+    // review measured "ships under way are unreadable specks, smaller than their own labels"
+    // (2026-12-10). The hull cannot grow - MIN_SHIP_PX already floors it and enlarging further collides
+    // in the anchorages - so the label steps down instead and the hull keeps the attention.
+    const labelPx = camera.zoom < 0.16 ? 9 : 11;
+    ctx.font = `600 ${labelPx}px "IBM Plex Sans", "IBM Plex Sans KR", sans-serif`;
 
     for (const v of vessels) {
       // A fix that resolves inland is not drawn: see the isWater note on the draw options.
@@ -657,6 +667,7 @@ export class VesselRenderer {
         const side = tw / 2 + Math.max(10, (maxY - minY) * 0.3);
         this.pendingLabels.push({
           id: v.id,
+          fontPx: labelPx,
           text,
           px: sx,
           py: above,
@@ -697,7 +708,11 @@ export class VesselRenderer {
     /** True when a screen point lies over water (labels prefer the water to the quay apron). */
     overWater?: (sx: number, sy: number) => boolean
   ): void {
-    const labelFont = '600 11px "IBM Plex Sans", "IBM Plex Sans KR", sans-serif';
+    // Each candidate carries the size it was measured at (see `labelPx` in draw()), so the painter
+    // measures and draws at that size instead of a fixed 11 px. Measuring at one size and painting at
+    // another would place labels by the wrong box.
+    const fontFor = (px: number): string => `600 ${px}px "IBM Plex Sans", "IBM Plex Sans KR", sans-serif`;
+    const labelFont = fontFor(11);
     let pending = this.pendingLabels;
     // HUD panels sit over the canvas: a ship hidden behind one gets no label, and the others'
     // labels keep out from under them.
@@ -752,7 +767,7 @@ export class VesselRenderer {
       ctx.fill();
     }
     for (const lbl of placedLabels) {
-      ctx.font = labelFont;
+      ctx.font = fontFor(lbl.fontPx ?? 11);
 
       if (lbl.isSelected) {
         ctx.fillStyle = night ? "#5CC8F0" : "#0B6E87";
