@@ -1537,7 +1537,7 @@ export class UrbanMapLayer {
     ctx.globalAlpha = palette.night > 0.45 ? 0.72 : 0.62;
     // Same rule as the x-ray pass: a span under a building is not drawn across its roof.
     for (const tr of this.subwayTracks) {
-      const runs = this.trackRunsShownAtGround(tr.pts);
+      const runs = this.trackRunsShownAtGround(tr.pts, camera);
       // Dark casing first: a coloured line on beige ground needs an edge to hold it.
       ctx.strokeStyle = palette.night > 0.45 ? "rgba(6,16,24,0.55)" : "rgba(24,32,40,0.4)";
       ctx.lineWidth = 4.6 * invZ;
@@ -1565,10 +1565,18 @@ export class UrbanMapLayer {
    * tracks over the MetLife block and the Park Avenue strip). Splitting the polyline here lets every
    * caller draw only what stands in the open.
    */
-  private trackRunsShownAtGround(pts: readonly Pt[]): Pt[][] {
+  private trackRunsShownAtGround(pts: readonly Pt[], camera?: DioramaCamera): Pt[][] {
     const runs: Pt[][] = [];
     let run: Pt[] = [];
-    const covered = (p: Pt): boolean => this.underBuilding(p[0], p[1], 6);
+    // Inside a footprint AND hidden behind a nearer wall's silhouette. The footprint test alone
+    // cannot cut the line the operating review saw: "the blue dashed tracks are painted over the
+    // MetLife tower roof and facade" - a line that passes in FRONT of a wall is never inside it, so
+    // widening the margin (6 -> 10 m, #434) measured 4 -> 4 with no change. occludedByBuilding is the
+    // test that matches the complaint, and it is the one already used to stop a bus behind the
+    // terminal from appearing on its roof.
+    const covered = (p: Pt): boolean =>
+      this.underBuilding(p[0], p[1], 6) ||
+      (camera !== undefined && this.occludedByBuilding(camera, p[0], p[1], 0));
     for (let i = 0; i < pts.length; i++) {
       const p = pts[i];
       if (covered(p)) {
