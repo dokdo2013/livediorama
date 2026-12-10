@@ -959,7 +959,11 @@ export class HarborMapLayer {
     ctx.save();
     ctx.lineCap = "butt";
     ctx.strokeStyle = shade(color, 0.78);
-    ctx.lineWidth = 0.9;
+    // 0.9 world units is under a pixel at the yard zooms (0.45 px at 0.5 px/m), so at night the legs and
+    // beams came out as half-covered strokes that read see-through: "you can't make out legs or a top
+    // beam, so they read as faint light bands ... they need to be fully opaque". Night draws the frame a
+    // little heavier so it covers its own pixels; the day yard is unchanged.
+    ctx.lineWidth = night > 0.5 ? 1.8 : 0.9;
     ctx.beginPath();
     for (const w of [-hw, hw]) {
       for (const u of [-hb, hb]) {
