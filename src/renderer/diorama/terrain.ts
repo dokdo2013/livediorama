@@ -33,9 +33,16 @@ const TROPICAL = {
   wetland: { day: "#7f9a6a", night: "#142C28" },
 };
 
-const rgb = (hex: string): [number, number, number] => {
-  const v = parseInt(hex.slice(1), 16);
-  return [(v >> 16) & 255, (v >> 8) & 255, v & 255];
+const rgb = (color: string): [number, number, number] => {
+  // `#rrggbb` and `rgb(r,g,b)` both reach here. Accepting only the hex form made `parseInt` return NaN
+  // for every rgb() input, which painted the whole canopy black: the airport passes `shade(...)`, and
+  // `shade` always returns rgb() (Frankfurt review: "the forest fill is exactly rgb(0,0,0)").
+  if (color.startsWith("#")) {
+    const v = parseInt(color.slice(1), 16);
+    return [(v >> 16) & 255, (v >> 8) & 255, v & 255];
+  }
+  const m = color.match(/(\d+(?:\.\d+)?)\s*,\s*(\d+(?:\.\d+)?)\s*,\s*(\d+(?:\.\d+)?)/);
+  return m ? [Number(m[1]), Number(m[2]), Number(m[3])] : [128, 128, 128];
 };
 
 /** Linear blend of two '#rrggbb' colours (t = 0 gives a, 1 gives b). */
@@ -67,21 +74,34 @@ function makeCanvas(size: number): PatternCanvas | null {
  * forest colour, used as a repeating fill under the ground transform (1 pattern pixel = 1 m).
  * Cached per colour; returns null where no canvas exists (tests).
  */
-export function canopyPattern(ctx: CanvasRenderingContext2D, base: string): CanvasPattern | string {
-  let p = patterns.get(base);
+export function canopyPattern(ctx: CanvasRenderingContext2D, base: string, scale = 1): CanvasPattern | string {
+  // `scale` multiplies the tile and the crowns together, so one pattern serves two viewing distances.
+  // The default 160 m tile with 6-13 m crowns is for the tropical ground cover, where the canopy fills
+  // the frame at a close zoom. An airport is read from far out (Frankfurt opens at 0.113 px/m): there
+  // the 160 m tile is 18 px, a 12-26 m crown lands on 1.4-3 px, and the fill reads as per-pixel noise -
+  // "very fine, high-contrast noise ... turns harsh at this zoom" (Frankfurt review 2026-12-10). At
+  // scale 3 the crowns come out 4-9 px, which reads as crowns.
+  const key = `${base}|${scale}`;
+  let p = patterns.get(key);
   if (p === undefined) {
     p = null;
-    const size = 160;
+    const size = Math.round(160 * scale);
     const canvas = makeCanvas(size);
     const c = canvas?.getContext("2d") as CanvasRenderingContext2D | null | undefined;
     if (canvas && c) {
-      c.fillStyle = mixHex(base, "#000000", 0.18);
+      // The gaps between crowns are the canopy in shadow, not a void. At the default scale the 18 %
+      // darkening was hidden by how densely the crowns packed; at scale 3 the tint showed between larger
+      // crowns and the review measured the fill as rgb(0,0,0) - "holes in the map". Keep the base itself
+      // and let the crown tones carry the texture. The crown count also stays at the default density per
+      // tile unit: dividing it by scale^2 spread the crowns thin, "more like a night sky than a forest".
+      c.fillStyle = mixHex(base, "#000000", 0.08);
       c.fillRect(0, 0, size, size);
       const tones = [mixHex(base, "#000000", 0.1), base, mixHex(base, "#ffffff", 0.1)];
-      for (let i = 0; i < 230; i++) {
+      const count = Math.round(230 * scale * scale);
+      for (let i = 0; i < count; i++) {
         const x = hash01(i, 1.7) * size;
         const y = hash01(i, 5.3) * size;
-        const r = 6 + hash01(i, 9.1) * 7;
+        const r = (6 + hash01(i, 9.1) * 7) * scale;
         c.fillStyle = tones[i % 3];
         // Wrap crowns across the tile edges so the repeat has no seams.
         for (const dx of [-size, 0, size]) {
@@ -95,7 +115,7 @@ export function canopyPattern(ctx: CanvasRenderingContext2D, base: string): Canv
       }
       p = ctx.createPattern(canvas as CanvasImageSource, "repeat");
     }
-    patterns.set(base, p);
+    patterns.set(key, p);
   }
   return p ?? base;
 }

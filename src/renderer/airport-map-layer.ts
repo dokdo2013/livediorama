@@ -7,6 +7,7 @@ import { isHeavyAircraft, matchGateAircraft, normalizeGateRef, parkingCacheKey }
 import { aircraftModel, getAirlineLivery } from "./aircraft-sprites";
 import type { DioramaCamera } from "../core/camera";
 import type { ResolvedMapPalette } from "./palette";
+import { canopyPattern } from "./diorama/terrain";
 import { sceneOverlay } from "../design-system/scene-tokens";
 import type { ShadowCast } from "./diorama/sun";
 import { pickLocale } from "../i18n";
@@ -1397,7 +1398,12 @@ export class AirportMapLayer {
       }
       // Woodland canopy, drawn once into the static ground layer.
       if (this.woods.length > 0) {
-        ctx.fillStyle = shade(t.grass, 0.74);
+        // Crowns sized for an airport overview and a base inside the scene's olive band. Both earlier
+        // attempts were measured against production on the Frankfurt frame: base 0.62 at the tropical
+        // 1x scale scored 7 -> 6 ("nearly black, darker than buildings and runway asphalt"), base 0.86 at
+        // 1x scored 5.5 because the speckle stayed per-pixel while only the mean moved (spread 46.6 ->
+        // 69.0). Scale 3 is the review's own prescription: crowns 3-5x larger.
+        ctx.fillStyle = canopyPattern(ctx, shade(t.grass, 0.9), 3) || shade(t.grass, 0.78);
         for (const p of this.woods) {
           this.tracePoly(ctx, p, true);
           ctx.fill();
