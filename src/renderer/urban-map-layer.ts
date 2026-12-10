@@ -1581,8 +1581,11 @@ export class UrbanMapLayer {
         best = b.height;
       }
     }
-    // 40 m of search: beyond that the wall cannot screen this point at a 45-degree tilt.
-    if (bestDist > 40) return 0;
+    // Only a wall that actually stands between the camera and the point can screen it. Searching 40 m
+    // was too wide: the review measured "it only runs beside a wall ... testing occlusion at wall height
+    // seems to make the line count as hidden whenever it passes close to a wall", cutting the green lane
+    // on open road. 16 m keeps the test to walls the line runs into rather than past.
+    if (bestDist > 16) return 0;
     return Math.min(30, Math.max(4, best / 3));
   }
 
@@ -1605,8 +1608,25 @@ export class UrbanMapLayer {
     const covered = (p: Pt): boolean =>
       this.underBuilding(p[0], p[1], 6) ||
       (camera !== undefined && this.occludedByBuilding(camera, p[0], p[1], this.occlusionTestHeightM(p[0], p[1])));
-    for (let i = 0; i < pts.length; i++) {
-      const p = pts[i];
+    // Walk the line at a fixed world step. An OSM way is node-sparse (this scene: 14 tracks, 315 nodes,
+    // tens of metres apart), so a 40 m building can sit entirely between two nodes and the cut never
+    // fires even with the height fixed. Sampling every `sampleStep` metres is what puts a test point
+    // inside every wall the line crosses.
+    const sampleStep = 10;
+    const probes: Pt[] = [];
+    for (let i = 0; i < pts.length - 1; i++) {
+      const a = pts[i];
+      const b = pts[i + 1];
+      const len = Math.hypot(b[0] - a[0], b[1] - a[1]);
+      const n = Math.max(1, Math.ceil(len / sampleStep));
+      for (let k = 0; k < n; k++) {
+        const t = k / n;
+        probes.push([a[0] + (b[0] - a[0]) * t, a[1] + (b[1] - a[1]) * t]);
+      }
+    }
+    if (pts.length > 0) probes.push(pts[pts.length - 1]);
+    for (let i = 0; i < probes.length; i++) {
+      const p = probes[i];
       if (covered(p)) {
         if (run.length >= 2) runs.push(run);
         run = [];
