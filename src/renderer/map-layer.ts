@@ -188,6 +188,15 @@ export const PRISM_MIN_ZOOM = 0.06;
 const GANTRY_COLORS: Record<string, string> = { rtg: "#dbba65", asc: "#d9925e", straddle: "#d2cec3", stacker: "#dbba65" };
 /** From this zoom the container rows are painted on each bay. */
 const YARD_STRIPE_ZOOM = 0.5;
+/**
+ * Vertical exaggeration cap for quay cranes. Buildings get the full `heightScale` (2.2 at a port
+ * overview), cranes were held at 1.7, so at Busan New Port's default 0.113 px/m a quay of STS cranes
+ * read as "faint grey ticks ... the quay doesn't come across as the dense crane wall that is its
+ * signature" (operating review 2026-12-10, cranes 5/10). The crane wall is what identifies a container
+ * terminal from above, so cranes now take the same exaggeration as the buildings beside them.
+ */
+const CRANE_HS_MAX = 2.2;
+
 /** Yard high-mast height (m): 30-35 m masts are usual for container yards. */
 const YARD_MAST_M = 32;
 
@@ -2110,7 +2119,7 @@ export class HarborMapLayer {
   ): void {
     this.craneLabelRects = [];
     if (camera.zoom <= 0.1 || this.cranes.length === 0) return;
-    const hs = Math.round(Math.min(1.7, heightScale(camera.zoom)) * 10) / 10;
+    const hs = Math.round(Math.min(CRANE_HS_MAX, heightScale(camera.zoom)) * 10) / 10;
     const cranesActive = windKt < 30;
     const margin = 220 * camera.zoom + 60;
     const night = palette.night > 0.35;
@@ -3403,7 +3412,7 @@ export class HarborMapLayer {
   pickFeature(camera: DioramaCamera, sx: number, sy: number, windKt = 0): InspectTarget | null {
     const hs = heightScale(camera.zoom);
     if (camera.zoom > 0.1) {
-      const craneHs = Math.min(1.7, hs);
+      const craneHs = Math.min(CRANE_HS_MAX, hs);
       for (let i = 0; i < this.cranes.length; i++) {
         const cr = this.cranes[i];
         const a = camera.worldToScreen(cr.x, cr.y);
