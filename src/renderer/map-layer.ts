@@ -1465,7 +1465,10 @@ export class HarborMapLayer {
         // Busan New Port, which the review measured as "large reclaimed areas are untextured flat fills
         // ... grey slab" (2026-12-10). A warm fill sits just below the land tone instead, so a site
         // reads as bare ground being built on.
-        ctx.fillStyle = shade(palette.land, 0.9);
+        // 0.9 sat within a few levels of the surrounding land and the review called it "too close to
+        // base land"; a slightly warmer, more saturated sand separates a site from the ground it sits on
+        // without turning it into a second yard colour.
+        ctx.fillStyle = shade(palette.land, 0.86);
       } else {
         ctx.fillStyle = palette.industrial;
       }
