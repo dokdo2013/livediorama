@@ -2056,19 +2056,9 @@ export class UrbanMapLayer {
           ? baseRoof
           : regionalRoofColor(this.region, subject, baseRoof, night);
       if (b.canopy) {
-        ctx.globalAlpha = 0.78;
-        this.fillPoly(ctx, capPts, capHoles);
-        ctx.globalAlpha = 1;
-      } else {
-        this.fillPoly(ctx, capPts, capHoles);
-      }
-      // A bus deck's stand markings are painted straight onto its roof cap, here rather than in the
-      // "roofs" pass: that pass is over-track concourses only ("roofs": over-track concourses only,
-      // drawStatic's own comment), and the deck draws in "blocks". Three earlier attempts failed -
-      // platforms at deck height, platforms 45 cm above it, and lanes hooked into the roofs-only path
-      // (measured 0 of 17,600 px in the deck area, proving the code never ran).
-      if (b.busDeck) this.drawBusDeckLanes(ctx, capPts, night);
-      if (b.canopy) {
+        // Drawn BEFORE the cap: the translucent cap then tints the posts, so they read as standing
+        // under the roof rather than floating on it (review: "fully opaque, so they seem to sit on top
+        // of the roof or poke through it").
         // Posts, in a tone that contrasts with the cap rather than a darkened copy of it (#490's lesson),
         // drawn here on purpose. `ctx.save()/restore()` restores the drawing state but NOT the current
         // path, so a `beginPath()` in a save/restore block leaves the caller's path pointing at the
@@ -2093,11 +2083,20 @@ export class UrbanMapLayer {
         }
         ctx.stroke();
         ctx.restore();
-        // Re-establish the cap path for the outline below - PATH only. `fillPoly` would fill it as well,
-        // and a second opaque fill measured "the canopy is a solid flat taupe block, so the bays are
-        // hidden" (review of the first path fix). `tracePoly` moves the current path without painting.
-        this.tracePoly(ctx, capPts, true);
       }
+      if (b.canopy) {
+        ctx.globalAlpha = 0.78;
+        this.fillPoly(ctx, capPts, capHoles);
+        ctx.globalAlpha = 1;
+      } else {
+        this.fillPoly(ctx, capPts, capHoles);
+      }
+      // A bus deck's stand markings are painted straight onto its roof cap, here rather than in the
+      // "roofs" pass: that pass is over-track concourses only ("roofs": over-track concourses only,
+      // drawStatic's own comment), and the deck draws in "blocks". Three earlier attempts failed -
+      // platforms at deck height, platforms 45 cm above it, and lanes hooked into the roofs-only path
+      // (measured 0 of 17,600 px in the deck area, proving the code never ran).
+      if (b.busDeck) this.drawBusDeckLanes(ctx, capPts, night);
       if (!layerOff("roofcaps")) {
         ctx.strokeStyle = shade(roofBase, 0.78);
         ctx.lineWidth = 0.8;
