@@ -246,6 +246,8 @@ interface ProjectedLandmark extends LandmarkDef {
 }
 
 /** From this height a building is redrawn over the road pass so a street never cuts its base. */
+/** Median height below which a scene is a dense low-rise grid that needs the road repaint. */
+const REPAINT_MEDIAN_MAX_M = 40;
 const TALL_OVER_ROADS_M = 60;
 
 const ROAD_WIDTH_M: Record<string, number> = {
@@ -287,6 +289,7 @@ export class UrbanMapLayer {
   private readonly busAprons: ProjectedPoly[];
   private readonly platforms: ProjectedPoly[];
   private readonly roads: ProjectedPoly[];
+  private medianHeightCache: number | null = null;
   private readonly serviceRoads: ProjectedPoly[];
   private readonly bridges: ProjectedPoly[];
   private readonly surfaceTracks: ProjectedPoly[];
@@ -1065,7 +1068,15 @@ export class UrbanMapLayer {
     // the Park Ave viaduct loop is drawn over Grand Central". A street only has to lie over the low
     // blocks that border it; anything tall enough to be a skyline landmark must stay visible, so those
     // are redrawn after the road pass.
-    if (part === "blocks" && !layerOff("roads")) {
+    // The repaint exists for a dense low-rise grid, where blocks that sit shoulder to shoulder along an
+    // avenue cover the carriageway so no cross street shows (Manhattan: 1,304 buildings, median height
+    // 23.6 m, 579 roads). In a scene whose buildings are TALLER than they are wide, the blocks are meant
+    // to hide the roads between them, and repainting puts a street on top of the roof: Seoul Express Bus
+    // Terminal's 51 m hall got a road centre-line painted across it, and the bus running on that road
+    // read as "buses on the roof" (operating review 2026-12-10). So the repaint is limited to scenes
+    // whose median building height is below the low-rise line.
+    const lowRiseGrid = this.medianBuildingHeightM() < REPAINT_MEDIAN_MAX_M;
+    if (part === "blocks" && lowRiseGrid && !layerOff("roads")) {
       this.paintSurfaceRoads(ctx, palette);
       // The surface rail comes back with the roads. Before the repaint it sat in the ground pass, so
       // moving the asphalt over the blocks buried it: "the green and blue rail track lines ... are
@@ -2092,6 +2103,14 @@ export class UrbanMapLayer {
       this.tracePoly(ctx, tr.pts, false);
       ctx.stroke();
     }
+  }
+
+  /** Median height of the solid footprints, memoised: it decides whether roads are repainted. */
+  private medianBuildingHeightM(): number {
+    if (this.medianHeightCache !== null) return this.medianHeightCache;
+    const hs = this.buildings.filter((b) => !b.part).map((b) => b.height).filter((h) => h > 0).sort((a, b) => a - b);
+    this.medianHeightCache = hs.length === 0 ? 0 : hs[Math.floor(hs.length / 2)];
+    return this.medianHeightCache;
   }
 
   private paintSurfaceRoads(ctx: CanvasRenderingContext2D, palette: ResolvedMapPalette): void {
