@@ -165,12 +165,19 @@ export const ONE_VANDERBILT_MESH: UrbanLandmarkMesh = {
   matches: byName("One Vanderbilt"),
   detail: ["four interlocking tapered volumes, roof 397 m, spire 427 m", "맞물린 테이퍼 볼륨 4개, 지붕 397 m, 첨탑 427 m"],
   lit: true,
+  // Floodlit terracotta at night. The operating review measured this tower as the one thing that goes
+  // DARK while "everything around it is lit": "It is a flat striped slab ... By day it is steel-blue;
+  // at night it turns tan or olive and has no lit windows, while everything around it is lit. MetLife
+  // is also unlit at night." The previous night values sat at luminance 83-132 against the Chrysler's
+  // 117-169, i.e. below the neighbour it stands next to, so the shaft read as unlit. One Vanderbilt is
+  // washed from below at night, and its terracotta spandrels are what carries the light; the glass
+  // stays dark because curtain wall does not reflect a floodlight.
   nightColors: {
-    glass: "#4a5560",
-    terracotta: "#5c626b",
-    fin: "#6d747c",
-    crown: "#586470",
-    spire: "#7d858e",
+    glass: "#4e5a66",
+    terracotta: "#b8a184",
+    fin: "#c9b69c",
+    crown: "#8fa0b0",
+    spire: "#c2ccd6",
   },
 };
 
