@@ -3610,7 +3610,6 @@ export class LiveDioramaApp {
         // need to be redrawn on the diagram. Running it in the ordinary preview as well painted the
         // same spans twice, and the second copy was the one showing on the towers (Grand Central
         // review). `pulled` is true only while the level view is lifted.
-        urban.drawSubwayGhost(this.ctx, this.camera, palette);
         this.blockLayer.draw(
           this.ctx,
           this.camera,
@@ -3620,6 +3619,12 @@ export class LiveDioramaApp {
           (bakeCtx, bakeCamera) => urban.drawStatic(bakeCtx, bakeCamera, palette, cast, "blocks"),
           cacheOpts
         );
+        // The x-ray tracks go over the blocks, not under them. They used to be painted before the
+        // block layer, so every subway line in Manhattan ran behind 3,074 building bodies and the
+        // review of the road repaint measured it: "the green and blue rail track lines in pr (Park Ave
+        // below Grand Central, west of MetLife) are mostly hidden under the roads now". A transit line
+        // on a diagram belongs on top; the 0.55 alpha keeps it subordinate to the blocks it crosses.
+        urban.drawSubwayGhost(this.ctx, this.camera, palette);
         const surfaceOnly = (v: RenderedCorridorVehicle) => !isBelow(v) && !isSheltered(v);
         const roofs = urban.hasOverTrackRoofs;
         this.corridorRenderer.draw(this.ctx, this.camera, corridors, palette, {
