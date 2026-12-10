@@ -1039,7 +1039,19 @@ export class HarborMapLayer {
       }
       ctx.stroke();
     }
+    // Apron and yard-surface wash, drawn under the lamp heads. A terminal at night is lit across its
+    // whole paved area by the high-mast rows: measured on the operating frame the yard surfaces sat
+    // flat grey with "almost no apron or crane lighting", so the lamp dots read as isolated points
+    // rather than a lit terminal. This is a broad warm band over the block footprints, at low alpha
+    // so the stack colours underneath stay readable.
     if (palette.night > 0.3) {
+      ctx.fillStyle = `rgba(255, 198, 120, ${0.10 * palette.night})`;
+      for (const b of this.yardBlockPrisms) {
+        ctx.beginPath();
+        b.ring.forEach(([x, y], i) => (i === 0 ? ctx.moveTo(x, y) : ctx.lineTo(x, y)));
+        ctx.closePath();
+        ctx.fill();
+      }
       const halo = Math.min(10, 5 / camera.zoom);
       const bulb = Math.min(2.6, 1.5 / camera.zoom);
       ctx.fillStyle = `rgba(255, 210, 140, ${0.32 * palette.night})`;
