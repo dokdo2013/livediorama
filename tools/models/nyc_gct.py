@@ -727,7 +727,14 @@ def build_chrysler():
         ('brick', '#e2dcc6', 'solid'),     # white glazed brick (photo #E4DFC8)
         ('band', '#5a5246', 'solid'),      # grey-black brick bands and corner stripes (photo #524A39)
         ('steel', '#c3c8cb', 'solid'),     # Nirosta stainless crown, spire, eagles (photo highlight #B8BCB8)
-        ('glass', '#2f3a44', 'glass'),     # windows
+        # Windows lifted from #2f3a44 to #4e5a66. Measured on the production frame, the Chrysler base
+        # area's darkest cluster was (43,53,63) - this slot at the top of the glass term - i.e. 141 px
+        # of near-black that made the tower the darkest mass in the scene after #370/#372 lifted
+        # MetLife ("the darkest element is now the Chrysler tower, so that's what to tone up next").
+        # The real windows sit in white glazed brick and read mid grey, not black, so the slot moves to
+        # #4e5a66, which composites to about (72,82,92) - still the darkest thing on the tower, without
+        # turning the base into black stripes.
+        ('glass', '#4e5a66', 'glass'),     # windows
         ('crownWin', '#f0d79a', 'light'),  # triangular crown windows: lit every night in reality
         ('roof', '#9a958a', 'solid'),
     ])
