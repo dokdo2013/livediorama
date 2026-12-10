@@ -1568,7 +1568,12 @@ export class UrbanMapLayer {
   private trackRunsShownAtGround(pts: readonly Pt[]): Pt[][] {
     const runs: Pt[][] = [];
     let run: Pt[] = [];
-    const covered = (p: Pt): boolean => this.underBuilding(p[0], p[1], 6);
+    // 6 m cleared a track point only when it was well inside a footprint, so the last few metres before a
+    // wall still painted across the facade, and once the roads moved over the blocks the review saw a
+    // line "painted over the MetLife tower roof and facade" and "the green dashed tracks cross the tall
+    // roof". 10 m pulls the stroke back from the wall so a line stops at the kerb instead of climbing
+    // the building.
+    const covered = (p: Pt): boolean => this.underBuilding(p[0], p[1], 10);
     for (let i = 0; i < pts.length; i++) {
       const p = pts[i];
       if (covered(p)) {
