@@ -2059,6 +2059,23 @@ export class UrbanMapLayer {
         ctx.globalAlpha = 0.78;
         this.fillPoly(ctx, capPts, capHoles);
         ctx.globalAlpha = 1;
+        // Columns. A platform canopy drawn as a cap alone reads as a flat slab whatever its height,
+        // because at a 45-degree tilt the eye only sees the top: the Seoul Express Bus Terminal review
+        // measured "the platform field is an empty flat slab ... no canopy roofs, **columns** or bay
+        // markings" (2026-12-10). A few posts from the cap corners down to the ground give it volume
+        // without adding geometry to the scene data.
+        ctx.save();
+        ctx.strokeStyle = night > 0.45 ? "#20262e" : shade(roofBase, 0.7);
+        ctx.lineWidth = Math.max(0.8, Math.min(2.2, 1.4 * camera.zoom * 8));
+        ctx.beginPath();
+        for (let i = 0; i < pts.length; i++) {
+          const q = pts[i];
+          // Cap corner and its ground foot share x/y; the cap is lifted along the up vector.
+          ctx.moveTo(q[0], q[1]);
+          ctx.lineTo(q[0] + ux, q[1] + uy);
+        }
+        ctx.stroke();
+        ctx.restore();
       } else {
         this.fillPoly(ctx, capPts, capHoles);
       }
