@@ -946,7 +946,12 @@ export class HarborMapLayer {
     ];
     const hb = g.base / 2;
     const hw = g.span / 2;
-    const color = night > 0.5 ? shade(g.color, 0.45) : g.color;
+    // Night: a gantry keeps a neutral steel body. Darkening the terminal's own orange (`shade(colour,
+    // 0.45)`) left an amber frame on an amber-lit yard, so at Busan New Port the review measured "the yard
+    // cranes only show up as slightly brighter orange bars ... you can't tell them apart from the lighting
+    // itself", with the yard face at rgb(144,96,60) and the crane at rgb(238,192,94) - the same hue. A
+    // neutral body under the same floodlight reads as a silhouette whatever colour the terminal paints it.
+    const color = night > 0.5 ? shade("#8f949a", 0.55) : g.color;
     ctx.save();
     ctx.lineCap = "butt";
     ctx.strokeStyle = shade(color, 0.78);
