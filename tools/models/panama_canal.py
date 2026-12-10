@@ -113,3 +113,62 @@ def build():
     miter_gate()
     rolling_gate()
     mule()
+    bridge_of_americas()
+
+def bridge_of_americas():
+    """Bridge of the Americas (1962): a steel through-arch over the canal, no towers.
+
+    Published (Wikipedia 'Bridge of the Americas'): total length 1,654 m, main arch span 344 m,
+    clearance 61.3 m above high water, four lanes. The arch is a tied arch: the deck hangs from two
+    ribs that spring from the deck ends, with no pylons and no cables, which is what separates it from
+    the Centennial Bridge upstream. At diorama scale the ribs read as two thin arcs above the deck.
+    """
+    m = Model('landmark-panama-bridge', [
+        ('deck', '#9aa0a6', 'solid'),
+        ('steel', '#8d9298', 'solid'),
+        ('rib', '#b9bec4', 'solid'),
+        ('hanger', '#7c8288', 'solid'),
+        ('pier', '#b3aca0', 'solid'),
+        ('road', '#4a4e54', 'solid'),
+        ('lamp', '#fff1c4', 'light'),
+    ])
+    SPAN, RISE, DECK_W, DECK_T = 344.0, 61.3, 22.0, 2.4
+    z = DECK_T
+    # Deck across the span and the approach boxes either side.
+    m.box('deck', -SPAN / 2, SPAN / 2, -DECK_W / 2, DECK_W / 2, 0.0, z)
+    m.box('road', -SPAN / 2, SPAN / 2, -DECK_W / 2 + 0.6, DECK_W / 2 - 0.6, z, z + 0.35)
+    for k in (-1, 1):
+        a, b = sorted((k * SPAN / 2, k * (SPAN / 2 + 120.0)))
+        m.box('deck', a, b, -DECK_W / 2, DECK_W / 2, 0.0, z)
+        m.box('road', a, b, -DECK_W / 2 + 0.6, DECK_W / 2 - 0.6, z, z + 0.35)
+        # Approach pier under the deck end.
+        m.box('pier', k * SPAN / 2 - 6, k * SPAN / 2 + 6, -DECK_W / 2, DECK_W / 2, 0.0, 0.0)
+    # Two arch ribs, one either side of the deck, springing from the deck ends.
+    seg = 24
+    for sy in (-DECK_W / 2 + 1.2, DECK_W / 2 - 1.2):
+        prev = None
+        for i in range(seg + 1):
+            t = i / seg
+            x = -SPAN / 2 + SPAN * t
+            # parabolic rise, apex at mid-span
+            y = z + RISE * (4 * t * (1 - t))
+            if prev is not None:
+                (px, py) = prev
+                m.box('rib', min(px, x), max(px, x), sy - 0.7, sy + 0.7, min(py, y) - 0.5, max(py, y) + 0.5)
+            prev = (x, y)
+    # Hangers from each rib down to the deck.
+    for i in range(2, seg - 1, 2):
+        t = i / seg
+        x = -SPAN / 2 + SPAN * t
+        y = z + RISE * (4 * t * (1 - t))
+        for sy in (-DECK_W / 2 + 1.2, DECK_W / 2 - 1.2):
+            m.box('hanger', x - 0.25, x + 0.25, sy - 0.25, sy + 0.25, z, y)
+    # Road lamps along the deck edges.
+    for i in range(0, 11):
+        x = -SPAN / 2 + SPAN * i / 10
+        for sy in (-DECK_W / 2 + 0.9, DECK_W / 2 - 0.9):
+            m.box('lamp', x - 0.4, x + 0.4, sy - 0.4, sy + 0.4, z + 0.35, z + 0.8)
+    m.export({'class': 'landmark', 'height': z + RISE, 'sources': [
+        'https://en.wikipedia.org/wiki/Bridge_of_the_Americas',
+        'https://www.openstreetmap.org/way/27209370']})
+

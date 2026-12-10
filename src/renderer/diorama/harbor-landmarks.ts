@@ -233,6 +233,28 @@ function bptShadows(): Array<{ pts: ModelPt[]; w: number }> {
 }
 
 export const HARBOR_LANDMARKS: Readonly<Record<string, readonly HarborLandmark[]>> = {
+  "panama-canal": [
+    {
+      // Bridge of the Americas (1962). OSM ways 27209370 and neighbours carry only the approach
+      // ramps (about 43 m of mapped centre line), so the span itself is the model: total 1,654 m,
+      // main arch 344 m, clearance 61.3 m. The operating review scored bridges 1/10 - "There is no
+      // Bridge of the Americas" - because the `bridges` layer only feeds road chains for vehicles
+      // and a landmark model is what draws a bridge body (2026-12-10).
+      id: "pan-bridge-americas",
+      origin: [-79.564053, 8.971276],
+      bearingDeg: 142,
+      pieces: [{ model: "landmark-panama-bridge", split: false, u: 0 }],
+      deckM: 2.4,
+      // The deck carries the mapped road: lift the chains that cross it so vehicles use the bridge.
+      deck: { from: -412, to: 412, corridorM: 26 },
+      lit: true,
+      maxPx: 2048,
+      // Sodium road lighting: the deck lamps and the arch edge read warm at night, and the steel
+      // stays a neutral grey rather than picking up the quay floodlight tone.
+      nightColors: { deck: "#5c6167", steel: "#4e5359", rib: "#6a7076", hanger: "#4a4f55", pier: "#5f5a52", road: "#33363a" },
+      beacons: [[-172, 0, 63.7], [172, 0, 63.7]],
+    },
+  ],
   "busan-north-port": [
     {
       id: "bpt-intl-passenger-terminal",
