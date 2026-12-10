@@ -24,6 +24,7 @@ import {
   type Crosswalk,
 } from "./diorama/polyline";
 import { drawApartmentNumber, drawRoofDetails, regionalRoofColor } from "./diorama/roofs";
+import { mixHex } from "./diorama/terrain";
 import { SEOUL284 } from "./diorama/seoul284";
 import { SEOUL284_MESH, landmarkMeshesFor, type UrbanLandmarkMesh } from "./diorama/urban-landmarks";
 import {
@@ -1874,9 +1875,16 @@ export class UrbanMapLayer {
       // 0.21..0.24, i.e. every building got the same 4 % darkening instead of a spread - "every sunlit
       // face I sampled went from about 204 to 196 ... none got lighter, so the area still reads as one
       // cream mass" (review of the first attempt).
+      // +-7 % measured as a real but under-powered effect: stdev 13.5 -> 15.5, only 9 % of the scene
+      // moved 8+ levels, "at normal zoom the cream mass still reads as one tone" (review 7 -> 7.5). The
+      // spread goes to +-12 %, and the upper half of the seed range also warms its wall slightly, so a
+      // tower separates from its neighbour by value *and* by temperature rather than by value alone.
       const spread = b.seed ?? 0.5;
-      const bLight = shade(wallLight, 1 + (spread - 0.5) * 0.14);
-      const bDark = shade(wallDark, 1 + (spread - 0.5) * 0.14);
+      const warm = spread > 0.5 ? 1 : 0;
+      const tint = 1 + (spread - 0.5) * 0.24;
+      const warmShade = (col: string): string => (warm ? mixHex(col, "#e8d9bd", 0.25) : col);
+      const bLight = warmShade(shade(wallLight, tint));
+      const bDark = warmShade(shade(wallDark, tint));
 
       // Visible front-facing walls. An open platform canopy is a thin translucent slab: its
       // edge is drawn as a glass skirt so the platforms and trains underneath stay readable.
