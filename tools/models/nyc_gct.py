@@ -887,7 +887,15 @@ def _ov_ring(base, top_box, z_low, z):
 
 def build_one_vanderbilt():
     m = Model('landmark-nyc-one-vanderbilt', [
-        ('glass', '#7f8e9b', 'glass'),     # curtain wall (photo lit #8A9BAB-#BAC4C9, shade #5F5A60)
+        # Glass base lowered from #7f8e9b to #63707c. Term by term, the facet that reads as a "floating
+        # white shard" (measured (201,227,247), 293 px, the single dominant colour in that area) is
+        # dominated by DIFFUSE, not specular: at the matching lighting the diffuse term contributes
+        # (151,168,184) while the sky reflection adds only (48,59,69). Lowering the specular coefficient
+        # (#377) therefore made the area BRIGHTER (7.2 % -> 14.1 % pale pixels) because it uncovered the
+        # diffuse term. The fix has to come off the base colour: #63707c puts the same facet at
+        # (185,216,245), still a sky-lit glass highlight but below the near-white that read as detached
+        # geometry. Photo lit #8A9BAB-#BAC4C9 stays the reference for the sunlit end.
+        ('glass', '#63707c', 'glass'),     # curtain wall (photo lit #8A9BAB-#BAC4C9, shade #5F5A60)
         ('terracotta', '#e2ddd3', 'solid'),  # glazed terracotta spandrels (photo ~#E2DED6)
         ('fin', '#e6eaed', 'solid'),       # crown screens, fins and lobby soffit (photo ~#E8ECEF)
         ('crown', '#9fb0bd', 'glass'),     # sloped glass crown tops (photo crown glass #7B8697, lit)
