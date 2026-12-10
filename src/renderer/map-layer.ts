@@ -1745,11 +1745,17 @@ export class HarborMapLayer {
       ctx.restore();
     }
 
-    // 9b. Night: warm floodlight pools over the container yards
+    // 9b. Night: warm floodlight pools over the container yards.
+    // This pass runs after the yard gantries are drawn, so the pool sits on top of the crane bodies: at
+    // 0.30 with the full radius the review measured "every block row is covered in an orange/amber wash
+    // ... the yard cranes only show up as slightly brighter orange bars ... the glow really does bury the
+    // crane bodies" (Busan New Port 2026-12-10). Holding the pool inside the block and dropping the top
+    // of the ramp keeps the paving lit and leaves the amber gantry frames readable against it.
     if (palette.night > 0.3) {
       for (const yard of this.yardLights) {
-        const g = ctx.createRadialGradient(yard.x, yard.y, yard.r * 0.1, yard.x, yard.y, yard.r);
-        g.addColorStop(0, `rgba(255, 206, 128, ${0.3 * palette.night})`);
+        const r = yard.r * 0.82;
+        const g = ctx.createRadialGradient(yard.x, yard.y, r * 0.1, yard.x, yard.y, r);
+        g.addColorStop(0, `rgba(255, 206, 128, ${0.19 * palette.night})`);
         g.addColorStop(1, "rgba(255, 206, 128, 0)");
         ctx.fillStyle = g;
         ctx.beginPath();
