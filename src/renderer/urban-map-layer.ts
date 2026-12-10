@@ -245,6 +245,9 @@ interface ProjectedLandmark extends LandmarkDef {
   y: number;
 }
 
+/** From this height a building is redrawn over the road pass so a street never cuts its base. */
+const TALL_OVER_ROADS_M = 60;
+
 const ROAD_WIDTH_M: Record<string, number> = {
   motorway: 24,
   trunk: 20,
@@ -1050,7 +1053,16 @@ export class UrbanMapLayer {
     // them out changed nothing), so the carriageway drawn in the ground pass is covered by the bodies
     // painted after it. Repainting the surface roads here is the only ordering that can show a cross
     // street over those blocks. Ground-only layers (water, parks, shadows) stay in the ground pass.
-    if (part === "blocks" && !layerOff("roads")) this.paintSurfaceRoads(ctx, palette);
+    // Tall buildings go back on top of the repainted roads. The review of the repaint measured the grid
+    // 3 -> 8 ("the grid now reads like Manhattan") but also "painting roads after buildings also covers
+    // tall structures: the y 120 street cuts through the Chrysler tower and the MetLife building's base,
+    // the Park Ave viaduct loop is drawn over Grand Central". A street only has to lie over the low
+    // blocks that border it; anything tall enough to be a skyline landmark must stay visible, so those
+    // are redrawn after the road pass.
+    if (part === "blocks" && !layerOff("roads")) {
+      this.paintSurfaceRoads(ctx, palette);
+      this.drawExtrudedBuildings(ctx, camera, palette, cast, "bodies", (b) => !b.overTrack && b.height >= TALL_OVER_ROADS_M);
+    }
 
     ctx.restore();
 
