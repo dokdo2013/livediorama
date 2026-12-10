@@ -140,7 +140,13 @@ void main() {
     // precast. 0.92 puts a shaded window at (83,88,96) lum 89, still clearly below the concrete but no
     // longer a black grid.
     c = base * (0.92 + 0.28 * diff) + vec3(0.55, 0.68, 0.80) * (0.18 * max(nv.z, 0.0) + 0.55 * spec);
-    if (uNight > 0.5) c = uLit > 0.5 ? mix(c * 0.5, vec3(1.0, 0.84, 0.55), 0.55) : c * 0.4;
+    // Lit glazing at night warms, it does not turn stone-coloured. The mix was 0.55 of the way to
+    // (1.0,0.84,0.55), which on a glass tower painted the whole facade tan: a night review of the GCT
+    // scene measured One Vanderbilt's body as "about #8c7652 ... the glass tower also turns tan at
+    // night, as if it were limestone", while its own nightColors are all blue-grey (#4a5560..#7d858e).
+    // 0.28 keeps the warm interior glow without losing the glazing, and the nightColors slots still
+    // set the unlit base.
+    if (uNight > 0.5) c = uLit > 0.5 ? mix(c * 0.72, vec3(1.0, 0.84, 0.55), 0.28) : c * 0.4;
   } else if (kind > 1.5 && kind < 2.5) {
     c = uNight > 0.5 ? base * 1.3 : base * (0.72 + 0.3 * diff);
   } else if (kind > 2.5 && kind < 3.5) {
