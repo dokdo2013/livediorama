@@ -3040,16 +3040,19 @@ export class AirportMapLayer {
         // run almost the full band height (0.06-0.44 of the wall) with a darker fill and a light frame
         // line, which is what separates a roller door from wall cladding at 1 px/m.
         const storey = b.height <= 0 ? 12 : b.height;
-        const doorTop = Math.min(0.46, 9 / storey);
+        // At zoom 2.2 the facade is ~1 px/m, so a 9 m door is 9 px and reads as a dot. The reviews kept
+        // calling it "a dashed band", so the doors take the full shed height instead of a 9 m slice:
+        // a freight dock door on a 12-15 m shed really does run most of the wall.
+        const doorTop = Math.min(0.62, 14 / storey);
         // Three review passes on this: faint, then "a bit like a dashed band". The remaining advice was
         // "lighten the fill to a mid slate or blue-grey rather than near-black ... add one or two lighter
         // horizontal lines (a slat hint or a top header strip) inside each door ... group the doors into
         // bays of 3 or 4 with a wider pier between groups". So the fill is lighter, each door gets a
         // header line, and the rhythm is broken every fourth door.
-        const doorBand = shade(t.plainWall, 0.80);
-        const doorEdge = shade(t.plainWall, 0.94);
-        const doorSlat = shade(t.plainWall, 0.70);
-        const doors = Math.floor(len / 11);
+        const doorBand = shade(t.plainWall, 0.56);
+        const doorEdge = shade(t.plainWall, 1.0);
+        const doorSlat = shade(t.plainWall, 0.42);
+        const doors = Math.floor(len / 9);
         for (let k = 0; k < doors; k++) {
           const pier = k > 0 && k % 4 === 0 ? 0.06 : 0;
           const f0 = (k + 0.24) / doors;
