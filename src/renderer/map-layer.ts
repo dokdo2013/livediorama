@@ -1530,6 +1530,20 @@ export class HarborMapLayer {
     // ending on a straight diagonal. The overlay is never stretched: that moved Hong Kong's hills off
     // their ridges (2026-12-07).
     if (this.terrainImage) {
+      // Clip the baked overlay to the land, like the two paths below it already do.
+      //
+      // This path was the only one of the three without a clip, so the relief image painted over open
+      // water as well as land. Measured on Busan New Port (2026-12-10): terrain.webp at the DGT
+      // terminal's own coordinates is rgb(0,1,0) and at open sea rgb(0,0,0), i.e. the picture carries
+      // its own dark cover for the water and puts it over the sea gradient - that is why the harbour's
+      // shoreline read as dark patches instead of water. `this.terrain` (the PNG shade, 1550) and the
+      // paved-yard repaint (1566) both wrap their draw in `landClip`; only this one did not.
+      if (this.landClip.length) {
+        ctx.save();
+        ctx.beginPath();
+        for (const ring of this.landClip) this.traceSubpath(ctx, ring);
+        ctx.clip();
+      }
       const wb = this.projection.worldBounds;
       const mx = wb.width * TERRAIN_MARGIN_FRAC + this.terrainMarginM;
       const my = wb.height * TERRAIN_MARGIN_FRAC + this.terrainMarginM;
@@ -1543,6 +1557,7 @@ export class HarborMapLayer {
       ctx.drawImage(this.terrainImage, wb.minX - mx, wb.minY - my, wb.width + 2 * mx, wb.height + 2 * my);
       ctx.globalCompositeOperation = "source-over";
       ctx.globalAlpha = 1;
+      if (this.landClip.length) ctx.restore();
     }
     ctx.restore();
 
