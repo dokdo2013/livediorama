@@ -41,10 +41,15 @@ def build():
         ('mullion', '#3a3f44', 'dark'), ('pmull', '#b0b4b8', 'solid'), ('fascia', '#eceeef', 'solid'), ('drum', '#c9c7c1', 'dark'),
         ('soffit', '#2f3438', 'dark'), ('led', '#4a86ff', 'light'), ('glass', '#30363b', 'glass'),
         ('roof', '#bfc3c6', 'solid'), ('mast', '#8a8f93', 'dark')])
-    # Shaft 0-51.5 m: ~6 m square of board-formed concrete with faint pour lines every ~3.5 m.
+    # Shaft 0-51.5 m: ~6 m square of board-formed concrete with faint pour lines every ~7 m.
+    # The real tower's pour lines are about 3.5 m apart, but at the airport overview (0.113 px/m) that
+    # spacing lands on 5 px and the anti-aliased seams merge into a striped shaft: "the shaft's dark
+    # banded texture doesn't look like a smooth concrete shaft ... more like a lattice" (Frankfurt
+    # operating review 2026-12-10, tower 2/10). Halving the count keeps a concrete read without the
+    # moire; the seams are a surface cue, not structure.
     m.box('concrete', -3.0, 3.0, -3.0, 3.0, 0.0, 51.5)
-    for k in range(1, 15):
-        z = k * 3.5
+    for k in range(1, 8):
+        z = k * 7.0
         m.loft('pour', [rect(z, -3.03, 3.03, -3.03, 3.03), rect(z + 0.08, -3.03, 3.03, -3.03, 3.03)],
                cap_start=False, cap_end=False, smooth=False)
     # Tall blue "DFS Deutsche Flugsicherung" banner (0.15-0.62 H) on the -Y face, the one seen with the strut
