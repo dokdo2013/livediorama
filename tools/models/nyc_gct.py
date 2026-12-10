@@ -333,7 +333,14 @@ GCT_PAV_HALF = 50.0
 # inside the OSM ring with 1.5 m slack), so the break is 2.6 m and the columns sit ON the new front
 # rather than a further 1.9 m proud of it.
 GCT_PAV_DEPTH = 2.35
-GCT_ARCH_DX = 15.0          # arch-centre spacing (three arches across the 100 m pavilion)
+# Arch-centre spacing. The photographed 42nd Street front puts the three centres at 0.17 / 0.50 /
+# 0.83 of the pavilion, i.e. 0.33 of its width apart - with the 100 m pavilion above that is 33 m,
+# not 15 m. At 15 m the arches sat at 35 / 50 / 65 %, so the whole three-arch block was 30 m of a
+# 100 m front and read as a narrow inset piece: the close-up review measured "the dark band with the
+# arches only shows from about x 722 to 765 ... it reads as a narrow central block, not a front that
+# covers nearly the whole width". 24 m keeps each arch clear of the pavilion edges (a centre at
+# +-24 m with a 9.7 m arch leaves 21 m of wall outboard) while widening the block to 48 m of 100 m.
+GCT_ARCH_DX = 24.0
 # Main Concourse volume: 84 x 37 m (published), long axis east-west (aerial photo), placement
 # north of the 42nd Street range and centred on the Park Avenue axis (estimate).
 GCT_CONC = (GCT_CX - 42.0, GCT_CX + 42.0, -10.0, 27.0)
