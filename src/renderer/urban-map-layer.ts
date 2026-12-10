@@ -1973,6 +1973,10 @@ export class UrbanMapLayer {
    */
   /** Bay markings on a bus deck's roof: four stand stalls so the surface reads as a terminal. */
   private drawBusDeckLanes(ctx: CanvasRenderingContext2D, capPts: Pt[], night: number): void {
+    // TEMPORARY probe: count the call and its extent so an inert result can be told from a covered
+    // one. Removed before the PR is finalised.
+    const g = globalThis as unknown as { __bustaLanes?: number; __bustaSpan?: number };
+    g.__bustaLanes = (g.__bustaLanes ?? 0) + 1;
     if (capPts.length < 4) return;
     let x0 = Infinity, y0 = Infinity, x1 = -Infinity, y1 = -Infinity;
     for (const q of capPts) {
@@ -1983,6 +1987,7 @@ export class UrbanMapLayer {
     }
     const w = x1 - x0;
     const hgt = y1 - y0;
+    g.__bustaSpan = w;
     if (w <= 0 || hgt <= 0) return;
     const bays = 4;
     ctx.save();
