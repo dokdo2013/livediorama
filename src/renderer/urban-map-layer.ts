@@ -249,7 +249,11 @@ const ROAD_WIDTH_M: Record<string, number> = {
   motorway: 24,
   trunk: 20,
   primary: 16,
-  secondary: 12,
+  // 12 m put a secondary road in roadMinor (the `w >= 15 ? major : minor` split at the paint site), and on
+  // a Manhattan grid 12 m scaleds to ~12 px at the default view, which reads as a seam rather than a
+  // street: the review counted zero east-west cross streets at zoom 2.0 ("each strip between avenues
+  // reads as one long building mass", grid 3/10). Manhattan's cross streets are 18-20 m curb to curb.
+  secondary: 18,
   tertiary: 9,
   motorway_link: 11,
   trunk_link: 10,
