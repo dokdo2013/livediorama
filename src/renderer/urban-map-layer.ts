@@ -1895,7 +1895,7 @@ export class UrbanMapLayer {
       // like flat cutouts" (review of the warm/cool split). Dropping the cool shaded face a further 8 %
       // restores the corner without touching the warm towers, which kept a clear step already.
       const cool = spread <= 0.5;
-      const bDark = warmShade(shade(wallDark, tint * (cool ? 0.92 : 1)));
+      const bDark = warmShade(shade(wallDark, tint * (cool ? 0.865 : 1)));
 
       // Visible front-facing walls. An open platform canopy is a thin translucent slab: its
       // edge is drawn as a glass skirt so the platforms and trains underneath stay readable.
