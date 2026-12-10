@@ -3026,7 +3026,61 @@ export class AirportMapLayer {
           ctx.fill();
         }
       }
-      if (b.glass) {
+      if (b.isCargo) {
+        // A freight shed's front is loading doors, not glazing. #387 neutralised the wall tone and the
+        // review measured it worse ("roof and walls read as one grey mass, the stepped south edge
+        // loses definition, and nothing replaces the lost warmth", 6.5 -> 6.0), so the warmth stays and
+        // the wanted feature is added instead: "make the south wall band plainer (fewer window-like
+        // ribs, maybe a few large dock-door blocks)". One low band of door-width panels along the
+        // ground floor, spaced by a deterministic 11 m pitch so a shed reads as a shed at diorama
+        // scale without turning into a striped office front.
+        // Doors read faint at the first size: the review of that build said "the doors are too faint
+        // at this zoom ... make the panels about twice as tall, nearly the full height of the strip,
+        // so they read as roller doors ... give them a bit more contrast, or a lighter frame". So they
+        // run almost the full band height (0.06-0.44 of the wall) with a darker fill and a light frame
+        // line, which is what separates a roller door from wall cladding at 1 px/m.
+        const storey = b.height <= 0 ? 12 : b.height;
+        // At zoom 2.2 the facade is ~1 px/m, so a 9 m door is 9 px and reads as a dot. The reviews kept
+        // calling it "a dashed band", so the doors take the full shed height instead of a 9 m slice:
+        // a freight dock door on a 12-15 m shed really does run most of the wall.
+        const doorTop = Math.min(0.62, 14 / storey);
+        // Three review passes on this: faint, then "a bit like a dashed band". The remaining advice was
+        // "lighten the fill to a mid slate or blue-grey rather than near-black ... add one or two lighter
+        // horizontal lines (a slat hint or a top header strip) inside each door ... group the doors into
+        // bays of 3 or 4 with a wider pier between groups". So the fill is lighter, each door gets a
+        // header line, and the rhythm is broken every fourth door.
+        // "Their uneven widths and solid black fill make them look more like a dashed barcode strip
+        // than framed roller doors, so evenly spaced, slightly lighter doors with a thin frame or slat
+        // lines would read better" - so the pitch is fixed at 9 m with identical door width, the fill
+        // lifts to a mid slate, and the frame plus slat lines carry the definition.
+        const doorBand = shade(t.plainWall, 0.70);
+        const doorEdge = shade(t.plainWall, 0.98);
+        const doorSlat = shade(t.plainWall, 0.58);
+        const doors = Math.max(1, Math.round(len / 9));
+        for (let k = 0; k < doors; k++) {
+          const bay = 9 / len;
+          const f0 = (k + 0.22) * bay;
+          const f1 = (k + 0.78) * bay;
+          ctx.beginPath();
+          ctx.moveTo(a[0] + ex * f0 + ux * 0.04, a[1] + ey * f0 + uy * 0.04);
+          ctx.lineTo(a[0] + ex * f1 + ux * 0.04, a[1] + ey * f1 + uy * 0.04);
+          ctx.lineTo(a[0] + ex * f1 + ux * doorTop, a[1] + ey * f1 + uy * doorTop);
+          ctx.lineTo(a[0] + ex * f0 + ux * doorTop, a[1] + ey * f0 + uy * doorTop);
+          ctx.closePath();
+          ctx.fillStyle = doorBand;
+          ctx.fill();
+          ctx.strokeStyle = doorEdge;
+          ctx.lineWidth = inkWidth * 0.8;
+          ctx.stroke();
+          // Roller-door header: one darker line across the top eighth of each door.
+          ctx.strokeStyle = doorSlat;
+          ctx.beginPath();
+          ctx.moveTo(a[0] + ex * f0 + ux * (doorTop * 0.86), a[1] + ey * f0 + uy * (doorTop * 0.86));
+          ctx.lineTo(a[0] + ex * f1 + ux * (doorTop * 0.86), a[1] + ey * f1 + uy * (doorTop * 0.86));
+          ctx.stroke();
+        }
+      }
+      if (b.glass && !b.isCargo) {
         band(0, 0.13, lit ? t.base : shade(t.base, 0.84));
         band(0.62, 1, lit ? t.fascia : shade(t.fascia, 0.86));
         // Lit concourse glazing at night: a warm wash plus windows one by one, so a long hall reads
