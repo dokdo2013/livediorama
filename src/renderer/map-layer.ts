@@ -951,10 +951,11 @@ export class HarborMapLayer {
     // cranes only show up as slightly brighter orange bars ... you can't tell them apart from the lighting
     // itself", with the yard face at rgb(144,96,60) and the crane at rgb(238,192,94) - the same hue. A
     // neutral body under the same floodlight reads as a silhouette whatever colour the terminal paints it.
-    // 0.55 read as a pale bar that could be mistaken for a light shaft; 0.42 keeps it a solid dark frame
-    // against the lit stacks ("a slightly darker steel, or a darker edge on the frame, so the gantries
-    // look like solid structures rather than glowing bars", review of the neutral shift).
-    const color = night > 0.5 ? shade("#8f949a", 0.42) : g.color;
+    // 0.42 was measured as worse than the original: "too faint ... the gantries mostly fade away", 5 -> 4.
+    // 0.55 measured 4 -> 6.5 ("a clear chain of pale steel bars ... you can see where each RTG sits"), so
+    // that stays. The remaining complaint at 0.55 was that they read as light streaks rather than solid
+    // frames, which is a fill/opacity question in the gantry pass, not a colour value.
+    const color = night > 0.5 ? shade("#8f949a", 0.55) : g.color;
     ctx.save();
     ctx.lineCap = "butt";
     ctx.strokeStyle = shade(color, 0.78);
