@@ -7,6 +7,7 @@ import { isHeavyAircraft, matchGateAircraft, normalizeGateRef, parkingCacheKey }
 import { aircraftModel, getAirlineLivery } from "./aircraft-sprites";
 import type { DioramaCamera } from "../core/camera";
 import type { ResolvedMapPalette } from "./palette";
+import { canopyPattern } from "./diorama/terrain";
 import { sceneOverlay } from "../design-system/scene-tokens";
 import type { ShadowCast } from "./diorama/sun";
 import { pickLocale } from "../i18n";
@@ -1397,7 +1398,11 @@ export class AirportMapLayer {
       }
       // Woodland canopy, drawn once into the static ground layer.
       if (this.woods.length > 0) {
-        ctx.fillStyle = shade(t.grass, 0.74);
+        // A textured canopy, not a flat tint. After the forest polygons started drawing at all, the review
+        // measured them as "still a flat, even fill with no texture, tree shapes or height, so it reads as
+        // dark green land more than woodland". The same canopy pattern the tropical ground cover uses gives
+        // the block a mottled surface at diorama scale without adding geometry.
+        ctx.fillStyle = canopyPattern(ctx, shade(t.grass, 0.62)) || shade(t.grass, 0.74);
         for (const p of this.woods) {
           this.tracePoly(ctx, p, true);
           ctx.fill();
