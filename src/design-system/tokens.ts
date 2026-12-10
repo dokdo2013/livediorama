@@ -133,8 +133,14 @@ export const MAP_PALETTE_HEX: Record<ThemeName, MapPaletteHex> = {
     park: "#BDD1A4",
     pier: "#B4B2AA",
     breakwater: "#9DA4AA",
-    roadMajor: "#F6F0E2",
-    roadMinor: "#E4DDD0",
+    // Roads are darker than the ground, not lighter. The land is #EAE2D1 (luminance 227) and roadMajor
+    // was #F6F0E2 (240) - 13 levels ABOVE the ground it sits on, so a street read as open space and no
+    // grid was visible: the GCT review counted "zero east-west cross streets ... each strip between
+    // avenues reads as one long building mass" even after the missing OSM roads were merged and stitched
+    // (#421/#422). Manhattan's carriageway is a clear step UNDER the pale blocks, so the asphalt moves
+    // below the land tone and the casing stays as its edge.
+    roadMajor: "#CFC6B6",
+    roadMinor: "#DCD5C7",
     roadCasing: "#B8B0A1",
     rail: "#7C7A74",
     bridgeDeck: "#EBE6DC",
