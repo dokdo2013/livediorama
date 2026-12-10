@@ -2790,9 +2790,18 @@ export class AirportMapLayer {
         if (onScreen(alt) && !hitsModel(lm.id, alt.sx, alt.sy, tw, 19)) p = alt;
       }
       if (lm.kind !== "runway") {
-        // A terminal or tower name crowded by another: one line above or below its spot, not dropped.
-        const near = [-22, 22, -40, 40]
-          .map((dy) => ({ sx: p.sx, sy: p.sy + dy }))
+        // A terminal or tower name crowded by another: try above/below, then sideways, not dropped.
+        // Four vertical spots were not enough at SFO's overview, where "Terminal 3 (United Hub)" lost
+        // its place to the neighbouring terminal names and vanished entirely - the review read that as
+        // "Terminal 3 does not exist" (2026-12-10). Sideways spots sit over the terminal's own apron,
+        // which is emptier than the label row.
+        const near = [
+          { sx: p.sx, sy: p.sy - 22 }, { sx: p.sx, sy: p.sy + 22 },
+          { sx: p.sx, sy: p.sy - 40 }, { sx: p.sx, sy: p.sy + 40 },
+          { sx: p.sx - 46, sy: p.sy - 22 }, { sx: p.sx + 46, sy: p.sy - 22 },
+          { sx: p.sx - 46, sy: p.sy + 22 }, { sx: p.sx + 46, sy: p.sy + 22 },
+          { sx: p.sx, sy: p.sy - 58 }, { sx: p.sx, sy: p.sy + 58 },
+        ]
           .filter((q) => onScreen(q) && !hitsModel(lm.id, q.sx, q.sy, tw, 19));
         alts.set(lm.id, near);
       }
