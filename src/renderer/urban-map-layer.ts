@@ -2222,7 +2222,10 @@ export class UrbanMapLayer {
     mesh: UrbanLandmarkMesh,
     at: Pt
   ): void {
-    const axis = camera.toScreenGround(mesh.axis.east, mesh.axis.south);
+    // A mesh whose baked ground plan is smaller than its outline is stretched in plan only: the bake
+    // maps metres to pixels, so scaling the draw keeps the height and the materials.
+    const plan = mesh.planScale ?? [1, 1];
+    const axis = camera.toScreenGround(mesh.axis.east * plan[0], mesh.axis.south * plan[1]);
     const baked = sharedModelSprites().get(mesh.model, {
       angle: Math.atan2(axis.y, axis.x),
       pitch: camera.pitch,
@@ -2251,6 +2254,9 @@ export class UrbanMapLayer {
     ctx.save();
     ctx.translate(at[0], at[1]);
     ctx.rotate(-camera.rotation);
+    // Stretch the baked sprite across its real outline. The sprite is square and axis-aligned to the
+    // camera's ground, so the plan factors scale it before the pitch squash.
+    ctx.scale(plan[0], plan[1]);
     ctx.scale(1, 1 / Math.max(0.08, camera.pitch));
     ctx.drawImage(
       baked.sprite as CanvasImageSource,
