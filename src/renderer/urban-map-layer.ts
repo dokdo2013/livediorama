@@ -2077,10 +2077,19 @@ export class UrbanMapLayer {
         ctx.save();
         ctx.strokeStyle = night > 0.45 ? "#0f151c" : "#5b6068";
         ctx.lineWidth = Math.max(1.2, Math.min(3, 2.2 * camera.zoom * 8));
+        // Posts INSIDE the footprint, not on its perimeter. The wall loop above already runs for a
+        // canopy (`globalAlpha = b.canopy ? 0.82 : 1`) and draws a glass skirt on every edge, so posts at
+        // the corners land exactly on that skirt and change nothing - measured over five attempts
+        // (2-7 px per corner, never a visible post). A real platform canopy is carried by a row of
+        // columns set back from the edge, which is what the review asked for.
+        const [ccx, ccy] = centroid(pts);
+        const inset = 0.62; // fraction of the way from the centroid to the edge
         ctx.beginPath();
         for (const q of pts) {
-          ctx.moveTo(q[0], q[1]);
-          ctx.lineTo(q[0] + ux, q[1] + uy);
+          const gx = ccx + (q[0] - ccx) * inset;
+          const gy = ccy + (q[1] - ccy) * inset;
+          ctx.moveTo(gx, gy);
+          ctx.lineTo(gx + ux, gy + uy);
         }
         ctx.stroke();
         ctx.restore();
