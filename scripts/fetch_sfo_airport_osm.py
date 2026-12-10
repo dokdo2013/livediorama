@@ -378,7 +378,10 @@ landmarks = [
     {"id": "sfo-t3", "lat": 37.61903, "lon": -122.3869, "en": "Terminal 3 (United Hub)", "ko": "제3터미널 (유나이티드)", "kind": "terminal"},
     {"id": "sfo-tower", "lat": 37.6164, "lon": -122.3868, "en": "SFO Control Tower (67m)", "ko": "SFO 관제탑 (67m)", "kind": "station"},
     {"id": "sfo-rwy-28", "lat": 37.6165, "lon": -122.3650, "en": "Runways 28L & 28R (Bay Approach)", "ko": "활주로 28L·28R (만 평행 착륙)", "kind": "runway"},
-    {"id": "sfo-rwy-01", "lat": 37.6280, "lon": -122.3735, "en": "Runways 01L & 01R (Departures)", "ko": "활주로 01L·01R (이륙)", "kind": "runway"},
+    # 01 departures start at the SOUTH threshold of 01R (-122.38107, 37.60634); the label used to sit at
+    # the north end, which is the 19L/19R threshold, and the review measured it as "the wrong end"
+    # (SFO 2026-12-10). Offset just south of the threshold so it clears the runway surface.
+    {"id": "sfo-rwy-01", "lat": 37.60474, "lon": -122.38047, "en": "Runways 01L & 01R (Departures)", "ko": "활주로 01L·01R (이륙)", "kind": "runway"},
 ]
 
 root_dir = Path(__file__).resolve().parent.parent
