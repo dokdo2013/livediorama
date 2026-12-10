@@ -2059,6 +2059,25 @@ export class UrbanMapLayer {
         ctx.globalAlpha = 0.78;
         this.fillPoly(ctx, capPts, capHoles);
         ctx.globalAlpha = 1;
+        // Posts, in a tone that contrasts with the cap rather than a darkened copy of it.
+        //
+        // A platform canopy drawn as a cap alone reads as a flat slab whatever its height, because at a
+        // 45-degree tilt the eye only sees the top: the review measured "the platform field is an empty
+        // flat slab ... no canopy roofs, columns or bay markings" (2026-12-10). An earlier attempt used
+        // `shade(roofBase, 0.7)` and measured invisible - the same mistake as the yard gantry in #490,
+        // where darkening the local colour is not a distinct mark. These use an explicit dark steel tone
+        // with enough contrast to show on the pale cap, drawn before the cap outline so the cap keeps
+        // its edge.
+        ctx.save();
+        ctx.strokeStyle = night > 0.45 ? "#0f151c" : "#5b6068";
+        ctx.lineWidth = Math.max(1.2, Math.min(3, 2.2 * camera.zoom * 8));
+        ctx.beginPath();
+        for (const q of pts) {
+          ctx.moveTo(q[0], q[1]);
+          ctx.lineTo(q[0] + ux, q[1] + uy);
+        }
+        ctx.stroke();
+        ctx.restore();
       } else {
         this.fillPoly(ctx, capPts, capHoles);
       }
