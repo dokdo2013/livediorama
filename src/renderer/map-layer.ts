@@ -1497,6 +1497,26 @@ export class HarborMapLayer {
       ctx.restore();
     }
 
+    // 4c. Paved port yards again, over the hill shade.
+    // A terminal apron is flat concrete: relief has nothing to say about it, and shading it put the
+    // Sinseondae hill's dark relief across the Busan container yard and ran the stacks into the slope -
+    // "the hill's dark shading spills onto the yard paving" (operating review 2026-12-10). The yards are
+    // already filled in the land-use pass for their colour and their feathered edge; this second pass
+    // restores them on top of the relief so the paving stays flat while the hills around it stay shaded.
+    if (this.terrain && this.landClip.length) {
+      ctx.save();
+      ctx.beginPath();
+      for (const ring of this.landClip) this.traceSubpath(ctx, ring);
+      ctx.clip();
+      ctx.fillStyle = palette.portYard;
+      for (const lu of this.landuseSorted) {
+        if (!(lu.kind === "port" || lu.kind === "harbour" || (lu.kind === "industrial" && this.areaHasCrane(lu.pts)))) continue;
+        this.tracePath(ctx, lu.pts, true);
+        ctx.fill();
+      }
+      ctx.restore();
+    }
+
     // 5. Inland water cutouts (islands inside a water multipolygon stay land)
     for (const wp of this.waterPolygons) {
       this.tracePath(ctx, wp.pts, true);
