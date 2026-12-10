@@ -495,7 +495,17 @@ export class AircraftSpriteRenderer {
       const dir = camera.toScreenGround(Math.sin(hr), -Math.cos(hr));
       const typeModel = aircraftModel(ac.aircraftType);
       const mdl = sharedModelSprites().library.get(typeModel);
-      const lengthPx = mdl ? (ac.onGround ? mdl.length * camera.zoom : Math.max(mdl.length * camera.zoom, size * 1.6)) : 0;
+      // A parked airliner gets a floor as well. Grounded models used raw `mdl.length * camera.zoom`,
+      // so at the FRA default view an A320 came out about 12 px long and the review measured "there's
+      // no livery at all, just generic monochrome symbols ... ~12 px is too small to show a tail logo
+      // or a title", scoring the livery 1/10. 22 px is enough for the Emirates/Lufthansa tail field
+      // to read as a colour (the same 3 px minimum that fixed the DXB lattice and ribs), applied
+      // only when the model is rendering.
+      const lengthPx = mdl
+        ? (ac.onGround
+            ? Math.max(mdl.length * camera.zoom, 22)
+            : Math.max(mdl.length * camera.zoom, size * 1.6))
+        : 0;
       const plane = mdl
         ? sharedModelSprites().get(typeModel, {
             angle: Math.atan2(dir.y, dir.x),
