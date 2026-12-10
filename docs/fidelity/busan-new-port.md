@@ -154,3 +154,45 @@ the round 4 numbers came from a preview build, not from a production capture aft
 - Jinudo green (ESA WorldCover classes), the north-east industrial estate empty (few OSM buildings),
   a paving seam where BCT meets BNCT, the fairway dashes ending at the BCT quay wall, no cranes on
   HJNC's east third, dark yards at night, no ships at HJNC, BCT and DGT (berth feed).
+
+## Production re-review 2026-12-10
+
+Captures taken on 2026-12-10 13:08-13:10 KST from the production build at `https://diorama24.live/?scene=busan-new-port`
+(headless Chrome for Testing 159 with SwiftShader, 2304x1316, virtual time budget 22 s) after PR #92 merged
+(7dfc797) and PR #143 merged (a1ff99c). Files: `~/.hana/work/bnp/rev5/{wide,north,south,dgt,night}.png`,
+cameras wide = scene overview, north = `at=128.808,35.0795,1.05`, south = `at=128.815,35.0685,1.05`,
+dgt = `at=128.765,35.075,0.5`, night = overview with `theme=night`.
+
+**Overall 7.1** (previous 7.0 on the PR #92 preview). Per item, old → new: land/quay outline 7 → 7.5,
+quay cranes 7.5 → 8, container yards 6.5 → 6.5, terrain/hills/island 7 → 7, buildings/roads/bridges
+5 → 5.5, vessels 7 → 7, labels/UI 7.5 → 7.5, night lighting 5 → 5.
+
+**Shadow direction is fixed in production.** Crane and hull shadows now throw up-right on screen
+(toward north-north-east), away from the 13:08 KST sun in the south-south-west, not the fixed
+screen bottom-right offset: south.png HPNT-side crane body (1380-1400, 578-668) with its shadow at
+(1415-1475, 566-662), offset about (+60, -100) px; dgt.png crane shadows land on the water at
+(1600-1660, 636-676), (1600-1640, 716-800), (1680-1730, 455-520). Building shadows fall behind the boxes
+where the camera cannot see them, so they stay unverified.
+
+**The ten defects from the PR #92 round**, checked against these captures:
+
+- GONE: open water SW of DGT (land and the islet now fill dgt 430-1300, 260-1250 and wide 330-700, 30-480);
+  "(1 vessels)" plural error; the left panel hiding the western fifth (panel still covers 16-331, 16-856,
+  about 14% of the width, but DGT is fully visible from x 540).
+- PARTLY: DGT yard one slab with no aisles (rows read, no block aisles, dgt 1315-1560, 425-830);
+  NE industrial estate empty (west half still bare, wide 1650-1950, 140-450); paving seam BCT/BNCT
+  (colour seam gone, a 30 px step remains in the outline at south 1020-1050, 1025-1070); no cranes on
+  HJNC east third (cranes now reach about x 1500, wide 1505-1600, 410-445 still bare and unlit at night).
+- STILL: DGT quay steps back into water, about a 90 px notch at dgt 1440-1550, 840-890; Jinudo green
+  instead of sand, wide 1880-2280, 590-730; the fairway dashes running into the BCT land instead of
+  turning into the basin, wide 915-940, 680-900.
+
+**New defects seen in the production captures:** the weather line reads "Rain" while every day capture
+has hard sunlit shadows (candidate: precipitation does not dim the cast strength; the shadow path was
+not read, only the pixels); night yards are still unlit apart from the crane-row halos
+(night 870-1600, 250-580); DGT crane groups sit on a separate apron 100-150 px off the yard instead of
+evenly along the quay (dgt 1530-1730, 450-840); the west reclamation is one flat polygon without tidal
+channels or construction plots (dgt 430-1130, 260-1140).
+
+The scene stays `in-progress`: 7.1 is above the 7 bar but the confirmed defects above are geometric
+(the DGT quay notch, the fairway running into land), so the ledger's done condition is not met.
