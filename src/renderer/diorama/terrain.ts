@@ -82,10 +82,15 @@ export function canopyPattern(ctx: CanvasRenderingContext2D, base: string, scale
     const canvas = makeCanvas(size);
     const c = canvas?.getContext("2d") as CanvasRenderingContext2D | null | undefined;
     if (canvas && c) {
-      c.fillStyle = mixHex(base, "#000000", 0.18);
+      // The gaps between crowns are the canopy in shadow, not a void. At the default scale the 18 %
+      // darkening was hidden by how densely the crowns packed; at scale 3 the tint showed between larger
+      // crowns and the review measured the fill as rgb(0,0,0) - "holes in the map". Keep the base itself
+      // and let the crown tones carry the texture. The crown count also stays at the default density per
+      // tile unit: dividing it by scale^2 spread the crowns thin, "more like a night sky than a forest".
+      c.fillStyle = mixHex(base, "#000000", 0.08);
       c.fillRect(0, 0, size, size);
       const tones = [mixHex(base, "#000000", 0.1), base, mixHex(base, "#ffffff", 0.1)];
-      const count = Math.round(230 / (scale * scale));
+      const count = Math.round(230 * scale * scale);
       for (let i = 0; i < count; i++) {
         const x = hash01(i, 1.7) * size;
         const y = hash01(i, 5.3) * size;
