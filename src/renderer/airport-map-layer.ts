@@ -656,8 +656,12 @@ export class AirportMapLayer {
       .filter((p) => p.pts && p.pts.length >= 4)
       .map((p) => toWorld(p.pts));
 
-    // Only natural=wood|scrub (opted in per airport by the fetch script); landuse=forest keeps the grass tone elsewhere.
-    const isWood = (k?: string) => k === "wood" || k === "scrub";
+    // Woodland canopy. `wood` and `scrub` come from natural=, and `forest` from landuse=forest, which the
+    // fetch script stores under the same `kind` field. Accepting only the natural= pair left every
+    // landuse=forest polygon as bare grass: Frankfurt ships 30 forest polygons and drew none, which the
+    // operating review scored as *"No forest. The airport should be surrounded by forest ... the biggest
+    // single miss on realism"* (terrain and forest 2/10, 2026-12-10).
+    const isWood = (k?: string) => k === "wood" || k === "scrub" || k === "forest";
     this.parks = (data.layers.parks ?? [])
       .filter((p) => p.pts && p.pts.length >= 4 && !isWood(p.kind))
       .map((p) => toWorld(p.pts));

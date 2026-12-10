@@ -1447,7 +1447,9 @@ export class HarborMapLayer {
       } else if (this.groundCover === "tropical" && (lu.kind === "forest" || lu.kind === "scrub" || lu.kind === "wetland")) {
         // Mapped jungle: a canopy texture in world metres; scrub and wetland as flat tones.
         ctx.fillStyle = lu.kind === "forest" ? canopyPattern(ctx, coverTone("forest", palette.night)) : coverTone(lu.kind, palette.night);
-      } else if (lu.kind === "scrub" || lu.kind === "wood") {
+      } else if (lu.kind === "scrub" || lu.kind === "wood" || lu.kind === "forest") {
+        // `forest` is landuse=forest, which the fetch scripts store without reaching the tropical branch
+        // above; without it a temperate port or airport forest polygon fell through to bare land.
         // A light tint over the ground: OSM scrub outlines are coarse and straight-edged, so at 0.4 a
         // single coarse polygon read as a translucent green rectangle lying on the terrain (2026-12-07
         // Panama review, next to the top-right buildings). A quarter of that still tints without
