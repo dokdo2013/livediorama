@@ -1932,6 +1932,12 @@ export class UrbanMapLayer {
       } else {
         this.fillPoly(ctx, capPts, capHoles);
       }
+      // A bus deck's stand markings are painted straight onto its roof cap, here rather than in the
+      // "roofs" pass: that pass is over-track concourses only ("roofs": over-track concourses only,
+      // drawStatic's own comment), and the deck draws in "blocks". Three earlier attempts failed -
+      // platforms at deck height, platforms 45 cm above it, and lanes hooked into the roofs-only path
+      // (measured 0 of 17,600 px in the deck area, proving the code never ran).
+      if (b.busDeck) this.drawBusDeckLanes(ctx, capPts, night);
       if (!layerOff("roofcaps")) {
         ctx.strokeStyle = shade(roofBase, 0.78);
         ctx.lineWidth = 0.8;
@@ -1965,6 +1971,49 @@ export class UrbanMapLayer {
    * Seoul Station roof finish read off Esri imagery: the concourse is a pale grey metal roof with a
    * lighter rim, the north block a rooftop car park (asphalt, white bay lines along its long axis).
    */
+  /** Bay markings on a bus deck's roof: four stand stalls so the surface reads as a terminal. */
+  private drawBusDeckLanes(ctx: CanvasRenderingContext2D, capPts: Pt[], night: number): void {
+    if (capPts.length < 4) return;
+    let x0 = Infinity, y0 = Infinity, x1 = -Infinity, y1 = -Infinity;
+    for (const q of capPts) {
+      if (q[0] < x0) x0 = q[0];
+      if (q[1] < y0) y0 = q[1];
+      if (q[0] > x1) x1 = q[0];
+      if (q[1] > y1) y1 = q[1];
+    }
+    const w = x1 - x0;
+    const hgt = y1 - y0;
+    if (w <= 0 || hgt <= 0) return;
+    const bays = 4;
+    ctx.save();
+    ctx.beginPath();
+    this.tracePoly(ctx, capPts, true);
+    ctx.clip();
+    // Stall fills first, then dividers, so the lines sit on top of the paint.
+    ctx.fillStyle = night > 0.45 ? "rgba(210,190,130,0.26)" : "rgba(252,248,232,0.42)";
+    for (let i = 0; i < bays; i++) {
+      const bx0 = x0 + (w * (i + 0.06)) / bays;
+      const bx1 = x0 + (w * (i + 0.94)) / bays;
+      ctx.beginPath();
+      ctx.moveTo(bx0, y0 + hgt * 0.16);
+      ctx.lineTo(bx1, y0 + hgt * 0.16);
+      ctx.lineTo(bx1, y1 - hgt * 0.16);
+      ctx.lineTo(bx0, y1 - hgt * 0.16);
+      ctx.closePath();
+      ctx.fill();
+    }
+    ctx.strokeStyle = night > 0.45 ? "rgba(220,200,140,0.60)" : "rgba(238,232,204,0.95)";
+    ctx.lineWidth = Math.max(1.4, hgt / 22);
+    for (let i = 1; i < bays; i++) {
+      const x = x0 + (w * i) / bays;
+      ctx.beginPath();
+      ctx.moveTo(x, y0 + hgt * 0.10);
+      ctx.lineTo(x, y1 - hgt * 0.10);
+      ctx.stroke();
+    }
+    ctx.restore();
+  }
+
   private drawStationRoof(
     ctx: CanvasRenderingContext2D,
     b: ExtrudedUrbanBuilding,
