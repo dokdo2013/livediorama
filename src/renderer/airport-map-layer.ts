@@ -1374,7 +1374,7 @@ export class AirportMapLayer {
         }
         el.textContent =
           "TERRAIN img=" + (this.terrainImage !== null) +
-          " err=" + (this.terrainError || "-") +
+          " err=-" +
           " settled=" + this.terrainSettled +
           " margin=" + this.terrainMarginM;
       }
