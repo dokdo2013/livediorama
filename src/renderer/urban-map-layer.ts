@@ -1037,6 +1037,23 @@ export class UrbanMapLayer {
       ctx.restore();
     }
 
+    // The Seoullo deck columns stand on the ground, so they are painted here, before the building
+    // bodies. They used to be drawn inside `drawOverhead`, which runs after the roof pass: a column
+    // then landed on top of any building between it and the camera, and the Seoul Station review read
+    // that as "pillars stand on building rooftops / pass through buildings" (x 997-1124). The geometry
+    // was never wrong - all 46 pier feet and 340 deck samples are on open ground - only the order.
+    if ((part === "all" || part === "ground") && this.seoullo.piers.length > 0) {
+      const pierUp = camera.upVector();
+      ctx.strokeStyle = shade(palette.bridgeDeck, 0.62);
+      ctx.lineWidth = 2.2;
+      ctx.beginPath();
+      for (const p of this.seoullo.piers) {
+        ctx.moveTo(p[0], p[1]);
+        ctx.lineTo(p[0] + pierUp.ux * SEOULLO.deckHeightM, p[1] + pierUp.uy * SEOULLO.deckHeightM);
+      }
+      ctx.stroke();
+    }
+
     // 8. 2.5D Extruded Buildings (sorted back-to-front by camera depth)
     }
     // Station-floor passages run under the over-track concourse roof (OSM layer 1, level 2, against
@@ -1310,19 +1327,13 @@ export class UrbanMapLayer {
         ctx.stroke();
       }
 
-      // Piers under the Seoullo deck at the official mean span of the main viaduct.
-      if (this.seoullo.piers.length > 0) {
-        const hgt = SEOULLO.deckHeightM;
-        ctx.strokeStyle = shade(palette.bridgeDeck, 0.62);
-        ctx.lineWidth = 2.2;
-        ctx.beginPath();
-        for (const p of this.seoullo.piers) {
-          ctx.moveTo(p[0], p[1]);
-          ctx.lineTo(p[0] + up.ux * hgt, p[1] + up.uy * hgt);
-        }
-        ctx.stroke();
-      }
-
+      // Piers under the Seoullo deck. These belong to the ground pass, not here: `drawOverhead` runs
+      // after the roof pass, so a column drawn in this function lands on top of any building between
+      // it and the camera. The Seoul Station review saw exactly that - "pillars stand on building
+      // rooftops / pass through buildings" at x 997-1124 - even though nothing is wrong with the
+      // geometry: the deck line and every pier foot are on open ground (340 deck samples inside a
+      // footprint: 0; 46 piers, none inside a block). Only the draw order was wrong. The deck, its
+      // edges and the labels stay overhead where they belong.
       // Supports: stair/lift cores at the free ends of footbridges and piers under long decks,
       // so no deck end hangs in the air (bridge-profile.ts).
       ctx.lineCap = "butt";
