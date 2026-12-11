@@ -2002,8 +2002,8 @@ export class UrbanMapLayer {
         // at roughly the real 1.5 m module, capped so a long facade cannot turn into a hatch.
         if (h >= 60 && len >= 12 && !b.canopy) {
           const ribs = Math.min(48, Math.max(3, Math.floor(len / 1.5)));
-          ctx.strokeStyle = shade(sunDot > 0 ? bLight : bDark, night > 0.45 ? 1.1 : 0.88);
-          ctx.lineWidth = 0.4;
+          ctx.strokeStyle = shade(sunDot > 0 ? bLight : bDark, night > 0.45 ? 1.22 : 0.72);
+          ctx.lineWidth = 0.9;
           ctx.beginPath();
           for (let rb = 1; rb < ribs; rb++) {
             const u = rb / ribs;
