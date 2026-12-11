@@ -159,6 +159,14 @@ export const METLIFE_MESH: UrbanLandmarkMesh = {
   axis: { east: 0.48480962024633706, south: -0.8746197071393957 },
   height: 246,
   matches: byName("MetLife Building"),
+  // The bake is a square sprite, so an elongated plan has to be stretched back on the way out.
+  // MET_TOWER in tools/models/nyc_gct.py is 42.9 m wide by 91.1 m deep - a 2.12:1 slab, which is what
+  // the real 1963 building is - but with no planScale the sprite drew it square and the 2026-12-11
+  // review read the result as "a near-regular rounded octagon instead of a wide, thin, elongated
+  // octagon with flat broad faces". The FIRST value is the facade axis (the model's local X), and
+  // MetLife's long side IS its facade, so the stretch goes there: [1.45, 0.69] maps the square bake
+  // onto a 2.10:1 plan at the same area.
+  planScale: [1.45, 0.69],
   detail: ["elongated octagonal slab, 59 floors, 246 m", "길쭉한 팔각 판상 타워, 59층, 246 m"],
   lit: true,
 };
