@@ -1381,8 +1381,17 @@ export class AirportMapLayer {
         // beige) and the blur only softens the 10 m DEM steps.
         ctx.globalAlpha = palette.night > 0.5 ? 0.85 : 0.7;
         if (typeof ctx.filter === "string") {
+          // The overlay has been gated on slope since the bake was fixed, so the flat apron is already
+          // clean and the old brightness lift only erased the relief it was meant to keep.
+          //
+          // Measured on GRU production (2026-12-10): the baked image carries real relief (luminance
+          // stdev 62.9, green ridges NW, bright plateau SE), yet on screen the NW ridge band and the
+          // northern plain had the same spread (25.9 vs 25.6) - i.e. the Cantareira was not readable at
+          // all, and the review called the terrain "flat everywhere". brightness(1.55) pushed the
+          // hillshade's mid-tone toward white; with the slope gate in place that lift no longer buys
+          // anything on the plain.
           ctx.filter =
-            palette.night > 0.5 ? "saturate(0) contrast(1.2) brightness(1.08)" : "saturate(0) contrast(1.3) brightness(1.55) blur(1px)";
+            palette.night > 0.5 ? "saturate(0) contrast(1.2) brightness(1.08)" : "saturate(0) contrast(1.35) brightness(1.12) blur(1px)";
         }
         ctx.drawImage(this.terrainImage, wb.minX - mx, wb.minY - my, wb.width + 2 * mx, wb.height + 2 * my);
         if (typeof ctx.filter === "string") ctx.filter = "none";
