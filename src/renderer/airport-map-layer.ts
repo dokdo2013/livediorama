@@ -708,12 +708,31 @@ export class AirportMapLayer {
         // (x 975-1065, y 330-350) losing 2 px of roof when the floor was removed, i.e. it had been
         // standing as a terminal. A terminal is now decided by kind or name, and an unnamed body needs
         // both a large footprint and a mapped `transportation`/`terminal` kind.
+        // A name is not enough on its own. "Terminal 3 Parkhaus" (parking), "Premier Inn ... Terminal 5"
+        // (hotel), "Millbrae Intermodal Terminal" and "Grand Central Terminal" (train_station) and the
+        // cargo halls all contain the word, and each was being lifted to the 28 m passenger floor: the
+        // SFO review saw a non-airport building south of the field standing at terminal height. Kinds
+        // that describe a different function win over the name.
+        const otherFunction = new Set([
+          "parking",
+          "hotel",
+          "train_station",
+          "bus_station",
+          "warehouse",
+          "industrial",
+          "roof",
+          "carport",
+          "hangar",
+          "office",
+          "commercial",
+          "public",
+        ]);
         const isTerminal =
           !isCargo &&
           (kind === "terminal" ||
             kind === "transportation" ||
-            lnameLower.includes("terminal") ||
-            lnameLower.includes("concourse"));
+            (!otherFunction.has(kind) &&
+              (lnameLower.includes("terminal") || lnameLower.includes("concourse"))));
         const baseH = estimateBuildingHeight(
           { height: b.height, levels: b.levels, kind },
           area,
