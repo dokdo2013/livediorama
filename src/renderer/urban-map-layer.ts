@@ -1594,35 +1594,6 @@ export class UrbanMapLayer {
    * tracks over the MetLife block and the Park Avenue strip). Splitting the polyline here lets every
    * caller draw only what stands in the open.
    */
-  /**
-   * Height at which a ground-level line is tested for occlusion: a third of the nearest tall wall's
-   * height, capped, so the sample sits where that wall screens it rather than at its foot.
-   */
-  private occlusionTestHeightM(x: number, y: number): number {
-    let best = 0;
-    let bestDist = Infinity;
-    for (const b of this.buildings) {
-      if (b.overTrack || b.canopy || b.height < 6) continue;
-      const d = Math.hypot(b.cx - x, b.cy - y);
-      if (d < bestDist) {
-        bestDist = d;
-        best = b.height;
-      }
-    }
-    // Always test: the height does not decide *whether* the sample is cut, the screen prism does.
-    //
-    // The 16 m cap was wrong for a different reason than it looked. Measured on this scene, 5,958 line
-    // probes at a 10 m step: only 4 sit inside a footprint and only 48 within 16 m of a wall, i.e. **99 %
-    // of the line runs far from every building** - yet the review still sees it "cross the roof". That is
-    // the 45-degree projection: a line on the ground and a wall behind it overlap on screen without being
-    // near each other in plan. Capping the search at 16 m disabled the test exactly where it was needed
-    // and left `occludedByBuilding` to decide, which is the test built for that overlap.
-    //
-    // The nearest wall still sets the sample height (a third of it, 4..30 m); with no wall nearby the
-    // sample stays at ground level, where nothing can screen it.
-    if (!Number.isFinite(bestDist)) return 0;
-    return Math.min(30, Math.max(4, best / 3));
-  }
 
   private trackRunsShownAtGround(pts: readonly Pt[], camera?: DioramaCamera): Pt[][] {
     const runs: Pt[][] = [];
@@ -1640,9 +1611,15 @@ export class UrbanMapLayer {
     // footprint. That is why the Seoul Express Bus Terminal routes still crossed their buildings: of
     // 315 nodes, 13 were inside a footprint (4 %) and every node in front of a wall returned false.
     // Testing at a third of the wall height puts the point where the wall actually screens it.
+    // Test at the height the line is drawn at: zero. `occludedByBuilding` asks whether the point's
+    // SCREEN position falls inside a nearer building's silhouette, lifting the point by its third
+    // argument. Passing a lifted height tested a point that is not the one being painted - a line on the
+    // ground at z=0 was judged as if it sat 30 m up, which is above the wall that should hide it, so
+    // the cut never fired for the towers the reviews keep reporting: the 2026-12-11 Seoul Station review
+    // measured a dashed rail line at (1100,244) on the 89 m 와이즈빌딩 facade, and the two buildings in
+    // that box project exactly over the flagged area.
     const covered = (p: Pt): boolean =>
-      this.underBuilding(p[0], p[1], 6) ||
-      (camera !== undefined && this.occludedByBuilding(camera, p[0], p[1], this.occlusionTestHeightM(p[0], p[1])));
+      this.underBuilding(p[0], p[1], 6) || (camera !== undefined && this.occludedByBuilding(camera, p[0], p[1], 0));
     // Walk the line at a fixed world step. An OSM way is node-sparse (this scene: 14 tracks, 315 nodes,
     // tens of metres apart), so a 40 m building can sit entirely between two nodes and the cut never
     // fires even with the height fixed. Sampling every `sampleStep` metres is what puts a test point
@@ -1745,7 +1722,13 @@ export class UrbanMapLayer {
       if (b.height < 6) continue;
       // Only a building nearer to the viewer than the point can stand in front of it.
       if (camera.depthOf(b.cx, b.cy) <= depth) continue;
-      const reach = Math.sqrt(b.area) * 0.8 + 6;
+      // The search radius must cover how far a wall's silhouette reaches on the ground, which grows with
+      // the building's height, not with its footprint. `sqrt(area) * 0.8 + 6` is fine for a body close to
+      // the point, but a 89 m tower screens ground well beyond it: the 2026-12-11 Seoul Station review
+      // measured a rail line on the 와이즈빌딩 facade, and that tower's footprint radius is ~40 m while its
+      // shadow of a silhouette extends far further at a 45-degree view. Height * 1.2 plus the footprint
+      // half-diagonal covers the projected wall.
+      const reach = b.height * 1.2 + Math.sqrt(b.area) * 0.8 + 6;
       if (Math.abs(wx - b.cx) > reach || Math.abs(wy - b.cy) > reach) continue;
       const ux = up.ux * b.height;
       const uy = up.uy * b.height;
