@@ -1422,10 +1422,12 @@ export class AirportMapLayer {
             if (typeof sctx.filter === "string") sctx.filter = "none";
             this.terrainScratchDirty = false;
           }
+          // TEMP DIAGNOSTIC: solid fill over the overlay rect, no filter, no image
           ctx.save();
-          ctx.globalCompositeOperation = "multiply";
-          ctx.globalAlpha = palette.night > 0.5 ? 0.85 : 0.7;
-          ctx.drawImage(this.terrainScratch, dx, dy, dw, dh);
+          ctx.globalCompositeOperation = "source-over";
+          ctx.globalAlpha = 1;
+          ctx.fillStyle = "#ff00ff";
+          ctx.fillRect(dx, dy, dw, dh);
           ctx.restore();
         }
         if (typeof ctx.filter === "string") ctx.filter = "none";
