@@ -1733,7 +1733,14 @@ export class UrbanMapLayer {
       // 51 m terminal and a canopy building both sit in that box). A canopy hides what is behind it,
       // just not what is under it, so it takes part in the prism test with its real height.
       if (b.canopy && b.height < 4) continue;
-      if (b.overTrack && !includeRoofed) continue;
+      // An over-track hall never hides a train body (it is painted after the trains), but it does stand
+      // in front of the ground BEHIND it, and this function is asked about ground marks. Skipping it
+      // left rail marks drawn across the Seoul Station concourse wall: every point of the nearest track
+      // (screen 755,472 / 796,363 / 802,355) tests inside that hall's prism, yet the track came back
+      // uncut with runs=1 because this line had removed the hall from consideration. Same one-word cause
+      // as the canopy case in #623. `includeRoofed` still exists for callers that need halls treated as
+      // transparent for chip labelling.
+      if (b.overTrack && !includeRoofed && b.height < 8) continue;
       if (skipSeeThrough && this.seeThrough(b)) continue;
       if (b.busDeck && wz > b.height) continue;
       if (b.height < 6) continue;
