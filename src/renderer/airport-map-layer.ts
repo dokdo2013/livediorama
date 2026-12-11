@@ -3001,10 +3001,25 @@ export class AirportMapLayer {
           // empty ground 40 px north of its concourse. A slightly overlapping label pair is the smaller
           // error. HUD panels stay blocking (`airport-label-clearance` caught the first version of this
           // exemption at Heathrow: "Terminal 5 (BA Hub) under a panel").
+          //
+          // What "slightly" cost, measured 2026-12-11: Istanbul's "Pier D" drew straight through
+          // "Istanbul Airport Terminal" (Pier D x 803-879 y 484-496, Terminal x 722-859 y 499-505, a
+          // 3 px gap against an 8 px pad), and GRU's cargo and T2 names ran together at (486-492,
+          // 381-388). Two labels both ranked 550 are not "slightly" overlapping - they are unreadable.
+          // The exemption now applies only when the anchor leaves the neighbour at least its own pad,
+          // so a genuinely crowded pair still resolves through the fallback spots.
           const hudBlocked = obstacles.some((o) => x1 < o.right && x2 > o.left && y1 < o.bottom && y2 > o.top);
           if (hudBlocked) return false;
-          if (anchorOnBuilding && q.sx === anchorPoint.sx && q.sy === anchorPoint.sy) return true;
-          return !boxes.some((b) => x1 < b[2] && x2 > b[0] && y1 < b[3] && y2 > b[1]);
+          const clear = !boxes.some((b) => x1 < b[2] && x2 > b[0] && y1 < b[3] && y2 > b[1]);
+          if (anchorOnBuilding && q.sx === anchorPoint.sx && q.sy === anchorPoint.sy) {
+            // The anchor may sit tight against a neighbour, but not on top of it.
+            const tight = boxes.some((b) => {
+              const gap = 2;
+              return x1 < b[2] - gap && x2 > b[0] + gap && y1 < b[3] - gap && y2 > b[1] + gap;
+            });
+            return !tight;
+          }
+          return clear;
         })
         // Anchor first, then nearest fallback: without this the anchor can still lose to a nearer alt.
         .sort((a, b) => {
