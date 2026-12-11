@@ -1335,6 +1335,11 @@ export class AirportMapLayer {
     part: "all" | "ground" | "blocks" = "all"
   ): void {
     ctx.save();
+    // TEMP DIAGNOSTIC: prove drawStatic itself runs (before any branch or early return).
+    ctx.fillStyle = "#ff00ff";
+    ctx.fillRect(0, 0, Math.min(420, camera.viewportW), 180);
+    ctx.restore();
+    ctx.save();
     const t = this.tones(palette);
     // One screen pixel in world meters: keeps painted lines and outlines crisp at every zoom.
     const px = 1 / Math.max(0.05, camera.zoom);
