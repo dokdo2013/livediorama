@@ -454,7 +454,14 @@ export class VesselRenderer {
       // Small craft keep a readable minimum, but only as far as the hull stays clear of the quay
       // and its neighbours (drawScale): a marina clump of boats is drawn nearer its real size.
       const trueLen = length * camera.zoom;
-      const wantLen = Math.max(MIN_SHIP_PX, trueLen);
+      // The readable minimum applies to craft that are UNDER WAY, which sit in open water with room
+      // for it. A berthed hull is hemmed in by the quay and its neighbours, where `drawScaleLimits`
+      // returns 1 anyway - measured on the 2026-12-11 preview of a raised floor: 99 hulls before and
+      // after at Busan North Port, median 9 px both times, because every small craft there is in a
+      // berth row or marina and the raised ceiling was never reachable. Moving craft have no such
+      // neighbour, so raising their floor is the version that actually changes the frame.
+      const minPx = v.sog > 0.6 ? MIN_SHIP_PX : 0;
+      const wantLen = Math.max(minPx, trueLen);
       const scaleLen = v.drawScale !== undefined ? Math.min(wantLen, trueLen * Math.max(1, v.drawScale)) : wantLen;
       const scaleBeam =
         v.drawScale !== undefined
