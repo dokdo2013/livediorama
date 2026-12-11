@@ -664,8 +664,13 @@ export class HarborMapLayer {
       }
     }
 
+    // Only surveyed towers get an obstruction beacon. The 60 m floor alone was not enough: a body whose
+    // height is only the estimator's guess also clears it (Singapore Strait has 24 guessed bodies between
+    // 60 and 76 m), and the 2026-12-11 review measured "new red aviation lights appear on mid-rises whose
+    // height didn't change ... they suggest tall towers that aren't there". A real obstruction light is a
+    // regulatory marking on an actual tall structure, so it follows `surveyed` data.
     this.tallBeacons = this.buildingPrisms
-      .filter((p) => p.h >= 60)
+      .filter((p) => p.h >= 60 && p.surveyed)
       .sort((a, b) => b.h - a.h)
       .slice(0, 40)
       .map((p) => ({ x: p.cx, y: p.cy, h: p.h, phase: hash01(p.cx, p.cy) }));
