@@ -2817,7 +2817,7 @@ export class AirportMapLayer {
             : lm.kind === "tower"
               ? 74
               : lm.kind === "terminal" || lm.kind === "concourse"
-                ? 34
+                ? this.landmarkHeightAt(lm.x, lm.y) + 6
                 : 6;
       let p = camera.worldToScreen(lm.x, lm.y, z);
       if (lm.kind === "runway") {
@@ -2922,6 +2922,25 @@ export class AirportMapLayer {
     }
     ctx.restore();
     return placed;
+  }
+
+  /**
+   * Roof height of the building a landmark label sits on, for the label's screen lift.
+   *
+   * A fixed 34 m lifted every terminal label as if it were a 34 m hall. Dubai's Concourse C carries no
+   * height tag in OSM, so it is drawn as a low block while its label floated: the 2026-12-11 production
+   * review measured the label "on the sand infield between the runways ... There is no building under
+   * it", with the concourse roof visible a few pixels below. Measuring the roof keeps a label on its
+   * own building at every airport.
+   */
+  private landmarkHeightAt(wx: number, wy: number): number {
+    let best = 0;
+    for (const b of this.buildings) {
+      if (b.pts.length < 3) continue;
+      if (!pointInPolygon(wx, wy, b.pts)) continue;
+      best = Math.max(best, b.height ?? 0);
+    }
+    return best > 0 ? Math.min(best, 80) : 0;
   }
 
   drawOverhead(
