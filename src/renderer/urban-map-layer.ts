@@ -2010,6 +2010,24 @@ export class UrbanMapLayer {
         ctx.closePath();
         ctx.fill();
 
+        // Tall towers carry vertical piers, not a smooth curtain wall. MetLife is a 1963 slab whose
+        // facade is a run of vertical aluminium fins, and the review read a flat extruded face as
+        // "MetLife is a generic cylinder" - the outline was right (9 points, an octagon) but the wall
+        // had no vertical articulation at all. Every wall of a tower over 60 m now gets pier lines
+        // at roughly the real 1.5 m module, capped so a long facade cannot turn into a hatch.
+        if (h >= 60 && len >= 12 && !b.canopy) {
+          const ribs = Math.min(48, Math.max(3, Math.floor(len / 1.5)));
+          ctx.strokeStyle = shade(sunDot > 0 ? bLight : bDark, night > 0.45 ? 1.22 : 0.72);
+          ctx.lineWidth = 0.9;
+          ctx.beginPath();
+          for (let rb = 1; rb < ribs; rb++) {
+            const u = rb / ribs;
+            ctx.moveTo(a[0] + ex * u, a[1] + ey * u);
+            ctx.lineTo(a[0] + ex * u + ux, a[1] + ey * u + uy);
+          }
+          ctx.stroke();
+        }
+
         // The over-track concourse is a glass curtain wall: mullions every 4.5 m and a floor line,
         // so it reads as glazing rather than a painted box.
         if (b.overTrack && len >= 9 && h >= 8) {
