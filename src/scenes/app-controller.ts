@@ -3472,6 +3472,9 @@ export class LiveDioramaApp {
           (bakeCtx, bakeCamera) => airport.drawStatic(bakeCtx, bakeCamera, palette, cast, "ground"),
           cacheOpts
         );
+        // Apron floodlight pools go UNDER the block layer: a terminal body covers the part of a pool that
+        // stands behind it, so the glow stays on the stand side instead of painting the roofs.
+        airport.drawApronPools(this.ctx, this.camera, palette);
         airport.drawParkedModels(this.ctx, this.camera, palette);
         if (perf.trafficScale > 0) {
           airport.drawGroundVehicles(this.ctx, this.camera, nowSec);
@@ -3487,6 +3490,7 @@ export class LiveDioramaApp {
           cacheOpts
         );
         airport.drawProps(this.ctx, this.camera, palette, nowSec);
+        // (pools are drawn earlier, under the block layer)
         // Place names first (off the HUD panels), so flight tags can keep off them and off the panels.
         const hudRects = hudObstacleRects(
           [this.hudTopLeft, this.hudTopRight, this.hudBottomCenter, this.hudBottomRight],
