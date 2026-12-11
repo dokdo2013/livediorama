@@ -3068,6 +3068,13 @@ export class AirportMapLayer {
         .sort((a, b) => Math.hypot(a.sx - c.px, a.sy - c.py) - Math.hypot(b.sx - c.px, b.sy - c.py));
       const spot = free[0] ?? (anchorFree ? inView(c, { sx: c.px, sy: c.py }) : undefined) ?? offOthers[0];
       if (!spot) continue;
+      // A name whose roof is thinner than the label row cannot sit on it, and a name that is not on its
+      // own building is worse than no name: the 2026-12-11 Dubai review measured "Concourse C label at
+      // (627,488) sits on the open taxiway" across four different anchor fixes. Measured cause: that
+      // concourse projects to 133 x 10 px while the row is 19 px tall. Such a name is dropped instead of
+      // being dragged onto the apron - the wide view already labels the terminals around it.
+      const ownBox = this.labelOwnFootprint(c.id);
+      if (ownBox && ownBox[3] - ownBox[1] < c.height - 4) continue;
       boxes.push([spot.sx - c.width / 2 - pad, spot.sy - c.height / 2 - pad, spot.sx + c.width / 2 + pad, spot.sy + c.height / 2 + pad]);
       placed.push({ ...c, px: spot.sx, py: spot.sy });
     }
