@@ -78,6 +78,8 @@ export interface AirportMapData {
   domain: "aviation";
   /** Runway refs whose north/start end is departure-only (no approach-lighting row there). */
   departureOnlyNorthRunways?: string[];
+  /** Runway refs whose far/end point is departure-only (no approach-lighting row there). */
+  departureOnlySouthRunways?: string[];
   liveryProfile?: AirportLiveryProfile;
   tower?: { lon: number; lat: number; height?: number };
   bbox: GeoBBox;
@@ -507,6 +509,7 @@ export class AirportMapLayer {
    * says which end of a runway takes landings.
    */
   private readonly departureOnlyNorthRunways: readonly string[];
+  private readonly departureOnlySouthRunways: readonly string[];
   private readonly taxiways: Pt[][];
   private readonly aprons: Pt[][];
   private readonly jetBridges: { pts: Pt[]; closed: boolean }[];
@@ -579,6 +582,7 @@ export class AirportMapLayer {
       .map((w) => ({ pts: toWorld(w.pts), holes: (w.holes ?? []).filter((h) => h.length >= 4).map((h) => toWorld(h)) }));
 
     this.departureOnlyNorthRunways = (data.departureOnlyNorthRunways ?? []) as readonly string[];
+    this.departureOnlySouthRunways = (data.departureOnlySouthRunways ?? []) as readonly string[];
     this.runways = (data.layers.runways ?? [])
       .filter((r) => r.pts && r.pts.length >= 2)
       .map((r) => {
@@ -2653,8 +2657,11 @@ export class AirportMapLayer {
       // 07R ... These are regressions because 07C/25C and 07R/25L take landings from both directions").
       // Frankfurt's 18 is departure-only to the north, and its barrette row there ran across the cargo
       // apron, a service road and the tree belt.
-      const departureOnlyNorth = new Set(this.departureOnlyNorthRunways);
-      const dirs: number[] = departureOnlyNorth.has(r.ref ?? "") ? [-1] : [-1, 1];
+      const noRowAtStart = new Set(this.departureOnlyNorthRunways).has(r.ref ?? "");
+      const noRowAtEnd = new Set(this.departureOnlySouthRunways).has(r.ref ?? "");
+      const dirs: number[] = [];
+      if (!noRowAtStart) dirs.push(-1);
+      if (!noRowAtEnd) dirs.push(1);
       for (const dir of dirs) {
         const anchor = dir === -1 ? r.start : r.end;
         for (let k = 1; k <= 7; k++) {
