@@ -3842,6 +3842,8 @@ export class LiveDioramaApp {
         );
         mapLayer.drawCableStayedLights(this.ctx, cam, palette, nowSec);
         mapLayer.drawHarborLandmarkLights(this.ctx, cam, palette, nowSec);
+        // Lock floodlights: the chamber walls are the only thing a canal scene has to light at night.
+        mapLayer.canalLocks?.drawLockLights(this.ctx, cam, palette, heightScaleFor(cam.zoom), nowSec);
         mapLayer.drawLiftedLandmarkLabels(this.ctx, palette);
       }
       mapLayer.drawBeacons(this.ctx, cam, palette, nowSec);
