@@ -425,8 +425,12 @@ export const DUBAI_AIRPORT_SCENE: SceneManifest = {
   shortKo: "두바이공항",
   bbox: { minLat: 25.232, minLon: 55.332, maxLat: 25.276, maxLon: 55.402 },
   aisBbox: { minLat: 25.232, minLon: 55.332, maxLat: 25.276, maxLon: 55.402 },
-  defaultCenter: { lon: 55.366, lat: 25.253 },
-  defaultZoomScale: 1.02,
+  // Centred on Terminal 3 / Concourses A-B-C at about 0.30 px/m on a 1600 px desktop frame. The
+  // whole-bbox view (1.02, 0.168 px/m) left every gate aircraft a few pixels long and half the frame
+  // empty desert: the 2026-12-11 A/B of production deep links scored it 4 against 6 for this framing
+  // ("the only framing where the concourses and aircraft read while both runways stay in view").
+  defaultCenter: { lon: 55.362, lat: 25.249 },
+  defaultZoomScale: 1.82,
   view: { headingDeg: 30, tiltDeg: 45 },
   weatherStation: "OMDB",
   mapUrl: "/scenes/dubai-airport/data/map-osm.json",
@@ -469,12 +473,16 @@ export const SAO_PAULO_GRU_SCENE: SceneManifest = {
   shortKo: "상파울루공항",
   bbox: { minLat: -23.452, minLon: -46.512, maxLat: -23.412, maxLon: -46.438 },
   aisBbox: { minLat: -23.452, minLon: -46.512, maxLat: -23.412, maxLon: -46.438 },
-  defaultCenter: { lon: -46.4745, lat: -23.4300 },
+  defaultCenter: { lon: -46.478, lat: -23.427 },
   // Framed on the runways and terminals. At 0.9 roughly 60 % of the frame was empty hillside south of
   // the field, which shrank the airport and made the low-detail apron look emptier than it is
   // (production review 2026-12-09: "the wide camera gives roughly 60 % of the frame to empty
-  // hillside"). 1.25 keeps both runways, all three terminals and the cargo apron in shot.
-  defaultZoomScale: 1.25,
+  // hillside"). 1.25 kept both runways, all three terminals and the cargo apron in shot.
+  // 1.84 (about 0.40 px/m on a desktop frame), centred on T1-T3: the 2026-12-11 A/B of production deep
+  // links scored it 7 against 6.5 for 1.25 - both runways and all three terminals still in view, with
+  // stand markings, jet bridges and ground vehicles now readable. 0.55 px/m cropped 10R/28L and put
+  // T1 under the side panel, so this is the tighter limit.
+  defaultZoomScale: 1.84,
   // Looking north across both runways to T1–T3 and the cargo terminal behind them.
   view: { headingDeg: 6, tiltDeg: 45 },
   weatherStation: "SBGR",
