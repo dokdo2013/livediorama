@@ -3606,7 +3606,7 @@ export class LiveDioramaApp {
             for (const [i, seg] of v.carSegments.entries()) {
               const sp = this.camera.worldToScreen(seg.x, seg.y, 0);
               if (sp.sx > 690 && sp.sx < 720 && sp.sy > 555 && sp.sy < 585) {
-                hits.push({ code: v.lineCode, car: i, of: v.carSegments.length, sx: Math.round(sp.sx), sy: Math.round(sp.sy), sheltered: isSheltered(v), under: urban.underBuilding(seg.x, seg.y, 6, false, true) });
+                hits.push({ code: v.lineCode, car: i, of: v.carSegments.length, sx: Math.round(sp.sx), sy: Math.round(sp.sy), sheltered: isSheltered(v), under: urban.underBuilding(seg.x, seg.y, 6) });
               }
             }
           }
