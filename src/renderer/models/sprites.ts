@@ -127,7 +127,13 @@ void main() {
   // reading as a black slab after #366 lightened the materials ("MetLife is still near-black with a
   // dark window grid"). Raising the floor to 0.62 keeps the sun/shade contrast but stops a shaded
   // stone or concrete face from falling under dark glazing.
-  float shade = 0.62 + 0.50 * diff + 0.08 * nv.z;
+  //
+  // The 0.50 gain was then too flat to separate the faces of a low-poly tower. MetLife's plan is an
+  // octagon, but at 0.50 the eight facets came out within a few levels of each other and the re-review
+  // read the result as "MetLife is drawn as a cylinder" (2026-12-11, x 690-790 y 145-365) even though
+  // the baked model is an octagonal prism. 0.62 keeps every facet inside the same value band while
+  // giving an adjacent pair a visible step.
+  float shade = 0.62 + 0.62 * diff + 0.08 * nv.z;
   vec3 c = base * shade;
   if (kind > 0.5 && kind < 1.5) {
     // Glass: dark, with a sky highlight on faces turned upward and toward the light.
