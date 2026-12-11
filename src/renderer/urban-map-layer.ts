@@ -1585,6 +1585,118 @@ export class UrbanMapLayer {
   }
 
   /**
+   * The x-ray subway for the ordinary view, baked: every span is stroked, then every building
+   * silhouette is cut out of the layer with `destination-out`.
+   *
+   * In an orthographic view a ground point is hidden exactly when some building's projected
+   * silhouette (footprint, roof cap and the wall quads between them) covers its screen point, because
+   * anything that covers it lies on the same view ray above the ground. Cutting every silhouette is
+   * therefore the exact occlusion, with no depth test and no search radius.
+   *
+   * The per-point test this replaces (`trackRunsShownAtGround`) kept failing reviews on Seoul
+   * Station, the Express Bus Terminal and Shinjuku ("the dashes stay on top of the building") because
+   * it only considered buildings within `sqrt(area) * 0.8 + 6` m of the point and nearer by centroid
+   * depth, while a 100 m tower screens ground far beyond its footprint. Baked with the blocks' cache
+   * key, so it costs nothing per frame.
+   */
+  drawSubwayGhostMasked(ctx: CanvasRenderingContext2D, camera: DioramaCamera, palette: ResolvedMapPalette): void {
+    if (this.subwayTracks.length === 0) return;
+    ctx.save();
+    camera.applyGroundTransform(ctx);
+    const invZ = 1 / Math.max(0.08, camera.zoom);
+    ctx.lineCap = "butt";
+    ctx.setLineDash([7 * invZ, 5 * invZ]);
+    ctx.globalAlpha = palette.night > 0.45 ? 0.72 : 0.62;
+    for (const tr of this.subwayTracks) {
+      if (tr.pts.length < 2) continue;
+      ctx.strokeStyle = palette.night > 0.45 ? "rgba(6,16,24,0.55)" : "rgba(24,32,40,0.4)";
+      ctx.lineWidth = 4.6 * invZ;
+      this.tracePoly(ctx, tr.pts, false);
+      ctx.stroke();
+      ctx.strokeStyle = lineColor(tr.name) ?? (palette.night > 0.45 ? "#5cc8f0" : "#0b6e87");
+      ctx.lineWidth = 2.6 * invZ;
+      this.tracePoly(ctx, tr.pts, false);
+      ctx.stroke();
+    }
+    ctx.setLineDash([]);
+    ctx.globalAlpha = 1;
+    ctx.globalCompositeOperation = "destination-out";
+    ctx.fillStyle = "#000";
+    const up = camera.upVector();
+    for (const b of this.ghostOccluders()) {
+      const ux = up.ux * b.height;
+      const uy = up.uy * b.height;
+      const ring = b.pts;
+      const lifted: Pt[] = ring.map((q) => [q[0] + ux, q[1] + uy]);
+      // A canopy is a roof on posts: only its cap screens the ground.
+      if (!b.canopy) {
+        this.tracePoly(ctx, ring, true);
+        ctx.fill();
+        for (let i = 0; i < ring.length; i++) {
+          const j = (i + 1) % ring.length;
+          ctx.beginPath();
+          ctx.moveTo(ring[i][0], ring[i][1]);
+          ctx.lineTo(ring[j][0], ring[j][1]);
+          ctx.lineTo(lifted[j][0], lifted[j][1]);
+          ctx.lineTo(lifted[i][0], lifted[i][1]);
+          ctx.closePath();
+          ctx.fill();
+        }
+      }
+      this.tracePoly(ctx, lifted, true);
+      ctx.fill();
+    }
+    ctx.restore();
+  }
+
+  private ghostOccluderList: ExtrudedUrbanBuilding[] | null = null;
+
+  /**
+   * Buildings that can screen a subway span: every opaque volume near enough to a track that its
+   * silhouette could reach it. Built once; the reach is generous (height + footprint + 40 m) because
+   * the projected wall of a tall tower lands well beyond its plan.
+   */
+  private ghostOccluders(): ExtrudedUrbanBuilding[] {
+    if (this.ghostOccluderList !== null) return this.ghostOccluderList;
+    const cell = 50;
+    const hit = new Set<string>();
+    for (const tr of this.subwayTracks) {
+      for (let i = 0; i < tr.pts.length - 1; i++) {
+        const a = tr.pts[i];
+        const b = tr.pts[i + 1];
+        const n = Math.max(1, Math.ceil(Math.hypot(b[0] - a[0], b[1] - a[1]) / (cell / 2)));
+        for (let k = 0; k <= n; k++) {
+          const x = a[0] + ((b[0] - a[0]) * k) / n;
+          const y = a[1] + ((b[1] - a[1]) * k) / n;
+          hit.add(`${Math.floor(x / cell)},${Math.floor(y / cell)}`);
+        }
+      }
+    }
+    const out: ExtrudedUrbanBuilding[] = [];
+    for (const b of this.buildings) {
+      // A glazed over-track hall is painted later by the roof layer and is meant to be seen through.
+      if (b.overTrack || b.height < 3 || b.pts.length < 3) continue;
+      const r = b.height * 1.2 + Math.sqrt(b.area) + 40;
+      const x0 = Math.floor((b.cx - r) / cell);
+      const x1 = Math.floor((b.cx + r) / cell);
+      const y0 = Math.floor((b.cy - r) / cell);
+      const y1 = Math.floor((b.cy + r) / cell);
+      let near = false;
+      for (let gx = x0; gx <= x1 && !near; gx++) {
+        for (let gy = y0; gy <= y1; gy++) {
+          if (hit.has(`${gx},${gy}`)) {
+            near = true;
+            break;
+          }
+        }
+      }
+      if (near) out.push(b);
+    }
+    this.ghostOccluderList = out;
+    return out;
+  }
+
+  /**
    * The spans of an underground track that are not covered by a building, ready to stroke.
    *
    * An underground track is drawn as an x-ray line on the ground layer. Where the line passes under

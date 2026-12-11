@@ -241,6 +241,8 @@ export class LiveDioramaApp {
   private readonly blockLayer = new StaticLayerCache();
   /** Over-track station roofs, painted after surface trains and platform canopies. */
   private readonly roofLayer = new StaticLayerCache();
+  /** Urban scenes: the x-ray subway with every building silhouette cut out of it. */
+  private readonly ghostLayer = new StaticLayerCache();
   /** Harbor scenes: baked stayed-bridge pylons and cables, painted over deck traffic. */
   private readonly overheadLayer = new StaticLayerCache();
   private dpr = 1;
@@ -484,6 +486,7 @@ export class LiveDioramaApp {
     this.staticLayer.invalidate();
     this.blockLayer.invalidate();
     this.roofLayer.invalidate();
+    this.ghostLayer.invalidate();
     this.overheadLayer.invalidate();
     this.camera.setViewport(w, h);
     this.worldAtlas.setViewport(w, h);
@@ -508,6 +511,7 @@ export class LiveDioramaApp {
     this.staticLayer.invalidate();
     this.blockLayer.invalidate();
     this.roofLayer.invalidate();
+    this.ghostLayer.invalidate();
     this.overheadLayer.invalidate();
     this.camera.fitDefault(center.x, center.y, 0.88, this.scene.defaultZoomScale ?? 1.12);
     // Deep link to an exact view: ?at=lon,lat,zoom (zoom in pixels per meter, optional).
@@ -631,6 +635,7 @@ export class LiveDioramaApp {
     this.staticLayer.invalidate();
     this.blockLayer.invalidate();
     this.roofLayer.invalidate();
+    this.ghostLayer.invalidate();
     this.overheadLayer.invalidate();
     this.vesselStore.resetForScene(this.projection);
     this.vesselRenderer.setProjection(this.projection);
@@ -658,6 +663,7 @@ export class LiveDioramaApp {
       this.staticLayer.invalidate();
     this.blockLayer.invalidate();
     this.roofLayer.invalidate();
+    this.ghostLayer.invalidate();
     this.overheadLayer.invalidate();
       this.traffic = new AmbientTraffic(
         this.mapLayer.roadChains,
@@ -722,6 +728,7 @@ export class LiveDioramaApp {
         this.staticLayer.invalidate();
     this.blockLayer.invalidate();
     this.roofLayer.invalidate();
+    this.ghostLayer.invalidate();
     this.overheadLayer.invalidate();
         this.aviationStore.setSampleFlights(flightsPayload?.flights ?? []);
         if (flightsPayload?.recordedAt) {
@@ -756,6 +763,7 @@ export class LiveDioramaApp {
         this.staticLayer.invalidate();
     this.blockLayer.invalidate();
     this.roofLayer.invalidate();
+    this.ghostLayer.invalidate();
     this.overheadLayer.invalidate();
         const seeds = corridorPayload?.trains ?? corridorPayload?.buses ?? [];
         this.traffic = new AmbientTraffic(urban.roadChains, [], region);
@@ -3624,7 +3632,20 @@ export class LiveDioramaApp {
         // review of the road repaint measured it: "the green and blue rail track lines in pr (Park Ave
         // below Grand Central, west of MetLife) are mostly hidden under the roads now". A transit line
         // on a diagram belongs on top; the 0.55 alpha keeps it subordinate to the blocks it crosses.
-        urban.drawSubwayGhost(this.ctx, this.camera, palette);
+        // Lifted level view: the per-frame copy on the diagram. Ordinary view: baked, with every
+        // building silhouette cut out, so no span is painted over a wall or a roof.
+        if (pulled) urban.drawSubwayGhost(this.ctx, this.camera, palette);
+        else {
+          this.ghostLayer.draw(
+            this.ctx,
+            this.camera,
+            this.dpr,
+            staticKey,
+            nowMs,
+            (bakeCtx, bakeCamera) => urban.drawSubwayGhostMasked(bakeCtx, bakeCamera, palette),
+            cacheOpts
+          );
+        }
         const surfaceOnly = (v: RenderedCorridorVehicle) => !isBelow(v) && !isSheltered(v);
         const roofs = urban.hasOverTrackRoofs;
         this.corridorRenderer.draw(this.ctx, this.camera, corridors, palette, {
