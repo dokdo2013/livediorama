@@ -1569,23 +1569,21 @@ export class UrbanMapLayer {
     // dashed and dimmer; a solid stroke is reserved for surface track, which is drawn elsewhere.
     ctx.setLineDash([7 * invZ, 5 * invZ]);
     ctx.globalAlpha = palette.night > 0.45 ? 0.72 : 0.62;
-    // Same rule as the x-ray pass: a span under a building is not drawn across its roof.
+    // No per-point occlusion here. This now runs in the GROUND pass, and the block bake is a later
+    // pass that is blitted over the whole frame, so a building body covers the line wherever it stands
+    // in front of it and the line stays visible wherever the blocks leave the ground unpainted. The
+    // old per-point walk (`trackRunsShownAtGround`, 10 m probes, a screen-prism test per probe per
+    // building) cost more than the frame budget: the New York bake went 1086 ms against a 900 ms
+    // limit (CI, #541) and it still missed the cases the reviews found.
     for (const tr of this.subwayTracks) {
-      const runs = this.trackRunsShownAtGround(tr.pts, camera);
-      // Dark casing first: a coloured line on beige ground needs an edge to hold it.
+      if (tr.pts.length < 2) continue;
       ctx.strokeStyle = palette.night > 0.45 ? "rgba(6,16,24,0.55)" : "rgba(24,32,40,0.4)";
       ctx.lineWidth = 4.6 * invZ;
-      // Casing and colour in ONE path per run, casings first across the whole line, so the two strokes
-      // share the dash phase and stay paired.
-      ctx.strokeStyle = palette.night > 0.45 ? "rgba(6,16,24,0.55)" : "rgba(24,32,40,0.4)";
-      ctx.lineWidth = 4.6 * invZ;
-      ctx.beginPath();
-      for (const run of runs) this.tracePoly(ctx, run, false);
+      this.tracePoly(ctx, tr.pts, false);
       ctx.stroke();
       ctx.strokeStyle = lineColor(tr.name) ?? (palette.night > 0.45 ? "#5cc8f0" : "#0b6e87");
       ctx.lineWidth = 2.6 * invZ;
-      ctx.beginPath();
-      for (const run of runs) this.tracePoly(ctx, run, false);
+      this.tracePoly(ctx, tr.pts, false);
       ctx.stroke();
     }
     ctx.restore();
@@ -1601,103 +1599,6 @@ export class UrbanMapLayer {
    * tracks over the MetLife block and the Park Avenue strip). Splitting the polyline here lets every
    * caller draw only what stands in the open.
    */
-  /**
-   * Height at which a ground-level line is tested for occlusion: a third of the nearest tall wall's
-   * height, capped, so the sample sits where that wall screens it rather than at its foot.
-   */
-  private occlusionTestHeightM(x: number, y: number): number {
-    let best = 0;
-    let bestDist = Infinity;
-    for (const b of this.buildings) {
-      if (b.overTrack || b.canopy || b.height < 6) continue;
-      const d = Math.hypot(b.cx - x, b.cy - y);
-      if (d < bestDist) {
-        bestDist = d;
-        best = b.height;
-      }
-    }
-    // Always test: the height does not decide *whether* the sample is cut, the screen prism does.
-    //
-    // The 16 m cap was wrong for a different reason than it looked. Measured on this scene, 5,958 line
-    // probes at a 10 m step: only 4 sit inside a footprint and only 48 within 16 m of a wall, i.e. **99 %
-    // of the line runs far from every building** - yet the review still sees it "cross the roof". That is
-    // the 45-degree projection: a line on the ground and a wall behind it overlap on screen without being
-    // near each other in plan. Capping the search at 16 m disabled the test exactly where it was needed
-    // and left `occludedByBuilding` to decide, which is the test built for that overlap.
-    //
-    // The nearest wall still sets the sample height (a third of it, 4..30 m); with no wall nearby the
-    // sample stays at ground level, where nothing can screen it.
-    if (!Number.isFinite(bestDist)) return 0;
-    return Math.min(30, Math.max(4, best / 3));
-  }
-
-  private trackRunsShownAtGround(pts: readonly Pt[], camera?: DioramaCamera): Pt[][] {
-    const runs: Pt[][] = [];
-    let run: Pt[] = [];
-    // Inside a footprint AND hidden behind a nearer wall's silhouette. The footprint test alone
-    // cannot cut the line the operating review saw: "the blue dashed tracks are painted over the
-    // MetLife tower roof and facade" - a line that passes in FRONT of a wall is never inside it, so
-    // widening the margin (6 -> 10 m, #434) measured 4 -> 4 with no change. occludedByBuilding is the
-    // test that matches the complaint, and it is the one already used to stop a bus behind the
-    // terminal from appearing on its roof.
-    //
-    // The test height is not zero. `occludedByBuilding` asks whether the target's SCREEN point falls
-    // inside a nearer building's screen prism, and a ground point sits at the FOOT of that prism, not
-    // behind it - with `wz = 0` the test can only be true where the point is literally inside a
-    // footprint. That is why the Seoul Express Bus Terminal routes still crossed their buildings: of
-    // 315 nodes, 13 were inside a footprint (4 %) and every node in front of a wall returned false.
-    // Testing at a third of the wall height puts the point where the wall actually screens it.
-    const covered = (p: Pt): boolean =>
-      this.underBuilding(p[0], p[1], 6) ||
-      (camera !== undefined && this.occludedByBuilding(camera, p[0], p[1], this.occlusionTestHeightM(p[0], p[1])));
-    // Walk the line at a fixed world step. An OSM way is node-sparse (this scene: 14 tracks, 315 nodes,
-    // tens of metres apart), so a 40 m building can sit entirely between two nodes and the cut never
-    // fires even with the height fixed. Sampling every `sampleStep` metres is what puts a test point
-    // inside every wall the line crosses.
-    const sampleStep = 10;
-    // Walk at a fixed 10 m step measured ALONG THE WHOLE LINE, not per OSM segment. Stepping each
-    // segment separately and snapping points to its endpoints collapsed neighbouring 10 m nodes into
-    // chords, which shifted the dash pattern and drew long chords where a tight curve bends (the
-    // "sawtooth" and the erased road lines in the review of the first cut). With a fixed world step
-    // the re-sampled path is evenly spaced whatever the original node spacing was.
-    const probes: Pt[] = pts.length > 0 ? [pts[0]] : [];
-    let carry = 0;
-    for (let i = 0; i < pts.length - 1; i++) {
-      const a = pts[i];
-      const b = pts[i + 1];
-      const len = Math.hypot(b[0] - a[0], b[1] - a[1]);
-      if (len < 1e-6) continue;
-      let along = sampleStep - carry;
-      while (along < len) {
-        const t = along / len;
-        probes.push([a[0] + (b[0] - a[0]) * t, a[1] + (b[1] - a[1]) * t]);
-        along += sampleStep;
-      }
-      carry = len - (along - sampleStep);
-    }
-    const last = pts[pts.length - 1];
-    if (probes.length > 0 && Math.hypot(last[0] - probes[probes.length - 1][0], last[1] - probes[probes.length - 1][1]) > 1e-6) {
-      probes.push(last);
-    }
-    // Densify at 10 m so a test point falls inside every wall the line crosses, and re-use the probes
-    // as the drawn path: the dash pattern then starts at the line's own first point, so a cut segment
-    // and an uncut one draw identical dashes (a previous version merged neighbouring 10 m nodes
-    // instead, which shifted the phase and read as a sawtooth).
-    if (pts.length > 0) probes.push(pts[pts.length - 1]);
-    for (let i = 0; i < probes.length; i++) {
-      const p = probes[i];
-      if (covered(p)) {
-        if (run.length >= 2) runs.push(run);
-        run = [];
-        continue;
-      }
-      // Keep the last point of a covered span out, and do not start a run with a lone vertex.
-      run.push(p);
-    }
-    if (run.length >= 2) runs.push(run);
-    return runs;
-  }
-
   /** True when the platform lies under a baked landmark whose roof is glazed (see-through). */
   private underGlazedMesh(pf: ProjectedPoly): boolean {
     const [cx, cy] = centroid(pf.pts);
