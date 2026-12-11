@@ -164,6 +164,9 @@ export class StaticLayerCache {
     ctx.setTransform(1, 0, 0, 1, 0, 0);
     ctx.clearRect(0, 0, pxW, pxH);
     ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+    // TEMP DIAGNOSTIC: a magenta band proves this bake runs and that its output reaches the screen.
+    (ctx as CanvasRenderingContext2D).fillStyle = "#ff00ff";
+    (ctx as CanvasRenderingContext2D).fillRect(0, 0, Math.min(420, pxW), Math.min(180, pxH));
     paint(ctx, camera.cloneForViewport(cssW, cssH));
 
     this.baked = {
