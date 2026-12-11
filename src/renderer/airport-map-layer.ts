@@ -2938,6 +2938,22 @@ export class AirportMapLayer {
           const y1 = q.sy - c.height / 2 - pad, y2 = q.sy + c.height / 2 + pad;
           return !boxes.some((b) => x1 < b[2] && x2 > b[0] && y1 < b[3] && y2 > b[1]);
         });
+      // A name that cannot fit only on its own roofline may take a spot anywhere that is NOT over a
+      // different named building: better a short hop off the roof than a name on someone else's hall or
+      // no name at all. That is what let Concourse C share the frame with "Terminal 1 & Concourse D",
+      // whose footprint overlaps it on screen at a 30-degree view.
+      const lmHere = this.landmarks.find((l) => l.id === c.id);
+      const overOtherBuilding = (q: { sx: number; sy: number }): boolean => {
+        if (!lmHere) return false;
+        for (const other of this.landmarks) {
+          if (other.id === c.id) continue;
+          if (other.kind !== "terminal" && other.kind !== "concourse") continue;
+          const box = this.labelOwnFootprint(other.id);
+          if (box === null) continue;
+          if (q.sx >= box[0] && q.sx <= box[2] && q.sy >= box[1] && q.sy <= box[3]) return true;
+        }
+        return false;
+      };
       // Falling back to the anchor is only allowed when the anchor itself is clear: the HUD panels are
       // part of `boxes`, so forcing a crowded anchor would draw a name under the side panel
       // (`airport-label-clearance` exists to prevent exactly that). If the anchor is taken too, the name
@@ -2951,7 +2967,17 @@ export class AirportMapLayer {
               return x1 < b[2] && x2 > b[0] && y1 < b[3] && y2 > b[1];
             })
           : false;
-      const spot = free[0] ?? (anchorFree ? inView(c, { sx: c.px, sy: c.py }) : undefined);
+      // Second chance: any free fallback spot that is not sitting over another named building.
+      const offOthers = [...(alts.get(c.id) ?? [])]
+        .map((q) => inView(c, q))
+        .filter((q) => !overOtherBuilding(q))
+        .filter((q) => !boxes.some((b) => {
+          const x1 = q.sx - c.width / 2 - pad, x2 = q.sx + c.width / 2 + pad;
+          const y1 = q.sy - c.height / 2 - pad, y2 = q.sy + c.height / 2 + pad;
+          return x1 < b[2] && x2 > b[0] && y1 < b[3] && y2 > b[1];
+        }))
+        .sort((a, b) => Math.hypot(a.sx - c.px, a.sy - c.py) - Math.hypot(b.sx - c.px, b.sy - c.py));
+      const spot = free[0] ?? (anchorFree ? inView(c, { sx: c.px, sy: c.py }) : undefined) ?? offOthers[0];
       if (!spot) continue;
       boxes.push([spot.sx - c.width / 2 - pad, spot.sy - c.height / 2 - pad, spot.sx + c.width / 2 + pad, spot.sy + c.height / 2 + pad]);
       placed.push({ ...c, px: spot.sx, py: spot.sy });
