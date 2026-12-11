@@ -2040,6 +2040,45 @@ export class HarborMapLayer {
               ctx.stroke();
             }
 
+            // Daytime facade: a faint grid of window openings, so a sunlit wall is not one flat panel.
+            // Only the night pass had window cells until now (they are lit fills keyed to `showWindows`),
+            // which is why every daytime review calls the buildings "plain grey or beige boxes with no
+            // windows, materials or rooftop detail" (Dubai 2026-12-11, Frankfurt, Istanbul, GRU). Drawn
+            // as a single path with one fill and skipped where a cell would be under a pixel.
+            if (!isStack && len > 9 && p.h > 7 && palette.night <= 0.25) {
+              const cols = Math.min(40, Math.max(1, Math.floor(len / grid.cellM)));
+              const rows = Math.min(30, Math.max(1, Math.floor(p.h / grid.rowM)));
+              const cellPx = (len / cols) * camera.zoom;
+              if (cols > 0 && rows > 0 && cellPx >= 1.2) {
+                const dz = (p.h * hs) / rows;
+                ctx.beginPath();
+                for (let r = 0; r < rows; r++) {
+                  for (let col = 0; col < cols; col++) {
+                    // A little row/column structure: real facades light a share of bays, not all.
+                    if (hash01(a[0] + col * 5.1, a[1] + r * 2.3) > 0.72) continue;
+                    const t0 = (col + 0.28) / cols;
+                    const t1 = (col + 0.72) / cols;
+                    const z0 = (r + 0.34) * dz;
+                    const z1 = (r + 0.72) * dz;
+                    const x0 = a[0] + ex * t0;
+                    const y0 = a[1] + ey * t0;
+                    const x1 = a[0] + ex * t1;
+                    const y1 = a[1] + ey * t1;
+                    ctx.moveTo(x0 + up.ux * z0, y0 + up.uy * z0);
+                    ctx.lineTo(x1 + up.ux * z0, y1 + up.uy * z0);
+                    ctx.lineTo(x1 + up.ux * z1, y1 + up.uy * z1);
+                    ctx.lineTo(x0 + up.ux * z1, y0 + up.uy * z1);
+                    ctx.closePath();
+                  }
+                }
+                // A cool, slightly darker opening reads as glass without competing with the wall tone.
+                ctx.fillStyle = shade(wall, 0.74);
+                ctx.globalAlpha = 0.7;
+                ctx.fill();
+                ctx.globalAlpha = 1;
+              }
+            }
+
             // Lit windows at night: a stable random subset per wall, one fill per wall.
             if (showWindows && !isStack && len > 9 && p.h > 7) {
               const cols = Math.min(40, Math.max(1, Math.floor(len / grid.cellM)));
