@@ -211,5 +211,13 @@ export function shade(color: string, k: number): string {
 
 /** Height exaggeration: miniature models read better slightly taller when zoomed out. */
 export function heightScale(zoom: number): number {
-  return 1 + 1.2 * Math.max(0, Math.min(1, 1.2 - zoom));
+  // Vertical exaggeration at the wide default cameras.
+  //
+  // Measured 2026-12-11 on production: every scene's default camera sits at 1 px = 3.6-9.2 m, so a 30 m
+  // building wall is only 5-12 px tall and an 8 m shed 1.4-3.3 px. That is why reviews keep calling the
+  // results "a flat vector map rather than a tilted diorama" even though the camera really is at a
+  // 45-degree tilt (pitch 0.707, verified) - the geometry is right and the masses are simply too thin to
+  // read. The previous ceiling of 2.2x (1 + 1.2) is raised to 3.0x, which takes a 30 m wall to 13-24 px
+  // at those zooms without touching close views (the term already fades to 1 as zoom approaches 1.2).
+  return 1 + 1.8 * Math.max(0, Math.min(1, 1.2 - zoom));
 }
