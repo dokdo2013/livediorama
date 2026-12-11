@@ -2996,9 +2996,13 @@ export class AirportMapLayer {
         .filter((q) => {
           const x1 = q.sx - c.width / 2 - pad, x2 = q.sx + c.width / 2 + pad;
           const y1 = q.sy - c.height / 2 - pad, y2 = q.sy + c.height / 2 + pad;
-          // The building's OWN anchor is exempt from the collision test: it is the only spot guaranteed
-          // to be over that building, so losing it to a neighbour is what put "Concourse C" on empty
-          // ground 40 px north of its concourse. A slightly overlapping label pair is the smaller error.
+          // The building's OWN anchor is exempt from the LABEL collision test: it is the only spot
+          // guaranteed to be over that building, so losing it to a neighbour is what put "Concourse C" on
+          // empty ground 40 px north of its concourse. A slightly overlapping label pair is the smaller
+          // error. HUD panels stay blocking (`airport-label-clearance` caught the first version of this
+          // exemption at Heathrow: "Terminal 5 (BA Hub) under a panel").
+          const hudBlocked = obstacles.some((o) => x1 < o.right && x2 > o.left && y1 < o.bottom && y2 > o.top);
+          if (hudBlocked) return false;
           if (anchorOnBuilding && q.sx === anchorPoint.sx && q.sy === anchorPoint.sy) return true;
           return !boxes.some((b) => x1 < b[2] && x2 > b[0] && y1 < b[3] && y2 > b[1]);
         })
