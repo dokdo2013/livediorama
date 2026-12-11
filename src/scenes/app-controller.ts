@@ -3453,14 +3453,21 @@ export class LiveDioramaApp {
         const g = globalThis as any;
         if (!g.__gruDiagAt || now - g.__gruDiagAt > 1000) {
           g.__gruDiagAt = now;
-          // eslint-disable-next-line no-console
-          console.log("[GRU-DIAG]", JSON.stringify({
+          // TEMP: write into the DOM so a screenshot can read it (console is not accessible here).
+          let el = document.getElementById("gru-diag");
+          if (!el) {
+            el = document.createElement("div");
+            el.id = "gru-diag";
+            el.setAttribute("style", "position:fixed;left:8px;top:8px;z-index:99999;background:#000;color:#0f0;font:12px monospace;padding:4px;white-space:pre");
+            document.body.appendChild(el);
+          }
+          el.textContent = "DIAG " + JSON.stringify({
             aviation: this.isAviationScene(),
             maritime: this.isMaritimeScene(),
             airportLayer: this.airportMapLayer !== null,
             urbanLayer: this.urbanMapLayer !== null,
             mapLayer: this.mapLayer !== null,
-          }));
+          });
         }
       }
       if (this.airportMapLayer) {
