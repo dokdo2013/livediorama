@@ -739,11 +739,12 @@ export class AirportMapLayer {
           cx,
           cy
         );
-        const height = isTower
-          ? Math.max(baseH, 98)
-          : isTerminal
-            ? Math.max(baseH, 28)
-            : baseH;
+        // No passenger floor on the height. `Math.max(baseH, 28)` lifted every terminal to one value, so
+        // a single-storey low-cost hall drew exactly as tall as a long-haul terminal, and mapped storey
+        // counts could never take effect: a 2026-12-11 Paris CDG build with Terminal 1 at 5 levels and
+        // Terminal 3 at 1 changed nothing on screen. Terminals now use their own estimate, which is
+        // derived from height/levels when OSM carries them and from the area ladder otherwise.
+        const height = isTower ? Math.max(baseH, 98) : baseH;
         const lname = name.toLowerCase();
         const glass =
           !isTower &&
