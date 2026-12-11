@@ -2904,6 +2904,7 @@ export class AirportMapLayer {
     const placed: LabelCandidate[] = [];
     // HUD panels count as taken space, so a name is never drawn half under the side panel.
     const boxes: Array<[number, number, number, number]> = obstacles.map((o) => [o.left, o.top, o.right, o.bottom]);
+    this.lastLabelCamera = camera;
     const pad = 8;
     // A long name near the screen edge slides inward so it is never cut by the edge.
     const inView = (c: LabelCandidate, q: { sx: number; sy: number }) => ({
@@ -2911,11 +2912,46 @@ export class AirportMapLayer {
       sy: Math.max(c.height / 2 + 4, Math.min(H - c.height / 2 - 4, q.sy)),
     });
     for (const c of [...candidates].sort((a, b) => b.priority - a.priority)) {
-      const spot = [{ sx: c.px, sy: c.py }, ...(alts.get(c.id) ?? [])].map((q) => inView(c, q)).find((q) => {
-        const x1 = q.sx - c.width / 2 - pad, x2 = q.sx + c.width / 2 + pad;
-        const y1 = q.sy - c.height / 2 - pad, y2 = q.sy + c.height / 2 + pad;
-        return !boxes.some((b) => x1 < b[2] && x2 > b[0] && y1 < b[3] && y2 > b[1]);
-      });
+      // Stay on the building. A terminal name that is pushed off its own footprint no longer names
+      // anything: the 2026-12-11 Dubai review measured "Concourse C ... sits on bare taxiway or apron
+      // with no building under it", and measuring the app camera showed the building at (629,532) on
+      // screen with its label 88 px above it - pushed there by the above/below/sideways fallbacks, which
+      // move a name 22, 40 or 58 px at a time whenever a neighbour is in the way.
+      //
+      // The fallbacks stay, but a name that names a building may only use a spot that is still over
+      // that building's own screen footprint (or within a label height of it). If no such spot is free
+      // the name is drawn at its anchor and allowed to overlap a neighbour, which is a far smaller error
+      // than naming empty sand.
+      const lmKey = this.landmarks.find((l) => l.id === c.id)?.kind;
+      const anchored = lmKey === "terminal" || lmKey === "concourse" || lmKey === "tower";
+      const footprint = anchored ? this.labelOwnFootprint(c.id) : null;
+      const staysOnBuilding = (q: { sx: number; sy: number }): boolean => {
+        if (footprint === null) return true;
+        const m = 14; // a label row is 19 px tall, so its own height of slack is fair
+        return q.sx >= footprint[0] - m && q.sx <= footprint[2] + m && q.sy >= footprint[1] - m && q.sy <= footprint[3] + m;
+      };
+      const free = [{ sx: c.px, sy: c.py }, ...(alts.get(c.id) ?? [])]
+        .map((q) => inView(c, q))
+        .filter(staysOnBuilding)
+        .filter((q) => {
+          const x1 = q.sx - c.width / 2 - pad, x2 = q.sx + c.width / 2 + pad;
+          const y1 = q.sy - c.height / 2 - pad, y2 = q.sy + c.height / 2 + pad;
+          return !boxes.some((b) => x1 < b[2] && x2 > b[0] && y1 < b[3] && y2 > b[1]);
+        });
+      // Falling back to the anchor is only allowed when the anchor itself is clear: the HUD panels are
+      // part of `boxes`, so forcing a crowded anchor would draw a name under the side panel
+      // (`airport-label-clearance` exists to prevent exactly that). If the anchor is taken too, the name
+      // is dropped, as before.
+      const anchorFree =
+        free.length === 0 && footprint !== null
+          ? !boxes.some((b) => {
+              const q = inView(c, { sx: c.px, sy: c.py });
+              const x1 = q.sx - c.width / 2 - pad, x2 = q.sx + c.width / 2 + pad;
+              const y1 = q.sy - c.height / 2 - pad, y2 = q.sy + c.height / 2 + pad;
+              return x1 < b[2] && x2 > b[0] && y1 < b[3] && y2 > b[1];
+            })
+          : false;
+      const spot = free[0] ?? (anchorFree ? inView(c, { sx: c.px, sy: c.py }) : undefined);
       if (!spot) continue;
       boxes.push([spot.sx - c.width / 2 - pad, spot.sy - c.height / 2 - pad, spot.sx + c.width / 2 + pad, spot.sy + c.height / 2 + pad]);
       placed.push({ ...c, px: spot.sx, py: spot.sy });
@@ -2923,6 +2959,30 @@ export class AirportMapLayer {
     ctx.restore();
     return placed;
   }
+
+  /** Screen bounding box of the building a landmark label sits in, or null if it sits in none. */
+  private labelOwnFootprint(id: string): [number, number, number, number] | null {
+    const lm = this.landmarks.find((l) => l.id === id);
+    if (!lm) return null;
+    let box: [number, number, number, number] | null = null;
+    for (const b of this.buildings) {
+      if (b.pts.length < 3) continue;
+      if (!pointInPolygon(lm.x, lm.y, b.pts)) continue;
+      let minX = Infinity, minY = Infinity, maxX = -Infinity, maxY = -Infinity;
+      for (const q of b.pts) {
+        const s = this.lastLabelCamera?.worldToScreen(q[0], q[1], 0);
+        if (!s) continue;
+        minX = Math.min(minX, s.sx); maxX = Math.max(maxX, s.sx);
+        minY = Math.min(minY, s.sy); maxY = Math.max(maxY, s.sy);
+      }
+      if (Number.isFinite(minX)) box = [minX, minY, maxX, maxY];
+      break;
+    }
+    return box;
+  }
+
+  /** Camera of the label pass in progress, so a helper can project a building footprint. */
+  private lastLabelCamera: DioramaCamera | null = null;
 
   drawOverhead(
     ctx: CanvasRenderingContext2D,
