@@ -1725,7 +1725,14 @@ export class UrbanMapLayer {
     for (const b of this.buildings) {
       // Over-track halls are painted after the trains on purpose, so they never hide a body. They
       // do hide it for labelling purposes: a chip over a hall roof would point at nothing.
-      if (b.canopy) continue;
+      // An open platform canopy is a thin translucent slab, so it lets the track under it show through -
+      // that is why it was excluded here. But a canopy still stands between the viewer and the ground
+      // BEHIND it: the 2026-12-11 Seoul Express Bus review measured "the green dotted rail overlay drawn
+      // over the terminal bus-bay roof and the low building roof at (985-1010, 440-500)", and those
+      // roofs are `canopy=true` (occludedByBuilding returned false at (995,470) and (1000,490) while a
+      // 51 m terminal and a canopy building both sit in that box). A canopy hides what is behind it,
+      // just not what is under it, so it takes part in the prism test with its real height.
+      if (b.canopy && b.height < 4) continue;
       if (b.overTrack && !includeRoofed) continue;
       if (skipSeeThrough && this.seeThrough(b)) continue;
       if (b.busDeck && wz > b.height) continue;
