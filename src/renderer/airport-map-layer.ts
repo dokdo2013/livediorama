@@ -2984,7 +2984,7 @@ export class AirportMapLayer {
         // roof is ~35 px tall on screen, so the pill's own half-height (9) plus 14 px of slack still
         // put every candidate off it, and the name fell back to the taxiway. The margin now covers
         // half the pill, capped so a very long name cannot drift onto a neighbour.
-        const m = Math.min(30, Math.max(14, c.height / 2 + c.width / 4));
+        const m = Math.min(40, Math.max(20, c.height / 2 + c.width / 3));
         return q.sx >= footprint[0] - m && q.sx <= footprint[2] + m && q.sy >= footprint[1] - m && q.sy <= footprint[3] + m;
       };
       // A name that names a building prefers its own anchor over any fallback, even a cramped one: the
