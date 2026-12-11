@@ -2999,7 +2999,7 @@ export class AirportMapLayer {
       // the frame edge is the smaller error than a name on empty pavement.
       const rawAnchor = { sx: c.px, sy: c.py };
       const anchorUse = anchorOnBuilding || footprint === null ? anchorPoint : rawAnchor;
-      const free = (footprint !== null ? [anchorPoint, ...(alts.get(c.id) ?? [])] : [...(alts.get(c.id) ?? [])])
+      const free = (footprint !== null ? [anchorUse, ...(alts.get(c.id) ?? [])] : [...(alts.get(c.id) ?? [])])
         .map((q) => inView(c, q))
         .filter(staysOnBuilding)
         .filter((q) => {
