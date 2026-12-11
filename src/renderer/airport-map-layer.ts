@@ -2990,6 +2990,15 @@ export class AirportMapLayer {
       // the anchor itself is off its building.
       const anchorPoint = inView(c, { sx: c.px, sy: c.py });
       const anchorOnBuilding = footprint !== null && staysOnBuilding(anchorPoint);
+      // A name that names a building must not be carried off it by `inView`. When the anchor sits near
+      // the frame edge, inView clamps it inward by up to half a label width; for a name whose footprint
+      // is already narrow that clamp lands it on the apron. The 2026-12-11 production review measured
+      // exactly that: "Concourse C label at (627,487) sits on the open taxiway between Runway 12R and
+      // Terminal 3", while dxb-cc's own coordinate is inside a building (checked: 1 footprint contains
+      // it). If the clamped anchor leaves the building, keep the unclamped one - a name slightly past
+      // the frame edge is the smaller error than a name on empty pavement.
+      const rawAnchor = { sx: c.px, sy: c.py };
+      const anchorUse = anchorOnBuilding || footprint === null ? anchorPoint : rawAnchor;
       const free = (footprint !== null ? [anchorPoint, ...(alts.get(c.id) ?? [])] : [...(alts.get(c.id) ?? [])])
         .map((q) => inView(c, q))
         .filter(staysOnBuilding)
@@ -3050,7 +3059,7 @@ export class AirportMapLayer {
       const anchorFree =
         free.length === 0 && footprint !== null
           ? !boxes.some((b) => {
-              const q = inView(c, { sx: c.px, sy: c.py });
+              const q = anchorUse;
               const x1 = q.sx - c.width / 2 - pad, x2 = q.sx + c.width / 2 + pad;
               const y1 = q.sy - c.height / 2 - pad, y2 = q.sy + c.height / 2 + pad;
               return x1 < b[2] && x2 > b[0] && y1 < b[3] && y2 > b[1];
@@ -3066,7 +3075,7 @@ export class AirportMapLayer {
           return x1 < b[2] && x2 > b[0] && y1 < b[3] && y2 > b[1];
         }))
         .sort((a, b) => Math.hypot(a.sx - c.px, a.sy - c.py) - Math.hypot(b.sx - c.px, b.sy - c.py));
-      const spot = free[0] ?? (anchorFree ? inView(c, { sx: c.px, sy: c.py }) : undefined) ?? offOthers[0];
+      const spot = free[0] ?? (anchorFree ? anchorUse : undefined) ?? offOthers[0];
       if (!spot) continue;
       boxes.push([spot.sx - c.width / 2 - pad, spot.sy - c.height / 2 - pad, spot.sx + c.width / 2 + pad, spot.sy + c.height / 2 + pad]);
       placed.push({ ...c, px: spot.sx, py: spot.sy });
