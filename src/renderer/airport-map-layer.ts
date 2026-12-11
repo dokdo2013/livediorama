@@ -76,6 +76,8 @@ export interface AirportRemoteStandFeature {
 export interface AirportMapData {
   scene: string;
   domain: "aviation";
+  /** Runway refs whose north/start end is departure-only (no approach-lighting row there). */
+  departureOnlyNorthRunways?: string[];
   liveryProfile?: AirportLiveryProfile;
   tower?: { lon: number; lat: number; height?: number };
   bbox: GeoBBox;
@@ -499,6 +501,12 @@ export class AirportMapLayer {
   /** Water areas; `holes` are islands inside a coastline bay (JFK's Jamaica Bay marshes). */
   private readonly water: Array<{ pts: Pt[]; holes: Pt[][] }>;
   private readonly runways: ProjectedRunway[];
+  /**
+   * Runway refs whose NORTH/START end is departure-only, so no approach-lighting barrette row is drawn
+   * there (Frankfurt's 18). Kept as scene data rather than inferred, because nothing in the OSM panel
+   * says which end of a runway takes landings.
+   */
+  private readonly departureOnlyNorthRunways: readonly string[];
   private readonly taxiways: Pt[][];
   private readonly aprons: Pt[][];
   private readonly jetBridges: { pts: Pt[]; closed: boolean }[];
@@ -570,6 +578,7 @@ export class AirportMapLayer {
       .filter((w) => w.pts && w.pts.length >= 4)
       .map((w) => ({ pts: toWorld(w.pts), holes: (w.holes ?? []).filter((h) => h.length >= 4).map((h) => toWorld(h)) }));
 
+    this.departureOnlyNorthRunways = (data.departureOnlyNorthRunways ?? []) as readonly string[];
     this.runways = (data.layers.runways ?? [])
       .filter((r) => r.pts && r.pts.length >= 2)
       .map((r) => {
@@ -2636,15 +2645,18 @@ export class AirportMapLayer {
       // Approach lighting: steady white barrettes on the extended centre line, with a sequenced
       // flasher running toward the threshold (a lone bright dot in the grass read as a stray light).
       const rabbitIdx = Math.floor(nowSec * 10) % 7;
-      // Approach lighting stands at the threshold of the LANDING direction only, not at both ends of
-      // every runway. Drawn at both ends it put a lit barrette row on the cargo apron, a service road
-      // and the tree belt north of Frankfurt's Runway 18, which is a departure-only end: the review
-      // measured it as "a row of approach lights runs north from the Runway 18 threshold across the
-      // cargo apron ... Runway 18 is departure-only, so there should be no approach lighting at its
-      // north end". The departure end keeps its threshold bar and edge lights, which the review did
-      // not question.
-      for (const dir of [-1]) {
-        const anchor = r.start;
+      // Approach lighting at BOTH ends, because a two-way runway has a landing direction at each end
+      // (07C/25C and 07R/25L in Frankfurt are used both ways, so each end carries the lights for
+      // landings in that direction). The one exception is a runway that is departure-only at one end:
+      // there a barrette row belongs nowhere, and the first attempt at this fix - keeping only the
+      // first end - was wrong for exactly that reason ("it cut the west end on 07C but the east end on
+      // 07R ... These are regressions because 07C/25C and 07R/25L take landings from both directions").
+      // Frankfurt's 18 is departure-only to the north, and its barrette row there ran across the cargo
+      // apron, a service road and the tree belt.
+      const departureOnlyNorth = new Set(this.departureOnlyNorthRunways);
+      const dirs: number[] = departureOnlyNorth.has(r.ref ?? "") ? [-1] : [-1, 1];
+      for (const dir of dirs) {
+        const anchor = dir === -1 ? r.start : r.end;
         for (let k = 1; k <= 7; k++) {
           const dist = k * 85;
           const wx = anchor[0] + dir * cos * dist;
