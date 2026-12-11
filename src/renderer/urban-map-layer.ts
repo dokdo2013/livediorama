@@ -1133,6 +1133,9 @@ export class UrbanMapLayer {
         // Under a glazed baked roof the glass is the canopy: a second one would cover the trains.
         if (this.underGlazedMesh(pf)) continue;
         const [cx, cy] = centroid(pf.pts);
+        // Under a bus deck the ground copy of the x-ray is covered, so it is drawn on the deck surface
+        // instead (see the bus-deck copy in `drawSubwayGhost`); this copy would sit on top of that.
+        if (this.busDeckOverheadCam !== null && this.busDeckAt(cx, cy) !== null) continue;
         const c = camera.worldToScreen(cx, cy);
         if (c.sx < -300 || c.sx > camera.viewportW + 300 || c.sy < -300 || c.sy > camera.viewportH + 300) continue;
         ctx.beginPath();
@@ -1608,6 +1611,27 @@ export class UrbanMapLayer {
    */
   drawSubwayGhostMasked(ctx: CanvasRenderingContext2D, camera: DioramaCamera, palette: ResolvedMapPalette): void {
     if (this.subwayTracks.length === 0) return;
+    this.busDeckOverheadCam = camera;
+    try {
+      this.drawSubwayGhostMaskedInner(ctx, camera, palette);
+    } finally {
+      this.busDeckOverheadCam = null;
+    }
+  }
+
+  /** Bake camera of the masked ghost pass; non-null only while that pass runs. */
+  private busDeckOverheadCam: DioramaCamera | null = null;
+
+  /** The bus-deck volume whose plan contains this point, if any (decks sit above the tracks). */
+  private busDeckAt(wx: number, wy: number): ExtrudedUrbanBuilding | null {
+    for (const b of this.buildings) {
+      if (!b.busDeck) continue;
+      if (pointInPolygon(wx, wy, b.pts)) return b;
+    }
+    return null;
+  }
+
+  private drawSubwayGhostMaskedInner(ctx: CanvasRenderingContext2D, camera: DioramaCamera, palette: ResolvedMapPalette): void {
     const dashed = (stroke: (path: CanvasRenderingContext2D) => void): void => {
       ctx.save();
       camera.applyGroundTransform(ctx);
@@ -1660,6 +1684,85 @@ export class UrbanMapLayer {
       }
     }
     ctx.globalCompositeOperation = "source-over";
+    // Wash the copy over each bus deck away: the deck is a volume between the camera and the ground,
+    // so the span it covers belongs ON the deck, not painted through it. It is drawn again just below,
+    // lifted by the deck's height, which is where a viewer sees that stretch of line.
+    for (const deck of this.buildings) {
+      if (!deck.busDeck || deck.pts.length < 3) continue;
+      this.cutPolygon(ctx, camera, deck.pts, deck.height, 0);
+    }
+    ctx.globalAlpha = palette.night > 0.45 ? 0.72 : 0.62;
+    for (const deck of this.buildings) {
+      if (!deck.busDeck || deck.pts.length < 3) continue;
+      // Only the spans that fall over this deck: clipping to its plan keeps the deck edge clean.
+      ctx.save();
+      this.clipPolygon(ctx, camera, deck.pts);
+      // The line on the deck sits at the deck's height, so each vertex is projected lifted.
+      const upDeck = camera.upVector();
+      const lift = (q: Pt): { sx: number; sy: number } =>
+        camera.worldToScreen(q[0] + upDeck.ux * deck.height, q[1] + upDeck.uy * deck.height, 0);
+      for (const tr of this.subwayTracks) {
+        if (tr.pts.length < 2) continue;
+        dashed((c) => {
+          c.strokeStyle = palette.night > 0.45 ? "rgba(6,16,24,0.55)" : "rgba(24,32,40,0.4)";
+          c.lineWidth = 4.6 / Math.max(0.08, camera.zoom);
+          c.beginPath();
+          tr.pts.forEach((q, i) => {
+            const s = lift(q);
+            if (i === 0) c.moveTo(s.sx, s.sy);
+            else c.lineTo(s.sx, s.sy);
+          });
+          c.stroke();
+          c.strokeStyle = lineColor(tr.name) ?? (palette.night > 0.45 ? "#5cc8f0" : "#0b6e87");
+          c.lineWidth = 2.6 / Math.max(0.08, camera.zoom);
+          c.beginPath();
+          tr.pts.forEach((q, i) => {
+            const s = lift(q);
+            if (i === 0) c.moveTo(s.sx, s.sy);
+            else c.lineTo(s.sx, s.sy);
+          });
+          c.stroke();
+        });
+      }
+      ctx.restore();
+    }
+    ctx.globalAlpha = 1;
+  }
+
+  /** Screen-space path of a footprint lifted by `z` metres (helpers for the ghost layer). */
+  private cutPolygon(
+    ctx: CanvasRenderingContext2D,
+    camera: DioramaCamera,
+    pts: readonly Pt[],
+    z: number,
+    alpha: number
+  ): void {
+    const up = camera.upVector();
+    ctx.save();
+    ctx.globalCompositeOperation = "destination-out";
+    ctx.globalAlpha = 1;
+    ctx.fillStyle = "#000";
+    ctx.beginPath();
+    pts.forEach((q, i) => {
+      const s = camera.worldToScreen(q[0] + up.ux * z, q[1] + up.uy * z, 0);
+      if (i === 0) ctx.moveTo(s.sx, s.sy);
+      else ctx.lineTo(s.sx, s.sy);
+    });
+    ctx.closePath();
+    ctx.fill();
+    void alpha;
+    ctx.restore();
+  }
+
+  private clipPolygon(ctx: CanvasRenderingContext2D, camera: DioramaCamera, pts: readonly Pt[]): void {
+    ctx.beginPath();
+    pts.forEach((q, i) => {
+      const s = camera.worldToScreen(q[0], q[1], 0);
+      if (i === 0) ctx.moveTo(s.sx, s.sy);
+      else ctx.lineTo(s.sx, s.sy);
+    });
+    ctx.closePath();
+    ctx.clip();
   }
 
   private ghostOccluderList: ExtrudedUrbanBuilding[] | null = null;

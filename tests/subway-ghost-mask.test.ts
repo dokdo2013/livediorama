@@ -14,14 +14,35 @@ function load(id: string): UrbanMapData {
   ) as UrbanMapData;
 }
 
-/** Records the mask pass: strokes, then destination-out fills, and whether they interleave. */
+type Log = {
+  strokes: number;
+  cutFills: number;
+  sawCut: boolean;
+  strokeAfterCut: boolean;
+  clipped: boolean;
+  deckStrokes: number;
+};
+
+/** Records the mask pass: strokes, destination-out fills, and whether they interleave. */
 function recordingCtx() {
   let op = "source-over";
-  const log = { strokes: 0, cutFills: 0, sawCut: false, strokeAfterCut: false };
+  const log: Log = {
+    strokes: 0,
+    cutFills: 0,
+    sawCut: false,
+    strokeAfterCut: false,
+    clipped: false,
+    deckStrokes: 0,
+  };
+  const stack: boolean[] = [];
   const ctx = {
-    save() {},
+    save() {
+      stack.push(log.clipped);
+    },
     restore() {
       op = "source-over";
+      const wasClipped = stack.length > 0 ? stack.pop() : false;
+      log.clipped = Boolean(wasClipped);
     },
     setTransform() {},
     translate() {},
@@ -31,9 +52,16 @@ function recordingCtx() {
     moveTo() {},
     lineTo() {},
     closePath() {},
+    clip() {
+      log.clipped = true;
+    },
     stroke() {
       log.strokes++;
-      if (log.sawCut) log.strokeAfterCut = true;
+      if (log.sawCut) {
+        // The only strokes allowed after a cut are the bus-deck copy, which is clipped to the deck.
+        if (log.clipped) log.deckStrokes++;
+        else log.strokeAfterCut = true;
+      }
     },
     fill() {
       if (op === "destination-out") {
@@ -46,12 +74,10 @@ function recordingCtx() {
     },
     set globalCompositeOperation(v: string) {
       op = v;
-      log.cutFills += 0;
     },
     globalAlpha: 1,
     lineWidth: 1,
     lineCap: "butt",
-    lineDashOffset: 0,
     strokeStyle: "",
     fillStyle: "",
     setLineDash() {},
@@ -60,17 +86,18 @@ function recordingCtx() {
 }
 
 /**
- * The x-ray subway is baked over the blocks and every opaque building silhouette is cut out of it.
+ * The x-ray subway is baked over the blocks with every opaque building silhouette cut out of it.
  *
- * Two earlier attempts are recorded here because both failed a review:
- * - drawing the line in the ground bake (blocks are a separate layer blitted over the whole frame,
- *   so every line disappeared on a city scene);
- * - cutting with a world-space `up` vector inside the ground transform (the vector is already in
- *   screen pixels, so the cut shapes were nonsense and lines vanished on open road).
+ * Three earlier attempts are recorded here because each failed a review:
+ * - cutting with `upVector()` inside the ground transform (that vector is already screen pixels);
+ * - drawing the line in the ground bake (the block layer is a separate layer blitted over the whole
+ *   frame, so every line disappeared on a city scene);
+ * - leaving the Shinjuku bus deck uncut (the deck is a volume between the camera and the ground, so
+ *   the span it covers has to be drawn on the deck surface, not through it).
  */
 describe("masked subway ghost", () => {
   for (const id of ["seoul-station", "seoul-express-bus", "shinjuku-busta", "new-york-gct"]) {
-    it(`${id}: strokes first, then one destination-out pass, no stroke after a cut`, () => {
+    it(`${id}: strokes, then one destination-out pass; only the clipped deck copy may follow`, () => {
       const map = load(id);
       if ((map.layers.subwayTracks ?? []).length === 0) return;
       const proj = new LocalProjection(map.bbox);
@@ -84,6 +111,17 @@ describe("masked subway ghost", () => {
       expect(log.strokeAfterCut).toBe(false);
     });
   }
+
+  it("shinjuku-busta: the bus deck is cut, then the line is redrawn clipped on the deck", () => {
+    const map = load("shinjuku-busta");
+    const proj = new LocalProjection(map.bbox);
+    const layer = new UrbanMapLayer(map, proj);
+    const cam = new DioramaCamera(proj.worldBounds);
+    cam.setViewport(1600, 913);
+    const { ctx, log } = recordingCtx();
+    layer.drawSubwayGhostMasked(ctx, cam, { night: 0 } as unknown as ResolvedMapPalette);
+    expect(log.deckStrokes).toBeGreaterThan(0);
+  });
 
   it("occluders are painted opaque bodies only, and reach towers the old radius ignored", () => {
     const map = load("seoul-station");
