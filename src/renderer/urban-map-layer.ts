@@ -2024,7 +2024,11 @@ export class UrbanMapLayer {
         // daytime wall had no mark on it at all. The same grid now runs by day too, as a darker
         // pane against the wall it sits on, so a 40 m slab reads as floors rather than a cutout.
         // Night keeps the lit version above; the two are mutually exclusive so nothing double-books.
-        if (night <= 0.25 && h >= 10 && len >= 10 && !b.canopy) {
+        // `len >= 10` left the short faces of a building blank while its long faces carried a grid, so
+        // the same block read as glazed on one side and solid on the other (review of the daytime grid:
+        // "some facades get no window grid while the same building's other faces do"). A 6 m face still
+        // takes two columns, so the floor is 6.
+        if (night <= 0.25 && h >= 10 && len >= 6 && !b.canopy) {
           const floors = Math.min(12, Math.max(2, Math.floor(h / 4.5)));
           const cols = Math.min(8, Math.max(2, Math.floor(len / 5.5)));
           ctx.fillStyle = paneDark;
