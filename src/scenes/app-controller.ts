@@ -3588,6 +3588,13 @@ export class LiveDioramaApp {
             // at (808-828, 515-550)". `hiddenByBuildings` is true for both cases, so the footprint test
             // is what separates them.
             if (urban.underBuilding(seg.x, seg.y, 6)) return false;
+            // The nose of a long consist crosses the wall a segment centre never does: after the first
+            // version of this fix the review still measured "train nose overlaps the gray solid block
+            // at its lower-right corner (707-711, 567-574)". Probe the car centres as well as the
+            // vehicle centre, so a train only partly inside a building is not redrawn either.
+            for (const car of v.carSegments) {
+              if (urban.underBuilding(car.x, car.y, 6)) return false;
+            }
             if (urban.hiddenByBuildings(this.camera, seg.x, seg.y)) return true;
           }
           return false;
