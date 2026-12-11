@@ -3598,6 +3598,24 @@ export class LiveDioramaApp {
         // the rest of the consist sits on the light-blue river surface... It is marked Boarding, so it
         // should be sitting in a platform track inside the hall" - Zurich review, SBB S5 Museumstrasse
         // B1, level -1). The level view still draws them on the lifted diagram, where they belong.
+        // TEMP DIAG: which car of which train lands on the flagged pixels?
+        {
+          const doc = (globalThis as unknown as { document?: Document }).document;
+          const hits: unknown[] = [];
+          for (const v of corridors) {
+            for (const [i, seg] of v.carSegments.entries()) {
+              const sp = this.camera.worldToScreen(seg.x, seg.y, 0);
+              if (sp.sx > 690 && sp.sx < 720 && sp.sy > 555 && sp.sy < 585) {
+                hits.push({ code: v.lineCode, car: i, of: v.carSegments.length, sx: Math.round(sp.sx), sy: Math.round(sp.sy), sheltered: isSheltered(v), under: urban.underBuilding(seg.x, seg.y, 6, false, true) });
+              }
+            }
+          }
+          if (doc) {
+            let el = doc.getElementById("car-diag");
+            if (!el) { el = doc.createElement("div"); el.id = "car-diag"; doc.body.appendChild(el); }
+            el.textContent = JSON.stringify(hits);
+          }
+        }
         const shelteredCount = corridors.filter((v) => isSheltered(v)).length;
         if (shelteredCount > 0) {
           this.corridorRenderer.draw(this.ctx, this.camera, corridors, palette, {
