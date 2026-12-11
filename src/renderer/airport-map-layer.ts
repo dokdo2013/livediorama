@@ -2872,6 +2872,13 @@ export class AirportMapLayer {
                 ? 34
                 : 6;
       let p = camera.worldToScreen(lm.x, lm.y, z);
+      // The tower is drawn at `towerPos`, which comes from `data.tower` and is NOT the same node as the
+      // `dxb-tower` landmark: labelling the landmark put the name 55 px west-north-west of the mast the
+      // review could see ("DXB Control Tower label at (652,498) sits on empty taxiway, the nearest tower
+      // structure is about 55 px east-southeast"). A tower's name is anchored on the tower itself.
+      if (lm.kind === "tower" && (this.towerPos[0] !== lm.x || this.towerPos[1] !== lm.y)) {
+        p = camera.worldToScreen(this.towerPos[0], this.towerPos[1], z);
+      }
       if (lm.kind === "runway") {
         // A runway label named exactly after its runway follows the view along the centre line,
         // so a long runway whose midpoint is off screen is still named where it is visible.
