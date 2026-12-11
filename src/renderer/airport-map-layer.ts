@@ -3068,6 +3068,13 @@ export class AirportMapLayer {
         .sort((a, b) => Math.hypot(a.sx - c.px, a.sy - c.py) - Math.hypot(b.sx - c.px, b.sy - c.py));
       const spot = free[0] ?? (anchorFree ? inView(c, { sx: c.px, sy: c.py }) : undefined) ?? offOthers[0];
       if (!spot) continue;
+      // TEMP DIAG (removed before merge): did collision avoidance move this label?
+      if (c.id === "dxb-tower") {
+        const move = Math.hypot(spot.sx - c.px, spot.sy - c.py);
+        const out = { x: 'DXBPLACE', anchor: [Math.round(c.px), Math.round(c.py)], spot: [Math.round(spot.sx), Math.round(spot.sy)], move: Math.round(move), free: free.length, alts: (alts.get(c.id) ?? []).length };
+        console.error(JSON.stringify(out));
+        (globalThis as unknown as { __dxb?: unknown[] }).__dxb = ((globalThis as unknown as { __dxb?: unknown[] }).__dxb ?? []).concat([out]);
+      }
       // A name whose roof is thinner than the label row cannot sit on it, and a name that is not on its
       // own building is worse than no name: the 2026-12-11 Dubai review measured "Concourse C label at
       // (627,488) sits on the open taxiway" across four different anchor fixes. Measured cause: that
