@@ -2538,6 +2538,42 @@ export class AirportMapLayer {
    * - Rotating green/white ATC tower airport beacon
    * - Animated miniature GSE apron vehicles with amber hazard beacons
    */
+  /**
+   * Warm apron floodlight pools under the masts, drawn BEFORE the block layer.
+   *
+   * Pool centres are the parked stands, and no stand is inside a building footprint (51 of 51 checked
+   * on Dubai). What the 2026-12-11 night review saw - "the pools sit on or across the long concourse
+   * bodies at y 440-465" - is the 45-degree projection: a terminal body rises on screen and covers the
+   * apron in front of it. Drawn with `drawProps` (after the blocks) the glow therefore landed on the
+   * roofs; drawn first, the body covers the part of the pool that belongs behind it and the pool stays
+   * where it belongs, on the stand side.
+   */
+  drawApronPools(
+    ctx: CanvasRenderingContext2D,
+    camera: DioramaCamera,
+    palette: ResolvedMapPalette,
+    nightGlowArg?: number
+  ): void {
+    const nightGlow = nightGlowArg ?? Math.max(palette.night, palette.dusk * 0.72);
+    if (nightGlow < 0.1) return;
+    ctx.save();
+    for (let i = 0; i < this.parkedStands.length; i++) {
+      const s = this.parkedStands[i];
+      const p = camera.worldToScreen(s.x, s.y, 0);
+      if (p.sx < -80 || p.sx > camera.viewportW + 80 || p.sy < -80 || p.sy > camera.viewportH + 80) continue;
+      const rad = Math.max(9, Math.min(72, 105 * camera.zoom));
+      const g = ctx.createRadialGradient(p.sx, p.sy, 1, p.sx, p.sy, rad);
+      g.addColorStop(0, `rgba(255, 236, 190, ${(0.60 * nightGlow).toFixed(3)})`);
+      g.addColorStop(0.45, `rgba(255, 224, 158, ${(0.26 * nightGlow).toFixed(3)})`);
+      g.addColorStop(1, "rgba(255, 224, 152, 0)");
+      ctx.fillStyle = g;
+      ctx.beginPath();
+      ctx.ellipse(p.sx, p.sy, rad, rad * 0.65, 0, 0, Math.PI * 2);
+      ctx.fill();
+    }
+    ctx.restore();
+  }
+
   drawProps(
     ctx: CanvasRenderingContext2D,
     camera: DioramaCamera,
@@ -2550,43 +2586,10 @@ export class AirportMapLayer {
 
     ctx.save();
 
-    // 2. Warm apron floodlight pools along terminal stands.
-    //
-    // Every stand with an aircraft, not every other one. The `i += 2` stride was chosen when the pool
-    // floor was 34 px and neighbouring pools smeared into one blob; the floor is now 10 px and the
-    // radius is capped at its own stand, so half the stands were simply left unlit. Measured on the
-    // 2026-12-11 production night frame of Frankfurt: terminal roofs mean 60.8 and the apron south of
-    // them 45.7, i.e. the stands are darker than the buildings, and the review called the result
-    // "terminals, aprons and cargo areas are close to black".
-    for (let i = 0; i < this.parkedStands.length; i++) {
-      const s = this.parkedStands[i];
-      const p = camera.worldToScreen(s.x, s.y, 0);
-      if (p.sx < -80 || p.sx > camera.viewportW + 80 || p.sy < -80 || p.sy > camera.viewportH + 80) {
-        continue;
-      }
-      // 140 m pool, floored so it survives a close view. The old floor of 34 px was 2.1x the real pool
-      // at the airport overview (140 x 0.113 = 15.8 px), while stands sit 6.8-9.0 px apart there - so
-      // every pool covered 4-5 of its neighbours and the apron became one smeared blob: "Night apron
-      // glow is an overblown blur ... wash over the piers and the aircraft at the gates. The light should
-      // be pooled under the mast lights instead" (Frankfurt operating review 2026-12-10). A 10 px floor
-      // keeps the pool visible and inside its own stand.
-      const rad = Math.max(9, Math.min(72, 105 * camera.zoom));
-      // Light under a mast, not a haze cloud. With every occupied stand lit (the stride fix) the old
-      // 0.52 alpha over a 140 m radius blended neighbouring pools into one soft mass: the 2026-12-11
-      // review measured "about five large, soft glows around the Terminal 1 piers ... they look like
-      // haze clouds that spill over the pier roofs. You can't see separate circles or any masts."
-      // A smaller radius, a brighter core and a fast falloff keep each pool inside its own stand and
-      // leave unlit pavement between them, which is what reads as a mast. The core is also pushed
-      // slightly warm-white rather than amber, so it is a lamp rather than a stain.
-      const g = ctx.createRadialGradient(p.sx, p.sy, 1, p.sx, p.sy, rad);
-      g.addColorStop(0, `rgba(255, 236, 190, ${(0.60 * nightGlow).toFixed(3)})`);
-      g.addColorStop(0.45, `rgba(255, 224, 158, ${(0.26 * nightGlow).toFixed(3)})`);
-      g.addColorStop(1, "rgba(255, 224, 152, 0)");
-      ctx.fillStyle = g;
-      ctx.beginPath();
-      ctx.ellipse(p.sx, p.sy, rad, rad * 0.65, 0, 0, Math.PI * 2);
-      ctx.fill();
-    }
+    // 2. Warm apron floodlight pools are drawn by `drawApronPools`, which the scene calls between the
+    // ground pass and the block layer so terminal bodies cover the part of a pool that stands behind
+    // them. Calling it here as well double-drew every pool: the first preview measured warm pixels
+    // 577 -> 841 in the T3 roof band, brighter at the core and wider at the edge.
 
     // 3. Runway edge lights, threshold bars, PAPI 4-lamp glide indicators & ALS rabbit strobes
     for (const r of this.runways) {
