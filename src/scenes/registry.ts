@@ -603,7 +603,13 @@ export const PANAMA_CANAL_SCENE: SceneManifest = {
   // The OSM land closes along lat 8.9455 (the fetch box), 1.8 km south of the scene bbox but still on
   // screen: the tilted ground drew it as a ruler-straight coastline with open water beyond it (2026-12-07
   // review). Push that edge 5 km south, the same fix Singapore Strait uses for its own fetch edge.
-  landReachM: { s: 5000 },
+  //
+  // 5 km was measured as not enough at the current framing. At 1.70 px/m with a 45-degree tilt the
+  // south edge still lands inside the frame: the 2026-12-11 review measured "the map plane cut off
+  // along a hard horizontal edge at y 912 across the full width, with buildings sliced by it at
+  // (300,895), (1101,897), (1110,905)". The reach has to clear the whole visible ground, so it is now
+  // 14 km - the same order as Singapore Strait's 6 km at 0.6 px/m, scaled for this scene's zoom.
+  landReachM: { s: 14000 },
   sampleReplayUrl: "/scenes/panama-canal/data/sample-replay.json",
   channelCoords: [
     [-79.575, 8.968],
