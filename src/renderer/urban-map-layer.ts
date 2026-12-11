@@ -1700,9 +1700,15 @@ export class UrbanMapLayer {
    * these vehicles in the pass *before* the buildings instead, so the building covers them.
    * Over-track concourses are excluded: they are painted after the trains on purpose.
    */
-  underBuilding(wx: number, wy: number, minHeightM = 6, skipSeeThrough = false): boolean {
+  underBuilding(wx: number, wy: number, minHeightM = 6, skipSeeThrough = false, includeRoofed = false): boolean {
     for (const b of this.buildings) {
-      if (b.overTrack || b.canopy || b.busDeck) continue;
+      // Over-track concourses are painted after the trains, so a train under one is not "inside a
+      // building" for the purpose of z-ordering its body. A caller that asks "is this point inside a
+      // roofed structure at all" (the sheltered-train test) needs them included: Seoul Station's
+      // concourse is `overTrack`, and skipping it let a train be redrawn on top of the concourse
+      // wall it sits inside (2026-12-11 review, 708-711 x 572-575).
+      if (b.canopy || b.busDeck) continue;
+      if (b.overTrack && !includeRoofed) continue;
       if (skipSeeThrough && this.seeThrough(b)) continue;
       if (b.height < minHeightM) continue;
       const reach = Math.sqrt(b.area) * 0.75 + 4;

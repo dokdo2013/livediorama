@@ -3581,6 +3581,12 @@ export class LiveDioramaApp {
         const isSheltered = (v: RenderedCorridorVehicle): boolean => {
           if (isBelow(v)) return false;
           for (const seg of v.carSegments.length > 0 ? v.carSegments : [{ x: v.x, y: v.y }]) {
+            // A train under a glazed shed roof is redrawn so it stays visible through the glass, but a
+            // train whose body is INSIDE a roofed structure must not be: the 2026-12-11 review measured
+            // "the KTX train's top car clips into the bottom-right corner of the solid grey building at
+            // (708-711, 572-575)". `hiddenByBuildings` is true for both cases, so the footprint test is
+            // what separates them - and it must include over-track halls, because that corner is one.
+            if (urban.underBuilding(seg.x, seg.y, 6, false, true)) return false;
             if (urban.hiddenByBuildings(this.camera, seg.x, seg.y)) return true;
           }
           return false;
