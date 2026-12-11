@@ -2988,14 +2988,25 @@ export class AirportMapLayer {
       // nearest concourse; there is no building under it") after the anchor lost its spot to a neighbour.
       // Overlap with a neighbour is the smaller error and is accepted here; fallbacks are used only when
       // the anchor itself is off its building.
-      const anchorFirst = footprint !== null ? [{ sx: c.px, sy: c.py }] : [];
-      const free = [...anchorFirst, ...(alts.get(c.id) ?? [])]
+      const anchorPoint = inView(c, { sx: c.px, sy: c.py });
+      const anchorOnBuilding = footprint !== null && staysOnBuilding(anchorPoint);
+      const free = (footprint !== null ? [anchorPoint, ...(alts.get(c.id) ?? [])] : [...(alts.get(c.id) ?? [])])
         .map((q) => inView(c, q))
         .filter(staysOnBuilding)
         .filter((q) => {
           const x1 = q.sx - c.width / 2 - pad, x2 = q.sx + c.width / 2 + pad;
           const y1 = q.sy - c.height / 2 - pad, y2 = q.sy + c.height / 2 + pad;
+          // The building's OWN anchor is exempt from the collision test: it is the only spot guaranteed
+          // to be over that building, so losing it to a neighbour is what put "Concourse C" on empty
+          // ground 40 px north of its concourse. A slightly overlapping label pair is the smaller error.
+          if (anchorOnBuilding && q.sx === anchorPoint.sx && q.sy === anchorPoint.sy) return true;
           return !boxes.some((b) => x1 < b[2] && x2 > b[0] && y1 < b[3] && y2 > b[1]);
+        })
+        // Anchor first, then nearest fallback: without this the anchor can still lose to a nearer alt.
+        .sort((a, b) => {
+          const da = a.sx === anchorPoint.sx && a.sy === anchorPoint.sy ? -1 : Math.hypot(a.sx - c.px, a.sy - c.py);
+          const db = b.sx === anchorPoint.sx && b.sy === anchorPoint.sy ? -1 : Math.hypot(b.sx - c.px, b.sy - c.py);
+          return da - db;
         });
       // A name that cannot fit only on its own roofline may take a spot anywhere that is NOT over a
       // different named building: better a short hop off the roof than a name on someone else's hall or
