@@ -207,6 +207,20 @@ export class StaticLayerCache {
     const scale = camera.zoom / b.zoom;
     const w = cssW * scale;
     const h = cssH * scale;
+    // TEMP DIAGNOSTIC
+    if (typeof document !== "undefined") {
+      let el = document.getElementById("blit-diag");
+      if (!el) {
+        el = document.createElement("div");
+        el.id = "blit-diag";
+        el.setAttribute("style", "position:fixed;left:8px;bottom:8px;z-index:99999;background:#000;color:#ff0;font:11px monospace;padding:4px;white-space:pre");
+        document.body.appendChild(el);
+      }
+      el.textContent =
+        `BLIT cx=${c.sx.toFixed(0)} cy=${c.sy.toFixed(0)} scale=${scale.toFixed(3)} w=${w.toFixed(0)} h=${h.toFixed(0)}\n` +
+        `cam z=${camera.zoom.toFixed(3)} hd=${(camera.headingDeg ?? 0).toFixed(2)} pitch=${camera.pitch.toFixed(3)}\n` +
+        `baked z=${b.zoom.toFixed(3)} hd=${(b.headingDeg ?? 0).toFixed(2)} vp=${b.viewportW}x${b.viewportH} m=${b.margin}`;
+    }
     target.drawImage(this.canvas as CanvasImageSource, c.sx - w / 2, c.sy - h / 2, w, h);
   }
 }
