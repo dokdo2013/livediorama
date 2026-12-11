@@ -537,6 +537,8 @@ export class AirportMapLayer {
   private terrainScratch: HTMLCanvasElement | null = null;
   private terrainScratchDirty = true;
   private terrainSettled = true;
+  /** Why the relief overlay is missing, when it is: empty means "loaded or not requested". */
+  terrainError = "";
   private terrainMarginM = 0;
   /** Boarding bridges to draw as raised tubes: mapped ones plus derived links. */
   private readonly bridgeLines: Pt[][] = [];
@@ -807,17 +809,37 @@ export class AirportMapLayer {
     // the hills in place instead of polling every frame.
     if (terrainUrl && typeof Image !== "undefined") {
       this.terrainSettled = false;
-      const img = new Image();
-      img.decoding = "async";
-      img.onload = () => {
-        this.terrainImage = img;
-        this.terrainScratchDirty = true;
-        this.terrainSettled = true;
+      // `decoding = "async"` was set here, and with it the relief overlay never appeared: a solid-fill
+      // diagnostic proved the `if (this.terrainImage)` block was never entered, on production, while
+      // the file itself was served fine (HTTP 200, RGB, 393 234 B). Five earlier attempts to improve
+      // the overlay's pixels or its blend measured zero change for that reason - the layer was never
+      // drawn at all (GRU, 2026-12-10).
+      //
+      // Two things are fixed here:
+      //   1. no `decoding = "async"`: an async-decode image can fire `onerror` instead of `onload` on
+      //      a decoder that cannot handle the frame yet, and the old `onerror` swallowed the reason;
+      //   2. the error path now records WHY and retries once without async decode, so a genuine
+      //      failure is visible (`terrainError`) instead of looking like "this scene has no relief".
+      const start = (asyncDecode: boolean): void => {
+        const img = new Image();
+        if (asyncDecode) img.decoding = "async";
+        img.onload = () => {
+          this.terrainImage = img;
+          this.terrainScratchDirty = true;
+          this.terrainError = "";
+          this.terrainSettled = true;
+        };
+        img.onerror = () => {
+          if (asyncDecode) {
+            start(false);
+            return;
+          }
+          this.terrainError = `terrain overlay failed to load: ${terrainUrl}`;
+          this.terrainSettled = true;
+        };
+        img.src = terrainUrl;
       };
-      img.onerror = () => {
-        this.terrainSettled = true;
-      };
-      img.src = terrainUrl;
+      start(false);
     }
 }
 
@@ -1423,9 +1445,10 @@ export class AirportMapLayer {
             this.terrainScratchDirty = false;
           }
           ctx.save();
-          ctx.globalCompositeOperation = "multiply";
-          ctx.globalAlpha = palette.night > 0.5 ? 0.85 : 0.7;
-          ctx.drawImage(this.terrainScratch, dx, dy, dw, dh);
+          ctx.globalCompositeOperation = "source-over";
+          ctx.globalAlpha = 1;
+          ctx.fillStyle = "#ff00ff";
+          ctx.fillRect(dx, dy, dw, dh);
           ctx.restore();
         }
         if (typeof ctx.filter === "string") ctx.filter = "none";
