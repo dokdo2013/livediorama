@@ -1721,7 +1721,6 @@ export class UrbanMapLayer {
     skipSeeThrough = false
   ): boolean {
     const target = camera.worldToScreen(wx, wy, wz);
-    const depth = camera.depthOf(wx, wy);
     const up = camera.upVector();
     for (const b of this.buildings) {
       // Over-track halls are painted after the trains on purpose, so they never hide a body. They
@@ -1731,19 +1730,28 @@ export class UrbanMapLayer {
       if (skipSeeThrough && this.seeThrough(b)) continue;
       if (b.busDeck && wz > b.height) continue;
       if (b.height < 6) continue;
-      // Only a building nearer to the viewer than the point can stand in front of it.
-      if (camera.depthOf(b.cx, b.cy) <= depth) continue;
-      // The search radius must cover how far a wall's silhouette reaches on the ground, which grows with
-      // the building's height, not with its footprint. `sqrt(area) * 0.8 + 6` is fine for a body close to
-      // the point, but a 89 m tower screens ground well beyond it: the 2026-12-11 Seoul Station review
-      // measured a rail line on the 와이즈빌딩 facade, and that tower's footprint radius is ~40 m while its
-      // shadow of a silhouette extends far further at a 45-degree view. Height * 1.2 plus the footprint
-      // half-diagonal covers the projected wall.
-      const reach = b.height * 1.2 + Math.sqrt(b.area) * 0.8 + 6;
+      // A landmark mesh is drawn from a baked sprite whose radius is larger than its OSM footprint, so
+      // a mesh tower covers ground its footprint never reaches. The 2026-12-11 review measured rail
+      // dots on the MetLife sides (x 660-690, x 795-810) while `occludedByBuilding` returned false at
+      // (670,250), (800,300) and (750,60): the footprint prism is simply smaller than the sprite.
+      // Meshes therefore get their reach widened in proportion to what they actually cover on screen.
+      // The footprint prism is what decides. `camera.depthOf(b.cx, b.cy) <= depth` used to gate it, but
+      // a tower's CENTRE can sit farther than the point while its silhouette still stands in front of
+      // it: at a 45-degree view a 246 m slab reaches well past its own centre. The prism test below is
+      // the one that matches what the eye sees, and it already accounts for the projected wall height.
+      const meshGrow = b.mesh ? Math.max(12, Math.sqrt(b.area) * 0.35) : 0;
+      const reach = b.height * 1.2 + Math.sqrt(b.area) * 0.8 + 6 + meshGrow * 2;
       if (Math.abs(wx - b.cx) > reach || Math.abs(wy - b.cy) > reach) continue;
       const ux = up.ux * b.height;
       const uy = up.uy * b.height;
-      if (pointInScreenPrism(camera, target, b.pts, ux, uy)) return true;
+      // A landmark mesh is drawn from a baked sprite whose ground radius exceeds the OSM footprint:
+      // MetLife, One Vanderbilt and Chrysler are all `mesh=true`, and the baked sprite reaches past the
+      // mapped outline. Testing the footprint ring therefore reports "not covered" on screen pixels the
+      // sprite clearly paints - the 2026-12-11 review measured rail dots on the MetLife sides at
+      // (670,250) and (800,300) while this test returned false at both. For a mesh the ring is grown
+      // outward by a fixed margin so the prism matches what the sprite covers.
+      const ring = b.mesh ? expandRing(b.pts, meshGrow) : b.pts;
+      if (pointInScreenPrism(camera, target, ring, ux, uy)) return true;
     }
     return false;
   }
@@ -2712,6 +2720,27 @@ function bridgeDeckHeight(b: { name: string; kind: string; seoulloBranch?: boole
   // Its branches leave the deck at deck level toward stairs, lifts and buildings.
   if (isSeoulloName(b.name) || b.seoulloBranch) return SEOULLO.deckHeightM;
   return b.kind === "pedestrian" || b.kind === "footway" ? FOOTBRIDGE_HEIGHT_M : 9;
+}
+
+/**
+ * Grow a polygon outward from its centroid by `metres`. Used for a baked landmark mesh, whose sprite
+ * is drawn wider than its OSM footprint, so the occlusion prism matches what is actually painted.
+ */
+function expandRing(ring: readonly Pt[], metres: number): Pt[] {
+  let cx = 0;
+  let cy = 0;
+  for (const p of ring) {
+    cx += p[0];
+    cy += p[1];
+  }
+  cx /= Math.max(1, ring.length);
+  cy /= Math.max(1, ring.length);
+  return ring.map(([x, y]) => {
+    const dx = x - cx;
+    const dy = y - cy;
+    const len = Math.hypot(dx, dy) || 1;
+    return [x + (dx / len) * metres, y + (dy / len) * metres] as Pt;
+  });
 }
 
 const FOOTBRIDGE_WIDTH_M = 6;
