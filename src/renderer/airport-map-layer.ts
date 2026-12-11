@@ -533,6 +533,9 @@ export class AirportMapLayer {
   // overlay was only ever drawn by the maritime MapLayer, so airports never received one.
   private projectionRef: LocalProjection | null = null;
   private terrainImage: HTMLImageElement | null = null;
+  /** Scratch canvas carrying the baked overlay's alpha, so transparent pixels do not multiply. */
+  private terrainScratch: HTMLCanvasElement | null = null;
+  private terrainScratchDirty = true;
   private terrainSettled = true;
   private terrainMarginM = 0;
   /** Boarding bridges to draw as raised tubes: mapped ones plus derived links. */
@@ -808,6 +811,7 @@ export class AirportMapLayer {
       img.decoding = "async";
       img.onload = () => {
         this.terrainImage = img;
+        this.terrainScratchDirty = true;
         this.terrainSettled = true;
       };
       img.onerror = () => {
@@ -1375,7 +1379,17 @@ export class AirportMapLayer {
         // Multiply alone darkened the whole plain and left the flat apron mottling as loud as the ridges
         // (2026-12-07 GRU review). A brightness lift brings the overlay's mid-tone back toward white, so
         // only the darker side of the hillshade lands, and a slight blur calms the flat-ground speckle.
-        ctx.globalCompositeOperation = "multiply";
+        // The bake writes RGBA and has alpha 0 with black colour where it has no data
+        // (scripts/bake_terrain.py: `out = np.zeros((oh, ow, 4))`). `multiply` ignores the alpha
+        // channel, so those black pixels multiply into the ground and erase it - measured on GRU
+        // (2026-12-10): 12.2 % of the scene area inside terrain.webp is pure rgb(0,0,0), and those
+        // holes are what earlier reviews called "flat apron speckle"; an A/B on the brightness filter
+        // changed nothing for the same reason (0 x brightness is still 0).
+        //
+        // So the overlay is composited through a scratch canvas that carries the bake's alpha, and the
+        // scratch is multiplied in. Transparent pixels then leave the ground untouched, while the
+        // pixels that DO carry relief still multiply.
+        ctx.globalCompositeOperation = "source-over";
         // The bake now gates the shading on slope, so the flat apron carries almost nothing and the
         // ridges carry more. The brightness lift keeps the plain's mid-tone near white (its beige stays
         // beige) and the blur only softens the 10 m DEM steps.
@@ -1384,7 +1398,36 @@ export class AirportMapLayer {
           ctx.filter =
             palette.night > 0.5 ? "saturate(0) contrast(1.2) brightness(1.08)" : "saturate(0) contrast(1.3) brightness(1.55) blur(1px)";
         }
-        ctx.drawImage(this.terrainImage, wb.minX - mx, wb.minY - my, wb.width + 2 * mx, wb.height + 2 * my);
+        const dw = wb.width + 2 * mx;
+        const dh = wb.height + 2 * my;
+        const dx = wb.minX - mx;
+        const dy = wb.minY - my;
+        // Built once and reused: the overlay is a still image, so a per-frame canvas would be wasted work.
+        const cw = Math.max(1, Math.round(dw));
+        const chh = Math.max(1, Math.round(dh));
+        if (this.terrainScratch === null || this.terrainScratch.width !== cw || this.terrainScratch.height !== chh) {
+          const sc = document.createElement("canvas");
+          sc.width = cw;
+          sc.height = chh;
+          this.terrainScratch = sc;
+          this.terrainScratchDirty = true;
+        }
+        const sctx = this.terrainScratch.getContext("2d");
+        if (sctx !== null) {
+          if (this.terrainScratchDirty) {
+            sctx.clearRect(0, 0, cw, chh);
+            sctx.imageSmoothingEnabled = true;
+            if (typeof sctx.filter === "string") sctx.filter = ctx.filter;
+            sctx.drawImage(this.terrainImage, 0, 0, cw, chh);
+            if (typeof sctx.filter === "string") sctx.filter = "none";
+            this.terrainScratchDirty = false;
+          }
+          ctx.save();
+          ctx.globalCompositeOperation = "multiply";
+          ctx.globalAlpha = palette.night > 0.5 ? 0.85 : 0.7;
+          ctx.drawImage(this.terrainScratch, dx, dy, dw, dh);
+          ctx.restore();
+        }
         if (typeof ctx.filter === "string") ctx.filter = "none";
         ctx.globalCompositeOperation = "source-over";
         ctx.globalAlpha = 1;
