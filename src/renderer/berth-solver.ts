@@ -328,8 +328,33 @@ export class ShoreIndex {
       const s = this.segs[i];
       if (segmentHitsObb(s.ax, s.ay, s.bx, s.by, o, s.half)) return true;
     }
-    // No wall crosses the hull: it is wholly on one surface.
-    return this.isLand(o.cx, o.cy);
+    // No wall crosses the hull. The centre alone decides nothing: a hull nose-in against a quay, or
+    // lying along a narrow channel, can keep its centre on water while a corner is over a roof. The
+    // 2026-12-11 Hamburg review measured exactly that at the WS35 pier - a hull pushed into a long
+    // warehouse roof, with the water there only a pixel or two wide between the sheds.
+    if (this.isLand(o.cx, o.cy)) return true;
+    // The beam direction is the bow vector turned 90 degrees.
+    const bx = -o.uy;
+    const by = o.ux;
+    for (const sx of [-1, 1]) {
+      for (const sy of [-1, 1]) {
+        if (this.isLand(o.cx + o.ux * o.hl * sx + bx * o.hb * sy, o.cy + o.uy * o.hl * sx + by * o.hb * sy)) return true;
+      }
+    }
+    // And the four edge midpoints, so a long hull cannot straddle a shed that no corner touches.
+    for (const [fx, fy] of [
+      [o.ux, o.uy],
+      [-o.ux, -o.uy],
+      [bx, by],
+      [-bx, -by],
+    ] as const) {
+      const ax = Math.abs(fx) * o.hl + Math.abs(fy) * o.hb;
+      const ay = Math.abs(fy) * o.hl + Math.abs(fx) * o.hb;
+      if (this.isLand(o.cx + fx * (fx === o.ux || fx === -o.ux ? o.hl : o.hb), o.cy + fy * (fy === o.uy || fy === -o.uy ? o.hl : o.hb))) return true;
+      void ax;
+      void ay;
+    }
+    return false;
   }
 
   /**
