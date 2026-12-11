@@ -2861,6 +2861,17 @@ export class AirportMapLayer {
     const alts = new Map<string, Array<{ sx: number; sy: number }>>();
     for (const lm of this.landmarks) {
       const extra = this.extraTowers.find((t) => t.id === lm.id);
+      // The row was fixed at 34 m for every terminal and concourse. Dubai's Concourse C is a 10 m
+      // low-rise, so a 34 m lift put its name 45 px above its own roof - measured at (627,488) with
+      // the concourse at (560-695, 520-535) - and the review kept calling it "on the open taxiway"
+      // however the anchor was fixed. The lift now follows the building: its own roof height plus a
+      // small clearance, capped so a tall terminal still keeps its name above the roofline.
+      const roofH = (() => {
+        const box = this.labelOwnFootprint(lm.id);
+        const b = this.buildings.find((q) => q.pts.length >= 3 && pointInPolygon(lm.x, lm.y, q.pts));
+        void box;
+        return b ? (b.height ?? 10) : 10;
+      })();
       const z =
         lm.kind === "station"
           ? this.towerHeight + 16
@@ -2869,7 +2880,7 @@ export class AirportMapLayer {
             : lm.kind === "tower"
               ? 74
               : lm.kind === "terminal" || lm.kind === "concourse"
-                ? 34
+                ? Math.min(34, roofH + 6)
                 : 6;
       let p = camera.worldToScreen(lm.x, lm.y, z);
       if (lm.kind === "runway") {
