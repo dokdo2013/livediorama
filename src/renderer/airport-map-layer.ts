@@ -2636,8 +2636,15 @@ export class AirportMapLayer {
       // Approach lighting: steady white barrettes on the extended centre line, with a sequenced
       // flasher running toward the threshold (a lone bright dot in the grass read as a stray light).
       const rabbitIdx = Math.floor(nowSec * 10) % 7;
-      for (const dir of [-1, 1]) {
-        const anchor = dir === -1 ? r.start : r.end;
+      // Approach lighting stands at the threshold of the LANDING direction only, not at both ends of
+      // every runway. Drawn at both ends it put a lit barrette row on the cargo apron, a service road
+      // and the tree belt north of Frankfurt's Runway 18, which is a departure-only end: the review
+      // measured it as "a row of approach lights runs north from the Runway 18 threshold across the
+      // cargo apron ... Runway 18 is departure-only, so there should be no approach lighting at its
+      // north end". The departure end keeps its threshold bar and edge lights, which the review did
+      // not question.
+      for (const dir of [-1]) {
+        const anchor = r.start;
         for (let k = 1; k <= 7; k++) {
           const dist = k * 85;
           const wx = anchor[0] + dir * cos * dist;
