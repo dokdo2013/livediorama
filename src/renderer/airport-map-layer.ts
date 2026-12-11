@@ -2903,7 +2903,12 @@ export class AirportMapLayer {
       }
       if (!onScreen(p)) continue;
       const text = pickLocale(lm.en, lm.ko);
-      const tw = ctx.measureText(text).width + 14;
+      // A tower's name is short in the world ("DXB Control Tower", not the inspector's "87m" suffix).
+      // The full string measured 154 px wide, so `inView` had to slide it 51 px off the mast to keep it
+      // inside the frame and the review kept measuring "the label sits on empty taxiway, the tower is
+      // 55 px away". The detail line in the inspector still carries the height.
+      const labelText = lm.kind === "tower" ? text.replace(/\s*\([^)]*\)\s*$/, "") : text;
+      const tw = ctx.measureText(labelText).width + 14;
       if (hitsModel(lm.id, p.sx, p.sy, tw, 19)) {
         // Over a landmark model standing behind it: name it at its own foot instead.
         const foot = camera.worldToScreen(lm.x, lm.y, 0);
@@ -2928,7 +2933,7 @@ export class AirportMapLayer {
       }
       candidates.push({
         id: lm.id,
-        text,
+        text: labelText,
         px: p.sx,
         py: p.sy,
         width: tw,
