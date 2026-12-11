@@ -307,7 +307,10 @@ export class CanalLocks {
           const wy = a[1] + (b[1] - a[1]) * t;
           const p = camera.worldToScreen(wx + up.ux * lift, wy + up.uy * lift, 0);
           if (p.sx > -40 && p.sx < camera.viewportW + 40 && p.sy > -40 && p.sy < camera.viewportH + 40) {
-            const r = Math.max(6, 26 * camera.zoom);
+            // Screen radius, floored well above the zoom-scaled value: at Panama's default zoom (0.15)
+            // `26 * zoom` is 4 px, which renders as a 1 px dot and reads as nothing (the 2026-12-11 review
+            // measured "each lamp is 1 px wide ... they merge into a slightly brighter wall edge").
+            const r = Math.max(9, 70 * camera.zoom);
             const g = ctx.createRadialGradient(p.sx, p.sy, 0.5, p.sx, p.sy, r);
             g.addColorStop(0, `rgba(255, 232, 178, ${(0.55 * night).toFixed(3)})`);
             g.addColorStop(1, "rgba(255, 232, 178, 0)");
@@ -319,7 +322,7 @@ export class CanalLocks {
             const flicker = 0.82 + 0.18 * Math.sin(nowSec * 1.7 + wx * 0.01 + wy * 0.013);
             ctx.fillStyle = `rgba(255, 244, 214, ${(0.9 * night * flicker).toFixed(3)})`;
             ctx.beginPath();
-            ctx.arc(p.sx, p.sy, Math.max(0.9, 1.5 * camera.zoom * 2), 0, Math.PI * 2);
+            ctx.arc(p.sx, p.sy, Math.max(1.6, 5 * camera.zoom), 0, Math.PI * 2);
             ctx.fill();
           }
           along += step;
