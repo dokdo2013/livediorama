@@ -2630,7 +2630,31 @@ export class AirportMapLayer {
         }
       }
 
-      // Threshold green/red bar lights
+      // Threshold green/red bar lights. Green marks the approach threshold and red the departure end,
+      // and which of `start`/`end` that is depends on how OSM happened to order the way's nodes - not on
+      // the geometry. Paris CDG draws 09L/27R with its start node at the EAST end (bearing 265, the
+      // other three at 85), so the hardcoded `start = green` painted its east end green while its
+      // neighbours' east ends were red: the 2026-12-11 review measured exactly that. Key the colour to
+      // the direction the runway number points instead.
+      // Real-airport image can't be fetched here, so the rule used is the runway's own number: a runway
+      // named e.g. 09/27 points its 09 end roughly east (90 deg). Whichever END is closer in bearing to
+      // the first designator's heading gets the green approach lights; the other gets red. When the ref
+      // carries no usable number, fall back to `start` = green as before.
+      const firstNum = /^(\d{2})/.exec(r.ref ?? "");
+      const headingDeg = firstNum ? Number(firstNum[1]) * 10 : null;
+      const bearingOf = (from: [number, number], to: [number, number]): number => {
+        const dx = (to[0] - from[0]) * Math.cos((from[1] * Math.PI) / 180);
+        const dy = to[1] - from[1];
+        return ((Math.atan2(dx, dy) * 180) / Math.PI + 360) % 360;
+      };
+      const angDiff = (a: number, b: number): number => {
+        const d = Math.abs(((a - b + 540) % 360) - 180);
+        return d;
+      };
+      const startIsApproach =
+        headingDeg === null
+          ? true
+          : angDiff(bearingOf(r.start, r.end), headingDeg) <= angDiff(bearingOf(r.end, r.start), headingDeg);
       for (const endPt of [r.start, r.end]) {
         for (let k = -2; k <= 2; k++) {
           const p = camera.worldToScreen(
@@ -2638,7 +2662,8 @@ export class AirportMapLayer {
             endPt[1] + (cos * k * r.widthM) * 0.22,
             1
           );
-          ctx.fillStyle = endPt === r.start ? "#4ADE9B" : "#FF6B5E";
+          const isApproachEnd = startIsApproach ? endPt === r.start : endPt === r.end;
+          ctx.fillStyle = isApproachEnd ? "#4ADE9B" : "#FF6B5E";
           ctx.globalAlpha = 0.88 * nightGlow;
           ctx.beginPath();
           ctx.arc(p.sx, p.sy, 1.7, 0, Math.PI * 2);
