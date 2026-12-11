@@ -52,6 +52,11 @@ import { GENERIC_REGION, type RegionStyle } from "../regions";
 import type { InspectTarget } from "./map-layer";
 import type { GeoBBox, LandmarkDef, OsmPolygon } from "../types/diorama";
 
+/** Shortest opaque body that cuts the baked x-ray subway. */
+const GHOST_OCCLUDER_MIN_M = 12;
+/** A canopy shorter than this is a roof on posts: only its cap screens the ground. */
+const GHOST_CANOPY_MIN_M = 12;
+
 export interface UrbanTrackFeature {
   pts: [number, number][];
   kind?: string;
@@ -1582,6 +1587,136 @@ export class UrbanMapLayer {
       }
     }
     ctx.restore();
+  }
+
+  /**
+   * The x-ray subway, baked into its own layer with every building silhouette cut out of it.
+   *
+   * Why not simply draw it under the blocks: the ground bake and the block bake are separate
+   * canvas layers, and the block layer is blitted over the WHOLE frame, ground included. Anything
+   * painted into the ground bake is therefore invisible wherever the block layer has any pixel,
+   * which on a city scene is most of the frame (review of #541: "every subway line is gone" in
+   * Seoul Station, the Express Bus Terminal, Shinjuku and Grand Central, while the towers were now
+   * clean).
+   *
+   * Why a screen-space silhouette cut and not a per-point test: in an orthographic view a ground
+   * point is hidden exactly when some building's projected silhouette covers its screen point.
+   * `trackRunsShownAtGround` asked instead "is this point inside a footprint, or within
+   * sqrt(area)*0.8+6 m of a nearer building whose screen prism covers it", which missed the towers
+   * the reviews kept reporting and cost the whole frame budget (New York bake 1086 ms vs a 900 ms
+   * limit). The cut below is exact, has no search radius, and is done once per bake.
+   */
+  drawSubwayGhostMasked(ctx: CanvasRenderingContext2D, camera: DioramaCamera, palette: ResolvedMapPalette): void {
+    if (this.subwayTracks.length === 0) return;
+    const dashed = (stroke: (path: CanvasRenderingContext2D) => void): void => {
+      ctx.save();
+      camera.applyGroundTransform(ctx);
+      const invZ = 1 / Math.max(0.08, camera.zoom);
+      ctx.lineCap = "butt";
+      ctx.setLineDash([7 * invZ, 5 * invZ]);
+      stroke(ctx);
+      ctx.restore();
+    };
+    // The line, in world space (the ground transform is what turns these into screen pixels).
+    ctx.globalAlpha = palette.night > 0.45 ? 0.72 : 0.62;
+    for (const tr of this.subwayTracks) {
+      if (tr.pts.length < 2) continue;
+      dashed((c) => {
+        c.strokeStyle = palette.night > 0.45 ? "rgba(6,16,24,0.55)" : "rgba(24,32,40,0.4)";
+        c.lineWidth = 4.6 / Math.max(0.08, camera.zoom);
+        this.tracePoly(c, tr.pts, false);
+        c.stroke();
+        c.strokeStyle = lineColor(tr.name) ?? (palette.night > 0.45 ? "#5cc8f0" : "#0b6e87");
+        c.lineWidth = 2.6 / Math.max(0.08, camera.zoom);
+        this.tracePoly(c, tr.pts, false);
+        c.stroke();
+      });
+    }
+    ctx.globalAlpha = 1;
+    // Cut what a body covers, in screen space: footprint, roof cap and the wall quads between them,
+    // projected point by point, so no world/screen unit mix can creep in.
+    ctx.globalCompositeOperation = "destination-out";
+    ctx.fillStyle = "#000";
+    const up = camera.upVector();
+    for (const b of this.ghostOccluders()) {
+      if (b.pts.length < 3) continue;
+      const ground = b.pts.map((q) => camera.worldToScreen(q[0], q[1], 0));
+      const ux = up.ux * b.height;
+      const uy = up.uy * b.height;
+      const roof = b.pts.map((q) => camera.worldToScreen(q[0] + ux, q[1] + uy, 0));
+      const quad = (pts: Array<{ sx: number; sy: number }>): void => {
+        ctx.beginPath();
+        pts.forEach((p, i) => (i === 0 ? ctx.moveTo(p.sx, p.sy) : ctx.lineTo(p.sx, p.sy)));
+        ctx.closePath();
+        ctx.fill();
+      };
+      quad(roof);
+      if (!b.canopy) {
+        quad(ground);
+        for (let i = 0; i < ground.length; i++) {
+          const j = (i + 1) % ground.length;
+          quad([ground[i], ground[j], roof[j], roof[i]]);
+        }
+      }
+    }
+    ctx.globalCompositeOperation = "source-over";
+  }
+
+  private ghostOccluderList: ExtrudedUrbanBuilding[] | null = null;
+
+  /**
+   * Buildings that a subway span can pass behind: everything drawn as an opaque body.
+   *
+   * Excluded on purpose, each measured in a review: glazed over-track halls (painted later, seen
+   * through), buildings under a viaduct (never drawn), canopies below `GHOST_CANOPY_MIN_M` (posts,
+   * only the cap screens), and low blocks (cutting every 3-6 m house nibbled the dashes into a
+   * sawtooth over dense low-rise ground). Building count is not the cost driver - the screen-space
+   * cut is one fill per body - so the radius only has to be generous enough to include a tower whose
+   * projected wall lands well beyond its plan.
+   */
+  private ghostOccluders(): ExtrudedUrbanBuilding[] {
+    if (this.ghostOccluderList !== null) return this.ghostOccluderList;
+    const near: ExtrudedUrbanBuilding[] = [];
+    const cell = 60;
+    const hit = new Set<string>();
+    for (const tr of this.subwayTracks) {
+      for (let i = 0; i < tr.pts.length - 1; i++) {
+        const a = tr.pts[i];
+        const b = tr.pts[i + 1];
+        const n = Math.max(1, Math.ceil(Math.hypot(b[0] - a[0], b[1] - a[1]) / (cell / 2)));
+        for (let k = 0; k <= n; k++) {
+          const x = a[0] + ((b[0] - a[0]) * k) / n;
+          const y = a[1] + ((b[1] - a[1]) * k) / n;
+          hit.add(`${Math.floor(x / cell)},${Math.floor(y / cell)}`);
+        }
+      }
+    }
+    for (const b of this.buildings) {
+      if (b.pts.length < 3) continue;
+      if (b.overTrack || b.hallRoof || b.underViaduct) continue;
+      if (b.canopy && b.height < GHOST_CANOPY_MIN_M) continue;
+      if (b.height < GHOST_OCCLUDER_MIN_M) continue;
+      const r = b.height * 1.3 + Math.sqrt(b.area) + 60;
+      const x0 = Math.floor((b.cx - r) / cell);
+      const x1 = Math.floor((b.cx + r) / cell);
+      const y0 = Math.floor((b.cy - r) / cell);
+      const y1 = Math.floor((b.cy + r) / cell);
+      for (let gx = x0; gx <= x1; gx++) {
+        let found = false;
+        for (let gy = y0; gy <= y1; gy++) {
+          if (hit.has(`${gx},${gy}`)) {
+            found = true;
+            break;
+          }
+        }
+        if (found) {
+          near.push(b);
+          break;
+        }
+      }
+    }
+    this.ghostOccluderList = near;
+    return near;
   }
 
   /**
