@@ -320,6 +320,23 @@ export class HarborMapLayer {
   /** Rail segments over mapped water, drawn on a concrete deck with piers. */
   private railDecks: Pt[][] = [];
   private readonly groundCover: GroundCover | null;
+  /** True when a point falls inside any building footprint (a container stack may not stand there). */
+  private buildingContains(x: number, y: number): boolean {
+    for (const b of this.buildings) {
+      if (b.pts.length < 3) continue;
+      let minX = Infinity, minY = Infinity, maxX = -Infinity, maxY = -Infinity;
+      for (const q of b.pts) {
+        if (q[0] < minX) minX = q[0];
+        if (q[0] > maxX) maxX = q[0];
+        if (q[1] < minY) minY = q[1];
+        if (q[1] > maxY) maxY = q[1];
+      }
+      if (x < minX || x > maxX || y < minY || y > maxY) continue;
+      if (pointInPolygon(x, y, b.pts)) return true;
+    }
+    return false;
+  }
+
   readonly containerStacks: ContainerStack[];
   readonly channelPts: [number, number][];
 
@@ -522,6 +539,13 @@ export class HarborMapLayer {
           const ly = (r - ys.rows / 2) * py;
           const sx = origin.x + lx * cos - ly * sin;
           const sy = origin.y + lx * sin + ly * cos;
+          // A yard block is laid out from its centre on a fixed pitch, so a yard whose centre sits
+          // close to a building puts its outer rows inside that building. The 2026-12-11 review
+          // measured it on the Panama lock site: "red block interpenetrating beige building at
+          // (303,897); red block overlapping beige block at (1076,850)". A container is a box on open
+          // ground, so any stack whose centre lands inside a building footprint is dropped. The yard's
+          // own blocks come from OSM and stay where they are.
+          if (this.buildingContains(sx, sy)) continue;
           const color = TEU_COLORS[(r * 7 + c * 3 + si) % TEU_COLORS.length];
           this.containerStacks.push({ x: sx, y: sy, ang: ys.ang, color });
           const corner = (ux: number, uy: number): Pt => [
