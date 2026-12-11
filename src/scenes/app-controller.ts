@@ -3463,13 +3463,24 @@ export class LiveDioramaApp {
           airport.gateboardKey,
           airport.landmarkModelsReady ? "lm" : "lf",
         ].join("|");
+        // TEMP DIAGNOSTIC: prove the caller reaches here and the paint callback runs.
+        this.ctx.save();
+        this.ctx.fillStyle = "#00ff00";
+        this.ctx.fillRect(0, 0, Math.min(400, this.ctx.canvas.width), 160);
+        this.ctx.restore();
         this.staticLayer.draw(
           this.ctx,
           this.camera,
           this.dpr,
           staticKey,
           nowMs,
-          (bakeCtx, bakeCamera) => airport.drawStatic(bakeCtx, bakeCamera, palette, cast, "ground"),
+          (bakeCtx, bakeCamera) => {
+            bakeCtx.save();
+            bakeCtx.fillStyle = "#ff00ff";
+            bakeCtx.fillRect(0, 0, Math.min(400, (bakeCtx.canvas as any).width ?? 400), 120);
+            bakeCtx.restore();
+            airport.drawStatic(bakeCtx, bakeCamera, palette, cast, "ground");
+          },
           cacheOpts
         );
         airport.drawParkedModels(this.ctx, this.camera, palette);
