@@ -1415,7 +1415,15 @@ export class AirportMapLayer {
         const sctx = this.terrainScratch.getContext("2d");
         if (sctx !== null) {
           if (this.terrainScratchDirty) {
-            sctx.clearRect(0, 0, cw, chh);
+            // Fill WHITE first, then draw the overlay over it. `multiply` ignores the source's alpha
+            // channel entirely, so preserving alpha in the scratch was not enough: the bake is mostly
+            // semi-transparent (measured on GRU 2026-12-10: alpha 0 = 19.7 %, alpha 255 = 2.4 %,
+            // and 32.2 % of the scene area is dark AND below alpha 128, e.g. rgb(47,73,53,126)), and
+            // every one of those was multiplied in at full strength. Compositing over white bakes the
+            // alpha into the colour (dst = 255 - a*(255-src)), so a half-transparent pixel now darkens
+            // the ground half as much instead of erasing it.
+            sctx.fillStyle = "#ffffff";
+            sctx.fillRect(0, 0, cw, chh);
             sctx.imageSmoothingEnabled = true;
             if (typeof sctx.filter === "string") sctx.filter = ctx.filter;
             sctx.drawImage(this.terrainImage, 0, 0, cw, chh);
