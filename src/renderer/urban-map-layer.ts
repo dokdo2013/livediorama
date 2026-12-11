@@ -1037,6 +1037,23 @@ export class UrbanMapLayer {
       ctx.restore();
     }
 
+    // The Seoullo deck columns stand on the ground, so they are painted here, before the building
+    // bodies. They used to be drawn inside `drawOverhead`, which runs after the roof pass: a column
+    // then landed on top of any building between it and the camera, and the Seoul Station review read
+    // that as "pillars stand on building rooftops / pass through buildings" (x 997-1124). The geometry
+    // was never wrong - all 46 pier feet and 340 deck samples are on open ground - only the order.
+    if ((part === "all" || part === "ground") && this.seoullo.piers.length > 0) {
+      const pierUp = camera.upVector();
+      ctx.strokeStyle = shade(palette.bridgeDeck, 0.62);
+      ctx.lineWidth = 2.2;
+      ctx.beginPath();
+      for (const p of this.seoullo.piers) {
+        ctx.moveTo(p[0], p[1]);
+        ctx.lineTo(p[0] + pierUp.ux * SEOULLO.deckHeightM, p[1] + pierUp.uy * SEOULLO.deckHeightM);
+      }
+      ctx.stroke();
+    }
+
     // 8. 2.5D Extruded Buildings (sorted back-to-front by camera depth)
     }
     // Station-floor passages run under the over-track concourse roof (OSM layer 1, level 2, against
@@ -1310,19 +1327,13 @@ export class UrbanMapLayer {
         ctx.stroke();
       }
 
-      // Piers under the Seoullo deck at the official mean span of the main viaduct.
-      if (this.seoullo.piers.length > 0) {
-        const hgt = SEOULLO.deckHeightM;
-        ctx.strokeStyle = shade(palette.bridgeDeck, 0.62);
-        ctx.lineWidth = 2.2;
-        ctx.beginPath();
-        for (const p of this.seoullo.piers) {
-          ctx.moveTo(p[0], p[1]);
-          ctx.lineTo(p[0] + up.ux * hgt, p[1] + up.uy * hgt);
-        }
-        ctx.stroke();
-      }
-
+      // Piers under the Seoullo deck. These belong to the ground pass, not here: `drawOverhead` runs
+      // after the roof pass, so a column drawn in this function lands on top of any building between
+      // it and the camera. The Seoul Station review saw exactly that - "pillars stand on building
+      // rooftops / pass through buildings" at x 997-1124 - even though nothing is wrong with the
+      // geometry: the deck line and every pier foot are on open ground (340 deck samples inside a
+      // footprint: 0; 46 piers, none inside a block). Only the draw order was wrong. The deck, its
+      // edges and the labels stay overhead where they belong.
       // Supports: stair/lift cores at the free ends of footbridges and piers under long decks,
       // so no deck end hangs in the air (bridge-profile.ts).
       ctx.lineCap = "butt";
@@ -1880,6 +1891,10 @@ export class UrbanMapLayer {
     const wallBase = palette.building;
     const roofBase = palette.buildingRoof;
     const wallLight = shade(wallBase, 0.94);
+    // Daytime window pane. Derived from the wall so it tracks each building's own tone instead of
+    // stamping one grey over every facade; 0.86 is enough to read as a pane without turning a cream
+    // wall into a dark grid (a first pass at 0.78 read as a chequerboard on the pale towers).
+    const paneDark = shade(wallBase, 0.86);
     const wallDark = shade(wallBase, 0.74);
     // Per-building wall tone. One global `palette.building` made a whole district read as identical
     // cream boxes, and the Shinjuku review measured exactly that: "buildings are all the same cream box
@@ -2012,6 +2027,48 @@ export class UrbanMapLayer {
             ctx.lineTo(c[0] + ux * v, c[1] + uy * v);
           }
           ctx.stroke();
+        }
+
+        // Window grid. This used to be drawn only at dusk and night (`night > 0.25`), which is why
+        // every daytime review of the city scenes came back with the same sentence: "plain shaded
+        // boxes", "flat extruded boxes in beige and grey, with no roof detail", "no scale cues". The
+        // daytime wall had no mark on it at all. The same grid now runs by day too, as a darker
+        // pane against the wall it sits on, so a 40 m slab reads as floors rather than a cutout.
+        // Night keeps the lit version above; the two are mutually exclusive so nothing double-books.
+        // `len >= 10` left the short faces of a building blank while its long faces carried a grid, so
+        // the same block read as glazed on one side and solid on the other (review of the daytime grid:
+        // "some facades get no window grid while the same building's other faces do"). A 6 m face still
+        // takes two columns, so the floor is 6.
+        if (night <= 0.25 && h >= 10 && len >= 6 && !b.canopy) {
+          const floors = Math.min(12, Math.max(2, Math.floor(h / 4.5)));
+          const cols = Math.min(8, Math.max(2, Math.floor(len / 5.5)));
+          ctx.fillStyle = paneDark;
+          for (let fl = 0; fl < floors; fl++) {
+            const vf0 = (fl + 0.3) / (floors + 0.5);
+            const vf1 = (fl + 0.65) / (floors + 0.5);
+            for (let col = 0; col < cols; col++) {
+              // Fewer panes than at night: a lit window is a highlight, a dark one is a hole, and the
+              // same density read as a chequerboard. 0.3 keeps the wall dominant.
+              if (hash01(b.cx + fl * 17, b.cy + col * 29) < 0.3) continue;
+              const uf0 = (col + 0.22) / cols;
+              const uf1 = (col + 0.72) / cols;
+              const p0x = a[0] + ex * uf0 + ux * vf0;
+              const p0y = a[1] + ey * uf0 + uy * vf0;
+              const p1x = a[0] + ex * uf1 + ux * vf0;
+              const p1y = a[1] + ey * uf1 + uy * vf0;
+              const p2x = a[0] + ex * uf1 + ux * vf1;
+              const p2y = a[1] + ey * uf1 + uy * vf1;
+              const p3x = a[0] + ex * uf0 + ux * vf1;
+              const p3y = a[1] + ey * uf0 + uy * vf1;
+              ctx.beginPath();
+              ctx.moveTo(p0x, p0y);
+              ctx.lineTo(p1x, p1y);
+              ctx.lineTo(p2x, p2y);
+              ctx.lineTo(p3x, p3y);
+              ctx.closePath();
+              ctx.fill();
+            }
+          }
         }
 
         // Subtle lit window bands at dusk & night. Open platform canopies have no windows.
