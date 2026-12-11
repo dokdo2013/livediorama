@@ -1594,35 +1594,6 @@ export class UrbanMapLayer {
    * tracks over the MetLife block and the Park Avenue strip). Splitting the polyline here lets every
    * caller draw only what stands in the open.
    */
-  /**
-   * Height at which a ground-level line is tested for occlusion: a third of the nearest tall wall's
-   * height, capped, so the sample sits where that wall screens it rather than at its foot.
-   */
-  private occlusionTestHeightM(x: number, y: number): number {
-    let best = 0;
-    let bestDist = Infinity;
-    for (const b of this.buildings) {
-      if (b.overTrack || b.canopy || b.height < 6) continue;
-      const d = Math.hypot(b.cx - x, b.cy - y);
-      if (d < bestDist) {
-        bestDist = d;
-        best = b.height;
-      }
-    }
-    // Always test: the height does not decide *whether* the sample is cut, the screen prism does.
-    //
-    // The 16 m cap was wrong for a different reason than it looked. Measured on this scene, 5,958 line
-    // probes at a 10 m step: only 4 sit inside a footprint and only 48 within 16 m of a wall, i.e. **99 %
-    // of the line runs far from every building** - yet the review still sees it "cross the roof". That is
-    // the 45-degree projection: a line on the ground and a wall behind it overlap on screen without being
-    // near each other in plan. Capping the search at 16 m disabled the test exactly where it was needed
-    // and left `occludedByBuilding` to decide, which is the test built for that overlap.
-    //
-    // The nearest wall still sets the sample height (a third of it, 4..30 m); with no wall nearby the
-    // sample stays at ground level, where nothing can screen it.
-    if (!Number.isFinite(bestDist)) return 0;
-    return Math.min(30, Math.max(4, best / 3));
-  }
 
   private trackRunsShownAtGround(pts: readonly Pt[], camera?: DioramaCamera): Pt[][] {
     const runs: Pt[][] = [];
