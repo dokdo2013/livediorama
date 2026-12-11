@@ -307,12 +307,13 @@ export class CanalLocks {
           const wy = a[1] + (b[1] - a[1]) * t;
           const p = camera.worldToScreen(wx + up.ux * lift, wy + up.uy * lift, 0);
           if (p.sx > -40 && p.sx < camera.viewportW + 40 && p.sy > -40 && p.sy < camera.viewportH + 40) {
-            // Screen radius, floored well above the zoom-scaled value: at Panama's default zoom (0.15)
-            // `26 * zoom` is 4 px, which renders as a 1 px dot and reads as nothing (the 2026-12-11 review
-            // measured "each lamp is 1 px wide ... they merge into a slightly brighter wall edge").
-            const r = Math.max(9, 70 * camera.zoom);
+            // Screen radius. Two reviews bracketed this: at `26 * zoom` (4 px here) the lamps were
+            // invisible 1 px dots, and at a 9 px floor with 9 px spacing the halos overlapped into one
+            // cream slab that washed out the locks and their labels. 3 px with a 0.34 peak alpha keeps
+            // them as separate points at this zoom; the value still scales up when zoomed in.
+            const r = Math.max(3, 22 * camera.zoom);
             const g = ctx.createRadialGradient(p.sx, p.sy, 0.5, p.sx, p.sy, r);
-            g.addColorStop(0, `rgba(255, 232, 178, ${(0.55 * night).toFixed(3)})`);
+            g.addColorStop(0, `rgba(255, 232, 178, ${(0.34 * night).toFixed(3)})`);
             g.addColorStop(1, "rgba(255, 232, 178, 0)");
             ctx.fillStyle = g;
             ctx.beginPath();
@@ -322,7 +323,7 @@ export class CanalLocks {
             const flicker = 0.82 + 0.18 * Math.sin(nowSec * 1.7 + wx * 0.01 + wy * 0.013);
             ctx.fillStyle = `rgba(255, 244, 214, ${(0.9 * night * flicker).toFixed(3)})`;
             ctx.beginPath();
-            ctx.arc(p.sx, p.sy, Math.max(1.6, 5 * camera.zoom), 0, Math.PI * 2);
+            ctx.arc(p.sx, p.sy, Math.max(1.1, 2 * camera.zoom), 0, Math.PI * 2);
             ctx.fill();
           }
           along += step;
