@@ -1710,39 +1710,49 @@ export class UrbanMapLayer {
       if (!deck.busDeck || deck.pts.length < 3) continue;
       this.cutPolygon(ctx, camera, deck.pts, deck.height, 0);
     }
+    // The deck copy, in SCREEN space: `lift` returns screen pixels, so this must not sit inside the
+    // ground transform. (The first version wrapped it in `dashed`, which applies that transform, so the
+    // copy was projected twice and landed far off the deck - the review saw the line simply stop at the
+    // deck edge.)
     ctx.globalAlpha = palette.night > 0.45 ? 0.72 : 0.62;
+    const invZoom = 1 / Math.max(0.08, camera.zoom);
+    const upDeck = camera.upVector();
     for (const deck of this.buildings) {
       if (!deck.busDeck || deck.pts.length < 3) continue;
-      // Only the spans that fall over this deck: clipping to its plan keeps the deck edge clean.
       ctx.save();
       this.clipPolygon(ctx, camera, deck.pts);
-      // The line on the deck sits at the deck's height, so each vertex is projected lifted.
-      const upDeck = camera.upVector();
       const lift = (q: Pt): { sx: number; sy: number } =>
         camera.worldToScreen(q[0] + upDeck.ux * deck.height, q[1] + upDeck.uy * deck.height, 0);
+      const stroke = (color: string, width: number): void => {
+        ctx.strokeStyle = color;
+        ctx.lineWidth = width;
+        ctx.beginPath();
+        for (const tr of this.subwayTracks) {
+          if (tr.pts.length < 2) continue;
+          tr.pts.forEach((q, i) => {
+            const s2 = lift(q);
+            if (i === 0) ctx.moveTo(s2.sx, s2.sy);
+            else ctx.lineTo(s2.sx, s2.sy);
+          });
+        }
+        ctx.stroke();
+      };
+      ctx.lineCap = "butt";
+      ctx.setLineDash([7, 5]);
+      stroke(palette.night > 0.45 ? "rgba(6,16,24,0.55)" : "rgba(24,32,40,0.4)", 4.6 * invZoom);
+      ctx.strokeStyle = palette.night > 0.45 ? "#5cc8f0" : "#0b6e87";
+      ctx.lineWidth = 2.6 * invZoom;
+      ctx.beginPath();
       for (const tr of this.subwayTracks) {
         if (tr.pts.length < 2) continue;
-        dashed((c) => {
-          c.strokeStyle = palette.night > 0.45 ? "rgba(6,16,24,0.55)" : "rgba(24,32,40,0.4)";
-          c.lineWidth = 4.6 / Math.max(0.08, camera.zoom);
-          c.beginPath();
-          tr.pts.forEach((q, i) => {
-            const s = lift(q);
-            if (i === 0) c.moveTo(s.sx, s.sy);
-            else c.lineTo(s.sx, s.sy);
-          });
-          c.stroke();
-          c.strokeStyle = lineColor(tr.name) ?? (palette.night > 0.45 ? "#5cc8f0" : "#0b6e87");
-          c.lineWidth = 2.6 / Math.max(0.08, camera.zoom);
-          c.beginPath();
-          tr.pts.forEach((q, i) => {
-            const s = lift(q);
-            if (i === 0) c.moveTo(s.sx, s.sy);
-            else c.lineTo(s.sx, s.sy);
-          });
-          c.stroke();
+        tr.pts.forEach((q, i) => {
+          const s2 = lift(q);
+          if (i === 0) ctx.moveTo(s2.sx, s2.sy);
+          else ctx.lineTo(s2.sx, s2.sy);
         });
       }
+      ctx.stroke();
+      ctx.setLineDash([]);
       ctx.restore();
     }
     ctx.globalAlpha = 1;
@@ -1825,7 +1835,13 @@ export class UrbanMapLayer {
       // A bus deck is explicitly wanted whatever its height: it is only 10 m in Shinjuku (4F), which the
       // 12 m floor rejected, so the deck was neither cut nor redrawn and the review saw the line simply
       // stop at its north edge.
-      if (!b.busDeck && b.height < GHOST_OCCLUDER_MIN_M) continue;
+      // Roads are repainted over every body below TALL_OVER_ROADS_M (`drawStatic`, block pass), so what
+      // the viewer sees there is the road surface, not the body. Cutting such a silhouette erased the
+      // x-ray exactly where the review saw bare road: "the purple 42nd St line is erased on plain
+      // ground-level road at (450-480, 440-446)" and Shinjuku's road at (612-645, 520-560). Only the
+      // bodies painted on top of the roads can hide a line.
+      const overRoads = b.height >= TALL_OVER_ROADS_M || b.isLandmark;
+      if (!b.busDeck && (!overRoads || b.height < GHOST_OCCLUDER_MIN_M)) continue;
       const r = b.height * 1.3 + Math.sqrt(b.area) + 60;
       const x0 = Math.floor((b.cx - r) / cell);
       const x1 = Math.floor((b.cx + r) / cell);
