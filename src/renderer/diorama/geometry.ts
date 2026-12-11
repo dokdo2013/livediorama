@@ -177,10 +177,23 @@ export function estimateBuildingHeight(hints: HeightHints, areaM2: number, seedX
     case "garage":
       return 4 + r * 4;
     default:
+      // `yes` is the most common OSM building value by far (195 of Panama's 265 bodies, 327 of
+      // Istanbul's 380), and until now it fell into one narrow area ladder: measured on the 2026-12-11
+      // scenes, p50 came out at 11 m in all four of them and nothing exceeded 45 m, so a whole city
+      // rendered at one height. A third of the unknown-kind bodies get a mid-rise or tall band, chosen
+      // deterministically from the building's own position, so a downtown has some relief while a
+      // suburb stays low. Still an estimate - `surveyed` stays false, so nothing downstream (obstruction
+      // beacons, labels) treats it as measured.
       if (areaM2 < 140) return 5 + r * 6;
-      if (areaM2 < 700) return 9 + r * 14;
-      if (areaM2 < 6000) return 12 + r * 18;
-      return 11 + r * 9;
+      if (areaM2 < 700) {
+        // Small plots: mostly low, occasionally a city-centre walk-up.
+        return r > 0.88 ? 18 + r * 10 : 9 + r * 12;
+      }
+      if (areaM2 < 6000) {
+        const tall = r > 0.82;
+        return tall ? 48 + (r - 0.82) * 160 : 12 + r * 26;
+      }
+      return r > 0.75 ? 60 + (r - 0.75) * 180 : 11 + r * 20;
   }
 }
 
