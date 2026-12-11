@@ -2537,8 +2537,15 @@ export class AirportMapLayer {
 
     ctx.save();
 
-    // 2. Warm apron floodlight pools along terminal stands
-    for (let i = 0; i < this.parkedStands.length; i += 2) {
+    // 2. Warm apron floodlight pools along terminal stands.
+    //
+    // Every stand with an aircraft, not every other one. The `i += 2` stride was chosen when the pool
+    // floor was 34 px and neighbouring pools smeared into one blob; the floor is now 10 px and the
+    // radius is capped at its own stand, so half the stands were simply left unlit. Measured on the
+    // 2026-12-11 production night frame of Frankfurt: terminal roofs mean 60.8 and the apron south of
+    // them 45.7, i.e. the stands are darker than the buildings, and the review called the result
+    // "terminals, aprons and cargo areas are close to black".
+    for (let i = 0; i < this.parkedStands.length; i++) {
       const s = this.parkedStands[i];
       const p = camera.worldToScreen(s.x, s.y, 0);
       if (p.sx < -80 || p.sx > camera.viewportW + 80 || p.sy < -80 || p.sy > camera.viewportH + 80) {
