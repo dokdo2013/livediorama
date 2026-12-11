@@ -1037,6 +1037,11 @@ export class UrbanMapLayer {
       ctx.restore();
     }
 
+    // Underground subway x-ray, in the ground pass: the block bake is a separate, later pass, so
+    // every building body covers the line where it stands in front, while the line stays visible
+    // wherever the blocks leave the ground unpainted. The old per-point test (`trackRunsShownAtGround`)
+    // kept failing reviews because a tall tower screens ground far beyond its own footprint.
+    if (part === "all" || part === "ground") this.drawSubwayGhost(ctx, camera, palette);
     // 8. 2.5D Extruded Buildings (sorted back-to-front by camera depth)
     }
     // Station-floor passages run under the over-track concourse roof (OSM layer 1, level 2, against
@@ -1570,16 +1575,18 @@ export class UrbanMapLayer {
       // Dark casing first: a coloured line on beige ground needs an edge to hold it.
       ctx.strokeStyle = palette.night > 0.45 ? "rgba(6,16,24,0.55)" : "rgba(24,32,40,0.4)";
       ctx.lineWidth = 4.6 * invZ;
-      for (const run of runs) {
-        this.tracePoly(ctx, run, false);
-        ctx.stroke();
-      }
+      // Casing and colour in ONE path per run, casings first across the whole line, so the two strokes
+      // share the dash phase and stay paired.
+      ctx.strokeStyle = palette.night > 0.45 ? "rgba(6,16,24,0.55)" : "rgba(24,32,40,0.4)";
+      ctx.lineWidth = 4.6 * invZ;
+      ctx.beginPath();
+      for (const run of runs) this.tracePoly(ctx, run, false);
+      ctx.stroke();
       ctx.strokeStyle = lineColor(tr.name) ?? (palette.night > 0.45 ? "#5cc8f0" : "#0b6e87");
       ctx.lineWidth = 2.6 * invZ;
-      for (const run of runs) {
-        this.tracePoly(ctx, run, false);
-        ctx.stroke();
-      }
+      ctx.beginPath();
+      for (const run of runs) this.tracePoly(ctx, run, false);
+      ctx.stroke();
     }
     ctx.restore();
   }
@@ -1648,17 +1655,34 @@ export class UrbanMapLayer {
     // fires even with the height fixed. Sampling every `sampleStep` metres is what puts a test point
     // inside every wall the line crosses.
     const sampleStep = 10;
-    const probes: Pt[] = [];
+    // Walk at a fixed 10 m step measured ALONG THE WHOLE LINE, not per OSM segment. Stepping each
+    // segment separately and snapping points to its endpoints collapsed neighbouring 10 m nodes into
+    // chords, which shifted the dash pattern and drew long chords where a tight curve bends (the
+    // "sawtooth" and the erased road lines in the review of the first cut). With a fixed world step
+    // the re-sampled path is evenly spaced whatever the original node spacing was.
+    const probes: Pt[] = pts.length > 0 ? [pts[0]] : [];
+    let carry = 0;
     for (let i = 0; i < pts.length - 1; i++) {
       const a = pts[i];
       const b = pts[i + 1];
       const len = Math.hypot(b[0] - a[0], b[1] - a[1]);
-      const n = Math.max(1, Math.ceil(len / sampleStep));
-      for (let k = 0; k < n; k++) {
-        const t = k / n;
+      if (len < 1e-6) continue;
+      let along = sampleStep - carry;
+      while (along < len) {
+        const t = along / len;
         probes.push([a[0] + (b[0] - a[0]) * t, a[1] + (b[1] - a[1]) * t]);
+        along += sampleStep;
       }
+      carry = len - (along - sampleStep);
     }
+    const last = pts[pts.length - 1];
+    if (probes.length > 0 && Math.hypot(last[0] - probes[probes.length - 1][0], last[1] - probes[probes.length - 1][1]) > 1e-6) {
+      probes.push(last);
+    }
+    // Densify at 10 m so a test point falls inside every wall the line crosses, and re-use the probes
+    // as the drawn path: the dash pattern then starts at the line's own first point, so a cut segment
+    // and an uncut one draw identical dashes (a previous version merged neighbouring 10 m nodes
+    // instead, which shifted the phase and read as a sawtooth).
     if (pts.length > 0) probes.push(pts[pts.length - 1]);
     for (let i = 0; i < probes.length; i++) {
       const p = probes[i];

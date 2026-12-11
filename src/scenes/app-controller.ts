@@ -3619,12 +3619,8 @@ export class LiveDioramaApp {
           (bakeCtx, bakeCamera) => urban.drawStatic(bakeCtx, bakeCamera, palette, cast, "blocks"),
           cacheOpts
         );
-        // The x-ray tracks go over the blocks, not under them. They used to be painted before the
-        // block layer, so every subway line in Manhattan ran behind 3,074 building bodies and the
-        // review of the road repaint measured it: "the green and blue rail track lines in pr (Park Ave
-        // below Grand Central, west of MetLife) are mostly hidden under the roads now". A transit line
-        // on a diagram belongs on top; the 0.55 alpha keeps it subordinate to the blocks it crosses.
-        urban.drawSubwayGhost(this.ctx, this.camera, palette);
+        // The lifted level view keeps its own copy on the lifted diagram.
+        if (pulled) urban.drawSubwayGhost(this.ctx, this.camera, palette);
         const surfaceOnly = (v: RenderedCorridorVehicle) => !isBelow(v) && !isSheltered(v);
         const roofs = urban.hasOverTrackRoofs;
         this.corridorRenderer.draw(this.ctx, this.camera, corridors, palette, {
