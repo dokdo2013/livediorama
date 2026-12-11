@@ -2982,7 +2982,14 @@ export class AirportMapLayer {
         const m = 14; // a label row is 19 px tall, so its own height of slack is fair
         return q.sx >= footprint[0] - m && q.sx <= footprint[2] + m && q.sy >= footprint[1] - m && q.sy <= footprint[3] + m;
       };
-      const free = [{ sx: c.px, sy: c.py }, ...(alts.get(c.id) ?? [])]
+      // A name that names a building prefers its own anchor over any fallback, even a cramped one: the
+      // anchor is ON the building by construction, while a fallback is a guess that can land on empty
+      // ground. The 2026-12-11 Dubai review measured that drift ("Concourse C ... about 35 px north of the
+      // nearest concourse; there is no building under it") after the anchor lost its spot to a neighbour.
+      // Overlap with a neighbour is the smaller error and is accepted here; fallbacks are used only when
+      // the anchor itself is off its building.
+      const anchorFirst = footprint !== null ? [{ sx: c.px, sy: c.py }] : [];
+      const free = [...anchorFirst, ...(alts.get(c.id) ?? [])]
         .map((q) => inView(c, q))
         .filter(staysOnBuilding)
         .filter((q) => {
