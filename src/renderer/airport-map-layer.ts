@@ -702,13 +702,18 @@ export class AirportMapLayer {
         // a check-in hall.
         const lnameLower = name.toLowerCase();
         const isCargo = lnameLower.includes("cargo") || lnameLower.includes("cargas") || lnameLower.includes("teca");
+        // A big footprint alone is not a passenger terminal. `area > 18000` swept in every large
+        // warehouse and freight hall, and the 28 m floor below then lifted them to check-in-hall height:
+        // the 2026-12-11 Dubai review noticed the white-roofed building north of the runways
+        // (x 975-1065, y 330-350) losing 2 px of roof when the floor was removed, i.e. it had been
+        // standing as a terminal. A terminal is now decided by kind or name, and an unnamed body needs
+        // both a large footprint and a mapped `transportation`/`terminal` kind.
         const isTerminal =
           !isCargo &&
           (kind === "terminal" ||
             kind === "transportation" ||
             lnameLower.includes("terminal") ||
-            lnameLower.includes("concourse") ||
-            area > 18000);
+            lnameLower.includes("concourse"));
         const baseH = estimateBuildingHeight(
           { height: b.height, levels: b.levels, kind },
           area,
