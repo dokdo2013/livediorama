@@ -298,14 +298,28 @@ def bake(scene_id: str, dem_dir: str, cover_dir: str, out_dir: str, margin_m: fl
     edge[1:, :] |= band[1:, :] != band[:-1, :]
     over(CONTOUR, edge * 0.22 * smoothstep(60, 110, h))
 
-    out = np.zeros((oh, ow, 4), dtype=np.uint8)
-    safe = np.where(a > 1e-4, a, 1)
-    out[..., :3] = np.clip(rgb / safe[..., None], 0, 255).astype(np.uint8)
-    out[..., 3] = np.clip(a * 255, 0, 255).astype(np.uint8)
+    # Flatten the alpha into the colour, and write an OPAQUE image.
+    #
+    # The renderer composites this overlay with canvas `multiply`, which reads colour only and ignores
+    # the alpha channel completely. Writing straight RGBA therefore does not make the overlay "see
+    # through" where it is semi-transparent - it multiplies the un-premultiplied colour at full
+    # strength. Measured on GRU (2026-12-10): alpha 255 was only 2.4 % of the image, and 32.2 % of the
+    # scene area was dark with alpha below 128 (e.g. rgb(47,73,53) at alpha 126), so most of the ground
+    # was being darkened by data that was only meant to tint it by half. Two attempts to correct this
+    # in the renderer measured as no-ops for exactly this reason.
+    #
+    # `rgb` here is already composited over "no colour" and `a` is its coverage, so the value that
+    # should reach a multiply is the colour blended toward white by that coverage:
+    #     dst = 255 - a * (255 - rgb)
+    # A fully covered pixel keeps its colour; a half-covered one is halfway to white, i.e. it darkens
+    # the ground half as much; a zero-coverage pixel becomes white, which leaves the ground untouched.
+    flat = 255.0 - a[..., None] * (255.0 - np.clip(rgb, 0, 255))
+    out = np.zeros((oh, ow, 3), dtype=np.uint8)
+    out[...] = np.clip(flat, 0, 255).astype(np.uint8)
     os.makedirs(out_dir, exist_ok=True)
-    # Lossy WebP with alpha: a quarter of the PNG size, and the overlay is soft colour anyway.
+    # Opaque now, so no alpha quality is needed; the alpha is already resolved into the colour above.
     path = os.path.join(out_dir, "terrain.webp")
-    Image.fromarray(out, "RGBA").save(path, "WEBP", quality=85, alpha_quality=90, method=6)
+    Image.fromarray(out, "RGB").save(path, "WEBP", quality=88, method=6)
     stats = {
         "scene": scene_id,
         "size": [ow, oh],
