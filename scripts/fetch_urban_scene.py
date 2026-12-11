@@ -254,6 +254,20 @@ def compile_urban(scene_id: str):
             if pts:
                 item = {"pts": pts, "kind": tags["highway"]}
                 if tags.get("bridge") and tags.get("bridge") != "no":
+                    # Keep the OSM `layer` tag. `UrbanMapLayer.elevation` builds its deck index from
+                    # tracks carrying `elev` plus bus decks, so without a lift every bridge in the scene
+                    # has no height: Seoul Station's 34 bridges all came through lift=None and trains
+                    # were drawn at grade underneath them, riding visibly over the tree-lined deck
+                    # (2026-12-11 review, 827-845 x 308-322). A viaduct mapped `layer=1` stands one
+                    # grade above the ground, which is about 6 m; each further layer adds the same.
+                    lv = tags.get("layer")
+                    try:
+                        layer = int(float(lv)) if lv is not None else 0
+                    except (TypeError, ValueError):
+                        layer = 0
+                    if layer > 0:
+                        item["lift"] = 6.0 * layer
+                    item["layer"] = layer
                     layers["bridges"].append(item)
                 else:
                     layers["roads"].append(item)

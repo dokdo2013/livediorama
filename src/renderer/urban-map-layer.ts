@@ -663,6 +663,15 @@ export class UrbanMapLayer {
       if (!t.elev) continue;
       for (let i = 0; i + 1 < t.pts.length; i++) segs.push({ a: t.pts[i], b: t.pts[i + 1], z: t.elev });
     }
+    // Bridges carry their own deck height. Without this every bridge in a scene whose tracks have no
+    // `elev` left the index empty, so a train under a viaduct was drawn at grade and its sprite stayed
+    // visible on top of the deck: the 2026-12-11 Seoul Station review measured exactly that at
+    // (827-845, 308-322) while `elevation.empty` was true and all 34 bridges had lift=None.
+    for (const b of this.bridges) {
+      const z = b.lift ?? 0;
+      if (z <= 0) continue;
+      for (let i = 0; i + 1 < b.pts.length; i++) segs.push({ a: b.pts[i], b: b.pts[i + 1], z });
+    }
     const decks = this.buildings
       .filter((b) => b.busDeck)
       .map((b) => {
