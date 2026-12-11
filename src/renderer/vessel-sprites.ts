@@ -541,12 +541,17 @@ export class VesselRenderer {
       ctx.restore();
 
       if (v.sog > 0.6) {
+        // The bow foam arc has to stay on the hull. Its control point used to sit at -0.58 * length,
+        // outside a hull that is 0.5 long in each direction, so the curve bowed out past the stem and
+        // read as a pale disc floating in front of the vessel: the 2026-12-11 Hamburg review measured
+        // "a pale disc at 516-528/364-378 floats 2-14 px above the bow of the green vessel, with nothing
+        // connecting them". Pulled inside the stem and shortened so it reads as foam along the bow.
         ctx.strokeStyle =
-          palette.night > 0.5 ? "rgba(180,230,255,0.45)" : "rgba(255,255,255,0.8)";
-        ctx.lineWidth = 1.4;
+          palette.night > 0.5 ? "rgba(180,230,255,0.45)" : "rgba(255,255,255,0.55)";
+        ctx.lineWidth = Math.max(0.8, Math.min(1.4, scaleBeam * 0.22));
         ctx.beginPath();
-        ctx.moveTo(-scaleBeam * 0.65, -scaleLen * 0.15);
-        ctx.quadraticCurveTo(0, -scaleLen * 0.58, scaleBeam * 0.65, -scaleLen * 0.15);
+        ctx.moveTo(-scaleBeam * 0.55, -scaleLen * 0.12);
+        ctx.quadraticCurveTo(0, -scaleLen * 0.42, scaleBeam * 0.55, -scaleLen * 0.12);
         ctx.stroke();
       }
 
