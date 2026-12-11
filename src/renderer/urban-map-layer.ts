@@ -1733,7 +1733,15 @@ export class UrbanMapLayer {
       // 51 m terminal and a canopy building both sit in that box). A canopy hides what is behind it,
       // just not what is under it, so it takes part in the prism test with its real height.
       if (b.canopy && b.height < 4) continue;
-      if (b.overTrack && !includeRoofed) continue;
+      // An over-track hall is painted after the trains on purpose, so it never hides a train body - that
+      // is why it used to be skipped here. But for the purpose of this function (hiding a ground line)
+      // a hall does stand in front of what is behind it, and skipping it left the rail overlay drawn
+      // straight across the Seoul Station concourse roof and walls: the 2026-12-11 review measured
+      // "blue dashed underground-line markers draw over the Seoul Station concourse roof and walls
+      // instead of being hidden by them" at (755-790, 320-480). The same one-word cause as the canopy
+      // case fixed in #623. Callers that specifically want halls treated as transparent
+      // (labelHiddenByBuildings) still pass includeRoofed.
+      if (b.overTrack && !includeRoofed && b.height < 8) continue;
       if (skipSeeThrough && this.seeThrough(b)) continue;
       if (b.busDeck && wz > b.height) continue;
       if (b.height < 6) continue;
