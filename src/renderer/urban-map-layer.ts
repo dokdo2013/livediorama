@@ -56,6 +56,8 @@ import type { GeoBBox, LandmarkDef, OsmPolygon } from "../types/diorama";
 const GHOST_OCCLUDER_MIN_M = 12;
 /** A canopy shorter than this is a roof on posts: only its cap screens the ground. */
 const GHOST_CANOPY_MIN_M = 12;
+/** Screen-pixel outset of every cut silhouette (a dash that straddles a wall face must not show on it). */
+const GHOST_CUT_DILATE_PX = 3;
 
 export interface UrbanTrackFeature {
   pts: [number, number][];
@@ -1668,7 +1670,24 @@ export class UrbanMapLayer {
       const ux = up.ux * b.height;
       const uy = up.uy * b.height;
       const roof = b.pts.map((q) => camera.worldToScreen(q[0] + ux, q[1] + uy, 0));
+      // Dilate by a few pixels. The mask was exact, so a 1-2 px dash that straddled a wall face kept
+      // half its pixels on the wall: the review of #543 found "orange dashes sit on the front wall of
+      // the tan slab building ... at (1102-1106, 736-738)" and "faint blue dashes on the left edge of
+      // the low taupe roof east of MetLife, (792-800, 254-290)". A small outset removes the straddle
+      // without eating the line on open ground.
+      const dilate = (pts: Array<{ sx: number; sy: number }>): Array<{ sx: number; sy: number }> => {
+        const cx = pts.reduce((a, p) => a + p.sx, 0) / pts.length;
+        const cy = pts.reduce((a, p) => a + p.sy, 0) / pts.length;
+        return pts.map((p) => {
+          const dx = p.sx - cx;
+          const dy = p.sy - cy;
+          const d = Math.hypot(dx, dy) || 1;
+          const k = (d + GHOST_CUT_DILATE_PX) / d;
+          return { sx: cx + dx * k, sy: cy + dy * k };
+        });
+      };
       const quad = (pts: Array<{ sx: number; sy: number }>): void => {
+        pts = dilate(pts);
         ctx.beginPath();
         pts.forEach((p, i) => (i === 0 ? ctx.moveTo(p.sx, p.sy) : ctx.lineTo(p.sx, p.sy)));
         ctx.closePath();
@@ -1797,8 +1816,16 @@ export class UrbanMapLayer {
     for (const b of this.buildings) {
       if (b.pts.length < 3) continue;
       if (b.overTrack || b.hallRoof || b.underViaduct) continue;
+      // An elevated road/expressway (Shinjuku's Koshu-Kaido) is a deck on piers, not a shed over the
+      // line. Cutting its silhouette left the x-ray in fragments along the road, which the review read
+      // as "one line is gone completely, and the other survives only as thin, broken dash fragments".
+      // The underground line runs beneath the whole road on the ground, so it stays drawn continuously.
+      if (b.busDeck || b.kind === "viaduct" || /expressway|motorway|elevated/i.test(b.kind)) continue;
       if (b.canopy && b.height < GHOST_CANOPY_MIN_M) continue;
-      if (b.height < GHOST_OCCLUDER_MIN_M) continue;
+      // A bus deck is explicitly wanted whatever its height: it is only 10 m in Shinjuku (4F), which the
+      // 12 m floor rejected, so the deck was neither cut nor redrawn and the review saw the line simply
+      // stop at its north edge.
+      if (!b.busDeck && b.height < GHOST_OCCLUDER_MIN_M) continue;
       const r = b.height * 1.3 + Math.sqrt(b.area) + 60;
       const x0 = Math.floor((b.cx - r) / cell);
       const x1 = Math.floor((b.cx + r) / cell);
