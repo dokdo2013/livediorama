@@ -1363,6 +1363,21 @@ export class AirportMapLayer {
       // 1b. Baked relief, under the grass and the pavement: the airfield clearing stays flat because
       // the grass and apron are drawn over it, while the ridge lines beyond the fence keep their
       // shading. One drawImage of the overlay baked by scripts/bake_terrain.py, never per-frame work.
+      // TEMP DIAGNOSTIC: is the overlay image actually present at draw time?
+      if (typeof document !== "undefined") {
+        let el = document.getElementById("terrain-diag");
+        if (!el) {
+          el = document.createElement("div");
+          el.id = "terrain-diag";
+          el.setAttribute("style", "position:fixed;left:8px;top:72px;z-index:99999;background:#000;color:#0f0;font:12px monospace;padding:4px");
+          document.body.appendChild(el);
+        }
+        el.textContent =
+          "TERRAIN img=" + (this.terrainImage !== null) +
+          " err=" + (this.terrainError || "-") +
+          " settled=" + this.terrainSettled +
+          " margin=" + this.terrainMarginM;
+      }
       if (this.terrainImage) {
         const wb = this.projectionRef!.worldBounds;
         const mx = wb.width * TERRAIN_MARGIN_FRAC + this.terrainMarginM;
