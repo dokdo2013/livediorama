@@ -2749,14 +2749,37 @@ export class HarborMapLayer {
     // draw-order fault rather than a height one.
     if (this.roadChains.some((c) => c.edgeBridge.some(Boolean))) {
       const boxHs = heightScale(camera.zoom);
+      const up = camera.upVector();
       const decks = this.deckScreenBoxes(camera);
       if (decks.length > 0) {
+        // A deck that crosses a building does NOT have the building's centre inside its own box - the
+        // two simply overlap - so testing the centre against the deck box (the first version) selected
+        // nothing and the fix measured as invisible. Test the prism's whole lifted silhouette instead:
+        // any footprint vertex, base or roof, inside a deck box, or a deck endpoint inside the
+        // footprint, means the two overlap on screen.
         const under: Prism[] = [];
         for (const b of this.buildingPrisms) {
-          const c = camera.worldToScreen(b.cx, b.cy, b.h * 0.5 * boxHs);
-          if (!decks.some((d) => c.sx >= d[0] && c.sx <= d[2] && c.sy >= d[1] && c.sy <= d[3])) continue;
-          under.push(b);
+          const lift = b.h * boxHs;
+          let hit = false;
+          for (const q of b.ring) {
+            const base = camera.worldToScreen(q[0], q[1], 0);
+            if (decks.some((d) => base.sx >= d[0] - 2 && base.sx <= d[2] + 2 && base.sy >= d[1] - 2 && base.sy <= d[3] + 2)) {
+              hit = true;
+              break;
+            }
+            const top = camera.worldToScreen(q[0] + up.ux * lift, q[1] + up.uy * lift, 0);
+            if (decks.some((d) => top.sx >= d[0] - 2 && top.sx <= d[2] + 2 && top.sy >= d[1] - 2 && top.sy <= d[3] + 2)) {
+              hit = true;
+              break;
+            }
+          }
+          if (!hit) {
+            const c = camera.worldToScreen(b.cx, b.cy, 0);
+            hit = decks.some((d) => c.sx >= d[0] && c.sx <= d[2] && c.sy >= d[1] && c.sy <= d[3]);
+          }
+          if (hit) under.push(b);
         }
+        void decks.length;
         if (under.length > 0) this.fillPrismBodies(ctx, camera, under, boxHs, palette, cast);
       }
     }
