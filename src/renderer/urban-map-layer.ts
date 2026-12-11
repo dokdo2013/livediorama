@@ -52,6 +52,9 @@ import { GENERIC_REGION, type RegionStyle } from "../regions";
 import type { InspectTarget } from "./map-layer";
 import type { GeoBBox, LandmarkDef, OsmPolygon } from "../types/diorama";
 
+/** Shortest building that cuts the baked x-ray subway (see `ghostOccluders`). */
+const GHOST_OCCLUDER_MIN_M = 12;
+
 export interface UrbanTrackFeature {
   pts: [number, number][];
   kind?: string;
@@ -1624,6 +1627,8 @@ export class UrbanMapLayer {
     ctx.fillStyle = "#000";
     const up = camera.upVector();
     for (const b of this.ghostOccluders()) {
+      // A glazed landmark is drawn see-through, so the line under it stays visible.
+      if (this.seeThrough(b)) continue;
       const ux = up.ux * b.height;
       const uy = up.uy * b.height;
       const ring = b.pts;
@@ -1674,8 +1679,15 @@ export class UrbanMapLayer {
     }
     const out: ExtrudedUrbanBuilding[] = [];
     for (const b of this.buildings) {
-      // A glazed over-track hall is painted later by the roof layer and is meant to be seen through.
-      if (b.overTrack || b.height < 3 || b.pts.length < 3) continue;
+      // Only what the block pass actually paints as an opaque body can hide a line:
+      // - a glazed over-track hall or hall roof is painted later by the roof layer and is seen through;
+      // - a building under a viaduct is never drawn (`drawBody` returns early), and cutting it erased
+      //   the x-ray line from open ground at Shinjuku (review of #539: "one line disappears completely
+      //   ... no building covers either stretch on screen");
+      // - low blocks are left out: cutting every 3-6 m house nibbled the dashes into a sawtooth over
+      //   dense low-rise ground (review of #539, Seoul Station and the Express Bus Terminal). The
+      //   reviewed defects were all on towers and terminal halls, which this threshold keeps.
+      if (b.overTrack || b.hallRoof || b.underViaduct || b.height < GHOST_OCCLUDER_MIN_M || b.pts.length < 3) continue;
       const r = b.height * 1.2 + Math.sqrt(b.area) + 40;
       const x0 = Math.floor((b.cx - r) / cell);
       const x1 = Math.floor((b.cx + r) / cell);

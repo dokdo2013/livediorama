@@ -97,4 +97,20 @@ describe("masked subway ghost", () => {
     const beyondOldReach = occ.filter((b) => b.height >= 30 && nearestTrack(b.cx, b.cy) > Math.sqrt(b.area) * 0.8 + 6);
     expect(beyondOldReach.length).toBeGreaterThan(0);
   });
+
+  it("never cuts with a building the block pass does not paint (under a viaduct, glazed hall)", () => {
+    for (const id of ["shinjuku-busta", "tokyo-station", "seoul-station"]) {
+      const map = load(id);
+      const layer = new UrbanMapLayer(map, new LocalProjection(map.bbox));
+      const occ = (layer as unknown as {
+        ghostOccluders(): { underViaduct?: boolean; overTrack?: boolean; hallRoof?: unknown; height: number }[];
+      }).ghostOccluders();
+      for (const b of occ) {
+        expect(b.underViaduct, id).not.toBe(true);
+        expect(b.overTrack, id).not.toBe(true);
+        expect(b.hallRoof, id).toBeFalsy();
+        expect(b.height, id).toBeGreaterThanOrEqual(12);
+      }
+    }
+  });
 });
