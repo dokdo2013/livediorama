@@ -3528,6 +3528,16 @@ export class LiveDioramaApp {
         this.timeBarHandle.scrubber.setProgress(this.timeEngine.replayProgress);
       }
 
+      // TEMP DIAGNOSTIC at the very END of the frame: proves the frame path reaches here at all,
+      // and whether an earlier fill erases it. Two bands: green top-left, magenta top-right.
+      this.ctx.save();
+      this.ctx.setTransform(1, 0, 0, 1, 0, 0);
+      this.ctx.fillStyle = "#00ff00";
+      this.ctx.fillRect(0, 0, Math.min(300, this.ctx.canvas.width / 2), 120);
+      this.ctx.fillStyle = "#ff00ff";
+      this.ctx.fillRect(Math.min(320, this.ctx.canvas.width / 2), 0, Math.min(300, this.ctx.canvas.width / 2), 120);
+      this.ctx.restore();
+
       requestAnimationFrame(this.frameLoop);
       return;
     }
