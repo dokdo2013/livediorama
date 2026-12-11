@@ -48,6 +48,7 @@ import { HarborMapLayer } from "../renderer/map-layer";
 import { UrbanMapLayer, type UrbanMapData } from "../renderer/urban-map-layer";
 import { AirportMapLayer, type AirportMapData } from "../renderer/airport-map-layer";
 import { StaticLayerCache } from "../renderer/diorama/static-cache";
+import { heightScale as heightScaleFor } from "../renderer/diorama/geometry";
 import { AmbientTraffic } from "../renderer/diorama/traffic";
 import { StationLevels, levelsOnLoad } from "../renderer/diorama/levels";
 import { getRegionStyle } from "../regions";
@@ -3844,6 +3845,9 @@ export class LiveDioramaApp {
         mapLayer.drawHarborLandmarkLights(this.ctx, cam, palette, nowSec);
         mapLayer.drawLiftedLandmarkLabels(this.ctx, palette);
       }
+      // Lock floodlights. Outside the cable-stayed/harbour-landmark block above: Panama has neither, so
+      // a call placed inside it never ran (the 2026-12-11 preview showed the feature absent entirely).
+      mapLayer.canalLocks?.drawLockLights(this.ctx, cam, palette, heightScaleFor(cam.zoom), nowSec);
       mapLayer.drawBeacons(this.ctx, cam, palette, nowSec);
       ambient?.drawGulls(this.ctx, cam, palette, nowSec);
       ambient?.drawBeams(this.ctx, cam, palette, nowSec, mapLayer.beamLights);

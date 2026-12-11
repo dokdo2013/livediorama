@@ -276,6 +276,64 @@ export class CanalLocks {
    * Concrete walls with their top raised by the wall height, the wall-top tracks, and at night
    * the floodlight pools. Called under the ground transform, inside the static bake.
    */
+  /**
+   * Lock floodlights along the wall tops.
+   *
+   * A lock chamber is worked at night under masts on both walls, and the walls are the only thing a
+   * canal scene has to light: the 2026-12-11 Panama review measured "night locks barely lit" and the
+   * whole canal read as "mostly flat darkness with few lights". One warm pool per 90 m of wall top,
+   * drawn in the overhead pass so it sits on the coping rather than under it.
+   */
+  drawLockLights(ctx: CanvasRenderingContext2D, camera: DioramaCamera, palette: ResolvedMapPalette, hs: number, nowSec: number): void {
+    const night = palette.night;
+    if (night < 0.25 || this.walls.length === 0) return;
+    const up = camera.upVector();
+    const lift = CANAL_WALL_TOP_M * hs;
+    const step = 90; // metres between masts
+    ctx.save();
+    for (const ring of this.walls) {
+      if (ring.length < 3) continue;
+      // Walk the ring, placing a lamp every `step` metres of its perimeter.
+      let acc = 0;
+      for (let i = 0; i < ring.length; i++) {
+        const a = ring[i];
+        const b = ring[(i + 1) % ring.length];
+        const segLen = Math.hypot(b[0] - a[0], b[1] - a[1]);
+        if (segLen < 1) continue;
+        let along = step - acc;
+        while (along < segLen) {
+          const t = along / segLen;
+          const wx = a[0] + (b[0] - a[0]) * t;
+          const wy = a[1] + (b[1] - a[1]) * t;
+          const p = camera.worldToScreen(wx + up.ux * lift, wy + up.uy * lift, 0);
+          if (p.sx > -40 && p.sx < camera.viewportW + 40 && p.sy > -40 && p.sy < camera.viewportH + 40) {
+            // Screen radius. Two reviews bracketed this: at `26 * zoom` (4 px here) the lamps were
+            // invisible 1 px dots, and at a 9 px floor with 9 px spacing the halos overlapped into one
+            // cream slab that washed out the locks and their labels. 3 px with a 0.34 peak alpha keeps
+            // them as separate points at this zoom; the value still scales up when zoomed in.
+            const r = Math.max(3, 22 * camera.zoom);
+            const g = ctx.createRadialGradient(p.sx, p.sy, 0.5, p.sx, p.sy, r);
+            g.addColorStop(0, `rgba(255, 232, 178, ${(0.34 * night).toFixed(3)})`);
+            g.addColorStop(1, "rgba(255, 232, 178, 0)");
+            ctx.fillStyle = g;
+            ctx.beginPath();
+            ctx.arc(p.sx, p.sy, r, 0, Math.PI * 2);
+            ctx.fill();
+            // The lamp itself: a small bright dot that flickers very slightly so a row reads as lights.
+            const flicker = 0.82 + 0.18 * Math.sin(nowSec * 1.7 + wx * 0.01 + wy * 0.013);
+            ctx.fillStyle = `rgba(255, 244, 214, ${(0.9 * night * flicker).toFixed(3)})`;
+            ctx.beginPath();
+            ctx.arc(p.sx, p.sy, Math.max(1.1, 2 * camera.zoom), 0, Math.PI * 2);
+            ctx.fill();
+          }
+          along += step;
+        }
+        acc = (acc + segLen) % step;
+      }
+    }
+    ctx.restore();
+  }
+
   drawWalls(ctx: CanvasRenderingContext2D, camera: DioramaCamera, palette: ResolvedMapPalette, hs: number): void {
     const up = camera.upVector();
     const lift = CANAL_WALL_TOP_M * hs;
