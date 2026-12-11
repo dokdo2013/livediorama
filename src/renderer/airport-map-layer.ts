@@ -2879,11 +2879,23 @@ export class AirportMapLayer {
       sy: Math.max(c.height / 2 + 4, Math.min(H - c.height / 2 - 4, q.sy)),
     });
     for (const c of [...candidates].sort((a, b) => b.priority - a.priority)) {
-      const spot = [{ sx: c.px, sy: c.py }, ...(alts.get(c.id) ?? [])].map((q) => inView(c, q)).find((q) => {
-        const x1 = q.sx - c.width / 2 - pad, x2 = q.sx + c.width / 2 + pad;
-        const y1 = q.sy - c.height / 2 - pad, y2 = q.sy + c.height / 2 + pad;
-        return !boxes.some((b) => x1 < b[2] && x2 > b[0] && y1 < b[3] && y2 > b[1]);
-      });
+      // Free spots, nearest the label's own anchor first. The fallback list is ordered along a runway
+      // or outward from a building, not by distance, so taking the first free one could place a
+      // terminal name 40 px out on bare apron while a closer free spot existed: the 2026-12-11 Dubai
+      // review measured exactly that ("Concourse C label ... sits on bare taxiway or apron with no
+      // building under it. The closest pier ... is about 40px south").
+      const free = [{ sx: c.px, sy: c.py }, ...(alts.get(c.id) ?? [])]
+        .map((q) => inView(c, q))
+        .filter((q) => {
+          const x1 = q.sx - c.width / 2 - pad, x2 = q.sx + c.width / 2 + pad;
+          const y1 = q.sy - c.height / 2 - pad, y2 = q.sy + c.height / 2 + pad;
+          return !boxes.some((b) => x1 < b[2] && x2 > b[0] && y1 < b[3] && y2 > b[1]);
+        })
+        .sort(
+          (a, b) =>
+            Math.hypot(a.sx - c.px, a.sy - c.py) - Math.hypot(b.sx - c.px, b.sy - c.py)
+        );
+      const spot = free[0];
       if (!spot) continue;
       boxes.push([spot.sx - c.width / 2 - pad, spot.sy - c.height / 2 - pad, spot.sx + c.width / 2 + pad, spot.sy + c.height / 2 + pad]);
       placed.push({ ...c, px: spot.sx, py: spot.sy });
