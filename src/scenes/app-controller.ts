@@ -48,6 +48,7 @@ import { HarborMapLayer } from "../renderer/map-layer";
 import { UrbanMapLayer, type UrbanMapData } from "../renderer/urban-map-layer";
 import { AirportMapLayer, type AirportMapData } from "../renderer/airport-map-layer";
 import { StaticLayerCache } from "../renderer/diorama/static-cache";
+import { heightScale as heightScaleFor } from "../renderer/diorama/geometry";
 import { AmbientTraffic } from "../renderer/diorama/traffic";
 import { StationLevels, levelsOnLoad } from "../renderer/diorama/levels";
 import { getRegionStyle } from "../regions";
