@@ -2907,7 +2907,9 @@ export class AirportMapLayer {
       // The full string measured 154 px wide, so `inView` had to slide it 51 px off the mast to keep it
       // inside the frame and the review kept measuring "the label sits on empty taxiway, the tower is
       // 55 px away". The detail line in the inspector still carries the height.
-      const labelText = lm.kind === "tower" ? text.replace(/\s*\([^)]*\)\s*$/, "") : text;
+      // Dubai's control tower is mapped `kind: "station"`, not "tower", so both are covered here.
+      const isTowerName = lm.kind === "tower" || lm.kind === "station";
+      const labelText = isTowerName ? text.replace(/\s*\([^)]*\)\s*$/, "") : text;
       const tw = ctx.measureText(labelText).width + 14;
       if (hitsModel(lm.id, p.sx, p.sy, tw, 19)) {
         // Over a landmark model standing behind it: name it at its own foot instead.
