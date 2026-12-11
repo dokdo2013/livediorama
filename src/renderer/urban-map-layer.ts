@@ -1084,7 +1084,7 @@ export class UrbanMapLayer {
     // blocks that border it; anything tall enough to be a skyline landmark must stay visible, so those
     // are redrawn after the road pass.
     if (part === "blocks" && !layerOff("roads")) {
-      this.paintSurfaceRoads(ctx, palette);
+      this.paintSurfaceRoads(ctx, palette, camera);
       // The surface rail comes back with the roads. Before the repaint it sat in the ground pass, so
       // moving the asphalt over the blocks buried it: "the green and blue rail track lines ... are
       // mostly hidden under the roads now, so the rail layer probably needs to be drawn above the
@@ -2298,7 +2298,11 @@ export class UrbanMapLayer {
     }
   }
 
-  private paintSurfaceRoads(ctx: CanvasRenderingContext2D, palette: ResolvedMapPalette): void {
+  private paintSurfaceRoads(
+    ctx: CanvasRenderingContext2D,
+    palette: ResolvedMapPalette,
+    camera: DioramaCamera
+  ): void {
     for (const r of this.roads) {
       const w = ROAD_WIDTH_M[r.kind] ?? 12;
       // This pass repaints every road after the blocks so a cross street can show over the low
@@ -2313,7 +2317,15 @@ export class UrbanMapLayer {
       const runs: [number, number][][] = [];
       let run: [number, number][] = [];
       for (const p of r.pts) {
-        if (this.underBuilding(p[0], p[1], 8)) {
+        // A road at ground level behind a tower is still covered by that tower's projected silhouette
+        // at a 45-degree view: the ground point is outside the footprint, and the tower rises over it on
+        // screen. The first version of this guard tested only the footprint and measured 0 px of change
+        // in the flagged box (Shinjuku stub, x 825-835 y 55-89), because the point under the stub is on
+        // open ground. `occludedByBuilding` is the test that matches what the eye sees.
+        if (
+          this.underBuilding(p[0], p[1], 8) ||
+          this.occludedByBuilding(camera, p[0], p[1], 0)
+        ) {
           if (run.length >= 2) runs.push(run);
           run = [];
         } else {
