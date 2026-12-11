@@ -797,8 +797,17 @@ export function separateMoving(
   }
 }
 
-/** Smallest on-screen hull length (px): small craft are drawn up to this size when there is room. */
-export const MIN_SHIP_PX = 10;
+/**
+ * Smallest on-screen hull length (px): small craft are drawn up to this size when there is room.
+ *
+ * 10 px was the measured median hull length on the 2026-12-11 production frame of Busan North Port:
+ * 85 hull blobs, median area 32 px at half resolution, about 9 px long, which the review read as
+ * "dots or slivers". The frame is 8,744 m wide, so 1 px = 5.5 m and at true scale a 30 m tug is 5 px
+ * and a 15 m launch is 3 px - correct scale cannot make those read as ships. `drawScaleLimits` still
+ * refuses any enlargement that would touch the quay or a neighbour and returns 1 there, so this
+ * raises a ceiling and never the guarantee.
+ */
+export const MIN_SHIP_PX = 14;
 
 /**
  * How much each hull may be enlarged on screen (scale >= 1 on length and beam about its centre).
