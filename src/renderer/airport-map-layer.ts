@@ -2557,11 +2557,17 @@ export class AirportMapLayer {
       // glow is an overblown blur ... wash over the piers and the aircraft at the gates. The light should
       // be pooled under the mast lights instead" (Frankfurt operating review 2026-12-10). A 10 px floor
       // keeps the pool visible and inside its own stand.
-      const rad = Math.max(10, Math.min(96, 140 * camera.zoom));
-      const g = ctx.createRadialGradient(p.sx, p.sy, 2, p.sx, p.sy, rad);
-      // 2026-12-07 review: "the apron has no lit pools at all" — the pool was 0.20 alpha at a small
-      // radius, invisible on the dark slab next to bright taxiway paint.
-      g.addColorStop(0, `rgba(255, 220, 150, ${(0.52 * nightGlow).toFixed(3)})`);
+      const rad = Math.max(9, Math.min(72, 105 * camera.zoom));
+      // Light under a mast, not a haze cloud. With every occupied stand lit (the stride fix) the old
+      // 0.52 alpha over a 140 m radius blended neighbouring pools into one soft mass: the 2026-12-11
+      // review measured "about five large, soft glows around the Terminal 1 piers ... they look like
+      // haze clouds that spill over the pier roofs. You can't see separate circles or any masts."
+      // A smaller radius, a brighter core and a fast falloff keep each pool inside its own stand and
+      // leave unlit pavement between them, which is what reads as a mast. The core is also pushed
+      // slightly warm-white rather than amber, so it is a lamp rather than a stain.
+      const g = ctx.createRadialGradient(p.sx, p.sy, 1, p.sx, p.sy, rad);
+      g.addColorStop(0, `rgba(255, 236, 190, ${(0.60 * nightGlow).toFixed(3)})`);
+      g.addColorStop(0.45, `rgba(255, 224, 158, ${(0.26 * nightGlow).toFixed(3)})`);
       g.addColorStop(1, "rgba(255, 224, 152, 0)");
       ctx.fillStyle = g;
       ctx.beginPath();
