@@ -3046,9 +3046,16 @@ export class AirportMapLayer {
     for (const b of this.buildings) {
       if (b.pts.length < 3) continue;
       if (!pointInPolygon(lm.x, lm.y, b.pts)) continue;
+      // Roof height included. The label is drawn lifted by the building's roof height, so a
+      // ground-only box puts it ABOVE the body at a 45-degree tilt and the "stay on your own building"
+      // test then rejects every on-roof spot: the 2026-12-11 production review measured "Concourse C
+      // label at (592-662, 488) sits on bare ground between taxiways, about 35 px north of the nearest
+      // concourse". Projecting the footprint at the same lift the label uses keeps the two in step.
+      const up = this.lastLabelCamera?.upVector() ?? { ux: 0, uy: 0 };
+      const lift = (b.height ?? 0) + 6;
       let minX = Infinity, minY = Infinity, maxX = -Infinity, maxY = -Infinity;
       for (const q of b.pts) {
-        const s = this.lastLabelCamera?.worldToScreen(q[0], q[1], 0);
+        const s = this.lastLabelCamera?.worldToScreen(q[0] + up.ux * lift, q[1] + up.uy * lift, 0);
         if (!s) continue;
         minX = Math.min(minX, s.sx); maxX = Math.max(maxX, s.sx);
         minY = Math.min(minY, s.sy); maxY = Math.max(maxY, s.sy);
