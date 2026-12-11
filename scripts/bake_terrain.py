@@ -298,14 +298,24 @@ def bake(scene_id: str, dem_dir: str, cover_dir: str, out_dir: str, margin_m: fl
     edge[1:, :] |= band[1:, :] != band[:-1, :]
     over(CONTOUR, edge * 0.22 * smoothstep(60, 110, h))
 
-    out = np.zeros((oh, ow, 4), dtype=np.uint8)
-    safe = np.where(a > 1e-4, a, 1)
-    out[..., :3] = np.clip(rgb / safe[..., None], 0, 255).astype(np.uint8)
-    out[..., 3] = np.clip(a * 255, 0, 255).astype(np.uint8)
+    # Flatten the alpha into the colour and write an OPAQUE image.
+    #
+    # The renderer composites this overlay with canvas `multiply`, which reads colour only and ignores
+    # alpha completely - so a semi-transparent pixel does NOT tint the ground half as much, it
+    # multiplies at full strength. Measured on GRU (2026-12-10): alpha 255 was 2.4 % of the image and
+    # 32.2 % of the scene area was dark below alpha 128 (rgb(47,73,53) at alpha 126). `rgb` here is the
+    # colour composited over "nothing" and `a` its coverage, so the value a multiply should receive is
+    # that colour blended toward white by the coverage:
+    #     dst = 255 - a * (255 - rgb)
+    # Full coverage keeps the colour, half coverage goes halfway to white (half the darkening), zero
+    # coverage becomes white (no effect at all).
+    flat = 255.0 - a[..., None] * (255.0 - np.clip(rgb, 0, 255))
+    out = np.zeros((oh, ow, 3), dtype=np.uint8)
+    out[...] = np.clip(flat, 0, 255).astype(np.uint8)
     os.makedirs(out_dir, exist_ok=True)
-    # Lossy WebP with alpha: a quarter of the PNG size, and the overlay is soft colour anyway.
+    # Opaque now: the alpha is already resolved into the colour above.
     path = os.path.join(out_dir, "terrain.webp")
-    Image.fromarray(out, "RGBA").save(path, "WEBP", quality=85, alpha_quality=90, method=6)
+    Image.fromarray(out, "RGB").save(path, "WEBP", quality=88, method=6)
     stats = {
         "scene": scene_id,
         "size": [ow, oh],
