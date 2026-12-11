@@ -2780,7 +2780,16 @@ export class HarborMapLayer {
           if (hit) under.push(b);
         }
         void decks.length;
-        if (under.length > 0) this.fillPrismBodies(ctx, camera, under, boxHs, palette, cast);
+        if (under.length > 0) {
+          // `fillPrismBodies` works in WORLD coordinates, and the deck pass has already restored the
+          // canvas transform, so the ground transform has to be re-applied or every body is painted at
+          // raw world metres (off-screen). That omission is why the first preview measured as unchanged
+          // even though the selector found 189 crossed buildings.
+          ctx.save();
+          camera.applyGroundTransform(ctx);
+          this.fillPrismBodies(ctx, camera, under, boxHs, palette, cast);
+          ctx.restore();
+        }
       }
     }
 
