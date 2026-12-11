@@ -715,10 +715,16 @@ export class AirportMapLayer {
           cx,
           cy
         );
+        // A terminal with its own mapped height keeps it. The floor used to be applied to every
+        // terminal, so Dubai's seven named bodies (OSM has no height on any of them, all 18-32 m once
+        // annotated) were all lifted to 28 m and the airside stayed one height class: measured 0 changed
+        // pixels between production and a build that set 18/20/22/24/32 on them.
         const height = isTower
           ? Math.max(baseH, 98)
           : isTerminal
-            ? Math.max(baseH, 28)
+            ? baseH > 0
+              ? baseH
+              : 28
             : baseH;
         const lname = name.toLowerCase();
         const glass =
