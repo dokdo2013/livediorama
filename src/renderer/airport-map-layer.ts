@@ -2586,9 +2586,10 @@ export class AirportMapLayer {
 
     ctx.save();
 
-    this.drawApronPools(ctx, camera, palette, nightGlow);
-
-    // 2. (Apron floodlight pools moved to drawApronPools, drawn before the block layer.)
+    // 2. Warm apron floodlight pools are drawn by `drawApronPools`, which the scene calls between the
+    // ground pass and the block layer so terminal bodies cover the part of a pool that stands behind
+    // them. Calling it here as well double-drew every pool: the first preview measured warm pixels
+    // 577 -> 841 in the T3 roof band, brighter at the core and wider at the edge.
 
     // 3. Runway edge lights, threshold bars, PAPI 4-lamp glide indicators & ALS rabbit strobes
     for (const r of this.runways) {
