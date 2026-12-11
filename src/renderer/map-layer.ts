@@ -2126,41 +2126,6 @@ export class HarborMapLayer {
   }
 
   /**
-   * Screen bounding boxes of the lifted deck runs this frame. Used to decide which building bodies a
-   * viaduct crosses, so they can be redrawn over it.
-   */
-  private deckScreenBoxes(camera: DioramaCamera): Array<[number, number, number, number]> {
-    const up = camera.upVector();
-    const hs = heightScale(camera.zoom);
-    const out: Array<[number, number, number, number]> = [];
-    for (const chain of this.roadChains) {
-      let v = 0;
-      while (v < chain.pts.length) {
-        if (!chain.edgeBridge[v]) {
-          v++;
-          continue;
-        }
-        let e = v;
-        while (e < chain.pts.length && chain.edgeBridge[e]) e++;
-        let minX = Infinity, minY = Infinity, maxX = -Infinity, maxY = -Infinity;
-        for (let q = v; q <= e && q < chain.pts.length; q++) {
-          const z = chain.z[q] * hs;
-          const p = chain.pts[q];
-          for (const k of [0, 1]) {
-            const lift = k === 0 ? 0 : z;
-            const s = camera.worldToScreen(p[0] + up.ux * lift, p[1] + up.uy * lift, 0);
-            minX = Math.min(minX, s.sx); maxX = Math.max(maxX, s.sx);
-            minY = Math.min(minY, s.sy); maxY = Math.max(maxY, s.sy);
-          }
-        }
-        if (Number.isFinite(minX)) out.push([minX, minY, maxX, maxY]);
-        v = e;
-      }
-    }
-    return out;
-  }
-
-  /**
    * Fill building bodies again (walls then roofs) for the prisms a lifted deck crosses.
    *
    * A viaduct is painted on the overlay pass, after the block layer, so without this a deck slices
@@ -2171,46 +2136,58 @@ export class HarborMapLayer {
     camera: DioramaCamera,
     prisms: readonly Prism[],
     hs: number,
-    palette: ResolvedMapPalette,
-    cast: ShadowCast
+    palette: ResolvedMapPalette
   ): void {
-    void cast;
+    // Reuse the same tones the block pass derives for a body, so a repainted building keeps its own
+    // face shading and roof colour. The first version filled a flat palette tone and the review
+    // measured it: "it is redrawn in one flat beige instead of its grey shaded faces".
     const up = camera.upVector();
+    const view = camera.towardViewer();
     const night = palette.night;
     for (const p of prisms) {
+      const top = p.color
+        ? p.color
+        : p.roofColour
+          ? mappedTone(p.roofColour, night)
+          : regionalRoofColor(this.region, p, palette.building, night);
+      const wall = p.color
+        ? shade(top, 0.72)
+        : p.wallColour
+          ? mappedTone(shade(p.wallColour, 0.86), night)
+          : shadeWallFrom(top, p.cx, p.cy, night);
       const h = p.h * hs;
       const ox = up.ux * h;
       const oy = up.uy * h;
       const ring = p.ring;
       const n = ring.length;
       if (n < 3) continue;
-      const roof: Pt[] = ring.map((q) => [q[0] + ox, q[1] + oy]);
-      // Walls first, then the roof cap, so the cap's edge closes the top face cleanly.
-      const wall = p.color ? p.color : shade(palette.building, 0.9);
-      ctx.fillStyle = night > 0.45 ? shade(wall, 0.42) : wall;
       for (let i = 0; i < n; i++) {
         const a = ring[i];
         const b = ring[(i + 1) % n];
-        // Only faces turned toward the viewer are visible.
         const ex = b[0] - a[0];
         const ey = b[1] - a[1];
         const nx = -ey;
         const ny = ex;
-        const vx = camera.towardViewer().vx;
-        const vy = camera.towardViewer().vy;
-        if (nx * vx + ny * vy <= 0) continue;
+        if (nx * view.vx + ny * view.vy <= 0) continue;
+        const side = (nx * view.vx + ny * view.vy) > 0 ? 1 : -1;
         ctx.beginPath();
         ctx.moveTo(a[0], a[1]);
         ctx.lineTo(b[0], b[1]);
         ctx.lineTo(b[0] + ox, b[1] + oy);
         ctx.lineTo(a[0] + ox, a[1] + oy);
         ctx.closePath();
+        ctx.fillStyle = shade(wall, 0.92 + side * 0.16);
         ctx.fill();
       }
+      // Roof cap last, on exactly the lifted ring, so the outline matches the original body.
       ctx.beginPath();
-      roof.forEach((q, i) => (i === 0 ? ctx.moveTo(q[0], q[1]) : ctx.lineTo(q[0], q[1])));
+      for (let i = 0; i < n; i++) {
+        const q = ring[i];
+        if (i === 0) ctx.moveTo(q[0] + ox, q[1] + oy);
+        else ctx.lineTo(q[0] + ox, q[1] + oy);
+      }
       ctx.closePath();
-      ctx.fillStyle = night > 0.45 ? shade(palette.buildingRoof ?? wall, 0.5) : (palette.buildingRoof ?? wall);
+      ctx.fillStyle = top;
       ctx.fill();
     }
   }
@@ -2742,52 +2719,54 @@ export class HarborMapLayer {
     afterDecks?.();
 
     // A deck crossing a building is drawn over it, because this pass runs after the block layer.
-    // Redraw the bodies the decks actually cross, so a tower in front of a viaduct hides it instead of
-    // being sliced: the 2026-12-11 review of Busan North Port measured "the elevated viaduct deck runs
-    // straight through the tops of 3 tower blocks" and, at (392-412, 399-424), the same for a lower
-    // block - with the towers' bases LOWER on screen than the deck, i.e. nearer the camera, which is a
-    // draw-order fault rather than a height one.
+    // Redraw ONLY the bodies that are both (a) overlapped by a deck on screen and (b) NEARER the camera
+    // than the part of the deck they overlap, so a tower in front of a viaduct hides it while a shed
+    // behind it stays behind.
+    // Two earlier versions of this were rejected by review: one selected by prism centre only (nothing
+    // matched - a crossing overlaps, it does not contain), and one redrew every overlapped body and
+    // re-filled them in a flat tone (far-side sheds became slabs over the deck, and bodies near but not
+    // crossed lost their face shading).
     if (this.roadChains.some((c) => c.edgeBridge.some(Boolean))) {
       const boxHs = heightScale(camera.zoom);
       const up = camera.upVector();
-      const decks = this.deckScreenBoxes(camera);
-      if (decks.length > 0) {
-        // A deck that crosses a building does NOT have the building's centre inside its own box - the
-        // two simply overlap - so testing the centre against the deck box (the first version) selected
-        // nothing and the fix measured as invisible. Test the prism's whole lifted silhouette instead:
-        // any footprint vertex, base or roof, inside a deck box, or a deck endpoint inside the
-        // footprint, means the two overlap on screen.
+      const deckPoints: Array<{ sx: number; sy: number; depth: number }> = [];
+      for (const chain of this.roadChains) {
+        for (let q = 0; q < chain.pts.length; q += 1) {
+          if (!chain.edgeBridge[q]) continue;
+          const w = chain.pts[q];
+          const sp = camera.worldToScreen(w[0], w[1], 0);
+          deckPoints.push({ sx: sp.sx, sy: sp.sy, depth: camera.depthOf(w[0], w[1]) });
+        }
+      }
+      if (deckPoints.length > 0) {
         const under: Prism[] = [];
+        const box = 3; // a deck is a few px wide on screen; a small tolerance covers the deck width
         for (const b of this.buildingPrisms) {
           const lift = b.h * boxHs;
-          let hit = false;
+          let crossed = false;
+          let deckDepth = Infinity;
           for (const q of b.ring) {
-            const base = camera.worldToScreen(q[0], q[1], 0);
-            if (decks.some((d) => base.sx >= d[0] - 2 && base.sx <= d[2] + 2 && base.sy >= d[1] - 2 && base.sy <= d[3] + 2)) {
-              hit = true;
-              break;
-            }
-            const top = camera.worldToScreen(q[0] + up.ux * lift, q[1] + up.uy * lift, 0);
-            if (decks.some((d) => top.sx >= d[0] - 2 && top.sx <= d[2] + 2 && top.sy >= d[1] - 2 && top.sy <= d[3] + 2)) {
-              hit = true;
-              break;
+            const pts = [
+              camera.worldToScreen(q[0], q[1], 0),
+              camera.worldToScreen(q[0] + up.ux * lift, q[1] + up.uy * lift, 0),
+            ];
+            for (const s of pts) {
+              for (const d of deckPoints) {
+                if (Math.abs(d.sx - s.sx) <= box && Math.abs(d.sy - s.sy) <= box) {
+                  crossed = true;
+                  deckDepth = Math.min(deckDepth, d.depth);
+                }
+              }
             }
           }
-          if (!hit) {
-            const c = camera.worldToScreen(b.cx, b.cy, 0);
-            hit = decks.some((d) => c.sx >= d[0] && c.sx <= d[2] && c.sy >= d[1] && c.sy <= d[3]);
-          }
-          if (hit) under.push(b);
+          if (!crossed) continue;
+          // Nearer the camera than the deck it crosses. A larger depth value means nearer.
+          if (camera.depthOf(b.cx, b.cy) > deckDepth) under.push(b);
         }
-        void decks.length;
         if (under.length > 0) {
-          // `fillPrismBodies` works in WORLD coordinates, and the deck pass has already restored the
-          // canvas transform, so the ground transform has to be re-applied or every body is painted at
-          // raw world metres (off-screen). That omission is why the first preview measured as unchanged
-          // even though the selector found 189 crossed buildings.
           ctx.save();
           camera.applyGroundTransform(ctx);
-          this.fillPrismBodies(ctx, camera, under, boxHs, palette, cast);
+          this.fillPrismBodies(ctx, camera, under, boxHs, palette);
           ctx.restore();
         }
       }
