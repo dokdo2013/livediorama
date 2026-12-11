@@ -535,7 +535,6 @@ export class AirportMapLayer {
   private terrainImage: HTMLImageElement | null = null;
   /** Scratch canvas carrying the baked overlay's alpha, so transparent pixels do not multiply. */
   private terrainScratch: HTMLCanvasElement | null = null;
-  private terrainScratchDirty = true;
   private terrainSettled = true;
   private terrainMarginM = 0;
   /** Boarding bridges to draw as raised tubes: mapped ones plus derived links. */
@@ -811,7 +810,7 @@ export class AirportMapLayer {
       img.decoding = "async";
       img.onload = () => {
         this.terrainImage = img;
-        this.terrainScratchDirty = true;
+        this.terrainScratch = flattenOverlayAlpha(img);
         this.terrainSettled = true;
       };
       img.onerror = () => {
@@ -1396,38 +1395,26 @@ export class AirportMapLayer {
         ctx.globalAlpha = palette.night > 0.5 ? 0.85 : 0.7;
         if (typeof ctx.filter === "string") {
           ctx.filter =
-            palette.night > 0.5 ? "saturate(0) contrast(1.2) brightness(1.08)" : "saturate(0) contrast(1.3) brightness(1.55) blur(1px)";
+            palette.night > 0.5 ? "saturate(0) contrast(1.2) brightness(1.08)" : "saturate(0) contrast(1.3) blur(1px)";
         }
         const dw = wb.width + 2 * mx;
         const dh = wb.height + 2 * my;
         const dx = wb.minX - mx;
         const dy = wb.minY - my;
-        // Built once and reused: the overlay is a still image, so a per-frame canvas would be wasted work.
-        const cw = Math.max(1, Math.round(dw));
-        const chh = Math.max(1, Math.round(dh));
-        if (this.terrainScratch === null || this.terrainScratch.width !== cw || this.terrainScratch.height !== chh) {
-          const sc = document.createElement("canvas");
-          sc.width = cw;
-          sc.height = chh;
-          this.terrainScratch = sc;
-          this.terrainScratchDirty = true;
-        }
-        const sctx = this.terrainScratch.getContext("2d");
-        if (sctx !== null) {
-          if (this.terrainScratchDirty) {
-            sctx.clearRect(0, 0, cw, chh);
-            sctx.imageSmoothingEnabled = true;
-            if (typeof sctx.filter === "string") sctx.filter = ctx.filter;
-            sctx.drawImage(this.terrainImage, 0, 0, cw, chh);
-            if (typeof sctx.filter === "string") sctx.filter = "none";
-            this.terrainScratchDirty = false;
-          }
-          ctx.save();
-          ctx.globalCompositeOperation = "multiply";
-          ctx.globalAlpha = palette.night > 0.5 ? 0.85 : 0.7;
-          ctx.drawImage(this.terrainScratch, dx, dy, dw, dh);
-          ctx.restore();
-        }
+        // Draw the alpha-flattened copy, built once at the IMAGE's own size when it loaded.
+        //
+        // The previous version (#523) sized a scratch canvas in WORLD METRES (`round(dw)` x
+        // `round(dh)`), which for GRU is about 23,600 x 20,500 - past Chrome's 16,384 px per-side
+        // canvas limit, so the scratch was invalid and the overlay stopped drawing altogether. Measured
+        // 2026-12-11 on one build with an on/off URL switch: the overlay changed 0.2 % of the frame
+        // (median 0), and a solid magenta fill in its place showed 0 px. The "cleaner ground" that
+        // review saw after #523 was the overlay being gone, not fixed.
+        const src = this.terrainScratch ?? this.terrainImage;
+        ctx.save();
+        ctx.globalCompositeOperation = "multiply";
+        ctx.globalAlpha = palette.night > 0.5 ? 0.85 : 0.7;
+        ctx.drawImage(src, dx, dy, dw, dh);
+        ctx.restore();
         if (typeof ctx.filter === "string") ctx.filter = "none";
         ctx.globalCompositeOperation = "source-over";
         ctx.globalAlpha = 1;
@@ -3538,4 +3525,40 @@ function segmentDistance(x: number, y: number, a: readonly number[], b: readonly
   const l2 = dx * dx + dy * dy;
   const t = l2 > 0 ? Math.max(0, Math.min(1, ((x - a[0]) * dx + (y - a[1]) * dy) / l2)) : 0;
   return Math.hypot(x - a[0] - dx * t, y - a[1] - dy * t);
+}
+
+
+/**
+ * The baked relief overlay is RGBA (scripts/bake_terrain.py), and canvas `multiply` reads colour while
+ * ignoring alpha, so a half-transparent dark pixel would darken the ground at full strength. Resolve
+ * the alpha into the colour once - the pixel composited over white, `255 - a*(255 - c)` - and keep an
+ * opaque copy at the image's own resolution. Zero coverage becomes white (no effect under multiply),
+ * half coverage darkens half as much. Returns null outside a browser, where the plain image is used.
+ */
+function flattenOverlayAlpha(img: HTMLImageElement): HTMLCanvasElement | null {
+  if (typeof document === "undefined") return null;
+  const w = img.naturalWidth || img.width;
+  const h = img.naturalHeight || img.height;
+  if (!w || !h) return null;
+  const c = document.createElement("canvas");
+  c.width = w;
+  c.height = h;
+  const g = c.getContext("2d", { willReadFrequently: true });
+  if (g === null) return null;
+  g.drawImage(img, 0, 0);
+  try {
+    const data = g.getImageData(0, 0, w, h);
+    const d = data.data;
+    for (let i = 0; i < d.length; i += 4) {
+      const a = d[i + 3] / 255;
+      d[i] = 255 - a * (255 - d[i]);
+      d[i + 1] = 255 - a * (255 - d[i + 1]);
+      d[i + 2] = 255 - a * (255 - d[i + 2]);
+      d[i + 3] = 255;
+    }
+    g.putImageData(data, 0, 0);
+  } catch {
+    return null;
+  }
+  return c;
 }
