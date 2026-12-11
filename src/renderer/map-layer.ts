@@ -1517,7 +1517,11 @@ export class HarborMapLayer {
         // measured it as "taupe rather than sand ... to get sand, tint toward something like
         // (232,214,178)". Mixing land toward a warm tan keeps the site in the scene's palette while
         // shifting it off the neutral axis the land and the yard grey both sit on.
-        ctx.fillStyle = mixHex(palette.land, "#DCD0A8", 0.85);
+        // The tan is a daylight colour. Mixed in at a fixed 85 % it stayed day-bright after dark, and the
+        // review of the night frame measured it as "the beige polygon west of DGT stays fully lit at
+        // day brightness ... the brightest thing in the night frame" (2026-12-11). The sand now follows
+        // the night level toward a dark warm earth, so the site darkens with the land around it.
+        ctx.fillStyle = mixHex(palette.land, mixHex("#DCD0A8", "#3B352A", palette.night), 0.85);
       } else {
         ctx.fillStyle = palette.industrial;
       }
