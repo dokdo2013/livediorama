@@ -438,16 +438,31 @@ export class VesselRenderer {
     this.hullRects = [];
     ctx.font = '600 11px "IBM Plex Sans", "IBM Plex Sans KR", sans-serif';
 
-    for (const v of vessels) {
-      // A fix that resolves inland is not drawn: see the isWater note on the draw options.
+    for (const raw of vessels) {
+      // A fix that resolves inland is drawn at the nearest water point, not at its own coordinate.
+      //
+      // The old rule only asked "is there water somewhere within reach?" and then drew the hull where
+      // the fix was - so a berth whose AIS position sat a few metres inland put the hull on the quay
+      // and through the shed behind it: the 2026-12-11 Hamburg review measured "a moored blue/grey
+      // vessel at the WS35 pier sits on the land, with its hull pushed into the long warehouse roof"
+      // at (872-896, 470-486). Nudging to the nearest water keeps the vessel, which is real, and puts
+      // it where it can float; a fix with no water in reach is still dropped.
+      let v = raw;
       if (opts.isWater && !opts.isWater(v.x, v.y)) {
         const reach = Math.max(80, (v.length || 40) * 1.2);
-        let wet = false;
-        for (let k = 0; k < 12 && !wet; k++) {
-          const a = (k / 12) * Math.PI * 2;
-          if (opts.isWater(v.x + Math.cos(a) * reach, v.y + Math.sin(a) * reach)) wet = true;
+        let best: { x: number; y: number; d: number } | null = null;
+        for (let k = 0; k < 24; k++) {
+          const a = (k / 24) * Math.PI * 2;
+          for (const frac of [0.4, 0.7, 1]) {
+            const x = v.x + Math.cos(a) * reach * frac;
+            const y = v.y + Math.sin(a) * reach * frac;
+            if (!opts.isWater(x, y)) continue;
+            const d = Math.hypot(x - v.x, y - v.y);
+            if (best === null || d < best.d) best = { x, y, d };
+          }
         }
-        if (!wet) continue;
+        if (best === null) continue;
+        v = { ...v, x: best.x, y: best.y };
       }
       const { sx, sy } = camera.worldToScreen(v.x, v.y);
       const { length, beam, cat } = getEffectiveDimensions(v);
