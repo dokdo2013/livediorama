@@ -1395,8 +1395,13 @@ export class AirportMapLayer {
         // beige) and the blur only softens the 10 m DEM steps.
         ctx.globalAlpha = palette.night > 0.5 ? 0.85 : 0.7;
         if (typeof ctx.filter === "string") {
+          // No day brightness lift. It existed to keep a DARK, noisy RGBA overlay from painting the
+          // plain as speckle; the bake now flattens alpha into colour and writes opaque RGB, so its
+          // scene-area mean is already 239/255 and a 1.55 lift would push the remaining relief to
+          // white. Measured on GRU (2026-12-10): the rebaked image's north/south stdev gap is 7.1
+          // against 1.9 before.
           ctx.filter =
-            palette.night > 0.5 ? "saturate(0) contrast(1.2) brightness(1.08)" : "saturate(0) contrast(1.3) brightness(1.55) blur(1px)";
+            palette.night > 0.5 ? "saturate(0) contrast(1.2) brightness(1.08)" : "saturate(0) contrast(1.35)";
         }
         const dw = wb.width + 2 * mx;
         const dh = wb.height + 2 * my;
