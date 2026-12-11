@@ -2125,6 +2125,96 @@ export class HarborMapLayer {
     }
   }
 
+  /**
+   * Screen bounding boxes of the lifted deck runs this frame. Used to decide which building bodies a
+   * viaduct crosses, so they can be redrawn over it.
+   */
+  private deckScreenBoxes(camera: DioramaCamera): Array<[number, number, number, number]> {
+    const up = camera.upVector();
+    const hs = heightScale(camera.zoom);
+    const out: Array<[number, number, number, number]> = [];
+    for (const chain of this.roadChains) {
+      let v = 0;
+      while (v < chain.pts.length) {
+        if (!chain.edgeBridge[v]) {
+          v++;
+          continue;
+        }
+        let e = v;
+        while (e < chain.pts.length && chain.edgeBridge[e]) e++;
+        let minX = Infinity, minY = Infinity, maxX = -Infinity, maxY = -Infinity;
+        for (let q = v; q <= e && q < chain.pts.length; q++) {
+          const z = chain.z[q] * hs;
+          const p = chain.pts[q];
+          for (const k of [0, 1]) {
+            const lift = k === 0 ? 0 : z;
+            const s = camera.worldToScreen(p[0] + up.ux * lift, p[1] + up.uy * lift, 0);
+            minX = Math.min(minX, s.sx); maxX = Math.max(maxX, s.sx);
+            minY = Math.min(minY, s.sy); maxY = Math.max(maxY, s.sy);
+          }
+        }
+        if (Number.isFinite(minX)) out.push([minX, minY, maxX, maxY]);
+        v = e;
+      }
+    }
+    return out;
+  }
+
+  /**
+   * Fill building bodies again (walls then roofs) for the prisms a lifted deck crosses.
+   *
+   * A viaduct is painted on the overlay pass, after the block layer, so without this a deck slices
+   * straight through any tower it crosses on screen.
+   */
+  private fillPrismBodies(
+    ctx: CanvasRenderingContext2D,
+    camera: DioramaCamera,
+    prisms: readonly Prism[],
+    hs: number,
+    palette: ResolvedMapPalette,
+    cast: ShadowCast
+  ): void {
+    void cast;
+    const up = camera.upVector();
+    const night = palette.night;
+    for (const p of prisms) {
+      const h = p.h * hs;
+      const ox = up.ux * h;
+      const oy = up.uy * h;
+      const ring = p.ring;
+      const n = ring.length;
+      if (n < 3) continue;
+      const roof: Pt[] = ring.map((q) => [q[0] + ox, q[1] + oy]);
+      // Walls first, then the roof cap, so the cap's edge closes the top face cleanly.
+      const wall = p.color ? p.color : shade(palette.building, 0.9);
+      ctx.fillStyle = night > 0.45 ? shade(wall, 0.42) : wall;
+      for (let i = 0; i < n; i++) {
+        const a = ring[i];
+        const b = ring[(i + 1) % n];
+        // Only faces turned toward the viewer are visible.
+        const ex = b[0] - a[0];
+        const ey = b[1] - a[1];
+        const nx = -ey;
+        const ny = ex;
+        const vx = camera.towardViewer().vx;
+        const vy = camera.towardViewer().vy;
+        if (nx * vx + ny * vy <= 0) continue;
+        ctx.beginPath();
+        ctx.moveTo(a[0], a[1]);
+        ctx.lineTo(b[0], b[1]);
+        ctx.lineTo(b[0] + ox, b[1] + oy);
+        ctx.lineTo(a[0] + ox, a[1] + oy);
+        ctx.closePath();
+        ctx.fill();
+      }
+      ctx.beginPath();
+      roof.forEach((q, i) => (i === 0 ? ctx.moveTo(q[0], q[1]) : ctx.lineTo(q[0], q[1])));
+      ctx.closePath();
+      ctx.fillStyle = night > 0.45 ? shade(palette.buildingRoof ?? wall, 0.5) : (palette.buildingRoof ?? wall);
+      ctx.fill();
+    }
+  }
+
   private shore: ShoreIndex | null = null;
   /** Screen rectangles of the place-name labels drawn this frame; ship labels keep clear of them. */
   landmarkLabelRects: Array<{ x1: number; y1: number; x2: number; y2: number }> = [];
@@ -2650,6 +2740,26 @@ export class HarborMapLayer {
     }
     ctx.restore();
     afterDecks?.();
+
+    // A deck crossing a building is drawn over it, because this pass runs after the block layer.
+    // Redraw the bodies the decks actually cross, so a tower in front of a viaduct hides it instead of
+    // being sliced: the 2026-12-11 review of Busan North Port measured "the elevated viaduct deck runs
+    // straight through the tops of 3 tower blocks" and, at (392-412, 399-424), the same for a lower
+    // block - with the towers' bases LOWER on screen than the deck, i.e. nearer the camera, which is a
+    // draw-order fault rather than a height one.
+    if (this.roadChains.some((c) => c.edgeBridge.some(Boolean))) {
+      const boxHs = heightScale(camera.zoom);
+      const decks = this.deckScreenBoxes(camera);
+      if (decks.length > 0) {
+        const under: Prism[] = [];
+        for (const b of this.buildingPrisms) {
+          const c = camera.worldToScreen(b.cx, b.cy, b.h * 0.5 * boxHs);
+          if (!decks.some((d) => c.sx >= d[0] && c.sx <= d[2] && c.sy >= d[1] && c.sy <= d[3])) continue;
+          under.push(b);
+        }
+        if (under.length > 0) this.fillPrismBodies(ctx, camera, under, boxHs, palette, cast);
+      }
+    }
 
     // Generic cable-stayed pylons stand upright in screen space
     if (this.bridgeSpan && !this.cableStayed) {
