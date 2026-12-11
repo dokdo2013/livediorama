@@ -3447,6 +3447,22 @@ export class LiveDioramaApp {
       }
       this.camera.update(dtSec, prefersReducedMotion);
 
+      // TEMP DIAGNOSTIC: which branch actually runs, once per second at most.
+      {
+        const now = Date.now();
+        const g = globalThis as any;
+        if (!g.__gruDiagAt || now - g.__gruDiagAt > 1000) {
+          g.__gruDiagAt = now;
+          // eslint-disable-next-line no-console
+          console.log("[GRU-DIAG]", JSON.stringify({
+            aviation: this.isAviationScene(),
+            maritime: this.isMaritimeScene(),
+            airportLayer: this.airportMapLayer !== null,
+            urbanLayer: this.urbanMapLayer !== null,
+            mapLayer: this.mapLayer !== null,
+          }));
+        }
+      }
       if (this.airportMapLayer) {
         const airport = this.airportMapLayer;
         const cast = makeShadowCast();
