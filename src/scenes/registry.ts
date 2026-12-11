@@ -609,7 +609,7 @@ export const PANAMA_CANAL_SCENE: SceneManifest = {
   // along a hard horizontal edge at y 912 across the full width, with buildings sliced by it at
   // (300,895), (1101,897), (1110,905)". The reach has to clear the whole visible ground, so it is now
   // 14 km - the same order as Singapore Strait's 6 km at 0.6 px/m, scaled for this scene's zoom.
-  landReachM: { s: 30000 },
+  landReachM: { n: 20000, s: 30000, e: 20000, w: 20000 },
   sampleReplayUrl: "/scenes/panama-canal/data/sample-replay.json",
   channelCoords: [
     [-79.575, 8.968],
