@@ -3469,7 +3469,25 @@ export class LiveDioramaApp {
           this.dpr,
           staticKey,
           nowMs,
-          (bakeCtx, bakeCamera) => airport.drawStatic(bakeCtx, bakeCamera, palette, cast, "ground"),
+          (bakeCtx, bakeCamera) => {
+            // TEMP DIAGNOSTIC inside the paint callback: DOM readout + a magenta band on the bake ctx.
+            const g = globalThis as any;
+            g.__gruPaint = (g.__gruPaint ?? 0) + 1;
+            let el = document.getElementById("gru-paint");
+            if (!el) {
+              el = document.createElement("div");
+              el.id = "gru-paint";
+              el.setAttribute("style", "position:fixed;left:8px;top:40px;z-index:99999;background:#000;color:#0ff;font:12px monospace;padding:4px");
+              document.body.appendChild(el);
+            }
+            el.textContent = "PAINT=" + g.__gruPaint + " cam=" + bakeCamera.viewportW + "x" + bakeCamera.viewportH;
+            bakeCtx.save();
+            bakeCtx.setTransform(1, 0, 0, 1, 0, 0);
+            bakeCtx.fillStyle = "#ff00ff";
+            bakeCtx.fillRect(0, 0, 320, 140);
+            bakeCtx.restore();
+            airport.drawStatic(bakeCtx, bakeCamera, palette, cast, "ground");
+          },
           cacheOpts
         );
         airport.drawParkedModels(this.ctx, this.camera, palette);
