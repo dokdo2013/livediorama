@@ -1585,8 +1585,14 @@ export class AirportMapLayer {
         this.drawRunway(ctx, r, palette);
       }
 
-      // 8. Stand paint: lead-in line, stop bar, equipment boxes
-      if (camera.zoom >= 0.22) this.drawStandMarkings(ctx, px, t);
+      // 8. Stand paint: lead-in line, stop bar, equipment boxes.
+      //
+      // Drawn from 0.12 rather than 0.22. Every airport default camera sits below the old gate
+      // (Dubai 0.168, Istanbul 0.146, Paris 0.196), so at the view a visitor actually sees, the stands
+      // carried no lead-in lines or stop bars at all - the 2026-12-11 reviews called the aprons
+      // "empty ... no defined gate-stand markings" on Dubai, Istanbul and GRU. The strokes are floored
+      // at 0.7-1.4 px so they stay a hairline instead of smearing.
+      if (camera.zoom >= 0.12) this.drawStandMarkings(ctx, px, t);
 
       // 9. Shadows on the ground
       this.drawGroundShadows(ctx, cast);
