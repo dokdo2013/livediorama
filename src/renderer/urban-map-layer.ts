@@ -2301,52 +2301,30 @@ export class UrbanMapLayer {
   private paintSurfaceRoads(ctx: CanvasRenderingContext2D, palette: ResolvedMapPalette): void {
     for (const r of this.roads) {
       const w = ROAD_WIDTH_M[r.kind] ?? 12;
-      // This pass repaints every road after the blocks so a cross street can show over the low
-      // buildings that line it. The cost is that a road which runs *into* a block is now painted on
-      // top of it: the Shinjuku review saw "an elevated road stub dead-ends into the roof corner of
-      // the tower ... touching or clipping it with no ramp-down" at x 825-835 y 55-89, and turning
-      // one layer off at a time named the roads, not the bridges (off=roads 2044 px changed in that
-      // box, off=bridges 0). The real stub is the Shinjuku bus terminal's approach road, which passes
-      // under the block. So the repaint skips any stretch whose ground point sits inside a building
-      // tall enough to stand over it; the ground pass already drew that stretch, and the body covers
-      // it exactly as it did before this repaint existed.
-      const runs: [number, number][][] = [];
-      let run: [number, number][] = [];
-      for (const p of r.pts) {
-        if (this.underBuilding(p[0], p[1], 8)) {
-          if (run.length >= 2) runs.push(run);
-          run = [];
-        } else {
-          run.push(p);
-        }
-      }
-      if (run.length >= 2) runs.push(run);
-      for (const seg of runs) {
-        this.tracePoly(ctx, seg, false);
-        ctx.strokeStyle = palette.roadCasing;
-        ctx.lineWidth = w + 2.4;
-        ctx.stroke();
-        ctx.strokeStyle = w >= 15 ? palette.roadMajor : palette.roadMinor;
-        ctx.lineWidth = w;
-        ctx.stroke();
+      this.tracePoly(ctx, r.pts, false);
+      ctx.strokeStyle = palette.roadCasing;
+      ctx.lineWidth = w + 2.4;
+      ctx.stroke();
+      ctx.strokeStyle = w >= 15 ? palette.roadMajor : palette.roadMinor;
+      ctx.lineWidth = w;
+      ctx.stroke();
 
-        // The centre stripe comes with the asphalt. In the ground pass it was drawn here, so repainting the
-        // road after the blocks left the stripe behind those bodies and the review of #428 measured it:
-        // "the lane dashes and crosswalk ticks on the avenues are gone too". Same width gate as the ground
-        // pass so a repaint and a first paint look identical.
-        if (w >= 14) {
-          ctx.save();
-          ctx.setLineDash([10, 10]);
-          ctx.strokeStyle =
-            palette.night > 0.45 ? "rgba(255, 224, 150, 0.25)" : "rgba(186, 156, 98, 0.45)";
-          // 1.2 px is the ground-pass stroke and reads fine where nothing covers it, but over the repainted
-          // asphalt the review of #429 could not make the dashes out at zoom 2.0 ("the avenues now look
-          // like blank asphalt ribbons with no lane markings"). The repaint gets a stroke the screen
-          // actually shows.
-          ctx.lineWidth = 2.2;
-          ctx.stroke();
-          ctx.restore();
-        }
+      // The centre stripe comes with the asphalt. In the ground pass it was drawn here, so repainting the
+      // road after the blocks left the stripe behind those bodies and the review of #428 measured it:
+      // "the lane dashes and crosswalk ticks on the avenues are gone too". Same width gate as the ground
+      // pass so a repaint and a first paint look identical.
+      if (w >= 14) {
+        ctx.save();
+        ctx.setLineDash([10, 10]);
+        ctx.strokeStyle =
+          palette.night > 0.45 ? "rgba(255, 224, 150, 0.25)" : "rgba(186, 156, 98, 0.45)";
+        // 1.2 px is the ground-pass stroke and reads fine where nothing covers it, but over the repainted
+        // asphalt the review of #429 could not make the dashes out at zoom 2.0 ("the avenues now look
+        // like blank asphalt ribbons with no lane markings"). The repaint gets a stroke the screen
+        // actually shows.
+        ctx.lineWidth = 2.2;
+        ctx.stroke();
+        ctx.restore();
       }
     }
   }
