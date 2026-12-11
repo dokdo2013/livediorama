@@ -2931,8 +2931,20 @@ export class AirportMapLayer {
         text,
         px: p.sx,
         py: p.sy,
+        // A label has to be able to sit on the building it names. Dubai's Concourse C roof projects to
+        // 133 x 10 px at the default view, and Terminal 1's to 109 x 16, while the label row is 19 px
+        // tall - so "Concourse C" could never be placed on its own roof and the review kept measuring it
+        // "on the open taxiway" (2026-12-11, three fix attempts on the anchor logic all failed, because
+        // the anchor was never the problem). Row height and width now follow what the building can hold.
         width: tw,
-        height: 19,
+        height: (() => {
+          const box = this.labelOwnFootprint(lm.id);
+          if (!box) return 19;
+          const h = box[3] - box[1];
+          // Only a roof too thin to hold a full row shrinks its label; everything else keeps 19 px so
+          // the HUD clearance behaves exactly as before.
+          return h >= 15 ? 19 : Math.max(9, h);
+        })(),
         // Runway names rank with terminals so a runway does not lose its label to a lower-value POI
         // when space is short. The Istanbul wide view showed only 2 of 3 runways labelled because the
         // third lost its spot (2026-07 review).
@@ -3151,6 +3163,10 @@ export class AirportMapLayer {
         ctx.fill();
         ctx.restore();
       }
+      // A label that had to shrink to fit its roof shrinks its type with it, or the text overflows the
+      // row the placement reserved.
+      const size = Math.max(7, Math.round((lbl.height - 2) * 12 / 19));
+      ctx.font = `600 ${size}px "IBM Plex Sans", "IBM Plex Sans KR", sans-serif`;
       ctx.strokeText(lbl.text, lbl.px, lbl.py + 0.5);
       ctx.fillText(lbl.text, lbl.px, lbl.py + 0.5);
     }
