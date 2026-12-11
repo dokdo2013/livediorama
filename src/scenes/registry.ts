@@ -31,7 +31,11 @@ export const BUSAN_NORTH_PORT_SCENE: SceneManifest = {
   bbox: { minLat: 35.068, minLon: 129.028, maxLat: 35.128, maxLon: 129.124 },
   aisBbox: { minLat: 35.055, minLon: 129.015, maxLat: 35.135, maxLon: 129.135 },
   defaultCenter: { lon: 129.069, lat: 35.102 },
-  defaultZoomScale: 1.12,
+  // About 0.28 px/m (was 0.144): Gamman and Sinseondae read as cranes, stacks and berthed ships
+  // instead of small terminals among hills. Blind A/B, 2026-12-11, two runs with the order swapped:
+  // closer framing won both (8 vs 6 each). Singapore Strait was tested the same way and lost both, so
+  // its framing is unchanged.
+  defaultZoomScale: 2.18,
   view: { headingDeg: 328, tiltDeg: 45 },
   weatherStation: "RKPK",
   mapUrl: "/scenes/busan-north-port/data/map-osm.json",
@@ -590,7 +594,9 @@ export const PANAMA_CANAL_SCENE: SceneManifest = {
   bbox: { minLat: 8.962, minLon: -79.622, maxLat: 9.028, maxLon: -79.562 },
   aisBbox: { minLat: 8.940, minLon: -79.640, maxLat: 9.045, maxLon: -79.545 },
   defaultCenter: { lon: -79.595, lat: 8.994 },
-  defaultZoomScale: 1.02,
+  // About 0.25 px/m (was 0.15): Miraflores and Cocoli read as locks instead of slivers in forest.
+  // Blind A/B, 2026-12-11, two runs with the order swapped: closer framing won both (6 vs 5 each).
+  defaultZoomScale: 1.70,
   view: { headingDeg: 326, tiltDeg: 45 },
   weatherStation: "MPTO",
   mapUrl: "/scenes/panama-canal/data/map-osm.json",
@@ -1125,7 +1131,11 @@ export const ISTANBUL_AIRPORT_SCENE: SceneManifest = {
   shortEn: "Istanbul IST", shortKo: "이스탄불공항",
   bbox: { minLat: 41.240, minLon: 28.690, maxLat: 41.310, maxLon: 28.815 },
   aisBbox: { minLat: 41.240, minLon: 28.690, maxLat: 41.310, maxLon: 28.815 },
-  defaultCenter: { lon: 28.731, lat: 41.2715 }, defaultZoomScale: 0.62,
+  // About 0.16 px/m on a 1600 px frame (was 0.08): the airport fills the frame and the terminal, piers
+  // and runways read as objects. Blind A/B on production deep links, 2026-12-11, two runs with the
+  // order swapped: closer framing won both (8 vs 3, 8 vs 4) - the whole-bbox view left the airport a
+  // small island in empty beige.
+  defaultCenter: { lon: 28.738, lat: 41.266 }, defaultZoomScale: 1.24,
   view: { headingDeg: 300, tiltDeg: 45 }, weatherStation: "LTFM",
   mapUrl: "/scenes/istanbul-airport/data/map-osm.json",
   sampleReplayUrl: "/scenes/istanbul-airport/data/sample-flights.json",
