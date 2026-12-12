@@ -313,6 +313,8 @@ export class UrbanMapLayer {
   private readonly buildingsCarryBlockNames: boolean;
   /** Roads and road bridges joined into drivable chains for the ambient traffic layer. */
   readonly roadChains: Chain[];
+  /** Street-lamp points along the bigger roads, lit at night (baked into the ground pass). */
+  private readonly streetLamps: Pt[] = [];
   /** Placement of the baked old-station landmark, in scene metres. */
   private readonly seoul284: { x: number; y: number };
   /** True when this scene carries the outline the baked old-station mesh replaces. */
@@ -651,6 +653,29 @@ export class UrbanMapLayer {
           elevated: (b.lift ?? 0) > 0,
         })),
     ]).map((line) => buildChain(line, line.kind === "primary" ? 10 : 8));
+    // Night streets. The review measured "no streetlights or car headlights" and the whole night frame
+    // at 0.13 % lit pixels; harbour scenes render through this layer and it had no lamps at all.
+    for (const chain of this.roadChains) {
+      if (chain.kind === "secondary") continue;
+      // Walk by DISTANCE and interpolate, not vertex by vertex: a stitched chain has vertices 8-10 m
+      // apart with long straight runs, so stepping vertices gave 123 lamps where the 55 m spacing asks
+      // for roughly 1,900 - and 123 dots on a 103 km road network changed nothing at night.
+      const total = chain.cum[chain.cum.length - 1] ?? 0;
+      let flip = false;
+      for (let d = 30; d < total; d += 55) {
+        let v = 1;
+        while (v < chain.cum.length && chain.cum[v] < d) v += 1;
+        if (v >= chain.pts.length) break;
+        const a = chain.pts[v - 1];
+        const b = chain.pts[v];
+        const segLen = (chain.cum[v] ?? 0) - (chain.cum[v - 1] ?? 0);
+        const t = segLen > 0 ? (d - chain.cum[v - 1]) / segLen : 0;
+        const x = a[0] + (b[0] - a[0]) * t;
+        const y = a[1] + (b[1] - a[1]) * t;
+        this.streetLamps.push([x + (flip ? 7 : -7), y + (flip ? 7 : -7)]);
+        flip = !flip;
+      }
+    }
     this.crosswalks = region.road.crosswalks
       ? findCrosswalks(this.roads.map((r) => ({ pts: r.pts, width: ROAD_WIDTH_M[r.kind] ?? 12 })))
       : [];
@@ -980,6 +1005,36 @@ export class UrbanMapLayer {
       this.tracePoly(ctx, p.pts, true);
       ctx.fill();
       ctx.stroke();
+    }
+
+    // 2b. Street lamps, night only: a warm pool plus a bright bulb, the same treatment `map-layer.ts`
+    // gives a flat scene. Harbour scenes render through THIS layer, which had no lamps, so the night
+    // frame measured 0.13 % lit pixels. The flat layer also gates on `camera.zoom > 0.25`; a wide
+    // harbour fits near 0.11, so that gate is lowered here or the lamps never draw.
+    if (palette.night > 0.3 && camera.zoom > 0.05 && this.streetLamps.length > 0) {
+      const hs = Math.max(1.6, 3.9 * camera.lift * camera.zoom);
+      const lampUp = 8 * hs;
+      const up = camera.upVector();
+      const bulbs: Pt[] = [];
+      for (const lamp of this.streetLamps) {
+        const c = camera.worldToScreen(lamp[0], lamp[1]);
+        if (c.sx < -40 || c.sx > camera.viewportW + 40 || c.sy < -40 || c.sy > camera.viewportH + 40) continue;
+        const g = ctx.createRadialGradient(lamp[0], lamp[1], 1, lamp[0], lamp[1], 17);
+        g.addColorStop(0, `rgba(255, 214, 150, ${0.34 * palette.night})`);
+        g.addColorStop(1, "rgba(255, 214, 150, 0)");
+        ctx.fillStyle = g;
+        ctx.beginPath();
+        ctx.arc(lamp[0], lamp[1], 17, 0, Math.PI * 2);
+        ctx.fill();
+        bulbs.push([lamp[0] + up.ux * lampUp, lamp[1] + up.uy * lampUp]);
+      }
+      ctx.fillStyle = `rgba(255, 236, 190, ${0.9 * palette.night})`;
+      ctx.beginPath();
+      for (const b of bulbs) {
+        ctx.moveTo(b[0] + 1.1, b[1]);
+        ctx.arc(b[0], b[1], 1.1, 0, Math.PI * 2);
+      }
+      ctx.fill();
     }
 
     // 3. Bus terminal aprons / staging yards (concrete deck with lane guidelines)
