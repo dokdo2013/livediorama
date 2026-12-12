@@ -922,7 +922,12 @@ export class UrbanMapLayer {
    * second pass on top of that roof.
    */
   get sheltersPlatforms(): boolean {
-    return this.overTrackCount > 0 || this.buildings.some((b) => b.hallRoof);
+    // Only a GLAZED shed justifies drawing a train again over its roof. Every `overTrack` building
+    // also flipped this on, so Seoul Station - whose main hall is an opaque 21.8 m block with the
+    // tracks running into it - re-painted every surface train on top of that block. The 2026-12-12
+    // re-review measured exactly that: "red train overlapping the grey station roof edge
+    // (807-830, 503-553)". `hallRoof` is the glazed-hall marker, so it decides on its own.
+    return this.buildings.some((b) => b.hallRoof);
   }
 
   /** Backdrop fill before the static baked layer. */
