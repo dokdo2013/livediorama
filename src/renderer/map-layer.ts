@@ -2130,6 +2130,25 @@ export class HarborMapLayer {
           const len = Math.hypot(dx, dy) || 1;
           const ux = dx / len;
           const uy = dy / len;
+          if (t.portalOnly) {
+            // A mapped tunnel mouth needs a vertical face, not a flat black road end-cap.
+            // Raised, chamfered concrete frame and a recessed dark opening; the bore remains hidden.
+            const portal = (halfWidth: number, height: number): void => {
+              const point = (across: number, z: number): Pt => [
+                a[0] - uy * across + up.ux * z * hs,
+                a[1] + ux * across + up.uy * z * hs,
+              ];
+              const ring = [point(-halfWidth, 0), point(halfWidth, 0), point(halfWidth, height * 0.7),
+                point(halfWidth * 0.7, height), point(-halfWidth * 0.7, height), point(-halfWidth, height * 0.7)];
+              this.tracePath(ctx, ring, true);
+              ctx.fill();
+            };
+            ctx.fillStyle = palette.night > 0.5 ? "#525963" : "#b6b7b1";
+            portal(w + 2.5, 9);
+            ctx.fillStyle = palette.night > 0.5 ? "#060a10" : "#20282d";
+            portal(w, 6.8);
+            continue;
+          }
           ctx.beginPath();
           ctx.moveTo(a[0] - uy * w, a[1] + ux * w);
           ctx.lineTo(a[0] + uy * w, a[1] - ux * w);
