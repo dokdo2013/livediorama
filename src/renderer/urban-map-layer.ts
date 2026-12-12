@@ -1818,8 +1818,9 @@ export class UrbanMapLayer {
       ctx.restore();
     }
 
-    // Landmark labels
-    if (camera.zoom < 0.16) {
+    // Landmark labels. The 0.16 floor hid every label on a wide harbour scene (Busan New Port fits at
+    // 0.139), so the ports rendered their landmark names nowhere while the city scenes showed them.
+    if (camera.zoom < 0.075) {
       this.labelBakeKey = "";
       this.landmarkLabelRects = [];
       return;
