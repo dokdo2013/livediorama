@@ -3585,7 +3585,7 @@ export class LiveDioramaApp {
             // train whose BODY is inside a roofed structure must not be. Measured 2026-12-11: every car
             // centre of the KTX at that corner tests `under=false` (712,580 / 717,568) while its sprite
             // clips the building, so the test is made with one vehicle half-width of slack (~12 m).
-            if (urban.underBuilding(seg.x, seg.y, 6, false, 12)) return false;
+            if (urban.underBuilding(seg.x, seg.y, 6, false, 20)) return false;
             if (urban.hiddenByBuildings(this.camera, seg.x, seg.y)) return true;
           }
           return false;
