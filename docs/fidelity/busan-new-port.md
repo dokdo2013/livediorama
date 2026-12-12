@@ -303,3 +303,17 @@ The first cut used `fill: 0.55`, and the operating capture at `at=128.7715,35.07
 about y 490 down to the quay tip at y 800. The imagery read puts about 45 % of the whole paved area
 stacked, but that includes the aisles between blocks, so the block-level fill is higher. Raised to
 `fill: 0.85`: dgt-south goes 15 -> 24 bays (scene 2394 -> 2403, yard machines 447).
+
+### Operating check after #733 (main ed4d20f)
+
+Capture at `at=128.7715,35.0710,0.7` after the fill change. The dgt-south part now draws
+3 blocks / 24 bays, and the operating frame shows them as a block cluster at the north end of the
+apron box (2x crop x620-1000 y420-740, cluster at x188-495 of the crop, top edge). What stays bare is
+the strip south of 35.0704, which the imagery marks as unpaved construction land, so no further
+stacking belongs there.
+
+One caveat for whoever reads these captures next: at the scene's default zoom (0.139) the renderer
+draws `yardBlockPrisms` (one merged block per yard block) and only switches to per-bay prisms with
+gantries above `YARD_BAY_ZOOM = 0.42`. So at the default view a filled yard reads as flat coloured
+slabs, and an image read can call it "bare paving" unless it looks for the block tops and their
+orange equipment. The block prisms for dgt-south are there (3 of 359) and inside the default frame.
