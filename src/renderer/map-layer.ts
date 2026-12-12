@@ -474,6 +474,11 @@ export class HarborMapLayer {
       mask.onload = () => {
         this.forestMask = mask;
         this.plantForestTrees();
+        // Temporary: prove the mask loaded and planted in the browser console.
+        try { console.info("[forest] mask loaded", this.trees.length, "trees rev", this.forestRevision); } catch { /* noop */ }
+      };
+      mask.onerror = () => {
+        try { console.warn("[forest] mask failed", maskUrl); } catch { /* noop */ }
       };
       mask.src = maskUrl;
     }
