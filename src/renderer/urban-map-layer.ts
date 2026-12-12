@@ -1007,41 +1007,6 @@ export class UrbanMapLayer {
       ctx.stroke();
     }
 
-    // 2b. Street lamps, night only: a warm pool plus a bright bulb, the same treatment `map-layer.ts`
-    // gives a flat scene. Harbour scenes render through THIS layer, which had no lamps, so the night
-    // frame measured 0.13 % lit pixels. The flat layer also gates on `camera.zoom > 0.25`; a wide
-    // harbour fits near 0.11, so that gate is lowered here or the lamps never draw.
-    if (palette.night > 0.3 && camera.zoom > 0.05 && this.streetLamps.length > 0) {
-      const hs = Math.max(1.6, 3.9 * camera.lift * camera.zoom);
-      const lampUp = 8 * hs;
-      const up = camera.upVector();
-      const bulbs: Pt[] = [];
-      for (const lamp of this.streetLamps) {
-        const c = camera.worldToScreen(lamp[0], lamp[1]);
-        if (c.sx < -40 || c.sx > camera.viewportW + 40 || c.sy < -40 || c.sy > camera.viewportH + 40) continue;
-        // A 17 px pool at 0.34 alpha measured 0.13 -> 0.14 % lit pixels on a 1600x1000 harbour night and
-        // the image review still answered LAMPS=no. The roads here run 103 km, so the pools have to be
-        // wide enough to join into lit corridors rather than isolated dots.
-        const lampR = 30;
-        const g = ctx.createRadialGradient(lamp[0], lamp[1], 2, lamp[0], lamp[1], lampR);
-        g.addColorStop(0, `rgba(255, 214, 150, ${0.62 * palette.night})`);
-        g.addColorStop(0.45, `rgba(255, 208, 140, ${0.24 * palette.night})`);
-        g.addColorStop(1, "rgba(255, 214, 150, 0)");
-        ctx.fillStyle = g;
-        ctx.beginPath();
-        ctx.arc(lamp[0], lamp[1], lampR, 0, Math.PI * 2);
-        ctx.fill();
-        bulbs.push([lamp[0] + up.ux * lampUp, lamp[1] + up.uy * lampUp]);
-      }
-      ctx.fillStyle = `rgba(255, 236, 190, ${0.9 * palette.night})`;
-      ctx.beginPath();
-      for (const b of bulbs) {
-        ctx.moveTo(b[0] + 1.1, b[1]);
-        ctx.arc(b[0], b[1], 1.1, 0, Math.PI * 2);
-      }
-      ctx.fill();
-    }
-
     // 3. Bus terminal aprons / staging yards (concrete deck with lane guidelines)
     for (const a of this.busAprons) {
       this.tracePoly(ctx, a.pts, true);
