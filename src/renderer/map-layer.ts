@@ -1345,8 +1345,11 @@ export class HarborMapLayer {
     // subdivided by a few haul tracks, and large parts with nothing drawn on them at all. So this draws
     // plot boundaries from a jittered, offset grid (each boundary wobbles and each row of plots is
     // shifted), subdivides only a third of the plots, and leaves the rest blank.
-    const cell = 130;
-    if (cell * camera.zoom < 7) return;
+    // Plots are big: the imagery's reclamation blocks are 200-400 m across, and only some are
+    // subdivided. A 130 m cell still read as "nearly identical small cells ... jittered paving tiles"
+    // (review of the first jittered cut), so the cell is 300 m and most boundaries are left out.
+    const cell = 300;
+    if (cell * camera.zoom < 9) return;
     const pts = lu.pts;
     let minX = Infinity, maxX = -Infinity, minY = Infinity, maxY = -Infinity;
     for (const p of pts) {
@@ -1390,7 +1393,7 @@ export class HarborMapLayer {
     };
     for (let c = 1; c < cols; c++) {
       for (let rr = 0; rr < rows; rr++) {
-        if (hash(c * 3.1, rr * 7.7) < 0.18) continue; // some boundaries are missing entirely
+        if (hash(c * 3.1, rr * 7.7) < 0.45) continue; // most boundaries are missing entirely
         const y0 = minY + rr * cell + (hash(c, rr) - 0.5) * 45;
         const y1 = minY + (rr + 1) * cell + (hash(c, rr + 1) - 0.5) * 45;
         const x = minX + c * cell + (hash(c * 5.3, rr) - 0.5) * 40;
@@ -1399,7 +1402,7 @@ export class HarborMapLayer {
     }
     for (let rr = 1; rr < rows; rr++) {
       for (let c = 0; c < cols; c++) {
-        if (hash(c * 11.3, rr * 2.9) < 0.18) continue;
+        if (hash(c * 11.3, rr * 2.9) < 0.45) continue;
         const x0 = minX + c * cell + (hash(c, rr) - 0.5) * 45;
         const x1 = minX + (c + 1) * cell + (hash(c + 1, rr) - 0.5) * 45;
         const y = minY + rr * cell + (hash(c * 7.1, rr) - 0.5) * 40;
@@ -1412,7 +1415,7 @@ export class HarborMapLayer {
     ctx.lineWidth = 1.4;
     for (let c = 0; c < cols; c++) {
       for (let rr = 0; rr < rows; rr++) {
-        if (hash(c * 2.3, rr * 9.1) > 0.34) continue;
+        if (hash(c * 2.3, rr * 9.1) > 0.22) continue;
         const x = minX + (c + 0.15 + hash(c, rr) * 0.3) * cell;
         const y = minY + (rr + 0.15 + hash(rr, c) * 0.3) * cell;
         line(x, y, x + cell * 0.45, y + cell * (hash(c * 13, rr) > 0.5 ? 0.35 : -0.3), c * 53 + rr);
