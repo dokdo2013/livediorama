@@ -44,9 +44,9 @@ import {
   type LiveTrafficFlow,
 } from "../adapters/live-traffic";
 import { resolvePalette } from "../renderer/palette";
-import { HarborMapLayer } from "../renderer/map-layer";
-import { UrbanMapLayer, type UrbanMapData } from "../renderer/urban-map-layer";
-import { AirportMapLayer, type AirportMapData } from "../renderer/airport-map-layer";
+import type { HarborMapLayer } from "../renderer/map-layer";
+import type { UrbanMapLayer, UrbanMapData } from "../renderer/urban-map-layer";
+import type { AirportMapLayer, AirportMapData } from "../renderer/airport-map-layer";
 import { StaticLayerCache } from "../renderer/diorama/static-cache";
 import { heightScale as heightScaleFor } from "../renderer/diorama/geometry";
 import { AmbientTraffic } from "../renderer/diorama/traffic";
@@ -182,6 +182,20 @@ function detectInitialThemeMode(): ThemeMode {
   }
   return "auto";
 }
+
+
+/**
+ * The three map layers are the largest modules in the app (about 480 KB of source together) and a
+ * page only ever needs one family of them. They are imported on demand so the World Atlas and each
+ * domain download only their own renderer (performance audit 2026-12-12: one 801 KB bundle for
+ * every page). Each import is memoised; the harbour layer is shared because the other two build on it.
+ */
+let harborLayerModule: Promise<typeof import("../renderer/map-layer")> | null = null;
+let urbanLayerModule: Promise<typeof import("../renderer/urban-map-layer")> | null = null;
+let airportLayerModule: Promise<typeof import("../renderer/airport-map-layer")> | null = null;
+const loadHarborLayer = () => (harborLayerModule ??= import("../renderer/map-layer"));
+const loadUrbanLayer = () => (urbanLayerModule ??= import("../renderer/urban-map-layer"));
+const loadAirportLayer = () => (airportLayerModule ??= import("../renderer/airport-map-layer"));
 
 export class LiveDioramaApp {
   private readonly root: HTMLElement;
@@ -629,6 +643,11 @@ export class LiveDioramaApp {
     this.syncUrlParams();
     if (showCover) this.showLoading(true);
 
+    // Start fetching this domain's map layer code alongside the scene data (split chunks, see below).
+    if (this.scene.domain === "maritime") void loadHarborLayer();
+    else if (this.scene.domain === "aviation") void loadAirportLayer();
+    else void loadUrbanLayer();
+
     this.projection = new LocalProjection(this.scene.bbox);
     this.camera.setWorldBounds(this.projection.worldBounds);
     // Airfields have the finest ground detail (stand paint, bridges), so they zoom closer.
@@ -661,6 +680,8 @@ export class LiveDioramaApp {
         if (!mapRes.ok) throw new Error(`Map HTTP ${mapRes.status}`);
         const mapData = (await mapRes.json()) as OsmMapData;
 
+      const { HarborMapLayer } = await loadHarborLayer();
+      if (token !== this.sceneLoadToken) return;
       this.mapLayer = new HarborMapLayer(mapData, this.projection, this.scene);
       this.staticLayer.invalidate();
     this.blockLayer.invalidate();
@@ -717,6 +738,8 @@ export class LiveDioramaApp {
           ? ((await flightsRes.json()) as SampleFlightsPayload)
           : null;
 
+        const { AirportMapLayer } = await loadAirportLayer();
+        if (token !== this.sceneLoadToken) return;
         this.airportMapLayer = new AirportMapLayer(airportData, this.projection, this.scene.terrainUrl, this.scene.terrainMarginM);
         this.aviationStore.setTaxiwayNetwork(
           new TaxiwayNetwork(airportData.layers.taxiways ?? [], airportData.layers.runways ?? [], this.projection)
@@ -758,6 +781,8 @@ export class LiveDioramaApp {
           : null;
 
         const region = getRegionStyle(this.scene.region);
+        const { UrbanMapLayer } = await loadUrbanLayer();
+        if (token !== this.sceneLoadToken) return;
         const urban = new UrbanMapLayer(urbanData, this.projection, region, {
           url: this.scene.terrainUrl,
           marginM: this.scene.terrainMarginM,
