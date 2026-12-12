@@ -994,7 +994,7 @@ export class HarborMapLayer {
           area: g.span * g.base,
           h: g.h,
           gantry: { ux: g.ux, uy: g.uy, span: g.span, base: g.base, color: gantryColor,
-            model: part.layout === "rtg" ? "yard-rtg" : part.layout === "straddle" ? "yard-straddle" : undefined },
+            model: part.layout === "rtg" ? "yard-rtg" : undefined },
         });
       }
       this.yardMasts.push(...res.masts);
