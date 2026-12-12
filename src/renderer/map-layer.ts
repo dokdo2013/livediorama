@@ -2047,15 +2047,22 @@ export class HarborMapLayer {
 
     // 9c. Night: street lamp pools along the bigger roads
     if (palette.night > 0.3 && camera.zoom > 0.25) {
-      const lampR = 17;
+      // The pool is a fixed size ON SCREEN. It was 17 world metres, which at a port overview zoom of
+      // 0.35 px/m is 6 px across: measured on the operating night frame, the lamp pass ran (711 lamps,
+      // all on land, zoom over its gate) and left no visible pool anywhere, so "no street lamps along
+      // the roads" survived the fix that gave the scene lamps at all. Radius in world metres = 11 px /
+      // zoom, and the pool alpha is raised off the old 0.34 because a 6 px disc at 0.34 over a dark road
+      // is under one grey step.
+      const lampR = 11 / Math.max(0.12, camera.zoom);
       const lampUp = 8 * hs;
       const bulbs: Pt[] = [];
       for (const lamp of this.streetLamps) {
         const c = camera.worldToScreen(lamp[0], lamp[1]);
         if (c.sx < -40 || c.sx > camera.viewportW + 40 || c.sy < -40 || c.sy > camera.viewportH + 40) continue;
-        const g = ctx.createRadialGradient(lamp[0], lamp[1], 1, lamp[0], lamp[1], lampR);
-        g.addColorStop(0, `rgba(255, 214, 150, ${0.34 * palette.night})`);
-        g.addColorStop(1, "rgba(255, 214, 150, 0)");
+        const g = ctx.createRadialGradient(lamp[0], lamp[1], lampR * 0.15, lamp[0], lamp[1], lampR);
+        g.addColorStop(0, `rgba(255, 216, 152, ${0.62 * palette.night})`);
+        g.addColorStop(0.55, `rgba(255, 208, 140, ${0.3 * palette.night})`);
+        g.addColorStop(1, "rgba(255, 200, 130, 0)");
         ctx.fillStyle = g;
         ctx.beginPath();
         ctx.arc(lamp[0], lamp[1], lampR, 0, Math.PI * 2);
