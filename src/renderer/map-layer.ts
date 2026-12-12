@@ -2379,20 +2379,26 @@ export class HarborMapLayer {
     // 9d. Park trees (canopies are round on screen, so they are drawn as counter-squashed ellipses)
     if (this.trees.length > 0 && (camera.zoom > 0.28 || (camera.zoom > 0.09 && this.trees.some((t) => t.cluster)))) {
       const squash = 1 / camera.pitch;
-      ctx.fillStyle = palette.night > 0.5 ? "rgba(2, 8, 16, 0.3)" : "rgba(32, 44, 60, 0.16)";
       const seen: Tree[] = [];
-      ctx.beginPath();
       for (const t of this.trees) {
         if (camera.zoom <= 0.28 && !t.cluster) continue;
         const c = camera.worldToScreen(t.x, t.y);
         if (c.sx < -40 || c.sx > camera.viewportW + 40 || c.sy < -40 || c.sy > camera.viewportH + 60) continue;
         seen.push(t);
-        const ox = t.x + cast.dx * t.h * 0.7;
-        const oy = t.y + cast.dy * t.h * 0.7;
-        ctx.moveTo(ox + t.r, oy);
-        ctx.arc(ox, oy, t.r, 0, Math.PI * 2);
       }
-      ctx.fill();
+      // Match the crane sprite's sun gate. A forced day palette can still be backed by
+      // a below-horizon sun, and disabling shadows must not leave displaced tree discs.
+      if (cast.strength > 0 && seen.length > 0) {
+        ctx.fillStyle = `rgba(32, 44, 60, ${0.16 * cast.strength})`;
+        ctx.beginPath();
+        for (const t of seen) {
+          const ox = t.x + cast.dx * t.h * 0.7;
+          const oy = t.y + cast.dy * t.h * 0.7;
+          ctx.moveTo(ox + t.r, oy);
+          ctx.arc(ox, oy, t.r, 0, Math.PI * 2);
+        }
+        ctx.fill();
+      }
       seen.sort((a, b) => camera.depthOf(a.x, a.y) - camera.depthOf(b.x, b.y));
       for (const t of seen) {
         const h = t.h * hs;

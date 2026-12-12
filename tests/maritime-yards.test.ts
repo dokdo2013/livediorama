@@ -336,6 +336,27 @@ it("places deterministic BNCT parked cars inside a dry footprint", () => {
   }
 });
 
+it("keeps harbor canopies but omits their cast shadows when the sun contribution is zero", () => {
+  const { layer, scene } = layerOf("busan-new-port");
+  const camera = cameraFor(layer, scene, 1.3, { lon: 128.83, lat: 35.03 });
+  const palette = resolvePalette({ night: 0, dusk: 0 });
+  const draw = (strength: number) => {
+    const { ctx } = countingCtx();
+    let shadows = 0;
+    let crowns = 0;
+    ctx.arc = () => { if (ctx.fillStyle === "rgba(32, 44, 60, 0.16)") shadows++; };
+    ctx.ellipse = () => { crowns++; };
+    layer.drawStatic(ctx, camera, palette, { dx: -0.4, dy: 0.5, strength }, "ground");
+    return { shadows, crowns };
+  };
+  const sun = draw(1);
+  const noSun = draw(0);
+  expect(sun.shadows).toBeGreaterThan(0);
+  expect(noSun.shadows).toBe(0);
+  expect(noSun.crowns).toBe(sun.crowns);
+  expect(sun.crowns).toBeGreaterThan(0);
+});
+
 describe("yard bake cost", () => {
   const bake = (id: LiveSceneId, zoom: number, part: "ground" | "blocks", at?: { lon: number; lat: number }) => {
     const { layer, scene } = layerOf(id);
