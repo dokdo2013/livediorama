@@ -37,7 +37,12 @@ import tifffile
 
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 EARTH_R = 6378137.0
-PX_M = 10.0  # output pixel size in metres
+PX_M = 10.0  # output pixel size in metres (default; --px-m overrides per run)
+
+# Land cover is 10 m, so a 5 m grid does not add class detail, but it halves the pixel stair on
+# class edges and on the hillshade, which is what makes a close view read as "a blurry low-resolution
+# raster" (Busan New Port review 2026-12-12). Scenes that bake at 5 m keep the same bounds and gain
+# about 3x the bytes. Read by `bake` from this module-level value set in main().
 MARGIN_FRAC = 0.2  # keep in step with TERRAIN_MARGIN_FRAC in src/renderer/map-layer.ts
 
 # Colours (sRGB) chosen to sit on the existing land palette: hills read as forested green,
@@ -320,12 +325,15 @@ def bake(scene_id: str, dem_dir: str, cover_dir: str, out_dir: str, margin_m: fl
 
 
 def main() -> None:
+    global PX_M
     ap = argparse.ArgumentParser()
     ap.add_argument("scenes", nargs="+")
     ap.add_argument("--dem-dir", required=True)
     ap.add_argument("--cover-dir", required=True)
     ap.add_argument("--margin-m", type=float, default=0.0, help="extra band beyond the 20%% bbox margin")
+    ap.add_argument("--px-m", type=float, default=PX_M, help="output pixel size in metres (default 10)")
     args = ap.parse_args()
+    PX_M = float(args.px_m)
     for sid in args.scenes:
         out_dir = os.path.join(ROOT, "public", "scenes", sid, "data")
         print(json.dumps(bake(sid, args.dem_dir, args.cover_dir, out_dir, args.margin_m)))

@@ -392,3 +392,18 @@ Production night capture, default view, bottom 87 px band excluded: **6/10**, th
 
 The fill tone check passes: the fill area (about x332-470, y200-410) is a dim muted tan and is no
 longer the brightest thing in the frame (recorded as "correct" in the night read).
+
+## Terrain raster at 5 m (2026-12-12)
+
+The operating review's first item is that the ground is a low-resolution raster with no tree, building
+or road edges at close range. `terrain.webp` was baked at `PX_M = 10` m: 1493 x 1652 for this scene's
+bbox, so one terrain pixel is 10 m and a close view magnifies it 6-10x.
+
+`scripts/bake_terrain.py` gains `--px-m`. Baked for this scene at 5 m from the same sources
+(Copernicus GLO-30 DEM tiles N34/N35 E128/E129, ESA WorldCover 10 m 2021 N33E126 and N33E129):
+
+    2986 x 3304 px, 5.0 m/px, max ground 394.9 m, relief share 0.079, forest 0.153, 936 KB (was 350 KB)
+
+The 10 m land cover cannot gain class detail from a finer grid, but the class edges and the hillshade
+are now sampled twice as finely, which is what removes the pixel stair at close zoom. Other scenes keep
+the 10 m default; only this scene's bake changes.
