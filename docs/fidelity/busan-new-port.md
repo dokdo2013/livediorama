@@ -407,3 +407,23 @@ bbox, so one terrain pixel is 10 m and a close view magnifies it 6-10x.
 The 10 m land cover cannot gain class detail from a finer grid, but the class edges and the hillshade
 are now sampled twice as finely, which is what removes the pixel stair at close zoom. Other scenes keep
 the 10 m default; only this scene's bake changes.
+
+## Street lamps were zero on every port road (2026-12-12)
+
+The night review's remaining item is "no street lamps along roads that light the ground". The cause was
+in the lamp generator, not in the roads:
+
+```
+for (const chain of this.roadChains) {
+  if (chain.kind === "secondary" || ...) continue;   // skips the default class
+```
+
+Every drivable road is graded trunk/primary/secondary by the compiler and everything else falls back to
+`"secondary"`, and the lamp pass then skipped `"secondary"` and `"trunk"` alike. Busan North Port has
+260 secondary, 142 tertiary, 43 primary and 26 trunk chains, so the whole scene produced **0 lamps**.
+The same bug hit any port whose roads are mostly secondary.
+
+The gate is now the road's own length (>= 180 m) and the scene's 1800-lamp budget, not the road class.
+Measured lamp counts after the change: busan-north-port 0 -> 711, busan-new-port -> 256,
+hamburg-port -> 552, singapore-strait -> 1327. The generator runs once into the static layer, so the
+per-frame cost is unchanged, and the 1800 cap still bounds it.

@@ -631,9 +631,16 @@ export class HarborMapLayer {
     }
 
     // Street lamps along the bigger roads, alternating sides.
+    // Drivable roads are graded trunk/primary/secondary by the compiler, and everything else falls back
+    // to "secondary" (see the driveKinds fallback), so gating on the kind alone gave Busan North Port
+    // zero street lamps: every one of its 260 secondary chains was skipped and the terminal's roads
+    // stayed unlit after dark, which the night review reads as "no street lamps that light the ground".
+    // The gate is now the road's own length and the scene's lamp budget, not its class: a tertiary port
+    // road carries lamps in the imagery exactly like a secondary one. Lamps are spaced 55 m, so this
+    // adds points only along roads long enough to matter, and the 1800 cap still bounds the work.
     this.streetLamps = [];
     for (const chain of this.roadChains) {
-      if (chain.kind === "secondary" || this.streetLamps.length > 1800) continue;
+      if (chain.cum[chain.cum.length - 1] < 180 || this.streetLamps.length > 1800) continue;
       const side = offsetPolyline(chain.pts, chain.kind === "primary" ? 7 : 9.5);
       const other = offsetPolyline(chain.pts, chain.kind === "primary" ? -7 : -9.5);
       let next = 20;
