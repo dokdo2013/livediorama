@@ -1317,6 +1317,64 @@ export class HarborMapLayer {
     return [nx, ny];
   }
 
+  /**
+   * Dikes and drain grid of a reclaimed fill plot (`landuse=construction`). The plot is split into
+   * 110 m cells by dikes drawn a touch darker than the sand, and each cell carries a 11 m drain grid
+   * in a lighter tone. Sizes are read from Busan New Port's imagery: the plots there are 60-140 m
+   * across with a fine rectangular drainage pattern, and the dikes between them show as 3-5 m lines.
+   * Nothing is drawn below a zoom where the cells would be under 6 px, so the wide overview stays clean.
+   */
+  private drawFillPlots(
+    ctx: CanvasRenderingContext2D,
+    camera: DioramaCamera,
+    lu: ProjectedPoly,
+    palette: ResolvedMapPalette
+  ): void {
+    const cell = 110;
+    if (cell * camera.zoom < 6) return;
+    const pts = lu.pts;
+    let minX = Infinity, maxX = -Infinity, minY = Infinity, maxY = -Infinity;
+    for (const p of pts) {
+      if (p[0] < minX) minX = p[0];
+      if (p[0] > maxX) maxX = p[0];
+      if (p[1] < minY) minY = p[1];
+      if (p[1] > maxY) maxY = p[1];
+    }
+    // Keep the work bounded: a huge site at a close zoom is clipped by the viewport anyway.
+    const maxCells = 900;
+    if (((maxX - minX) / cell) * ((maxY - minY) / cell) > maxCells) return;
+    this.tracePath(ctx, pts, true);
+    ctx.save();
+    ctx.clip();
+    ctx.globalAlpha = palette.night > 0.5 ? 0.5 : 0.35;
+    ctx.strokeStyle = shade(mixHex(palette.land, "#8A7A5E", 0.7), palette.night > 0.5 ? 0.6 : 0.92);
+    ctx.lineWidth = 3.5;
+    ctx.beginPath();
+    for (let x = Math.ceil(minX / cell) * cell; x <= maxX; x += cell) {
+      ctx.moveTo(x, minY);
+      ctx.lineTo(x, maxY);
+    }
+    for (let y = Math.ceil(minY / cell) * cell; y <= maxY; y += cell) {
+      ctx.moveTo(minX, y);
+      ctx.lineTo(maxX, y);
+    }
+    ctx.stroke();
+    ctx.globalAlpha = palette.night > 0.5 ? 0.22 : 0.18;
+    ctx.strokeStyle = shade(mixHex(palette.land, "#EFE6D2", 0.6), palette.night > 0.5 ? 0.55 : 0.95);
+    ctx.lineWidth = 1.2;
+    ctx.beginPath();
+    for (let x = Math.ceil(minX / 11) * 11; x <= maxX; x += 11) {
+      ctx.moveTo(x, minY);
+      ctx.lineTo(x, maxY);
+    }
+    for (let y = Math.ceil(minY / 11) * 11; y <= maxY; y += 11) {
+      ctx.moveTo(minX, y);
+      ctx.lineTo(maxX, y);
+    }
+    ctx.stroke();
+    ctx.restore();
+  }
+
   /** Adds a closed ring to the current path without starting a new one. */
   private traceSubpath(ctx: CanvasRenderingContext2D, pts: [number, number][]): void {
     if (!pts || pts.length < 3) return;
@@ -1527,6 +1585,14 @@ export class HarborMapLayer {
         // day brightness ... the brightest thing in the night frame" (2026-12-11). The sand now follows
         // the night level toward a dark warm earth, so the site darkens with the land around it.
         ctx.fillStyle = mixHex(palette.land, mixHex("#DCD0A8", "#3B352A", palette.night), 0.85);
+        ctx.fill();
+        // A fill site is not a blank slab: the imagery of Busan New Port's reclamation (z16,
+        // 128.7490-128.7705 x 35.0800-35.0945, read 2026-12-12) shows preloaded plots divided by dikes
+        // with a rectangular drain grid inside each plot, which is what makes the area read as a site
+        // under construction rather than as an empty grey rectangle at the default view. Both are drawn
+        // on a world-anchored grid so they survive zooming and never crawl between frames.
+        this.drawFillPlots(ctx, camera, lu, palette);
+        continue;
       } else {
         ctx.fillStyle = palette.industrial;
       }
