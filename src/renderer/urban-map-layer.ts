@@ -1024,7 +1024,9 @@ export class UrbanMapLayer {
       ctx.stroke();
     }
     // Woodland crowns, over the green fill. The ground pass is baked, so this costs nothing per frame.
-    if (this.trees.length > 0 && camera.zoom >= 0.18) {
+    // The default fit for a wide harbour scene lands near zoom 0.11, so a 0.18 floor drew nothing at
+    // the view the review actually looks at. The crowns are baked into the ground pass either way.
+    if (this.trees.length > 0 && camera.zoom >= 0.05) {
       for (const t of this.trees) {
         ctx.beginPath();
         ctx.arc(t.x, t.y, t.r, 0, Math.PI * 2);
