@@ -3400,6 +3400,9 @@ export class HarborMapLayer {
       // The collision box stays the plain-text size: an inflated box made BNCT drop out entirely
       // between BCT and HPNT on the south row (Busan New Port overview review).
       const box: [number, number, number, number] = [sx - tw / 2 - 4, sy - 8, sx + tw / 2 + 4, sy + 8];
+      // Keep labels anchored to their landmarks; omit partial names at viewport edges.
+      const verticalPad = pill ? 9 : 8;
+      if (box[0] < 0 || box[2] > camera.viewportW || sy - verticalPad < 0 || sy + verticalPad > camera.viewportH) continue;
       const overlaps = placedBoxes.some(
         (b) => box[0] < b[2] && box[2] > b[0] && box[1] < b[3] && box[3] > b[1]
       );
