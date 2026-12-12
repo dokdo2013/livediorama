@@ -46,3 +46,16 @@
 ## Incheon stand geometry follow-up (pending preview)
 
 Pier-axis headings avoid tiny end-wall facet normals; terminal end-cap gates without usable aircraft room omitted. Mixed/wide pairs now both keep 7.5m, empty tunnel last-span <=15m measured. ICN53 (27 heavy), SFO75 unchanged; closed bridge polygons converted to long-axis centerlines, cross-airport gate evidence tested. Before/after scene scores remain pending visual re-review.
+
+
+## 2026-12-13 공통 수면 판정의 섬 구멍 수정 (운영 검증)
+
+- PR #767, main `f8f3423663cc769ba406e0e629a9d0aecae8afdc`, 운영CI/deploy 성공,
+  자산 `assets/index-20c20NmL.js`. waterPolygons 외곽 내부에서 섬 hole을 무시해 true를 반환하던
+  isWater를 hole 제외 조건으로 정정. 실제 지도7씬(LA·파나마·시드니·홍콩·로테르담·싱가포르·함부르크)
+  에서 ShoreIndex는육지인데 isWater는물로보는7시험 모두 수정전실패/수정후통과.
+- VM typecheck+76focused(7holes·66surface·3fairway)pass, PR전체CIpass. 지도기하/폴리곤은바꾸지않음.
+- ego 운영 `/private/tmp/prod767-singapore-day.png`, singapore-night.png, rotterdam-day.png,
+  독립Read-only검수: 확정water-over-land/선박·항로onland없음, 섬·해안유지. beforebaseline없이
+  모든옛오류가해소됐다고확대해석하지않음. 해안가부표·작은선박 후보는pixel단위미확정으로남김.
+- 씬점수와상태는이공통기하수정으로승격하지않음. 부산신항6/in-progress, done27/28유지.
