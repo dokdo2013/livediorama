@@ -2423,14 +2423,21 @@ export class HarborMapLayer {
       }
       seen.sort((a, b) => camera.depthOf(a.x, a.y) - camera.depthOf(b.x, b.y));
       for (const t of seen) {
-        const h = t.h * hs;
-        ctx.fillStyle = shade(palette.park, 0.58 * t.tone);
+        // At close zoom vary the outline of the existing dome, not the offset between
+        // its two layers. Separate sideways lobes read as detached decals (#796).
+        const varied = t.cluster && camera.zoom >= 0.45;
+        const shape = varied ? hash01(t.x + 17, t.y - 11) : 0.5;
+        const h = t.h * hs * (varied ? 0.87 + 0.26 * shape : 1);
+        const width = t.r * (varied ? 0.86 + 0.14 * shape : 1);
+        const depth = t.r * squash * (varied ? 1 - 0.12 * shape : 1);
+        const tint = t.tone * (varied ? 0.96 + 0.08 * hash01(t.y + 2, t.x - 5) : 1);
+        ctx.fillStyle = shade(palette.park, 0.58 * tint);
         ctx.beginPath();
-        ctx.ellipse(t.x + up.ux * h * 0.5, t.y + up.uy * h * 0.5, t.r, t.r * squash, -camera.rotation, 0, Math.PI * 2);
+        ctx.ellipse(t.x + up.ux * h * 0.5, t.y + up.uy * h * 0.5, width, depth, -camera.rotation, 0, Math.PI * 2);
         ctx.fill();
-        ctx.fillStyle = shade(palette.park, 0.78 * t.tone);
+        ctx.fillStyle = shade(palette.park, 0.78 * tint);
         ctx.beginPath();
-        ctx.ellipse(t.x + up.ux * h, t.y + up.uy * h, t.r * 0.72, t.r * 0.72 * squash, -camera.rotation, 0, Math.PI * 2);
+        ctx.ellipse(t.x + up.ux * h, t.y + up.uy * h, width * 0.72, depth * 0.72, -camera.rotation, 0, Math.PI * 2);
         ctx.fill();
       }
     }
