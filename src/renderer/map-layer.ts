@@ -467,13 +467,13 @@ export class HarborMapLayer {
       // No `decoding = "async"`: it hands the element back before its pixels are ready, and the
       // readback below then runs on an empty canvas (the same trap that kept this scene's terrain.webp
       // from drawing at all, #708). A mask read is a one-off at load, so synchronous decoding is fine.
+      // The mask is a planting source, not the ground itself: it must NOT flip `terrainSettled`, which
+      // means "terrain.webp is drawn and the static layer may be baked". Setting it here let the mask
+      // (a smaller file) land first and baked the ground with no relief, and the trees planted with it
+      // then never reached the cache.
       mask.onload = () => {
         this.forestMask = mask;
         this.plantForestTrees();
-        this.terrainSettled = true;
-      };
-      mask.onerror = () => {
-        this.terrainSettled = true;
       };
       mask.src = maskUrl;
     }
