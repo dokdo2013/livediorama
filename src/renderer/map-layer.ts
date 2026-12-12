@@ -1077,7 +1077,7 @@ export class HarborMapLayer {
       ctx.save();
       ctx.lineCap = "butt";
       ctx.strokeStyle = night > 0.5 ? shade(colour, 0.8) : shade(colour, 0.72);
-      ctx.lineWidth = Math.max(1.1, 2.0);
+      ctx.lineWidth = 2;
       ctx.beginPath();
       for (const w of [-hw, hw]) {
         for (const u of [-hb, hb]) {
@@ -1092,6 +1092,20 @@ export class HarborMapLayer {
         ctx.lineTo(s1[0], s1[1]);
       }
       ctx.stroke();
+      // Ground-level bogie blocks anchor the four legs. Dimensions are small within the existing
+      // base/span footprint; no rail alignment or underground structure is invented.
+      ctx.fillStyle = night > 0.5 ? "#202832" : "#45494c";
+      ctx.beginPath();
+      for (const w of [-hw, hw]) {
+        for (const u of [-hb, hb]) {
+          const ring = [at(u - 1.4, w - 0.7), at(u + 1.4, w - 0.7),
+            at(u + 1.4, w + 0.7), at(u - 1.4, w + 0.7)];
+          ctx.moveTo(ring[0][0], ring[0][1]);
+          for (let k = 1; k < ring.length; k++) ctx.lineTo(ring[k][0], ring[k][1]);
+          ctx.closePath();
+        }
+      }
+      ctx.fill();
       // Girder band at the top, offset up from the stack so the portal opening stays clear.
       const g0 = at(-hb, -hw - 0.8, hh);
       const g1 = at(-hb, hw + 0.8, hh);
