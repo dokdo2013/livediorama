@@ -2424,6 +2424,25 @@ export class HarborMapLayer {
       seen.sort((a, b) => camera.depthOf(a.x, a.y) - camera.depthOf(b.x, b.y));
       for (const t of seen) {
         const h = t.h * hs;
+        if (t.cluster && camera.zoom >= 0.45) {
+          // WorldCover locates patches of woodland, not single trees. At close zoom
+          // represent each patch as two interlocking crowns, not a tall round marker.
+          const angle = hash01(t.y + 12, t.x - 9) * Math.PI * 2;
+          const dx = Math.cos(angle) * t.r * 0.28;
+          const dy = Math.sin(angle) * t.r * 0.28;
+          const aspect = 0.64 + 0.22 * hash01(t.x + 3, t.y + 7);
+          ctx.fillStyle = shade(palette.park, 0.65 * t.tone);
+          ctx.beginPath();
+          ctx.ellipse(t.x - dx + up.ux * h * 0.33, t.y - dy + up.uy * h * 0.33,
+            t.r * 0.69, t.r * 0.69 * aspect, angle, 0, Math.PI * 2);
+          ctx.fill();
+          ctx.fillStyle = shade(palette.park, 0.81 * t.tone);
+          ctx.beginPath();
+          ctx.ellipse(t.x + dx + up.ux * h * 0.54, t.y + dy + up.uy * h * 0.54,
+            t.r * 0.71, t.r * 0.71 * (1.46 - aspect), angle + 0.7, 0, Math.PI * 2);
+          ctx.fill();
+          continue;
+        }
         ctx.fillStyle = shade(palette.park, 0.58 * t.tone);
         ctx.beginPath();
         ctx.ellipse(t.x + up.ux * h * 0.5, t.y + up.uy * h * 0.5, t.r, t.r * squash, -camera.rotation, 0, Math.PI * 2);
