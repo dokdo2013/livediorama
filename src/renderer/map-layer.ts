@@ -133,6 +133,7 @@ interface Prism {
 }
 
 interface Tree {
+  cluster?: boolean;
   x: number;
   y: number;
   h: number;
@@ -628,6 +629,15 @@ export class HarborMapLayer {
           this.trees.push({ x: tx, y: ty, h: 6 + r2 * 7, r: 3.4 + r1 * 2.8, tone: 0.9 + r2 * 0.22 });
         }
       }
+    }
+
+    // WorldCover canopy clusters arrive with the map, before the first static bake. No image-load
+    // race and no north-first budget starvation. Existing park trees stay unchanged.
+    for (const [lon, lat] of (L.forestClusters ?? []).slice(0, 1800)) {
+      const p = projection.lonLatToWorld(lon, lat);
+      if (!this.isLand(p.x, p.y)) continue;
+      const r = hash01(p.x, p.y);
+      this.trees.push({ ...p, h: 10 + r * 7, r: 12 + r * 6, tone: 0.82 + r * 0.25, cluster: true });
     }
 
     // Street lamps along the bigger roads, alternating sides.
@@ -2183,12 +2193,13 @@ export class HarborMapLayer {
     }
 
     // 9d. Park trees (canopies are round on screen, so they are drawn as counter-squashed ellipses)
-    if (camera.zoom > 0.28 && this.trees.length > 0) {
+    if (this.trees.length > 0 && (camera.zoom > 0.28 || (camera.zoom > 0.09 && this.trees.some((t) => t.cluster)))) {
       const squash = 1 / camera.pitch;
       ctx.fillStyle = palette.night > 0.5 ? "rgba(2, 8, 16, 0.3)" : "rgba(32, 44, 60, 0.16)";
       const seen: Tree[] = [];
       ctx.beginPath();
       for (const t of this.trees) {
+        if (camera.zoom <= 0.28 && !t.cluster) continue;
         const c = camera.worldToScreen(t.x, t.y);
         if (c.sx < -40 || c.sx > camera.viewportW + 40 || c.sy < -40 || c.sy > camera.viewportH + 60) continue;
         seen.push(t);
