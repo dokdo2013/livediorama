@@ -92,7 +92,15 @@ interface ProjectedLandmark extends LandmarkDef {
   y: number;
 }
 
+// Surveyed fixed lights at the former beam origins, including breakwater heads.
+// OSM nodes 6684711566, 6684759159, 8049264285, 4167256572 and 4167256573.
+const BNP_FIXED_LIGHTS = new Set([
+  "128.81094,35.02416", "128.80431,35.02242", "128.82514,35.01175",
+  "128.78742,35.04797", "128.79386,35.04797",
+]);
+
 interface ProjectedSeamark extends OsmSeamark {
+  fixedLight: boolean;
   x: number;
   y: number;
   phase: number;
@@ -473,7 +481,8 @@ export class HarborMapLayer {
 
     this.seamarks = (L.seamarks ?? []).map((s, i) => {
       const p = projection.lonLatToWorld(s.pt[0], s.pt[1]);
-      return { ...s, x: p.x, y: p.y, phase: (i * 0.73) % 3.2 };
+      return { ...s, x: p.x, y: p.y, phase: (i * 0.73) % 3.2,
+        fixedLight: scene.id === "busan-new-port" && /^light_(major|minor)$/.test(s.kind) && BNP_FIXED_LIGHTS.has(s.pt.join(",")) };
     });
 
     this.bridgeSpan = scene.bridgeSpan
@@ -733,7 +742,10 @@ export class HarborMapLayer {
       .slice(0, 40)
       .map((p) => ({ x: p.cx, y: p.cy, h: p.h, phase: hash01(p.cx, p.cy) }));
 
-    this.beamLights = this.seamarks
+    // The Busan New Port extract has light classes and colours, not surveyed beam
+    // sectors. Its breakwater lights are mapped as flashing lights, not rotating
+    // searchlights. Keep the navaid markers, but do not invent sweeping wedges.
+    this.beamLights = scene.id === "busan-new-port" ? [] : this.seamarks
       .filter((sm) => /light_(major|minor)|lighthouse/.test(sm.kind ?? ""))
       .slice(0, 5)
       .map((sm) => ({ x: sm.x, y: sm.y, color: sm.color ?? "", phase: sm.phase }));
@@ -3368,7 +3380,7 @@ export class HarborMapLayer {
       // operating review saw as "a green buoy pin sits on the road and rail corridor ... away from any
       // water" (2026-12-10). A buoy drawn on land is worse than a missing buoy, so the marker is
       // skipped where there is no water under it.
-      if (!this.isWater(sm.x, sm.y)) continue;
+      if (!sm.fixedLight && !this.isWater(sm.x, sm.y)) continue;
       const isLighted =
         Boolean(sm.color) ||
         /light|beacon|buoy_lateral|buoy_cardinal|buoy_safe_water|buoy_isolated/i.test(sm.kind);
@@ -3383,7 +3395,7 @@ export class HarborMapLayer {
       const blink = Math.sin(nowSec * 2.4 + sm.phase) > 0.25;
       const isRed = /red/i.test(sm.color);
       const isGreen = /green/i.test(sm.color);
-      const col = isRed ? "#ff4d4f" : isGreen ? "#32d777" : "#ffe066";
+      const col = isRed ? "#ff4d4f" : isGreen ? "#32d777" : sm.fixedLight && !/yellow/i.test(sm.color) ? "#f4f3e7" : "#ffe066";
       const r = Math.max(2.0, Math.min(4.2, 7.5 * camera.zoom));
       const lampY = sy - r * 2.2 * (camera.lift > 0.01 ? 1 : 0);
 

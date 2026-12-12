@@ -3,7 +3,7 @@ import path from "node:path";
 import { describe, expect, it } from "vitest";
 import { DioramaCamera } from "../src/core/camera";
 import { LocalProjection } from "../src/core/projection";
-import { YARD_BAY_ZOOM } from "../src/renderer/map-layer";
+import { HarborMapLayer, YARD_BAY_ZOOM } from "../src/renderer/map-layer";
 import { ShoreIndex, deckhouseUnderCrane, solveShipPoses, superstructureZones, type ShipInput } from "../src/renderer/berth-solver";
 import { getSceneManifest } from "../src/scenes/registry";
 import type { OsmMapData } from "../src/types/diorama";
@@ -80,6 +80,17 @@ describe("Busan New Port land", () => {
     expect(ids).toContain("w1184916605");
     expect(isLand([128.749, 35.077])).toBe(true);
     expect(isLand([128.759, 35.069])).toBe(true);
+  });
+
+  it("preserves mapped navaids without inventing rotating beam sectors", () => {
+    const layer = new HarborMapLayer(map, new LocalProjection(scene.bbox), scene);
+    expect(layer.seamarks).toHaveLength(map.layers.seamarks.length);
+    expect(layer.seamarks.some((mark) => mark.kind === "light_minor" && mark.color === "red")).toBe(true);
+    expect(layer.beamLights).toEqual([]);
+    const fixed = layer.seamarks.filter((mark) => mark.fixedLight);
+    expect(fixed).toHaveLength(5);
+    expect(fixed.every((mark) => /^light_(major|minor)$/.test(mark.kind))).toBe(true);
+    expect(fixed.some((mark) => !layer.isWater(mark.x, mark.y))).toBe(true);
   });
 
   it("keeps no sea mark deep inside the land", () => {
