@@ -106,7 +106,8 @@ export const BUSAN_NEW_PORT_SCENE: SceneManifest = {
   defaultZoomScale: 1.3,
   view: { headingDeg: 346, tiltDeg: 45 },
   weatherStation: "RKPK",
-  mapUrl: "/scenes/busan-new-port/data/map-osm.json",
+  // Scene JSON is cached for an hour; change its version when the static canopy data changes.
+  mapUrl: "/scenes/busan-new-port/data/map-osm.json?v=forest-6258cea",
   // The OSM fetch closes its land ring along its own clip box; that edge crossed the
   // default view as a ruler-straight fake coastline, so it is pushed off-screen.
   landReachM: { w: 3000 },
