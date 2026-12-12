@@ -321,7 +321,9 @@ export class UrbanMapLayer {
    * Seoullo 7017 deck furniture, planned once here (deterministic, see diorama/seoullo.ts).
    * Pots, deck edges and piers are fixed; only the camera lift changes per frame.
    */
-  readonly seoullo: { planters: SeoulloPlanter[]; edges: Pt[][]; piers: Pt[]; branchEdges: Pt[][] };
+  readonly seoullo: { planters: SeoulloPlanter[]; edges: Pt[][]; piers: Pt[]; branchEdges: Pt[][];
+    /** Centre lines of the deck itself, as mapped. `edges` are the two offset outlines. */
+    lines: Pt[][] };
   /** Per-deck height profile, stair/lift cores and piers (static, see bridge-profile.ts). */
   private bridgeProfiles: BridgeProfile[] = [];
   /** Seoul Station relation rings by role, read off Esri imagery (see seoulStationRoofRoles). */
@@ -375,6 +377,7 @@ export class UrbanMapLayer {
         offsetPolyline(pts, -SEOULLO.widthM / 2),
       ]),
       piers: planSeoulloPiers(seoulloLines),
+      lines: seoulloLines,
       branchEdges: branchLines.flatMap((pts) => [
         offsetPolyline(pts, FOOTBRIDGE_WIDTH_M / 2),
         offsetPolyline(pts, -FOOTBRIDGE_WIDTH_M / 2),
@@ -672,13 +675,92 @@ export class UrbanMapLayer {
       if (z <= 0) continue;
       for (let i = 0; i + 1 < b.pts.length; i++) segs.push({ a: b.pts[i], b: b.pts[i + 1], z });
     }
-    const decks = this.buildings
+    // The Seoullo deck is a walkway 16 m over the tracks, and a train passing under it must be lifted
+    // onto nothing - it has to stay at grade and be covered by the deck. Without a segment here
+    // `vehicleLift` returned 0 under the whole deck and the surface pass then painted the train again
+    // AFTER `drawOverhead`, so it rode over the walkway: the 2026-12-12 re-review measured "a train
+    // drawn over the Seoullo elevated walkway deck where it should pass underneath (835-878, 283-318)".
+    // The deck's own name is the marker, so no new data is needed.
+
+    const decks: { pts: Pt[]; z: number; minX: number; maxX: number; minY: number; maxY: number }[] = this.buildings
       .filter((b) => b.busDeck)
       .map((b) => {
         const xs = b.pts.map((p) => p[0]);
         const ys = b.pts.map((p) => p[1]);
         return { pts: b.pts, z: b.height, minX: Math.min(...xs), maxX: Math.max(...xs), minY: Math.min(...ys), maxY: Math.max(...ys) };
       });
+    // The Seoullo deck is a walkway 16 m over the tracks. Without it in the index `vehicleLift`
+    // returned 0 under the whole deck, and because the surface pass paints trains AFTER
+    // `drawOverhead` the train rode over the walkway: the 2026-12-12 re-review measured "a train drawn
+    // over the Seoullo elevated walkway deck where it should pass underneath (835-878, 283-318)".
+    // `this.seoullo.edges` is the pair of offset deck edges, so the deck body between them is the
+    // polygon a train is either under or beside - exact, no radius guesswork.
+    // `this.seoullo.edges` holds one PAIR of offset edges per deck line (three lines here, so six
+    // edges). Taking only the first pair covered the westernmost link, and the flagged train runs
+    // under the main deck - the fourth pair, screen x 649..1143.
+    // Lift from the deck CENTRE lines. The first attempt used the two offset `edges` and covered only
+    // part of the walkway: a train under the middle of the deck (screen 855,300) still reported
+    // lift 0 while a point on one side (900,340) reported 16, so the offset chain and the centre line
+    // do not line up. The mapper's own line is what a train passes under, and the index's 7 m reach
+    // then covers the deck width around it.
+    // Deck body first: a polygon hit is exact. `at()` checks decks before segments, so a point on the
+    // walkway returns 16 even where a 6 m platform track passes closer to it.
+    for (let pair = 0; pair + 1 < this.seoullo.edges.length; pair += 2) {
+      const e0 = this.seoullo.edges[pair];
+      const e1 = this.seoullo.edges[pair + 1];
+      const n = Math.min(e0.length, e1.length);
+      for (let i = 0; i + 1 < n; i++) {
+        // Grow each quad 8 m outward from its own centroid: the mapper's offset edges are the
+        // walkway outline, and a train on the outer lanes sits just outside them (2026-12-12
+        // re-review, screen 855,300 still read lift 0 with the bare quads).
+        const raw: Pt[] = [e0[i], e0[i + 1], e1[i + 1], e1[i]];
+        const cx = raw.reduce((a, p) => a + p[0], 0) / 4;
+        const cy = raw.reduce((a, p) => a + p[1], 0) / 4;
+        const quad: Pt[] = raw.map(([px, py]) => {
+          const dx = px - cx, dy = py - cy, d = Math.hypot(dx, dy) || 1;
+          return [px + (dx / d) * 8, py + (dy / d) * 8] as Pt;
+        });
+        const xs = quad.map((p) => p[0]);
+        const ys = quad.map((p) => p[1]);
+        decks.push({
+          pts: quad,
+          z: SEOULLO.deckHeightM,
+          minX: Math.min(...xs), maxX: Math.max(...xs),
+          minY: Math.min(...ys), maxY: Math.max(...ys),
+        });
+      }
+    }
+    // Then the centre lines again as segments. A segment also marks the 7 m band beside it, which is
+    // what catches a train whose cars sit just off the mapped outline.
+    for (const line of this.seoullo.lines) {
+      for (let i = 0; i + 1 < line.length; i++) {
+        segs.push({ a: line[i], b: line[i + 1], z: SEOULLO.deckHeightM });
+      }
+    }
+    // The screen still showed a train over the walkway at (855,300) after the quads and segments
+    // above: the west branch runs up-screen of its own offset outline, so no point there was inside a
+    // quad or within reach of a segment (lift grid at y=301 read all zero, y=317 only its first cell).
+    // Cover the deck band by walking each centre line and dropping a quad of half-width
+    // deckHalfWidthM either side, which follows the same path the walkway is drawn along.
+    for (const line of this.seoullo.lines) {
+      for (let i = 0; i + 1 < line.length; i++) {
+        const [ax, ay] = line[i];
+        const [bx, by] = line[i + 1];
+        const dx = bx - ax, dy = by - ay;
+        const len = Math.hypot(dx, dy) || 1;
+        const nx = (-dy / len) * SEOULLO.widthM / 2;
+        const ny = (dx / len) * SEOULLO.widthM / 2;
+        const quad: Pt[] = [[ax + nx, ay + ny], [bx + nx, by + ny], [bx - nx, by - ny], [ax - nx, ay - ny]];
+        const xs = quad.map((p) => p[0]);
+        const ys = quad.map((p) => p[1]);
+        decks.push({
+          pts: quad,
+          z: SEOULLO.deckHeightM,
+          minX: Math.min(...xs), maxX: Math.max(...xs),
+          minY: Math.min(...ys), maxY: Math.max(...ys),
+        });
+      }
+    }
     this.elevation = new ElevationIndex(segs, decks);
     // Low buildings under a viaduct (Tokyo's First Avenue arcade under the Shinkansen) would be
     // painted over the lifted deck by the block pass: mark them so they are not extruded.
