@@ -1,4 +1,5 @@
 import { shade } from "./geometry";
+import { isFullQuality } from "../render-quality";
 
 /**
  * Tiny box-model painter: vehicles and rail cars are a handful of boxes drawn
@@ -141,7 +142,8 @@ export class SpriteCache {
       frameStamp = stamp;
       createdThisFrame = 0;
     }
-    if (createdThisFrame >= NEW_PER_FRAME) return null;
+    // High never skips a vehicle for a frame (it would flicker).
+    if (createdThisFrame >= NEW_PER_FRAME && !isFullQuality()) return null;
     createdThisFrame++;
     const size = Math.ceil(radiusM * 2 * ppm);
     let canvas: HTMLCanvasElement | OffscreenCanvas;

@@ -1,4 +1,5 @@
 import type { DioramaCamera } from "../../core/camera";
+import { isFullQuality } from "../render-quality";
 
 /**
  * Keeps everything that does not move (terrain, roads, buildings, yards) in an
@@ -175,17 +176,19 @@ export class StaticLayerCache {
       keyChanged: m != null && (key !== m.key || m.state.margin !== marginPx),
       minRebakeIntervalMs: options?.minRebakeIntervalMs,
       interacting: options?.interacting,
-      moving: !still,
+      // High: the pre-2026-12-12 planning - a bitmap that no longer covers the view or is stretched too
+      // far is re-baked during the gesture (throttled), never shown as the low-resolution underlay.
+      moving: !still && !isFullQuality(),
     });
-    if (plan === "bake" && (!m || bakedInFrame !== frameId)) {
+    if (plan === "bake" && (!m || bakedInFrame !== frameId || isFullQuality())) {
       this.main = this.bakeInto(this.main, camera, dpr, key, nowMs, paint, marginPx);
       bakedInFrame = frameId;
-    } else if (still && bakedInFrame !== frameId && this.overviewStale(key, nowMs)) {
+    } else if (!isFullQuality() && still && bakedInFrame !== frameId && this.overviewStale(key, nowMs)) {
       this.overview = this.bakeOverview(camera, dpr, key, nowMs, paint);
       bakedInFrame = frameId;
     }
     if (!this.main) return;
-    if (this.overview && !this.covers(this.main.state, camera)) {
+    if (this.overview && !isFullQuality() && !this.covers(this.main.state, camera)) {
       // Underlay only where the detailed bitmap does not reach, so translucent layers are not doubled.
       target.save();
       target.beginPath();
