@@ -727,3 +727,11 @@ surfaces, soft hillshade, repetitive tree crowns and orange bands across the nig
 BNCT [official equipment photos](https://www.bnctkorea.com/terminal/equipment) show thin poles but
 are insufficient to identify the high-mast fixture crown; no mast shape is inferred from them.
 The previous overall verdict of 6/10 and in-progress status are unchanged; this was a local fix.
+
+## Localized yard lighting: production verification (2026-12-13)
+
+[PR #775](https://github.com/dokdo2013/livediorama/pull/775) merged at `b3fc7f62fae4969680965683118e3cb93c1d8305`; main verify and deploy succeeded (49012297043). Both production hosts served `assets/index-v84C6oO1.js`, matching the preview. Workbench typecheck and 76 maritime yard tests passed.
+
+Only Busan New Port replaces the orange block-footprint wash with localized pools on the pavement under the existing masts. The lighting remains in the static ground bake; this is not a measurement of fixture output. In matching production day-independent night/CLR views (default framing, BNCT `128.812,35.066,2.6`, DGT `128.766,35.078,0.8`), the orange bands are gone and the pools stay on land in the inspected areas. The independent production image review scored wide night **5.5 → 7.5**, BNCT close **5 → 8**, DGT close **4.5 → 7.5**. Preview wide night was **6 → 7.5** in a separate review. Captures: `/private/tmp/bnp-light-{base,post}-{wide,bnct,dgt}.png`.
+
+Remaining: weaker stack-row contrast at wide zoom, no localized light falloff on adjacent stack faces, repetitive DGT pools. This was a night-only review; the whole-scene verdict remains **6/10, in-progress**, with daytime terrain and surface-detail gaps not addressed.
