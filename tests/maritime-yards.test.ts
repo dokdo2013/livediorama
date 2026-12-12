@@ -332,6 +332,26 @@ describe("yard bake cost", () => {
     return { ms: performance.now() - t0, calls: calls() };
   };
 
+  it("lights Busan New Port mast bases only on the ground bake, without the orange block wash", () => {
+    const { layer, scene } = layerOf("busan-new-port");
+    const camera = cameraFor(layer, scene, 0.8, { lon: 128.812, lat: 35.066 });
+    const cast = { dx: 0.3, dy: 0.4, strength: 0.35 };
+    const bakeStops = (part: "ground" | "blocks", night: number) => {
+      const { ctx } = countingCtx();
+      const stops: string[] = [];
+      const gradient = () => ({ addColorStop: (_offset: number, color: string) => stops.push(color) });
+      Object.assign(ctx, { createLinearGradient: gradient, createRadialGradient: gradient });
+      layer.drawStatic(ctx, camera, resolvePalette({ night, dusk: 0 }), cast, part);
+      return stops;
+    };
+    const nightGround = bakeStops("ground", 1);
+    const nightBlocks = bakeStops("blocks", 1);
+    expect(nightGround).toContain("rgba(255, 228, 180, 0.4)");
+    expect(nightBlocks).not.toContain("rgba(255, 228, 180, 0.4)");
+    expect(nightBlocks).not.toContain("rgba(235, 140, 56, 0.58)");
+    expect(bakeStops("ground", 0)).not.toContain("rgba(255, 228, 180, 0.4)");
+  });
+
   it("generates the biggest yards within the load budget", () => {
     for (const id of ["singapore-strait", "hong-kong-port", "busan-new-port", "port-of-los-angeles"] as LiveSceneId[]) {
       const { layer } = layerOf(id);
