@@ -2359,8 +2359,43 @@ export class HarborMapLayer {
     cast: ShadowCast
   ): void {
     void camera;
-    const castLen = Math.hypot(cast.dx, cast.dy) || 1;
+    const fillStyle =
+      palette.night > 0.5
+        ? `rgba(2, 8, 16, ${0.42 * cast.strength})`
+        : `rgba(32, 44, 60, ${0.24 * cast.strength})`;
+    // The shadow outline is in world metres and depends only on the prisms, the height scale and the sun,
+    // not on pan or the bake's camera. Building it took 0.6-0.9 s per static bake at Los Angeles (tens of
+    // thousands of path segments, profiled on the workbench 2026-12-12), and every pan past the bake margin
+    // or ground/overview bake repeated it. It is kept as a Path2D and refilled.
+    const key = `${prisms.length}|${hs}|${cast.dx}|${cast.dy}`;
+    const usePath = typeof Path2D !== "undefined";
+    let cached = usePath ? this.shadowPaths.find((e) => e.key === key && e.first === prisms[0] && e.last === prisms[prisms.length - 1]) : undefined;
+    if (usePath && !cached) {
+      const path = new Path2D();
+      this.traceShadows(path, prisms, hs, cast);
+      cached = { key, first: prisms[0], last: prisms[prisms.length - 1], path };
+      this.shadowPaths.unshift(cached);
+      this.shadowPaths.length = Math.min(this.shadowPaths.length, 4);
+    }
+    ctx.fillStyle = fillStyle;
+    if (cached) {
+      ctx.fill(cached.path, "nonzero");
+      return;
+    }
     ctx.beginPath();
+    this.traceShadows(ctx, prisms, hs, cast);
+    ctx.fill("nonzero");
+  }
+
+  private readonly shadowPaths: Array<{ key: string; first: Prism | undefined; last: Prism | undefined; path: Path2D }> = [];
+
+  private traceShadows(
+    ctx: Pick<CanvasRenderingContext2D, "moveTo" | "lineTo" | "closePath">,
+    prisms: readonly Prism[],
+    hs: number,
+    cast: ShadowCast
+  ): void {
+    const castLen = Math.hypot(cast.dx, cast.dy) || 1;
     for (const p of prisms) {
       const reach = Math.min(p.h * hs * castLen, 150) / castLen;
       const ox = cast.dx * reach;
@@ -2389,11 +2424,6 @@ export class HarborMapLayer {
         ctx.closePath();
       }
     }
-    ctx.fillStyle =
-      palette.night > 0.5
-        ? `rgba(2, 8, 16, ${0.42 * cast.strength})`
-        : `rgba(32, 44, 60, ${0.24 * cast.strength})`;
-    ctx.fill("nonzero");
   }
 
   /** Animated standing props (quay cranes), drawn every frame above vessels. */

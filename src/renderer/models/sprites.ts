@@ -511,6 +511,10 @@ export class ModelSprites {
     if (this.failed) return null;
     const model = this.library.get(name);
     if (!model) return null;
+    // Hard cap on the count too: the time budget only sees the CPU side of a bake (the GPU work and the
+    // read back are asynchronous), so a frame that met many new vessels could bake 130 at once (CI, Sydney
+    // and Rotterdam rotate, 2026-12-12). Past it the closest sprite of any heading stands in, or nothing.
+    if (this.frameBakes >= FRAME_BAKE_MAX_COUNT * 3) return this.closestVariant(family, base, bucket, buckets, req.ppm, true);
     if (this.frameBakeMs >= FRAME_BAKE_BUDGET_MS || this.frameBakes >= FRAME_BAKE_MAX_COUNT) {
       const standIn = this.closestVariant(family, base, bucket, buckets, req.ppm);
       if (standIn) {
