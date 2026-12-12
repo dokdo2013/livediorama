@@ -64,6 +64,20 @@ def pylon(name):
     ], smooth=False)
     m.box('concrete', -4.9, 4.9, -4.1, 4.1, HEIGHT - 2.2, HEIGHT - 1.2)
     m.box('beacon', -0.7, 0.7, -0.7, 0.7, HEIGHT - 1.2, HEIGHT)
+    # Cable anchor housings. The real pylon carries two fans of stays that leave the shaft above the
+    # deck and arrive at a saddle band near the top; without them the tower reads as a plain concrete
+    # A-frame and the deck cables appear to end in mid-air. v1 of this model had no anchors at all
+    # (kept at public/models/history/...__v1.ldm). Heights follow the forced-arrangement spacing of a
+    # 540 m main span: the lowest stay sits just above the deck, the highest under the cap.
+    # Thin bands rather than boxes: the model ships inside a 20 KB budget (tests/busan-harbor-bridge),
+    # and six boxes on two faces took it to 41.7 KB.
+    for i in range(5):
+        z = DECK + 12.0 + i * 20.0
+        if z > HEIGHT - 14.0:
+            break
+        t = (z - (JOIN_Z + 4)) / max(1.0, (HEIGHT - 2.2 - (JOIN_Z + 4)))
+        hy = 5.2 + (3.8 - 5.2) * min(1.0, max(0.0, t)) + 0.5
+        m.box('seam', -1.5, 1.5, -hy, hy, z, z + 0.7, seg=0)
     # Faint lift lines on the shaft, as on the photos.
     for z in (150.0, 170.0):
         t = (z - (JOIN_Z + 4)) / (HEIGHT - 2.2 - (JOIN_Z + 4))
