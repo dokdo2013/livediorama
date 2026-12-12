@@ -1027,7 +1027,9 @@ export class HarborMapLayer {
         const sprite = sprites.get(g.model, {
           angle: Math.atan2(direction.y, direction.x), pitch: camera.pitch, lift: camera.lift,
           ppm: quantisePpm(Math.min(4, Math.max(0.5, camera.zoom * 2))),
-          scale: [g.span / model.length, g.base / model.width, p.h * hs / model.height],
+          // Scale rail-centre span/wheelbase, not the tyre/house outer bounds.
+          scale: [g.span / (g.model === "yard-rtg" ? 23.5 : 3.5),
+            g.base / (g.model === "yard-rtg" ? 7 : 6.4), p.h * hs / model.height],
           colors: { frame: g.color, boom: shade(g.color, 0.82) }, livery: g.color,
           night: night > 0.5, nightLift: night > 0.5 ? 0.6 : 0, shadow: false,
         });
