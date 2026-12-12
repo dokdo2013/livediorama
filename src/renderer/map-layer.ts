@@ -2424,11 +2424,15 @@ export class HarborMapLayer {
       seen.sort((a, b) => camera.depthOf(a.x, a.y) - camera.depthOf(b.x, b.y));
       for (const t of seen) {
         const h = t.h * hs;
+        // Keep the existing dome and dark underside; a restrained crown highlight
+        // separates woodland from the hillshade in night close-ups only.
+        const nightCrown = t.cluster && camera.zoom >= 0.45
+          ? Math.max(0, Math.min(1, (palette.night - 0.65) / 0.27)) : 0;
         ctx.fillStyle = shade(palette.park, 0.58 * t.tone);
         ctx.beginPath();
         ctx.ellipse(t.x + up.ux * h * 0.5, t.y + up.uy * h * 0.5, t.r, t.r * squash, -camera.rotation, 0, Math.PI * 2);
         ctx.fill();
-        ctx.fillStyle = shade(palette.park, 0.78 * t.tone);
+        ctx.fillStyle = shade(palette.park, (0.78 + 0.37 * nightCrown) * t.tone);
         ctx.beginPath();
         ctx.ellipse(t.x + up.ux * h, t.y + up.uy * h, t.r * 0.72, t.r * 0.72 * squash, -camera.rotation, 0, Math.PI * 2);
         ctx.fill();
