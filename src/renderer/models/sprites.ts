@@ -568,6 +568,8 @@ export class ModelSprites {
       if (!e) continue;
       const d = Math.abs(e.bucket - bucket);
       const turn = Math.min(d, buckets - d);
+      // More than 15 degrees off would show a vehicle visibly facing the wrong way: bake instead.
+      if (turn * 360 > buckets * 15) continue;
       const score = turn * 100 + (e.base === base ? 0 : 10) + Math.abs(Math.log2(e.ppm / ppm));
       if (score < bestScore) {
         bestScore = score;

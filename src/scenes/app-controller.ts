@@ -3401,6 +3401,7 @@ export class LiveDioramaApp {
 
   private readonly frameLoop = (nowMs: number): void => {
     sharedModelSprites().beginFrame();
+    StaticLayerCache.beginFrame();
     if (typeof document !== "undefined" && document.hidden) {
       this.lastFrameMs = nowMs;
       requestAnimationFrame(this.frameLoop);

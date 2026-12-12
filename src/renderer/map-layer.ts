@@ -1450,9 +1450,26 @@ export class HarborMapLayer {
     ctx.shadowBlur = 14;
     ctx.shadowOffsetY = 5;
     ctx.fillStyle = this.groundCover === "tropical" ? canopyPattern(ctx, coverTone("ground", palette.night)) : palette.land;
-    for (const poly of this.landPolygons) {
-      this.tracePath(ctx, poly.pts, true);
-      ctx.fill();
+    // The drop shadow is cast once by all land together: each shadowed fill is its own blur pass (see
+    // the land-use feather below). The polygons are filled unshadowed into a scratch layer, in order,
+    // and the layer is drawn with the shadow.
+    const landLayer = this.landPolygons.length > 1 ? scratchLayer(ctx) : null;
+    if (landLayer) {
+      landLayer.setTransform(1, 0, 0, 1, 0, 0);
+      landLayer.clearRect(0, 0, landLayer.canvas.width, landLayer.canvas.height);
+      landLayer.setTransform(ctx.getTransform());
+      landLayer.fillStyle = ctx.fillStyle;
+      for (const poly of this.landPolygons) {
+        this.tracePath(landLayer, poly.pts, true);
+        landLayer.fill();
+      }
+      ctx.setTransform(1, 0, 0, 1, 0, 0);
+      ctx.drawImage(landLayer.canvas as CanvasImageSource, 0, 0);
+    } else {
+      for (const poly of this.landPolygons) {
+        this.tracePath(ctx, poly.pts, true);
+        ctx.fill();
+      }
     }
     ctx.restore();
 
@@ -1484,7 +1501,21 @@ export class HarborMapLayer {
     // 7 px blurred the fills into fog: transitions read 40-80 px wide, the bank bands were lost and a
     // new straight seam appeared where the blurred area met unblurred grass (second review of this
     // change). 2.5 px softens the outline itself without smearing the class into haze.
-    if (softened) ctx.filter = "blur(2.5px)";
+    // The feather is applied ONCE to all land-use fills together, not per fill. A canvas filter set
+    // while filling runs a separate blur pass for every polygon, and Busan North Port has hundreds of
+    // them: one static bake took 300-450 ms on the GPU (5.6 s on a software canvas), which is the
+    // hitch after every zoom, pan or rotation (interaction benchmark, 2026-12-12). The fills are
+    // painted unblurred into a scratch layer and the layer is blurred onto the bake in one pass;
+    // a 2.5 px feather of the union looks the same as feathering each patch.
+    const outer = ctx;
+    const layer = softened ? scratchLayer(outer) : null;
+    if (layer) {
+      layer.setTransform(1, 0, 0, 1, 0, 0);
+      layer.clearRect(0, 0, layer.canvas.width, layer.canvas.height);
+      layer.setTransform(outer.getTransform());
+    }
+    {
+    const ctx = layer ?? outer;
     for (const lu of this.landuseSorted) {
       this.tracePath(ctx, lu.pts, true);
       if (lu.kind === "park" || lu.kind === "grass" || lu.kind === "recreation_ground") {
@@ -1532,7 +1563,14 @@ export class HarborMapLayer {
       }
       ctx.fill();
     }
-    if (softened) ctx.filter = "none";
+    }
+    if (layer) {
+      outer.save();
+      outer.setTransform(1, 0, 0, 1, 0, 0);
+      outer.filter = "blur(2.5px)";
+      outer.drawImage(layer.canvas as CanvasImageSource, 0, 0);
+      outer.restore();
+    }
     // 4b. Terrain relief: one drawImage of the baked overlay, still clipped to the land. A scene that
     // bakes the overlay wider (`terrainMarginM`, made with scripts/bake_terrain.py --margin-m) draws
     // it that much further, so land pushed off-screen by `landReachM` keeps its relief instead of
@@ -3827,4 +3865,28 @@ export function coastHaloWidthM(zoom: number): number {
 /** A colour read from the map data, dimmed for dusk and night like the regional roof tints. */
 export function mappedTone(color: string, night: number): string {
   return night > 0.5 ? shade(color, 0.42) : night > 0.2 ? shade(color, 0.7) : color;
+}
+
+/** One reusable scratch canvas per bake size, for effects applied to a whole group of fills at once. */
+let scratch: { canvas: HTMLCanvasElement | OffscreenCanvas; ctx: CanvasRenderingContext2D } | null = null;
+function scratchLayer(like: CanvasRenderingContext2D): CanvasRenderingContext2D | null {
+  const w = like.canvas?.width ?? 0;
+  const h = like.canvas?.height ?? 0;
+  if (!(w > 0 && h > 0)) return null;
+  if (!scratch) {
+    const canvas =
+      typeof OffscreenCanvas !== "undefined"
+        ? new OffscreenCanvas(w, h)
+        : typeof document !== "undefined"
+          ? Object.assign(document.createElement("canvas"), { width: w, height: h })
+          : null;
+    const ctx = canvas?.getContext("2d") as CanvasRenderingContext2D | null | undefined;
+    if (!canvas || !ctx) return null;
+    scratch = { canvas, ctx };
+  }
+  if (scratch.canvas.width !== w || scratch.canvas.height !== h) {
+    scratch.canvas.width = w;
+    scratch.canvas.height = h;
+  }
+  return scratch.ctx;
 }
