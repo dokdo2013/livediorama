@@ -96,7 +96,11 @@ export const BUSAN_NEW_PORT_SCENE: SceneManifest = {
   // right half empty. Measured on the operating night frame at 1600x1000: the old centre drew 138
   // warm yard-lamp pixels with 79.6 % of the frame under luminance 40; this centre draws 1,073 lamps
   // (7.8x) with 38.1 % dark. Same zoom, same heading, only the centre moves.
-  defaultCenter: { lon: 128.795, lat: 35.064 },
+  // Moved south from 35.064 after the framing change: measured on the operating frame the grey
+  // terminal band sat at y 195-330 of a 915 px canvas, i.e. the subject was in the top quarter and the
+  // bottom half was hill and open water ("too small in the frame, dead space below it"). 35.050 pulls
+  // the terminal toward the middle of the frame.
+  defaultCenter: { lon: 128.795, lat: 35.05 },
   // 1.06: the default overview lands at about 0.113 px/m on a 1600 x 1000 window, above the 0.1 where
   // the merged yard blocks and the quay cranes are drawn and the 0.11 where buildings are (0.78 gave
   // 0.083: empty slabs, no cranes, no back-land buildings).
