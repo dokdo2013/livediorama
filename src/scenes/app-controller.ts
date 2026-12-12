@@ -57,7 +57,7 @@ import { sceneOverlay, SCENE_TYPE } from "../design-system/scene-tokens";
 import { Achievements } from "../core/achievements";
 import { AmbientLife } from "../renderer/diorama/ambient";
 import { drawCallout, type CalloutTarget } from "../renderer/diorama/callout";
-import { shadowCast, sunPosition } from "../renderer/diorama/sun";
+import { maritimeSolarCast, shadowCast, sunPosition } from "../renderer/diorama/sun";
 import { VesselRenderer, getEffectiveDimensions } from "../renderer/vessel-sprites";
 import {
   MIN_SHIP_PX,
@@ -3825,7 +3825,7 @@ export class LiveDioramaApp {
     if (this.mapLayer) {
       const mapLayer = this.mapLayer;
       mapLayer.drawSea(this.ctx, this.camera, palette, nowSec);
-      const cast = makeShadowCast();
+      const cast = maritimeSolarCast(makeShadowCast(), this.timeEngine.themeMode === "night");
       const cam = this.camera;
       const staticKey = [
         this.scene.id,

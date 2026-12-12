@@ -172,6 +172,7 @@ function shipSprite(
     livery: spec.livery,
     night,
     lit: true,
+    shadow: cast !== undefined,
     cast,
   });
 }
