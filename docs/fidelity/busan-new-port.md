@@ -548,3 +548,12 @@ skipped for stacks at this zoom. Now a stack in a tilted view draws three parts:
 
 The camera's own `up` decides which edges are the near ones, so the shading follows the view instead of
 being baked to one direction.
+
+### The stepped bands were a regression: one faint shelf instead
+
+The five-ring shelf from the previous entry read as "jagged, staircase-like depth bands ... a rendering
+artifact rather than sea, no stepped contours" on the next capture. Each ring is a stroke of the land
+polygon, so its edges follow the coast's straight segments and every ring adds a visible edge pair.
+
+Replaced with a single 9x-halo-width stroke at 0.14 alpha: one soft shelf near the shore with no stepped
+edges. A real depth gradient needs a water-depth raster, not more rings.
