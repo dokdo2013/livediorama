@@ -532,3 +532,19 @@ south quay (`at=128.812,35.069,1.2`) and over the north quay (`129.0945,35.0992,
 
 The berth solver's own test (`tests/vessel-berths.test.ts`, 47 cases across eight ports) passes, so the
 geometry the review sees and the geometry the code intends agree.
+
+## Container blocks get a top and side face (2026-12-12)
+
+A close read of the south quay: the blocks' heights vary, but "each block is drawn as the same striped
+container pattern in one brightness ... no lighter top face set against a darker side face".
+
+The block path filled the whole footprint with one `top` tone and only varied the wall pass, which is
+skipped for stacks at this zoom. Now a stack in a tilted view draws three parts:
+
+- the footprint in `shade(top, 0.72)` (the shaded base)
+- the roof plate in `top`
+- the visible near walls in `shade(top, 0.78)`, each wall being the footprint edge extruded along the
+  camera's up vector, the same construction the building walls use
+
+The camera's own `up` decides which edges are the near ones, so the shading follows the view instead of
+being baked to one direction.
