@@ -752,7 +752,14 @@ export class LiveDioramaApp {
           : null;
 
         const region = getRegionStyle(this.scene.region);
-        const urban = new UrbanMapLayer(urbanData, this.projection, region);
+        const urban = new UrbanMapLayer(urbanData, this.projection, region, {
+          url: this.scene.terrainUrl,
+          marginM: this.scene.terrainMarginM,
+        });
+        // The relief arrives asynchronously after the first bake, so drop it once it lands.
+        urban.onTerrainReady = () => {
+          this.staticLayer.invalidate();
+        };
         this.urbanMapLayer = urban;
         this.staticLayer.invalidate();
     this.blockLayer.invalidate();
