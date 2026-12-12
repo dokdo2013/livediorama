@@ -57,3 +57,8 @@ export function shadowCast(sun: SunPosition): ShadowCast {
     strength: lit ? Math.min(1, 0.45 + sun.elevationDeg / 40) : 0,
   };
 }
+
+/** A manually selected maritime night has no directional sunlight, even at local noon. */
+export function maritimeSolarCast(cast: ShadowCast, manualNight: boolean): ShadowCast {
+  return manualNight ? { dx: 0, dy: 0, strength: 0 } : cast;
+}

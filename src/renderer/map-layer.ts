@@ -2951,6 +2951,7 @@ export class HarborMapLayer {
       livery: key,
       night,
       nightLift: CRANE_NIGHT_LIFT,
+      shadow: cast !== undefined,
       cast,
     });
     const legW = Math.max(1.1, 2.4 * camera.zoom);
@@ -3076,6 +3077,7 @@ export class HarborMapLayer {
       livery: key,
       night,
       nightLift: CRANE_NIGHT_LIFT,
+      shadow: cast !== undefined,
       cast,
     });
     if (baked) {

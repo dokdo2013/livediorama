@@ -11,7 +11,7 @@ import {
   stitchPolylines,
   findCrosswalks,
 } from "../src/renderer/diorama/polyline";
-import { shadowCast, sunPosition } from "../src/renderer/diorama/sun";
+import { maritimeSolarCast, shadowCast, sunPosition } from "../src/renderer/diorama/sun";
 import { flashOn } from "../src/renderer/diorama/ambient";
 import { planStaticLayer } from "../src/renderer/diorama/static-cache";
 import {
@@ -752,6 +752,13 @@ describe("Sun, shadows and user view control", () => {
     // Morning sun in the south-east: shadows fall to the north-west (x west, y north = negative).
     expect(cast.dx).toBeLessThan(0);
     expect(cast.dy).toBeLessThan(0);
+  });
+
+  it("does not cast maritime noon sunlight in the manual night view", () => {
+    const noon = shadowCast(sunPosition(Date.UTC(2026, 5, 21, 3, 25), 35.1, 129.07));
+    expect(noon.strength).toBeGreaterThan(0);
+    expect(maritimeSolarCast(noon, false)).toEqual(noon);
+    expect(maritimeSolarCast(noon, true)).toEqual({ dx: 0, dy: 0, strength: 0 });
   });
 
   it("casts no ground shadow once the sun is below the horizon", () => {
