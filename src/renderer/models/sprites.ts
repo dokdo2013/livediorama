@@ -301,6 +301,42 @@ const MAX_SLOTS = 24;
 const SUPERSAMPLE = 2;
 const MAX_SPRITE_PX = 1024;
 const PIXEL_BUDGET = 18_000_000;
+/**
+ * CPU time a frame may spend baking new sprites before the cache serves the closest sprite it
+ * already has (another resolution or a neighbouring heading) and leaves the rest to later frames.
+ * Every bake is a WebGL draw plus a read back into a 2D canvas, which waits for the GPU. Without a
+ * cap, crossing a zoom quantum re-baked every vehicle in one frame (0.3-0.9 s stalls measured on
+ * Seoul Station while zooming, 2026-12-12).
+ */
+const FRAME_BAKE_BUDGET_MS = 6;
+/** Past this a frame bakes nothing more, even a sprite with no stand-in (the caller draws its fallback). */
+const FRAME_BAKE_HARD_MS = 24;
+/**
+ * Bakes per frame before a cached stand-in is preferred. The time budget above only sees the CPU side;
+ * every bake also allocates a GPU-backed canvas, and at Seoul Station a zoom-out baked ~25 sprites a
+ * frame inside 6 ms of script while the GPU process spent most of each frame creating shared images.
+ */
+const FRAME_BAKE_MAX_COUNT = 6;
+
+let deviceScale = 1;
+
+/** Device pixels per CSS pixel of the main canvas, set by the app when it sizes the canvas. */
+export function setSpriteDeviceScale(dpr: number): void {
+  deviceScale = Number.isFinite(dpr) && dpr > 0 ? dpr : 1;
+}
+
+/**
+ * Raster pixels per metre a sprite needs when it is drawn at `cssPxPerM` CSS pixels per metre:
+ * the device pixels it covers with 1.5x headroom (never below the old 2x of CSS pixels), so it is
+ * never magnified and never baked far larger than it is shown.
+ */
+export function spriteOversample(): number {
+  return Math.max(2, deviceScale * 1.5);
+}
+
+function now(): number {
+  return typeof performance !== "undefined" ? performance.now() : Date.now();
+}
 
 function hexToRgb(hex: string): [number, number, number] {
   const n = parseInt(hex.replace("#", "").slice(0, 6), 16);
@@ -356,6 +392,30 @@ export function quantisePpm(ppm: number): number {
   return Math.pow(2, step);
 }
 
+/**
+ * Key shared by every bake of one model with one paint and lighting, whatever the camera pitch,
+ * the model stretch or the livery's stretch suffix (`LINE/1.35`). Bakes in a family can stand in for
+ * each other for a frame while the exact bake waits for the per-frame budget.
+ */
+export function spriteFamilyKey(name: string, req: SpriteRequest, buckets: number): string {
+  const livery = (req.livery ?? "").replace(/\/\d+(\.\d+)?$/, "");
+  return [
+    name,
+    livery,
+    req.tailPattern ?? 0,
+    buckets,
+    req.shadow === false ? 0 : 1,
+    req.night ? `${req.lit ? 2 : 1}.${Math.round((req.nightLift ?? 0) * 20)}` : 0,
+    req.colors
+      ? Object.keys(req.colors)
+          .sort()
+          .map((k) => `${k}=${req.colors![k]}`)
+          .join(",")
+      : "",
+    req.maxPx ?? 0,
+  ].join("|");
+}
+
 export class ModelSprites {
   readonly library: ModelLibrary;
   private gl: WebGLRenderingContext | null = null;
@@ -363,7 +423,13 @@ export class ModelSprites {
   private program: WebGLProgram | null = null;
   private failed = false;
   private readonly buffers = new Map<string, WebGLBuffer>();
-  private readonly cache = new Map<string, { result: SpriteResult; pixels: number }>();
+  private readonly cache = new Map<string, { result: SpriteResult; pixels: number; base: string; family: string; bucket: number; buckets: number; ppm: number }>();
+  /** Cache keys by everything except resolution and heading, to find a stand-in sprite quickly. */
+  private readonly variants = new Map<string, Set<string>>();
+  private frameBakeMs = 0;
+  private frameBakes = 0;
+  /** Sprites served as stand-ins because the frame's bake budget was spent (debug counter). */
+  standIns = 0;
   private pixels = 0;
   private uniforms: Record<string, WebGLUniformLocation | null> = {};
   private attribs = { pos: 0, nrm: 1, slot: 2 };
@@ -387,6 +453,20 @@ export class ModelSprites {
     el.textContent = text;
   }
 
+  private readonly debugStats = typeof document !== "undefined" && /[?&]debug=models/.test(globalThis.location?.search ?? "");
+
+  /** With ?debug=models, bake counts per model and sprite edge in `window.__ldSprites` (performance work). */
+  private tally(name: string, px: number): void {
+    if (!this.debugStats) return;
+    const g = globalThis as unknown as { __ldSprites?: { byModel: Record<string, number>; pixels: number; size: number } };
+    g.__ldSprites ??= { byModel: {}, pixels: 0, size: 0 };
+    (g.__ldSprites as { standIns?: number }).standIns = this.standIns;
+    const k = `${name}@${px}`;
+    g.__ldSprites.byModel[k] = (g.__ldSprites.byModel[k] ?? 0) + 1;
+    g.__ldSprites.pixels = this.pixels;
+    g.__ldSprites.size = this.cache.size;
+  }
+
   get cachedSprites(): number {
     return this.cache.size;
   }
@@ -396,14 +476,12 @@ export class ModelSprites {
     const buckets = req.buckets ?? 72;
     const bucket = ((Math.round((req.angle / (Math.PI * 2)) * buckets) % buckets) + buckets) % buckets;
     const scale = req.scale ?? [1, 1, 1];
-    const key = [
+    const base = [
       name,
       req.livery ?? "",
       req.tailPattern ?? 0,
-      bucket,
       buckets,
       Math.round(req.pitch * 50),
-      req.ppm.toFixed(3),
       req.shadow === false ? "no-shadow" : "shadow",
       req.cast ? `${req.cast.dx.toFixed(2)}/${req.cast.dy.toFixed(2)}` : "cast-default",
       req.night ? `${req.lit ? 2 : 1}.${Math.round((req.nightLift ?? 0) * 20)}` : 0,
@@ -419,6 +497,11 @@ export class ModelSprites {
       scale.map((s) => s.toFixed(2)).join("x"),
       req.maxPx ?? 0,
     ].join("|");
+    const key = `${base}|${bucket}|${req.ppm.toFixed(3)}`;
+    // Stand-in family: the same model, paint and lighting, ignoring what moves continuously with the
+    // camera (pitch, stretch/scale, the livery stretch suffix, shadow cast) so a zoom or tilt can
+    // show the previous bake for a frame or two instead of baking every car at once.
+    const family = spriteFamilyKey(name, req, buckets);
     const hit = this.cache.get(key);
     if (hit) {
       this.cache.delete(key);
@@ -428,20 +511,70 @@ export class ModelSprites {
     if (this.failed) return null;
     const model = this.library.get(name);
     if (!model) return null;
+    if (this.frameBakeMs >= FRAME_BAKE_BUDGET_MS || this.frameBakes >= FRAME_BAKE_MAX_COUNT) {
+      const standIn = this.closestVariant(family, base, bucket, buckets, req.ppm);
+      if (standIn) {
+        this.standIns++;
+        return standIn;
+      }
+      if (this.frameBakeMs >= FRAME_BAKE_HARD_MS) return null;
+    }
+    const t0 = now();
     const result = this.bake(model, req, (bucket / buckets) * Math.PI * 2, scale);
+    this.frameBakeMs += now() - t0;
+    this.frameBakes++;
     if (!result) return null;
     const px = result.sprite.width * result.sprite.height;
     this.baked++;
     this.report(`webgl=ok baked=${this.baked} last=${name} px=${result.sprite.width}`);
-    this.cache.set(key, { result, pixels: px });
+    this.tally(name, result.sprite.width);
+    this.cache.set(key, { result, pixels: px, base, family, bucket, buckets, ppm: req.ppm });
+    let set = this.variants.get(family);
+    if (!set) this.variants.set(family, (set = new Set()));
+    set.add(key);
     this.pixels += px;
     while (this.pixels > PIXEL_BUDGET && this.cache.size > 1) {
       const oldest = this.cache.keys().next().value as string;
       const entry = this.cache.get(oldest);
-      if (entry) this.pixels -= entry.pixels;
+      if (entry) {
+        this.pixels -= entry.pixels;
+        const vs = this.variants.get(entry.family);
+        vs?.delete(oldest);
+        if (vs && vs.size === 0) this.variants.delete(entry.family);
+      }
       this.cache.delete(oldest);
     }
     return result;
+  }
+
+  /** Start of a frame: the bake budget is per frame. */
+  beginFrame(): void {
+    this.frameBakeMs = 0;
+    this.frameBakes = 0;
+  }
+
+  /**
+   * The cached sprite closest to the request: same heading at the nearest resolution first (zooming),
+   * then the nearest heading (turning). Its `radius` is in metres, so callers draw it at the right
+   * size whatever resolution it was baked at.
+   */
+  private closestVariant(family: string, base: string, bucket: number, buckets: number, ppm: number): SpriteResult | null {
+    const keys = this.variants.get(family);
+    if (!keys) return null;
+    let best: SpriteResult | null = null;
+    let bestScore = Infinity;
+    for (const k of keys) {
+      const e = this.cache.get(k);
+      if (!e) continue;
+      const d = Math.abs(e.bucket - bucket);
+      const turn = Math.min(d, buckets - d);
+      const score = turn * 100 + (e.base === base ? 0 : 10) + Math.abs(Math.log2(e.ppm / ppm));
+      if (score < bestScore) {
+        bestScore = score;
+        best = e.result;
+      }
+    }
+    return best;
   }
 
   private init(): boolean {

@@ -69,6 +69,7 @@ import {
   type ShipInput,
   type ShipPose,
 } from "../renderer/berth-solver";
+import { setSpriteDeviceScale, sharedModelSprites } from "../renderer/models/sprites";
 import { CorridorSpriteRenderer, hudObstacleRects } from "../renderer/corridor-sprites";
 import { AircraftSpriteRenderer } from "../renderer/aircraft-sprites";
 import { AtmosphereLayer, parseWeatherPhenomena } from "../renderer/atmosphere";
@@ -496,6 +497,7 @@ export class LiveDioramaApp {
     this.canvas.height = Math.round(h * dpr);
     this.ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
     this.dpr = dpr;
+    setSpriteDeviceScale(dpr);
     this.staticLayer.invalidate();
     this.blockLayer.invalidate();
     this.roofLayer.invalidate();
@@ -3398,6 +3400,7 @@ export class LiveDioramaApp {
   }
 
   private readonly frameLoop = (nowMs: number): void => {
+    sharedModelSprites().beginFrame();
     if (typeof document !== "undefined" && document.hidden) {
       this.lastFrameMs = nowMs;
       requestAnimationFrame(this.frameLoop);
