@@ -407,12 +407,23 @@ export class UrbanMapLayer {
     this.terrainMarginM = terrain?.marginM ?? 0;
     if (terrain?.url && typeof Image !== "undefined") {
       const img = new Image();
-      img.decoding = "async";
-      img.onload = () => {
+      // No `decoding = "async"`: it lets the browser hand the element back before it has pixels, and
+      // `drawImage` on such an element is a no-op. The relief then never appears while every static
+      // check passes - that is exactly what happened on the first attempt (image 200, 350 KB, code
+      // reached drawImage in a mock, production frame unchanged).
+      const markReady = (): void => {
+        if (this.terrainImage === img) return;
         this.terrainImage = img;
         this.onTerrainReady?.();
       };
+      img.onload = markReady;
+      img.onerror = () => {
+        // Nothing to draw, but the caller should stop waiting and re-bake once.
+        this.onTerrainReady?.();
+      };
       img.src = terrain.url;
+      // A cached image can finish before the handlers are attached.
+      if (img.complete && img.naturalWidth > 0) markReady();
     }
     this.busAprons = projectPolys(data.layers.busAprons);
     this.platforms = projectPolys(data.layers.platforms);
