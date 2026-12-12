@@ -295,3 +295,11 @@ it is inside the OSM terminal ring w864163962, so the clip was the only thing ke
 layout, bearing 90 and block length as the part above, so the new blocks continue the same grid:
 +15 bays, +3 blocks, +2 masts (scene total 2379 -> 2394 bays, 444 -> 447 yard machines).
 `tests/maritime-yards.test.ts` records the new bay count; every other part is unchanged.
+
+### Fill of the new south rows (2026-12-12, after #731)
+
+The first cut used `fill: 0.55`, and the operating capture at `at=128.7715,35.0710,0.7` (main
+`3c6e4ff`) showed the new rows only filling the north half of the apron box, with bare paving from
+about y 490 down to the quay tip at y 800. The imagery read puts about 45 % of the whole paved area
+stacked, but that includes the aisles between blocks, so the block-level fill is higher. Raised to
+`fill: 0.85`: dgt-south goes 15 -> 24 bays (scene 2394 -> 2403, yard machines 447).

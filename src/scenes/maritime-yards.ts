@@ -143,8 +143,8 @@ export const MARITIME_YARDS: Partial<Record<LiveSceneId, SceneYards>> = {
       // as the row above, so the blocks continue the same grid.
       { key: "dgt-south", gantryColor: "#e07a30", name: "Dongwon Global Terminal (south apron)", osm: "w864163962",
         clip: [128.7694, 35.0703, 128.7745, 35.0716], layout: "asc", bearing: 90,
-        spec: { stackW: 30, pitch: 42, blockLen: 300, fill: 0.55 },
-        source: "crop 128.7655-128.7805,35.0695-35.0835 (Esri z16, 2026-12-12): apron and stacks continue to 35.0704; 45 % of the paved area is stacked" },
+        spec: { stackW: 30, pitch: 42, blockLen: 300, fill: 0.85 },
+        source: "crop 128.7655-128.7805,35.0695-35.0835 (Esri z16, 2026-12-12): apron and stacks continue to 35.0704; 45 % of the paved area is stacked. The operating capture after #731 showed the rows filling only the north half at 0.55, so the fill is 0.85" },
     ],
   },
   "singapore-strait": {
