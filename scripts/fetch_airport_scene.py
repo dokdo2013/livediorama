@@ -800,6 +800,41 @@ def compile_airport(scene_id: str):
         layers["buildings"] = kept
     for b in layers["buildings"]:
         b.pop("_part", None)
+    # An airport scene with no railway layer cannot contain a railway station. OSM still tags a few
+    # apron-side structures `building=train_station` (Istanbul has three, the largest 411 x 35 m, all
+    # unnamed), and instead of a station they are stray blocks on open pavement: the 2026-12-12 review
+    # measured "an isolated grey slab with no road leading to it, possibly floating geometry" at
+    # (845-875, 728-768). Demoting the tag only changed the block's colour - checked, the slab was still
+    # there - because any building kind is drawn. Such a shape is dropped when it touches no runway,
+    # taxiway, apron or road, which is what "standing in a field" means in a bundle that carries all
+    # four.
+    if not layers.get("railways"):
+        infra = [f for key in ("runways", "taxiways", "aprons", "roads") for f in layers.get(key, [])]
+
+        def _in_ring(ring, x, y):
+            hit = False
+            for i in range(len(ring)):
+                x1, y1 = ring[i]
+                x2, y2 = ring[i - 1]
+                if (y1 > y) != (y2 > y) and x < (x2 - x1) * (y - y1) / (y2 - y1) + x1:
+                    hit = not hit
+            return hit
+
+        kept = []
+        dropped = 0
+        for b in layers["buildings"]:
+            if b.get("kind") != "train_station":
+                kept.append(b)
+                continue
+            touches = any(_in_ring(f["pts"], q[0], q[1]) for q in b["pts"] for f in infra)
+            if touches:
+                b["kind"] = "apron_building"
+                kept.append(b)
+            else:
+                dropped += 1
+        layers["buildings"] = kept
+        if dropped:
+            print(f"[{scene_id}] Dropped {dropped} train_station building(s) that touch no apron, runway or road")
     facade_max = cfg.get("gateFootOnFacade")
     if facade_max:
         def in_ring(pt, ring):
