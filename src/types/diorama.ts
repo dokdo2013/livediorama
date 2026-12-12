@@ -385,6 +385,8 @@ export interface OsmMapData {
   attribution: string;
   landmarks: LandmarkDef[];
   layers: {
+    /** Static canopy clusters sampled from WorldCover class 10; not individual surveyed trees. */
+    forestClusters?: [number, number][];
     landPolygons: OsmPolygon[];
     waterPolygons?: OsmPolygon[];
     coastlines: OsmPolygon[];
