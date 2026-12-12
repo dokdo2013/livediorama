@@ -25,6 +25,8 @@ import {
 } from "./diorama/polyline";
 import { drawApartmentNumber, drawRoofDetails, regionalRoofColor } from "./diorama/roofs";
 import { mixHex } from "./diorama/terrain";
+import { generateYardPart, type YardEnv } from "./diorama/yard-gen";
+import { MARITIME_YARDS, yardPartMix, yardPartRings } from "../scenes/maritime-yards";
 import { SEOUL284 } from "./diorama/seoul284";
 import { SEOUL284_MESH, landmarkMeshesFor, type UrbanLandmarkMesh } from "./diorama/urban-landmarks";
 import {
@@ -75,6 +77,12 @@ export interface UrbanMapData {
   landmarks: LandmarkDef[];
   layers: {
     surfaceTracks?: UrbanTrackFeature[];
+    /** Land outlines and closed piers, read by the yard generator for clearance. */
+    landPolygons?: OsmPolygon[];
+    piers?: OsmPolygon[];
+    railways?: UrbanTrackFeature[];
+    /** Water outlines under the harbour key name. */
+    waterPolygons?: OsmPolygon[];
     subwayTracks?: UrbanTrackFeature[];
     platforms?: OsmPolygon[];
     parks?: OsmPolygon[];
@@ -284,6 +292,12 @@ const ROAD_WIDTH_M: Record<string, number> = {
 export class UrbanMapLayer {
   private readonly domain: "rail" | "transit";
   private readonly water: ProjectedPoly[];
+  /** Land/pier outlines and railways, kept only so the yard generator can clear them. */
+  /** Scene id and projection, kept for the yard generator. */
+  private readonly sceneId: string = "";
+  private projection!: LocalProjection;
+  private readonly landRings: Pt[][] = [];
+  private readonly railLines: { pts: Pt[]; half: number }[] = [];
   private readonly parks: ProjectedPoly[];
   private readonly busAprons: ProjectedPoly[];
   private readonly platforms: ProjectedPoly[];
@@ -335,6 +349,8 @@ export class UrbanMapLayer {
 
   constructor(data: UrbanMapData, projection: LocalProjection, region: RegionStyle = GENERIC_REGION) {
     this.domain = data.domain;
+    this.sceneId = (data as { scene?: string }).scene ?? "";
+    this.projection = projection;
     this.region = region;
     const anchor = projection.lonLatToWorld(SEOUL284.anchor.lon, SEOUL284.anchor.lat);
     this.seoul284 = { x: anchor.x, y: anchor.y };
@@ -360,8 +376,13 @@ export class UrbanMapLayer {
           elev: "elev" in item && typeof item.elev === "number" ? item.elev : undefined,
         }));
 
-    this.water = projectPolys(data.layers.water);
+    this.water = projectPolys(data.layers.water ?? data.layers.waterPolygons ?? []);
     this.parks = projectPolys(data.layers.parks);
+    this.landRings = [
+      ...projectPolys(data.layers.landPolygons ?? []).map((p) => p.pts),
+      ...projectPolys(data.layers.piers ?? []).filter((p) => p.pts.length >= 3).map((p) => p.pts),
+    ];
+    this.railLines = projectPolys(data.layers.railways ?? []).map((r) => ({ pts: r.pts, half: 6 }));
     this.busAprons = projectPolys(data.layers.busAprons);
     this.platforms = projectPolys(data.layers.platforms);
     this.roads = projectPolys(data.layers.roads);
@@ -592,6 +613,12 @@ export class UrbanMapLayer {
           busDeck: Boolean(b.busDeck),
         };
       });
+    // Container yards. The generator and every drawing routine lived only in `map-layer.ts`, so a
+    // harbour scene rendered its terminal as bare concrete and the review kept reporting "uniform
+    // striped bars with no gaps between stacks, no straddle carriers and no yard cranes". The blocks
+    // are added to `buildings` so they ride the existing block pass: no new draw path, no per-frame
+    // cost, and the static-layer cache is untouched.
+
     this.replacesSeoul284 = this.buildings.some((b) => b.mesh === SEOUL284_MESH);
     this.hideInsideReplaced();
     // A block number painted by hand on a slab whose real OSM name is already "101동" is noise.
@@ -653,6 +680,8 @@ export class UrbanMapLayer {
           elevated: (b.lift ?? 0) > 0,
         })),
     ]).map((line) => buildChain(line, line.kind === "primary" ? 10 : 8));
+    this.appendYards();
+
     // Night streets. The review measured "no streetlights or car headlights" and the whole night frame
     // at 0.13 % lit pixels; harbour scenes render through this layer and it had no lamps at all.
     for (const chain of this.roadChains) {
@@ -810,6 +839,70 @@ export class UrbanMapLayer {
    * Height in metres of the deck a vehicle at this ground point stands on: a viaduct track or a bus
    * deck. 0 at street level. Static grid lookup, cheap enough per car segment per frame.
    */
+  /**
+   * Container yards from `MARITIME_YARDS` (src/scenes/maritime-yards.ts). Generated once at load and
+   * appended to `buildings` so they ride the existing block pass: the generator (`generateYardPart`)
+   * already carries surveyed crop coordinates, bearings, block lengths and fill ratios for this port.
+   */
+  private appendYards(): void {
+    const def = (MARITIME_YARDS as Record<string, (typeof MARITIME_YARDS)[keyof typeof MARITIME_YARDS]>)[this.sceneId];
+    if (!def) return;
+    const env: YardEnv = {
+      water: this.water.map((w) => ({ ring: w.pts, holes: w.holes })),
+      land: this.landRings,
+      buildings: this.buildings.filter((b) => b.pts.length >= 3).map((b) => b.pts),
+      lines: [
+        ...this.roadChains.map((c) => ({ pts: c.pts, half: 12 })),
+        ...this.railLines,
+      ],
+    };
+    const now = (): number => (typeof performance !== "undefined" ? performance.now() : Date.now());
+    for (const part of def.parts) {
+      const rings = yardPartRings(part).map((ring) =>
+        ring.map(([lon, lat]) => {
+          const w = this.projection.lonLatToWorld(lon, lat);
+          return [w.x, w.y] as Pt;
+        }),
+      );
+      let res;
+      try {
+        res = generateYardPart(
+          {
+            key: `${this.sceneId}/${part.key}`,
+            rings,
+            layout: part.layout,
+            bearingDeg: part.bearing === "quay" ? null : part.bearing,
+            fallbackDeg: part.fallbackDeg,
+            snapDeg: part.snapDeg,
+            spec: part.spec,
+            mix: yardPartMix(def, part),
+          },
+          env,
+          now,
+        );
+      } catch {
+        continue;
+      }
+      for (const b of res.blocks) {
+        const pts = signedArea(b.ring) < 0 ? [...b.ring].reverse() : b.ring;
+        this.buildings.push({
+          pts,
+          cx: b.cx,
+          cy: b.cy,
+          height: b.tiers * 2.9,
+          kind: "yard",
+          seed: hash01(b.cx, b.cy),
+          isLandmark: false,
+          area: b.area,
+          name: "",
+          nameKo: "",
+          surveyed: true,
+          replaced: false,
+        });
+      }
+    }
+  }
+
   /** True when a footprint covers mapped bus apron - a terminal shed, not a rail platform canopy. */
   private overBusApron(b: { pts: Pt[] }): boolean {
     if (this.busAprons.length === 0) return false;
