@@ -491,3 +491,13 @@ Closed without merge, per the rule that a change whose effect cannot be confirme
 useful part is kept for the next attempt: the mask bake and the planting code are written and
 understood; what a future attempt needs is a different visual language at this zoom (clustered
 canopy **patches** several pixels wide, or a crisper relief) rather than more individual trees.
+
+## Water depth bands (2026-12-12)
+
+The default-view review: "the water is one flat blue with no shallows or depth gradient". The layer had
+a single `seaShallow` ring of `coastHaloWidthM` (8-42 m) on each land ring, which at this zoom is a 1-6 px
+edge and leaves the whole basin one tone.
+
+Three wider, fainter rings are stroked under it (5.5x, 3.2x and 1.9x the halo width at 0.10, 0.14 and
+0.20 alpha, day only), so the tone falls off with distance from the shore instead of ending on a line.
+The static layer bakes it, so the per-frame cost is unchanged.
