@@ -2630,6 +2630,49 @@ export class UrbanMapLayer {
         ctx.lineWidth = 0.8;
         ctx.stroke();
       }
+      // A yard gantry is a frame, not a block: four legs carrying a top girder. Drawn as a filled
+      // footprint it read as just another container stack, which is why the review kept answering
+      // "no yard cranes" even after 460 of them were in the model (measured: 20.8 x 14.7 px each).
+      if (b.kind === "yardGantry" || b.kind === "yardMast") {
+        const up2 = camera.upVector();
+        const hh = b.height * camera.lift * camera.zoom;
+        const ox = up2.ux * hh;
+        const oy = up2.uy * hh;
+        if (b.kind === "yardMast") {
+          // A mast is a single post with a lamp head.
+          const base = camera.worldToScreen(b.cx, b.cy, 0);
+          ctx.strokeStyle = night > 0.5 ? "rgba(150,160,170,0.85)" : "#8a8f96";
+          ctx.lineWidth = 1.2;
+          ctx.beginPath();
+          ctx.moveTo(base.sx, base.sy);
+          ctx.lineTo(base.sx + ox, base.sy + oy);
+          ctx.stroke();
+        } else {
+          const half = Math.max(3.5, (b.area > 0 ? Math.sqrt(b.area) / 2 : 6) * camera.zoom);
+          const corners: [number, number][] = [
+            [-half, -half], [half, -half], [half, half], [-half, half],
+          ];
+          const scr = corners.map(([dx, dy]) => {
+            const p = camera.worldToScreen(b.cx + dx, b.cy + dy, 0);
+            return { x: p.sx, y: p.sy, x2: p.sx + ox, y2: p.sy + oy };
+          });
+          ctx.strokeStyle = night > 0.5 ? "rgba(170,180,190,0.9)" : "#9aa0a6";
+          ctx.lineWidth = Math.max(1, 0.55 * camera.zoom * 30);
+          ctx.beginPath();
+          for (const c of scr) {
+            ctx.moveTo(c.x, c.y);
+            ctx.lineTo(c.x2, c.y2);
+          }
+          for (let i = 0; i < scr.length; i += 1) {
+            const a = scr[i];
+            const nb = scr[(i + 1) % scr.length];
+            ctx.moveTo(a.x2, a.y2);
+            ctx.lineTo(nb.x2, nb.y2);
+          }
+          ctx.stroke();
+        }
+        return;
+      }
       if (!b.isLandmark && !b.canopy && !layerOff("details")) drawRoofDetails(ctx, camera, this.region, subject, h, night);
       if (stationRole) this.drawStationRoof(ctx, b, capPts, stationRole, night);
     };
