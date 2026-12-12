@@ -1019,12 +1019,17 @@ export class UrbanMapLayer {
       for (const lamp of this.streetLamps) {
         const c = camera.worldToScreen(lamp[0], lamp[1]);
         if (c.sx < -40 || c.sx > camera.viewportW + 40 || c.sy < -40 || c.sy > camera.viewportH + 40) continue;
-        const g = ctx.createRadialGradient(lamp[0], lamp[1], 1, lamp[0], lamp[1], 17);
-        g.addColorStop(0, `rgba(255, 214, 150, ${0.34 * palette.night})`);
+        // A 17 px pool at 0.34 alpha measured 0.13 -> 0.14 % lit pixels on a 1600x1000 harbour night and
+        // the image review still answered LAMPS=no. The roads here run 103 km, so the pools have to be
+        // wide enough to join into lit corridors rather than isolated dots.
+        const lampR = 30;
+        const g = ctx.createRadialGradient(lamp[0], lamp[1], 2, lamp[0], lamp[1], lampR);
+        g.addColorStop(0, `rgba(255, 214, 150, ${0.62 * palette.night})`);
+        g.addColorStop(0.45, `rgba(255, 208, 140, ${0.24 * palette.night})`);
         g.addColorStop(1, "rgba(255, 214, 150, 0)");
         ctx.fillStyle = g;
         ctx.beginPath();
-        ctx.arc(lamp[0], lamp[1], 17, 0, Math.PI * 2);
+        ctx.arc(lamp[0], lamp[1], lampR, 0, Math.PI * 2);
         ctx.fill();
         bulbs.push([lamp[0] + up.ux * lampUp, lamp[1] + up.uy * lampUp]);
       }
