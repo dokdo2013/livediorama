@@ -36,7 +36,7 @@ def main():
     lons = np.array([p[0] for p in coords])
     lats = np.array([p[1] for p in coords])
     cover = sample_cover(args.cover_dir, lats, lons)
-    forest = sorted((p for p, c in zip(coords, cover) if c == 10), key=lambda p: p[2])[:1800]
+    forest = sorted((p for p, c in zip(coords, cover) if c == 10 and int(p[2][4:6], 16) / 255 < (0.35 + int(hashlib.sha256(f'{int(p[0]*1000)//3}:{int(p[1]*1000)//3}'.encode()).hexdigest()[:2], 16) / 255 * 0.65)), key=lambda p: p[2])[:1800]
     points = sorted([[round(lon, 6), round(lat, 6)] for lon, lat, _ in forest])
     data['layers']['forestClusters'] = points
     path.write_text(json.dumps(data, separators=(',', ':'), ensure_ascii=False))

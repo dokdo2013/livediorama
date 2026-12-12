@@ -633,11 +633,35 @@ export class HarborMapLayer {
 
     // WorldCover canopy clusters arrive with the map, before the first static bake. No image-load
     // race and no north-first budget starvation. Existing park trees stay unchanged.
+    const forestObstacles = [...this.roads, ...this.bridges, ...this.buildings].map((p) => ({
+      pts: p.pts,
+      minX: Math.min(...p.pts.map((v) => v[0])), maxX: Math.max(...p.pts.map((v) => v[0])),
+      minY: Math.min(...p.pts.map((v) => v[1])), maxY: Math.max(...p.pts.map((v) => v[1])),
+    }));
+    const nearForestObstacle = (x: number, y: number, radius: number): boolean => forestObstacles.some((o) => {
+      if (x < o.minX - radius || x > o.maxX + radius || y < o.minY - radius || y > o.maxY + radius) return false;
+      if (o.pts.length > 2 && pointInPolygon(x, y, o.pts)) return true;
+      for (let i = 1; i < o.pts.length; i++) {
+        const a = o.pts[i - 1], b = o.pts[i];
+        const dx = b[0] - a[0], dy = b[1] - a[1];
+        const t = Math.max(0, Math.min(1, ((x - a[0]) * dx + (y - a[1]) * dy) / (dx * dx + dy * dy || 1)));
+        if (Math.hypot(x - a[0] - dx * t, y - a[1] - dy * t) < radius) return true;
+      }
+      return false;
+    });
     for (const [lon, lat] of (L.forestClusters ?? []).slice(0, 1800)) {
       const p = projection.lonLatToWorld(lon, lat);
-      if (!this.isLand(p.x, p.y)) continue;
-      const r = hash01(p.x, p.y);
-      this.trees.push({ ...p, h: 10 + r * 7, r: 12 + r * 6, tone: 0.82 + r * 0.25, cluster: true });
+      const seed = hash01(p.x, p.y);
+      const radius = 12 + seed * 6;
+      if (!this.isLand(p.x, p.y) || nearForestObstacle(p.x, p.y, radius + 12)) continue;
+      // Keep the whole crown inland, not just its centre; class boundaries are only 10 m accurate.
+      let inland = true;
+      for (let k = 0; k < 8; k++) {
+        const angle = (k * Math.PI) / 4;
+        if (!this.isLand(p.x + Math.cos(angle) * (radius + 18), p.y + Math.sin(angle) * (radius + 18))) inland = false;
+      }
+      if (!inland) continue;
+      this.trees.push({ ...p, h: 10 + seed * 7, r: radius, tone: 0.82 + seed * 0.25, cluster: true });
     }
 
     // Street lamps along the bigger roads, alternating sides.
