@@ -177,7 +177,7 @@ def smoothstep(e0: float, e1: float, x: np.ndarray) -> np.ndarray:
     return t * t * (3 - 2 * t)
 
 
-def bake(scene_id: str, dem_dir: str, cover_dir: str, out_dir: str, margin_m: float = 0.0) -> dict:
+def bake(scene_id: str, dem_dir: str, cover_dir: str, out_dir: str, margin_m: float = 0.0, ridge_detail: bool = False) -> dict:
     map_path = os.path.join(ROOT, "public", "scenes", scene_id, "data", "map-osm.json")
     with open(map_path, encoding="utf-8") as f:
         bbox = json.load(f)["bbox"]
@@ -210,6 +210,11 @@ def bake(scene_id: str, dem_dir: str, cover_dir: str, out_dir: str, margin_m: fl
     dem = np.maximum(dem, 0)
     opened = _filter(_filter(dem, 3, np.minimum), 3, np.maximum)
     ground = _blur(opened, 1.2)
+    if ridge_detail:
+        # Recover shorter ridges only high above the scene floor. Keep the existing opening
+        # and the standard smoothed surface on quays, reclaimed land and the low city.
+        weight = smoothstep(80, 160, ground - np.percentile(ground, 2))
+        ground += weight * (_blur(opened, 0.55) - ground)
 
     # 2. Output grid at PX_M: bilinear upsample of the cleaned surface.
     ow, oh = int(round(width_m / PX_M)), int(round(height_m / PX_M))
@@ -332,11 +337,12 @@ def main() -> None:
     ap.add_argument("--cover-dir", required=True)
     ap.add_argument("--margin-m", type=float, default=0.0, help="extra band beyond the 20%% bbox margin")
     ap.add_argument("--px-m", type=float, default=PX_M, help="output pixel size in metres (default 10)")
+    ap.add_argument("--ridge-detail", action="store_true", help="retain shorter ridges on elevated terrain")
     args = ap.parse_args()
     PX_M = float(args.px_m)
     for sid in args.scenes:
         out_dir = os.path.join(ROOT, "public", "scenes", sid, "data")
-        print(json.dumps(bake(sid, args.dem_dir, args.cover_dir, out_dir, args.margin_m)))
+        print(json.dumps(bake(sid, args.dem_dir, args.cover_dir, out_dir, args.margin_m, args.ridge_detail)))
 
 
 if __name__ == "__main__":
