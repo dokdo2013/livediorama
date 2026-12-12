@@ -1,5 +1,5 @@
 import type { DioramaCamera } from "../core/camera";
-import { quantisePpm, sharedModelSprites } from "./models/sprites";
+import { quantisePpm, sharedModelSprites, spriteOversample } from "./models/sprites";
 import { drawVehicleBeam, drawVehicleLamps, lampLevel, type VehicleLightSpec } from "./diorama/lights";
 import { SCENE_LIGHT_RULES } from "../design-system/scene-tokens";
 import type { RenderedCorridorVehicle } from "../core/corridor-entities";
@@ -57,11 +57,32 @@ export function corridorLiveryStretch(zoom: number): number {
 export const MIN_BODY_PX = 7;
 
 /**
- * Floor for the baked train sprite's pixels-per-metre. Chosen from the review measurement that a car
- * body must stay readable at the default rail zoom: 11 ppm at zoom 1.1 draws a 3.9 m body about 4 px
- * tall before the sprite's own scale, which keeps body/belt/edge separable instead of a hairline.
+ * Floor for the baked train sprite's pixels-per-metre. The sprite is drawn at `zoom` CSS px per metre,
+ * so the raster follows `zoom * spriteOversample()` (device scale x 1.5). A fixed floor of 11, then 4,
+ * baked zoomed-out cars - whose width is stretched up to ~10x to keep MIN_BODY_PX - at 400-1024 px for
+ * a sprite drawn 30-70 px wide, which filled the sprite cache and re-baked thousands of sprites a
+ * second at Seoul Station (2026-12-12). Near top-down the lift is small and the stretch reaches 40x
+ * or more, so even a 1 ppm floor still baked 600-800 px sprites; the floor only guards against zero.
  */
-export const MIN_TRAIN_PPM = 11;
+export const MIN_TRAIN_PPM = 0.1;
+
+/** Pixels per metre a train car is baked at for this zoom. */
+export function trainModelPpm(zoom: number, oversample = spriteOversample()): number {
+  return quantisePpm(Math.min(24, Math.max(MIN_TRAIN_PPM, zoom * oversample)));
+}
+
+/**
+ * Livery stretch rounded to 0.05. The stretch follows zoom and tilt continuously and is part of the
+ * sprite cache key (it sets the model's width), so unrounded it made every train car and coach a new
+ * bake on every frame of a zoom or tilt. A 2.5 % step in body width is not visible.
+ */
+export function quantiseStretch(stretch: number): number {
+  // Above 2 the stretch only comes from the zoomed-out minimum body height (7 px / natural height), which
+  // grows as 1/zoom up to ~10x; a fixed 0.05 step there gave a new key for every few percent of zoom.
+  // Relative steps of 1/8 octave (~9 %) keep the body within a pixel of MIN_BODY_PX.
+  if (stretch <= 2) return Math.round(stretch * 20) / 20;
+  return Math.round(Math.pow(2, Math.round(Math.log2(stretch) * 8) / 8) * 100) / 100;
+}
 
 /**
  * Smallest on-screen size, in CSS pixels, a baked vehicle sprite is drawn at. Below this a car body
@@ -295,7 +316,7 @@ export class CorridorSpriteRenderer {
 
     const candidates: LabelCandidate[] = [];
     // Sprite stretch at this zoom, used for both the body and the label clearance.
-    const stretch = Math.max(corridorLiveryStretch(camera.zoom), bodyStretchForMinPx(camera.lift, camera.zoom));
+    const stretch = quantiseStretch(Math.max(corridorLiveryStretch(camera.zoom), bodyStretchForMinPx(camera.lift, camera.zoom)));
     ctx.font = '600 10.5px "IBM Plex Sans", "IBM Plex Sans KR", sans-serif';
 
     for (const v of sorted) {
@@ -452,14 +473,19 @@ export class CorridorSpriteRenderer {
     // At close zoom the same cars are stretched across their width only, so body/belt/stripe
     // read as separate bands instead of collapsing into one dot. Length is untouched, so the
     // coupled consist keeps its spacing.
-    const stretch = Math.max(corridorLiveryStretch(camera.zoom), bodyStretchForMinPx(camera.lift, camera.zoom));
+    const stretch = quantiseStretch(Math.max(corridorLiveryStretch(camera.zoom), bodyStretchForMinPx(camera.lift, camera.zoom)));
     // Pixels per metre the baked train sprite is rasterised at. This, not carWidPx, is what sizes a
     // train on screen: the baked path draws `baked.radius * 2 * camera.zoom` and the flat block below
     // is only a loading fallback. At the default rail zoom (1.1) with stretch 2.3 the old formula gave
     // 5.1 ppm and a car body about 2 px wide, so zooming in only scaled up a tiny, soft sprite.
     // MIN_TRAIN_PPM keeps the raster sharp enough that the body, its belt and its edge survive the
     // draw - two earlier attempts changed variables the baked path never reads.
-    const modelPpm = quantisePpm(Math.min(24, Math.max(MIN_TRAIN_PPM, camera.zoom * 2 * stretch)));
+    // Sized to what the screen shows: the car is drawn at `radius * 2 * zoom` CSS pixels (stretch is
+    // in the model scale, so it is already inside `radius`), i.e. `zoom` CSS px per metre. The old
+    // floor of 11 ppm times the stretch baked 777-1024 px sprites for cars drawn ~40 px wide, so a
+    // dozen of them filled the 18 MP cache, evicted every road vehicle and the page re-baked ~800
+    // sprites a second (Seoul Station at 2x DPR: 2.8 fps, 2026-12-12).
+    const modelPpm = trainModelPpm(camera.zoom);
 
     ctx.save();
     // An underground train is an x-ray under the street: at 0.62 it read as a train running on the
@@ -656,7 +682,7 @@ export class CorridorSpriteRenderer {
     const liftPx = Math.max(3, Math.min(7.5, 4.2 * camera.zoom));
 
     const big = 1 + Math.max(0, Math.min(1, (0.9 - camera.zoom) / 0.6));
-    const stretch = Math.max(corridorLiveryStretch(camera.zoom), bodyStretchForMinPx(camera.lift, camera.zoom));
+    const stretch = quantiseStretch(Math.max(corridorLiveryStretch(camera.zoom), bodyStretchForMinPx(camera.lift, camera.zoom)));
     const coach = sharedModelSprites().get("bus-coach", {
       angle: headingAngle(camera, v.heading),
       pitch: camera.pitch,
