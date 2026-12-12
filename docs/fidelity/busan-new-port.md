@@ -427,3 +427,19 @@ The gate is now the road's own length (>= 180 m) and the scene's 1800-lamp budge
 Measured lamp counts after the change: busan-north-port 0 -> 711, busan-new-port -> 256,
 hamburg-port -> 552, singapore-strait -> 1327. The generator runs once into the static layer, so the
 per-frame cost is unchanged, and the 1800 cap still bounds it.
+
+## Street-lamp pools were invisible at port zooms (2026-12-12, main 365529d)
+
+#743 gave the ports street lamps (Busan North Port 0 -> 711) but the operating night frame still showed
+none. The pass was running: 711 lamps generated, every one on land, camera zoom 0.35 over the 0.25
+gate, lamps spread across the whole frame (14-19 per 200 px cell). Two constants kept them invisible:
+
+- **pool radius 17 world metres** = a 6 px disc at 0.35 px/m, and 2.4 px at Busan New Port's 0.139
+- **pool alpha 0.34**, so a 6 px disc over a dark road moved the pixel by under one grey step
+
+The pool is now `11 / max(0.12, zoom)` world metres, i.e. a constant ~11 px on screen, with a bright
+core (0.62 x night) falling to 0 at the rim. Measured on the preview against the previous production
+build: 3.46 % of the frame changes, and the independent read finds "soft warm amber round glows that
+repeat along the road edges and light up the street surface" in the lower-left district
+(x340-900, y560-1100) and along the east roads (x1380-2000, y60-650), where the old frame had only
+tiny dim grey-white dots.
