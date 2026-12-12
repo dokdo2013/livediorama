@@ -196,3 +196,48 @@ channels or construction plots (dgt 430-1130, 260-1140).
 
 The scene stays `in-progress`: 7.1 is above the 7 bar but the confirmed defects above are geometric
 (the DGT quay notch, the fairway running into land), so the ledger's done condition is not met.
+
+## Independent re-review measured (2026-12-12, production `19ac8ef`)
+
+Three independent image reads of the operating capture scored 6/10, 5/10 and 5/10 and listed
+eight defects. Each one was re-measured against the pixels and the source data. Two hold, six do not.
+
+Capture: production `https://diorama24.live/?scene=busan-new-port`, headless Chrome for Testing,
+`--window-size=1600,1000`, so the drawing viewport is 1600x913 and the bottom 87 px is page
+background (`--canvas-bg` #79AEC2), not canvas.
+
+- **"The map stops at a hard edge, flat blue below" — capture tool.** The inner viewport is 913 px
+  tall, so rows 913-999 of a 1000 px capture are page background. Raising the window to 1600x1200
+  moves the band to the same 87 px (rows 1113-1199 are background, the map fills to 1112). The same
+  token shows the same band height on `seoul-station`. Already recorded above; not a scene defect.
+- **"North quay hulls sit in the crane and apron strip" — disproved.** The shoreline was fitted on
+  14 empty columns between hulls: `y = 0.1711x + 170.6`. Hull top edges sit 0 to +1 px from that line
+  and hull bottoms 2 to 5 px south of it, i.e. the hulls are in the water. Same method on the south
+  quay: hull bottoms cross the quay edge by at most 1-2 px, crane feet stand on the apron south of
+  the hulls.
+- **"Ships are about half the size they should be" — within 5 px.** At zoom 0.1387 px/m a 366 m hull
+  draws 51 px and a 295 m hull 41 px, against the 55-60 px the review expected. `getEffectiveDimensions`
+  already rejects the AIS 511/63 saturation values. Hull height is 6-9 px at the default zoom, which
+  is why they read as colour bands (already recorded, not a defect).
+- **"A long thin slab floats alone in open water" — a real 44 m mole, drawn flat and 6 px tall.**
+  The thin band is the OSM coastline `way 415759544` (`natural=coastline`): 11 nodes, a closed
+  628 x 44 m box round 128.7896-128.7941, 35.0478-35.0482, which the fetch joins into a ring and the
+  layer paints with the land colour in the `landPolygons` pass. Along its south edge runs
+  `way 415759543` `man_made=breakwater`, a 587 m straight way that `drawStatic` step 6 strokes at
+  `lineWidth = 18` metres. At the default view 0.1387 px/m that is a slab 87 px long and 6.1 px tall,
+  of which the breakwater stroke is 2.5 px. The real structure is the 628 m long, 44 m wide rubble mole
+  at the west entrance of the approach channel, so the proportion is right; what is wrong is that the
+  44 m width is painted flat in the land colour and the mole has no height of its own, so it reads as a
+  detached slab on the water. Not a stroke-width bug.
+- **"The BCT pier is mostly empty" — outside the terminal.** The bct yard part is generated for
+  128.7966-128.8050, 35.0612-35.0662 at fill 0.6 (`src/scenes/maritime-yards.ts`). The bare area in
+  the capture is the fairway and the DGT reclamation, not the BCT yard.
+- **"DGT stacks are squeezed into a narrow strip" — confirmed.** In the 2x crop of day.png
+  (x300-620, y40-340) the stacks occupy about x438-578, y340-565 while the paved west and north of
+  them is empty. The dgt part clips 128.7694-128.7745, 35.0716-35.0818, the western part of the OSM
+  polygon only. Same root as the "DGT yard has no aisles" item already listed.
+
+Score stays at **after 8.0**. The two items that hold are both continuations of defects already
+recorded (breakwater stroke width, DGT yard west of the clip), and neither is what keeps the scene
+from 7: the DGT quay notch and the fairway dashes running into the BCT land are still open. The scene
+stays `in-progress`.
