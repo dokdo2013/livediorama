@@ -2413,8 +2413,45 @@ export class HarborMapLayer {
           ctx.fill();
           this.fillYardStripes(ctx, p.stripes, ox, oy, night);
         } else {
-          ctx.fillStyle = top;
-          ctx.fill();
+          // A container block seen from a 45 degree camera has two faces: the roof plate and the side
+          // of the stack. Filling the whole footprint with one tone makes each block "the same striped
+          // pattern in one brightness ... no lighter top face set against a darker side face" (close
+          // review of this quay, 2026-12-12). The side band is the strip of the footprint furthest
+          // along the camera's up vector, so the roof keeps the bright tone and the near wall gets the
+          // 0.72 shade the wall pass already uses.
+          if (isStack && tilted && camera.zoom > 0.1) {
+            ctx.fillStyle = shade(top, 0.72);
+            ctx.beginPath();
+            ctx.moveTo(ring[0][0] + ox, ring[0][1] + oy);
+            for (let i = 1; i < n; i++) ctx.lineTo(ring[i][0] + ox, ring[i][1] + oy);
+            ctx.closePath();
+            ctx.fill();
+            ctx.fillStyle = top;
+            ctx.beginPath();
+            ctx.moveTo(ring[0][0], ring[0][1]);
+            for (let i = 1; i < n; i++) ctx.lineTo(ring[i][0], ring[i][1]);
+            ctx.closePath();
+            ctx.fill();
+            // The visible near wall: the footprint edge shifted by the block height along `up`.
+            ctx.beginPath();
+            for (let i = 0; i < n; i++) {
+              const a = ring[i];
+              const b = ring[(i + 1) % n];
+              const ex = b[0] - a[0];
+              const ey = b[1] - a[1];
+              if (ey * -up.ux - ex * -up.uy <= 0) continue;
+              ctx.moveTo(a[0], a[1]);
+              ctx.lineTo(b[0], b[1]);
+              ctx.lineTo(b[0] + ox, b[1] + oy);
+              ctx.lineTo(a[0] + ox, a[1] + oy);
+              ctx.closePath();
+            }
+            ctx.fillStyle = shade(top, 0.78);
+            ctx.fill();
+          } else {
+            ctx.fillStyle = top;
+            ctx.fill();
+          }
           ctx.strokeStyle = isStack ? shade(top, 1.18) : palette.buildingRoof;
           ctx.lineWidth = isStack ? 0.9 : 1.8;
           ctx.stroke();
