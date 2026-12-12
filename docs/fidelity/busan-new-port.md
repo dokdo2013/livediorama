@@ -219,12 +219,16 @@ background (`--canvas-bg` #79AEC2), not canvas.
   draws 51 px and a 295 m hull 41 px, against the 55-60 px the review expected. `getEffectiveDimensions`
   already rejects the AIS 511/63 saturation values. Hull height is 6-9 px at the default zoom, which
   is why they read as colour bands (already recorded, not a defect).
-- **"A long thin slab floats alone in open water" — real OSM breakwater, drawn with a fixed 18 m
-  stroke.** OSM way 415759543 `man_made=breakwater`, 128.79386,35.04797 to 128.78742,35.04797
-  (queried from the OSM API). The scene draws open breakwaters in `drawStatic` step 6 with
-  `lineWidth = 18` (metres). At the default view 727 m of breakwater is 14 px on screen, so an 18 m
-  width renders as a 1.1 px line and reads as a floating streak instead of the 20-30 m rubble mound it
-  is. Three of the four breakwaters in this scene are open ways.
+- **"A long thin slab floats alone in open water" — a real 44 m mole, drawn flat and 6 px tall.**
+  The thin band is the OSM coastline `way 415759544` (`natural=coastline`): 11 nodes, a closed
+  628 x 44 m box round 128.7896-128.7941, 35.0478-35.0482, which the fetch joins into a ring and the
+  layer paints with the land colour in the `landPolygons` pass. Along its south edge runs
+  `way 415759543` `man_made=breakwater`, a 587 m straight way that `drawStatic` step 6 strokes at
+  `lineWidth = 18` metres. At the default view 0.1387 px/m that is a slab 87 px long and 6.1 px tall,
+  of which the breakwater stroke is 2.5 px. The real structure is the 628 m long, 44 m wide rubble mole
+  at the west entrance of the approach channel, so the proportion is right; what is wrong is that the
+  44 m width is painted flat in the land colour and the mole has no height of its own, so it reads as a
+  detached slab on the water. Not a stroke-width bug.
 - **"The BCT pier is mostly empty" — outside the terminal.** The bct yard part is generated for
   128.7966-128.8050, 35.0612-35.0662 at fill 0.6 (`src/scenes/maritime-yards.ts`). The bare area in
   the capture is the fairway and the DGT reclamation, not the BCT yard.
