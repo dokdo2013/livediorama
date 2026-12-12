@@ -78,6 +78,20 @@ import type {
   SceneManifest,
 } from "../types/diorama";
 
+// BNCT B2: pale coping beside the darker working apron, visible in the Esri imagery crop
+// (128.811,35.06745–128.816,35.06955). Only the inspected stretch is modeled;
+// the unresolved white dashes and crane rails are not represented as paint.
+export function bnctApronEdge(projection: LocalProjection): Pt[] {
+  const lat = (lon: number) => 35.06674 + (lon - 128.80474) * (35.07133 - 35.06674) / (128.83239 - 128.80474);
+  const start = 128.81464;
+  const end = 128.81586;
+  const ring: Pt[] = [[start, 2], [end, 2], [end, 8], [start, 8]].map(([lon, inlandM]) => {
+    const { x, y } = projection.lonLatToWorld(lon, lat(lon));
+    return [x, y + inlandM];
+  });
+  return ring;
+}
+
 interface ProjectedPoly {
   pts: [number, number][];
   closed?: boolean;
@@ -335,6 +349,7 @@ export class HarborMapLayer {
 
   private readonly region: RegionStyle;
   private readonly useLocalYardPools: boolean;
+  private readonly apronEdge: Pt[] | null;
   private crosswalks: Crosswalk[] = [];
   /** Land rings wound the same way, so one nonzero clip path is their union. */
   private readonly landClip: [number, number][][];
@@ -349,6 +364,7 @@ export class HarborMapLayer {
     this.terrainMarginM = scene.terrainMarginM ?? 0;
     this.region = getRegionStyle(scene.region);
     this.useLocalYardPools = scene.id === "busan-new-port";
+    this.apronEdge = scene.id === "busan-new-port" ? bnctApronEdge(projection) : null;
     this.harborLandmarks = (HARBOR_LANDMARKS[scene.id] ?? []).map((d) => placeLandmark(d, projection));
     this.landmarks = (mapData.landmarks ?? []).map((lm) => ({
       ...lm,
@@ -1940,6 +1956,18 @@ export class HarborMapLayer {
         this.tracePath(ctx, lu.pts, true);
         ctx.fill();
       }
+      ctx.restore();
+    }
+
+    // The coping sits on the ground bake, below cranes and water cutouts.
+    if (this.apronEdge && camera.zoom >= 0.45) {
+      ctx.save();
+      ctx.beginPath();
+      for (const ring of this.landClip) this.traceSubpath(ctx, ring);
+      ctx.clip();
+      ctx.fillStyle = mixHex(palette.portYard, "#c7c0ad", 0.68 * (1 - palette.night));
+      this.tracePath(ctx, this.apronEdge, true);
+      ctx.fill();
       ctx.restore();
     }
 

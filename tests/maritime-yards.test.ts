@@ -3,7 +3,7 @@ import { describe, expect, it } from "vitest";
 import { getSceneManifest, SCENE_LIST } from "../src/scenes/registry";
 import { LocalProjection } from "../src/core/projection";
 import { DioramaCamera } from "../src/core/camera";
-import { HarborMapLayer, YARD_BAY_ZOOM } from "../src/renderer/map-layer";
+import { bnctApronEdge, HarborMapLayer, YARD_BAY_ZOOM } from "../src/renderer/map-layer";
 import { resolvePalette } from "../src/renderer/palette";
 import { pointInPolygon, type Pt } from "../src/renderer/diorama/geometry";
 import { MARITIME_YARDS, yardPartRings } from "../src/scenes/maritime-yards";
@@ -319,6 +319,17 @@ describe("yard places from the review", () => {
     expect(inBox("hamburg-port", [9.9305, 53.497, 9.9362, 53.511])).toBeGreaterThan(100); // Altenwerder
     expect(inBox("hong-kong-port", [114.110, 22.315, 114.140, 22.345])).toBeGreaterThan(300); // Kwai Tsing
   });
+});
+
+it("keeps the surveyed BNCT coping on land along the B2 apron", () => {
+  const { layer } = layerOf("busan-new-port");
+  const [a, b, c, d] = bnctApronEdge(layer.projection);
+  for (let i = 0; i <= 20; i++) {
+    const t = i / 20;
+    for (const [p, q] of [[a, b], [d, c]]) {
+      expect(layer.isWater(p[0] + (q[0] - p[0]) * t, p[1] + (q[1] - p[1]) * t)).toBe(false);
+    }
+  }
 });
 
 describe("yard bake cost", () => {
