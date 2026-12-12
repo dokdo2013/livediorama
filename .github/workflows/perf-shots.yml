@@ -1,0 +1,40 @@
+name: Perf Shots
+
+# Same-renderer screenshot comparison of two hosts (CI only, never on the operator Mac).
+on:
+  push:
+    branches: ["perf-shots/**"]
+
+jobs:
+  shots:
+    runs-on: ubuntu-latest
+    timeout-minutes: 40
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with: { node-version: 22 }
+      - run: pip install pillow
+      - name: Shots
+        env: { CHROME_BIN: /usr/bin/google-chrome }
+        run: |
+          . tools/perf/hosts.env
+          Q="theme=day&wx=CLR&perf=high"
+          mkdir -p shots
+          for s in busan-new-port hamburg-port busan-north-port panama-canal; do
+            node tools/perf/shot-ci.mjs "$BEFORE/?scene=$s&$Q" shots/$s-before1.png 45000
+            node tools/perf/shot-ci.mjs "$BEFORE/?scene=$s&$Q" shots/$s-before2.png 45000
+            node tools/perf/shot-ci.mjs "$AFTER/?scene=$s&$Q" shots/$s-after.png 45000
+          done
+          python3 - <<'PY' | tee -a "$GITHUB_STEP_SUMMARY"
+          from PIL import Image, ImageChops
+          def c(a, b):
+              x = Image.open(a).convert("RGB"); y = Image.open(b).convert("RGB")
+              d = ImageChops.difference(x, y).convert("L"); h = d.histogram(); n = sum(h)
+              return f"{100*sum(h[25:])/n:.2f}% >24, {100*sum(h[61:])/n:.2f}% >60"
+          for s in ["busan-new-port", "hamburg-port", "busan-north-port", "panama-canal"]:
+              p = f"shots/{s}"
+              print(f"- {s}: before vs before {c(p+'-before1.png', p+'-before2.png')} | before vs after {c(p+'-before2.png', p+'-after.png')}")
+          PY
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with: { name: perf-shots, path: shots/ }
