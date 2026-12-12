@@ -1252,7 +1252,7 @@ export class HarborMapLayer {
   /** Water test in world metres, shared with the vessel pass so an inland AIS fix is not drawn. */
   isWater(x: number, y: number): boolean {
     for (const wp of this.waterPolygons) {
-      if (pointInPolygon(x, y, wp.pts)) return true;
+      if (pointInPolygon(x, y, wp.pts) && !wp.holes?.some((hole) => pointInPolygon(x, y, hole))) return true;
     }
     return this.landPolygons.length > 0 && !this.isLand(x, y);
   }
