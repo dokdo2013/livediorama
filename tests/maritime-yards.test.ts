@@ -326,6 +326,10 @@ it("places deterministic BNCT parked cars inside a dry footprint", () => {
   const { layer } = layerOf("busan-new-port");
   const lot = bnctParking(layer.projection);
   expect(lot).toEqual(bnctParking(layer.projection));
+  // First surveyed vertex is (2095, 483⅓) in the source export.
+  const nw = layer.projection.worldToLonLat(...lot.ring[0]);
+  expect(nw.lon).toBeCloseTo(128.8197125, 7);
+  expect(nw.lat).toBeCloseTo(35.06465625, 7);
   expect(lot.cars.length).toBeGreaterThan(20);
   expect(lot.cars.length).toBeLessThan(140);
   for (const [x, y] of lot.ring) expect(layer.isWater(x, y)).toBe(false);

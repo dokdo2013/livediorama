@@ -1,7 +1,8 @@
 import type { LocalProjection } from "../../core/projection";
 import { hash01, pointInPolygon, type Pt } from "./geometry";
 
-// Esri World Imagery export (128.804,35.0615,128.822,35.0676), 2400×995.
+// Esri World Imagery export, 2400×995. The returned extent, not the requested bbox,
+// is (128.804,35.06081875,128.822,35.06828125): Esri expands latitude for the image aspect.
 // Vertices and approximate row axes read on a 3× crop starting at (1900,400).
 // BNCT's official layout corroborates the parking use, not its dimensions or occupancy.
 const outline: Pt[] = [[585,250],[1085,188],[1125,200],[1142,240],[1138,392],[900,440],[600,490],[345,525],[325,470],[330,420],[485,385],[600,375],[568,300]];
@@ -14,7 +15,7 @@ const axes: [Pt, Pt, number][] = [
 const paint = ["#c1c6c9", "#81939f", "#535e68", "#dedbd4", "#936361"];
 export function bnctParking(projection: LocalProjection) {
   const project = ([x,y]: Pt): Pt => {
-    const p = projection.lonLatToWorld(128.804 + (1900+x/3)*0.018/2400, 35.0676 - (400+y/3)*0.0061/995);
+    const p = projection.lonLatToWorld(128.804 + (1900+x/3)*0.018/2400, 35.06828125 - (400+y/3)*0.0074625/995);
     return [p.x,p.y];
   };
   const ring = outline.map(project);
