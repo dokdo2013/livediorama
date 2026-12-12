@@ -675,3 +675,25 @@ production evidence. No confirmed floating/penetration is also not proof of all 
 Remaining gaps: foreshortened support strokes, indistinct ground bogies/rails, generic trolley oval,
 uncertain rear support contact. The night pale frame vs daytime pink is intentional contrast styling,
 not proof that the real terminal changes its paint. No whole-scene score change or done promotion.
+
+## Viewport label verification and repeated review (2026-12-13)
+
+PR #771 (`47b61d153ee1c8a17b5e1fa28c8870bac58478f6`) passed PR CI and main CI/deploy
+(run 49006897893). Harbor labels are not drawn when their measured box extends beyond the viewport;
+anchors are not moved. A draw-path regression test exercises the actual HPNT label at all four edges.
+
+The custom-domain captures showed a clipped HPNT pill even after deployment. They did not include the
+right and bottom HUD controls, which were present in the DOM. In the same browser session the canvas
+reported 1680 × 2056 rendering pixels while the custom-domain PNG was only 1075 × 1316. The label in
+that cropped image is not evidence of clipping at the application's actual viewport edge. The full
+1680 × 2056 captures from the production Pages alias include the right/bottom HUD and show the same
+Korean HPNT name fully visible at `at=128.795,35.064,0.28` and absent at `at=128.795,35.064,0.288`.
+Both production hosts served `assets/index-BwmWCjgO.js` and byte-identical `assets/map-layer-DWesZOEC.js`
+(SHA-256 `3f334e54708ed6b37befc7e850cf58175bd7ca17e033637bedf18ed69c79b81d`).
+Evidence: `/private/tmp/ld771-pages-fit.png`, `/private/tmp/ld771-pages-edge.png`.
+
+Two independent reads of the same pre-fix custom-domain capture pair returned day 6 and 6.5,
+night 5.5 and 5. They measure reviewer variation on a partial frame, not a new whole-scene score.
+Soft terrain, repetitive crowns and flat reclaimed surfaces remain review candidates. The suggested
+south-yard depth expansion is not supported by the existing satellite comparison: actual stack areas
+fit the current parts, with vacant transfer and truck staging areas outside. No score or status change.
