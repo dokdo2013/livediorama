@@ -1709,13 +1709,81 @@ export class HarborMapLayer {
     }
 
     // 9. Roads: all casings first, then surfaces (so junctions merge), then lane marks
-    const visibleRoads = this.roads.filter((rd) => {
-      const major = rd.kind === "motorway" || rd.kind === "trunk";
-      const tertiary = rd.kind === "tertiary";
-      if (tertiary && camera.zoom < 0.2) return false;
-      if (!major && !tertiary && camera.zoom < 0.12) return false;
-      return true;
+    //
+    // A road that crosses open water without being tagged `bridge` is a mapping gap, and drawing it
+    // lays a grey ribbon across the basin: the 2026-12-12 Busan New Port review measured "a dark road
+    // polyline draped flat on water with no bridge deck, next to the actual bridge" at
+    // (1260-1295, 384-445) and (1225-1240, 450-460). Those stretches are cut here; the bridge itself
+    // still draws, because it lives in the bridges layer.
+    // Water rings in this scene are drawn a few metres inside the quay edge, so a ribbon can sit on the
+    // visible water while every probe lands just outside the polygon. A small outward margin closes that
+    // gap; the second Busan pass still measured "dark road lines lying on the water next to the HPNT
+    // bridges, (1262,430) to (1286,385)" with the exact-polygon test.
+    // A water ring is a polygon with many vertices, and this runs once per road probe: the first
+    // version of the margin cost enough to fail the block-bake time cap ("yard bake cost ... under the
+    // call and time cap"). Each polygon therefore gets a precomputed box grown by the margin, and the
+    // polygon test only runs for probes inside that box.
+    const waterMarginM = 6;
+    const waterBoxes = this.waterPolygons.map((w) => {
+      let minX = Infinity, minY = Infinity, maxX = -Infinity, maxY = -Infinity;
+      for (const q of w.pts) {
+        if (q[0] < minX) minX = q[0];
+        if (q[0] > maxX) maxX = q[0];
+        if (q[1] < minY) minY = q[1];
+        if (q[1] > maxY) maxY = q[1];
+      }
+      return { pts: w.pts, minX: minX - waterMarginM, minY: minY - waterMarginM, maxX: maxX + waterMarginM, maxY: maxY + waterMarginM };
     });
+    const overWater = (p: Pt): boolean => {
+      for (const b of waterBoxes) {
+        if (p[0] < b.minX || p[0] > b.maxX || p[1] < b.minY || p[1] > b.maxY) continue;
+        if (pointInPolygon(p[0], p[1], b.pts)) return true;
+        for (const [dx, dy] of [[waterMarginM, 0], [-waterMarginM, 0], [0, waterMarginM], [0, -waterMarginM]] as const) {
+          if (pointInPolygon(p[0] + dx, p[1] + dy, b.pts)) return true;
+        }
+      }
+      return false;
+    };
+    const roadRuns = (pts: readonly Pt[]): Pt[][] => {
+      if (this.waterPolygons.length === 0) return [pts as Pt[]];
+      // Sample along every edge, not only at its vertices: an OSM way is node-sparse, so a single
+      // 300 m edge can span a whole basin with both ends on land - and that is exactly the case the
+      // 2026-12-12 Busan review still measured after the vertex-only version ("dark road polyline still
+      // over open water beside the light bridge, (1286,384) to (1262,430)").
+      const probes: Pt[] = [];
+      for (let i = 0; i < pts.length; i++) {
+        probes.push(pts[i]);
+        if (i + 1 < pts.length) {
+          const a = pts[i];
+          const b = pts[i + 1];
+          const n = Math.max(1, Math.ceil(Math.hypot(b[0] - a[0], b[1] - a[1]) / 10));
+          for (let k = 1; k < n; k++) {
+            probes.push([a[0] + ((b[0] - a[0]) * k) / n, a[1] + ((b[1] - a[1]) * k) / n]);
+          }
+        }
+      }
+      const out: Pt[][] = [];
+      let run: Pt[] = [];
+      for (const p of probes) {
+        if (overWater(p)) {
+          if (run.length >= 2) out.push(run);
+          run = [];
+        } else {
+          run.push(p);
+        }
+      }
+      if (run.length >= 2) out.push(run);
+      return out;
+    };
+    const visibleRoads = this.roads
+      .filter((rd) => {
+        const major = rd.kind === "motorway" || rd.kind === "trunk";
+        const tertiary = rd.kind === "tertiary";
+        if (tertiary && camera.zoom < 0.2) return false;
+        if (!major && !tertiary && camera.zoom < 0.12) return false;
+        return true;
+      })
+      .flatMap((rd) => roadRuns(rd.pts).map((pts) => ({ ...rd, pts })));
     const roadWidth = ROAD_WIDTH_M;
     ctx.lineJoin = "round";
     ctx.strokeStyle = palette.roadCasing;
