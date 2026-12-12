@@ -463,3 +463,31 @@ was cropped and re-read at 3-4x:
 So of the three, none is a geometry bug. The remaining real items at this scene are the ones already in
 the ledger: the relief raster's softness (now 5 m, still bilinear over 30 m DEM), the DGT cargo area
 being genuinely 25 % stacked in the imagery, and the zoom ceiling.
+
+## Tree cover attempt (2026-12-12, closed without merge)
+
+The default-view review's biggest item is the hills: "smeared green blobs", no tree clumps, a third of
+the frame. The tree pass only plants inside OSM `park` / `recreation_ground` polygons, and this scene's
+16 parks + 7 grass areas are **all in the north** (screen y 0-500); Gadeokdo (south, y 700-1050) has no
+park or forest polygon, so nothing was planted there.
+
+Six changes were made and measured, each against a fresh preview capture:
+
+1. `bake_terrain.py --px-m 5` plus a `forest.png` mask written beside `terrain.webp` (WorldCover
+   forest+scrub probability, 1493x1652, 17.3 % non-zero, 130 KB) — mask serves 200 on the preview.
+2. Mask load no longer flips `terrainSettled` (it was baking the ground before the relief arrived).
+3. Removed `decoding = "async"` from the mask (the same trap that kept `terrain.webp` from drawing, #708).
+4. Added `treeRevision` to the static-layer cache key so the bake repeats after planting.
+5. Tree draw gate 0.28 -> 0.09 (this scene draws at 0.139) and a canopy radius floor.
+6. Darker canopies (0.58 -> 0.42 of the park tone) and a bigger floor (1.5 -> 2.2 px / zoom).
+
+Measured result: the preview bundle changed (`map-layer` chunk contains `forest.png`, asset hash moves),
+and the hill box changed by 32,095 pixels — but a 6x read of that box shows the change is **all
+hillshade band**, with **0** individual canopies. At 0.139 px/m a 4-5 m canopy is 0.6 px, and the
+hillshade wash behind it varies by more than the canopy tone, so canopies cannot read as separate trees
+at this zoom.
+
+Closed without merge, per the rule that a change whose effect cannot be confirmed is not merged. The
+useful part is kept for the next attempt: the mask bake and the planting code are written and
+understood; what a future attempt needs is a different visual language at this zoom (clustered
+canopy **patches** several pixels wide, or a crisper relief) rather than more individual trees.
