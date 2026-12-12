@@ -317,3 +317,18 @@ draws `yardBlockPrisms` (one merged block per yard block) and only switches to p
 gantries above `YARD_BAY_ZOOM = 0.42`. So at the default view a filled yard reads as flat coloured
 slabs, and an image read can call it "bare paving" unless it looks for the block tops and their
 orange equipment. The block prisms for dgt-south are there (3 of 359) and inside the default frame.
+
+## Stale 2016 "park" over the warehouse estate (2026-12-12)
+
+OSM way 415867498 (`leisure=park`) covers lon 128.7749-128.7840, lat 35.0834-35.0975 behind the
+north-east terminals. It was mapped in 2016 (changeset 39129163) while that ground was still being
+reclaimed. Esri World Imagery z17 over 128.7650-128.7790, 35.0820-35.0930 (read 2026-12-12) shows no
+park or grass there: warehouse roofs in rows, truck yards, container stacks, parking and roads, with
+winter tree strips only along the roads and the seawall slope.
+
+The scene was therefore painting a green park and generating tree clusters over a working logistics
+estate, which is one of the large "empty grey or beige patches" the default-view review flags.
+
+`scripts/drop_busan_stale_park.py` removes that one polygon (landuse 33 -> 32, park 17 -> 16). Other
+park polygons are untouched: they were not verified in this pass, and dropping unverified areas would
+be worse than leaving them. Yard counts are unchanged (2403 bays, 447 yard machines).
