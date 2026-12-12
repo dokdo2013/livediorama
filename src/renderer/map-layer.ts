@@ -24,6 +24,7 @@ import {
   type Crosswalk,
 } from "./diorama/polyline";
 import { drawApartmentNumber, drawRoofDetails, regionalRoofColor } from "./diorama/roofs";
+import { yardMachineScale } from "./diorama/yard-machine-scale";
 import { getRegionStyle, type RegionStyle } from "../regions";
 import { flashOn } from "./diorama/ambient";
 import {
@@ -119,7 +120,12 @@ interface Prism {
    */
   stripes?: { o: Pt; a: Pt; b: Pt; colors: string[] };
   /** Yard gantry or straddle carrier: drawn as a frame, sorted with the stacks, no block shadow. */
-  gantry?: { ux: number; uy: number; span: number; base: number; color: string; model?: "yard-rtg" | "yard-straddle" };
+  gantry?: {
+    ux: number; uy: number; span: number; base: number; color: string;
+    model?: "yard-rtg" | "yard-straddle";
+    /** ASC (automated stacking crane) portal: down-drawn gantry with a gap under the girder. */
+    asc?: boolean;
+  };
   name?: string;
   nameKo?: string;
   kind?: string;
@@ -998,7 +1004,8 @@ export class HarborMapLayer {
           area: g.span * g.base,
           h: g.h,
           gantry: { ux: g.ux, uy: g.uy, span: g.span, base: g.base, color: gantryColor,
-            model: part.layout === "rtg" ? "yard-rtg" : undefined },
+            model: part.layout === "rtg" ? "yard-rtg" : undefined,
+            asc: part.layout === "asc" },
         });
       }
       this.yardMasts.push(...res.masts);
@@ -1031,9 +1038,11 @@ export class HarborMapLayer {
         const sprite = sprites.get(g.model, {
           angle: Math.atan2(direction.y, direction.x), pitch: camera.pitch, lift: camera.lift,
           ppm: quantisePpm(Math.min(4, Math.max(0.5, camera.zoom * 2))),
-          // Scale rail-centre span/wheelbase, not the tyre/house outer bounds.
-          scale: [g.span / (g.model === "yard-rtg" ? 23.5 : 3.5),
-            g.base / (g.model === "yard-rtg" ? 7 : 6.4), p.h * hs / model.height],
+          // Scale rail-centre span/wheelbase and nominal girder height, never outer bounds.
+          scale: yardMachineScale({
+            kind: g.model, spanM: g.span, wheelbaseM: g.base,
+            nominalHeightM: p.h, fromModel: model, heightExaggeration: hs,
+          }),
           colors: { frame: g.color, boom: shade(g.color, 0.82) }, livery: g.color,
           night: night > 0.5, nightLift: night > 0.5 ? 0.6 : 0, shadow: false,
         });
@@ -1048,6 +1057,76 @@ export class HarborMapLayer {
           return;
         }
       }
+    }
+    if (g.asc) {
+      // An automated stacking crane is a portal: two rail-side leg frames, a girder at deck height
+      // and a clear opening between the legs. The shared generic fallback draws the sill and girder
+      // without the near legs visible at port zooms, which read as a flat bar with a white trolley
+      // (production BNCT review 2026-12-13). Draw legs down to the rails and a girder band, leaving the
+      // stack visible through the portal; no model asset exists for ASC, so this is strokes.
+      const vx = -g.uy;
+      const vy = g.ux;
+      const hh = p.h * hs;
+      const at = (u: number, w: number, z = 0): Pt => [
+        p.cx + g.ux * u + vx * w + up.ux * z,
+        p.cy + g.uy * u + vy * w + up.uy * z,
+      ];
+      const hb = g.base / 2;
+      const hw = g.span / 2;
+      const colour = night > 0.5 ? "#c7ccd4" : g.color;
+      ctx.save();
+      ctx.lineCap = "butt";
+      ctx.strokeStyle = night > 0.5 ? shade(colour, 0.8) : shade(colour, 0.72);
+      ctx.lineWidth = 2;
+      ctx.beginPath();
+      for (const w of [-hw, hw]) {
+        for (const u of [-hb, hb]) {
+          const a = at(u, w, 0);
+          const b = at(u, w, hh);
+          ctx.moveTo(a[0], a[1]);
+          ctx.lineTo(b[0], b[1]);
+        }
+        const s0 = at(-hb, w, hh * 0.06);
+        const s1 = at(hb, w, hh * 0.06);
+        ctx.moveTo(s0[0], s0[1]);
+        ctx.lineTo(s1[0], s1[1]);
+      }
+      ctx.stroke();
+      // Ground-level bogie blocks anchor the four legs. Dimensions are small within the existing
+      // base/span footprint; no rail alignment or underground structure is invented.
+      ctx.fillStyle = night > 0.5 ? "#202832" : "#45494c";
+      ctx.beginPath();
+      for (const w of [-hw, hw]) {
+        for (const u of [-hb, hb]) {
+          const ring = [at(u - 1.4, w - 0.7), at(u + 1.4, w - 0.7),
+            at(u + 1.4, w + 0.7), at(u - 1.4, w + 0.7)];
+          ctx.moveTo(ring[0][0], ring[0][1]);
+          for (let k = 1; k < ring.length; k++) ctx.lineTo(ring[k][0], ring[k][1]);
+          ctx.closePath();
+        }
+      }
+      ctx.fill();
+      // Girder band at the top, offset up from the stack so the portal opening stays clear.
+      const g0 = at(-hb, -hw - 0.8, hh);
+      const g1 = at(-hb, hw + 0.8, hh);
+      const g2 = at(hb, hw + 0.8, hh);
+      const g3 = at(hb, -hw - 0.8, hh);
+      ctx.fillStyle = colour;
+      ctx.beginPath();
+      ctx.moveTo(g0[0], g0[1]);
+      ctx.lineTo(g1[0], g1[1]);
+      ctx.lineTo(g2[0], g2[1]);
+      ctx.lineTo(g3[0], g3[1]);
+      ctx.closePath();
+      ctx.fill();
+      // Trolley over the middle of the span.
+      const t = at(0, 0, hh);
+      ctx.fillStyle = night > 0.5 ? "#3a3f46" : "#f2f0ea";
+      ctx.beginPath();
+      ctx.arc(t[0], t[1], Math.max(1.4, 2.2 * Math.max(0.12, camera.zoom)), 0, Math.PI * 2);
+      ctx.fill();
+      ctx.restore();
+      return;
     }
     const vx = -g.uy;
     const vy = g.ux;
