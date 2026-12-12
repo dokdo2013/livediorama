@@ -1,3 +1,4 @@
+import { wetLineRuns } from "./diorama/water-line";
 import { pickLocale } from "../i18n";
 import type { DioramaCamera } from "../core/camera";
 import type { LocalProjection, WorldPoint } from "../core/projection";
@@ -323,6 +324,8 @@ export class HarborMapLayer {
   private readonly groundCover: GroundCover | null;
   readonly containerStacks: ContainerStack[];
   readonly channelPts: [number, number][];
+  /** Wet-only fairway runs computed once from the drawn land/water geometry. */
+  readonly channelRuns: Pt[][];
 
   private readonly region: RegionStyle;
   private crosswalks: Crosswalk[] = [];
@@ -540,6 +543,7 @@ export class HarborMapLayer {
     this.buildYards(scene, projection);
 
     this.channelPts = projPts(scene.channelCoords);
+    this.channelRuns = wetLineRuns(this.channelPts, (x, y) => this.isWater(x, y));
 
     const driveKinds = new Set(["motorway", "trunk", "primary", "secondary"]);
     const deckHeight = (kind: string): number =>
@@ -1553,7 +1557,11 @@ export class HarborMapLayer {
         palette.night > 0.5 ? "rgba(105, 195, 255, 0.16)" : "rgba(255, 255, 255, 0.28)";
       ctx.lineWidth = Math.max(2 / camera.zoom, 6);
       ctx.setLineDash([28 / Math.max(camera.zoom, 0.15), 24 / Math.max(camera.zoom, 0.15)]);
-      this.tracePath(ctx, this.channelPts, false);
+      ctx.beginPath();
+      for (const run of this.channelRuns) {
+        ctx.moveTo(run[0][0], run[0][1]);
+        for (let i = 1; i < run.length; i++) ctx.lineTo(run[i][0], run[i][1]);
+      }
       ctx.stroke();
       ctx.setLineDash([]);
     }
