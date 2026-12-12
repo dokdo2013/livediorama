@@ -557,3 +557,40 @@ polygon, so its edges follow the coast's straight segments and every ring adds a
 
 Replaced with a single 9x-halo-width stroke at 0.14 alpha: one soft shelf near the shore with no stepped
 edges. A real depth gradient needs a water-depth raster, not more rings.
+
+
+## Production canopy review (2026-12-13)
+
+PR #757 merged `6258cea13751c1bc3be69a76d7573e44e11d294a`: static WorldCover class-10
+canopy-cluster coordinates travel in the map data, avoiding browser image-mask loading and cache
+invalidation. 1800 sampled coordinates, 1199 south of latitude 35.05, with road/bridge/building and
+whole-crown coast clearance. These glyphs represent canopy clusters, not surveyed individual trees.
+PR CI passes 81 files including the existing yard bake call/time caps and three new coverage,
+land-only/determinism and default-foreground visibility tests. No separate production load test.
+
+Production curl saw all coordinates while the persistent browser initially showed no canopies.
+`/scenes/*` has `max-age=3600, stale-while-revalidate=86400`, and the map URL had not changed.
+PR #758 (`73cec951d6d5c9d24b7026dabfb859dfa67abdd5`) versions this scene's map URL with
+`?v=forest-6258cea`. After deployment, the same browser's fresh captures **do** show canopies.
+This supports a stale scene-data cache explanation, rather than proving prior async-image theories.
+
+Ego production captures (not headless Chrome): `/private/tmp/prod758-day.png`,
+`/private/tmp/prod758-hill.png`, `/private/tmp/prod758-night.png`; day/night use the default view,
+hill uses `at=128.83,35.03,1.3`, all `wx=CLR`. Independent claude Read-only image review:
+
+- TREES=yes: distinct shaded round crowns and attached shadows, including the southern foreground.
+- Day overview **7/10**, hill closeup **7/10**, night overview **6/10**.
+- Confirmed canopy/road/water/terminal overlap or floating geometry: **none**.
+- Uncertain candidates: pale blue patch/structure at far southeast edge, fine path-like lines and ramp
+  landing. They are not confirmed defects and need a closer capture, not automatic dismissal.
+- Remaining detail gaps: repeated rounded crown shape/spacing, soft ground texture; at night the
+  natural forest is dark and hill shapes separate poorly. Unlit forest is not itself a geometry bug.
+
+Earlier preview review returned day7.5/night7/close6. The production scores above supersede those
+for this record; preview quality is not substituted for operating quality. Keep the ledger's judging
+score **6/10** and `in-progress`, since the night/overall detail gap is not closed. Done remains27/28.
+
+Previous #749 statement that 0.6px canopies made this impossible was not established by runtime
+observation; the static-coordinate approach now demonstrates visible canopies. Do not repeat that
+hypothesis as a proven limitation. Static layers still bake once; the new glyphs add bounded static
+bake work and map bytes, not a new per-frame drawing pass.
