@@ -241,3 +241,25 @@ Score stays at **after 8.0**. The two items that hold are both continuations of 
 recorded (breakwater stroke width, DGT yard west of the clip), and neither is what keeps the scene
 from 7: the DGT quay notch and the fairway dashes running into the BCT land are still open. The scene
 stays `in-progress`.
+
+## DGT quay edge straightened onto the imagery (2026-12-12)
+
+The "DGT quay steps back into water" defect recorded above is an OSM mapping artefact, not a real
+recess. OSM way 574764661 draws the terminal's south-east quay with a jog:
+
+    128.77355,35.07037 -> 128.77296,35.07037 -> 128.77298,35.07124 -> 128.77457,35.07129
+
+Against the Esri World Imagery z17 edge traced on 246 rows between 35.0690 and 35.0718 (fit
+`lon = 0.788687 * lat + 101.114159`), the jog goes 67 m and then 128 m west of the real edge, i.e. a
+100 m bite of water into the quay wall, while its two end points sit within 14 m of it. The imagery
+edge is monotone over that whole reach with no recess; the only thing off the line is a barge
+floating beside the quay.
+
+`scripts/straighten_dgt_quay.py` replaces the jog's two interior nodes with points on the imagery
+line, on the paved side (+18 m east at both), and keeps the end points so the surrounding OSM ring
+still joins. Only those two rings change (`landPolygons[21]` and `coastlines[21]`); no other layer
+moves. `tests/dgt-quay-line.test.ts` holds the shape: no west-going step left, the replacement nodes
+east of the fitted imagery edge and within 25 m of it, the end points intact.
+
+The quay moving east of the old OSM line adds 2 yard bays inside the dgt clip (241 -> 243, scene total
+2377 -> 2379), so `tests/maritime-yards.test.ts` records the new count.
