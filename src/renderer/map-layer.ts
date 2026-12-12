@@ -25,7 +25,7 @@ import {
   type Crosswalk,
 } from "./diorama/polyline";
 import { drawApartmentNumber, drawRoofDetails, regionalRoofColor } from "./diorama/roofs";
-import { yardMachineScale } from "./diorama/yard-machine-scale";
+import { yardMachineScale, type YardMachineKind } from "./diorama/yard-machine-scale";
 import { getRegionStyle, type RegionStyle } from "../regions";
 import { flashOn } from "./diorama/ambient";
 import {
@@ -123,7 +123,7 @@ interface Prism {
   /** Yard gantry or straddle carrier: drawn as a frame, sorted with the stacks, no block shadow. */
   gantry?: {
     ux: number; uy: number; span: number; base: number; color: string;
-    model?: "yard-rtg" | "yard-straddle";
+    model?: YardMachineKind;
     /** ASC (automated stacking crane) portal: down-drawn gantry with a gap under the girder. */
     asc?: boolean;
   };
@@ -1011,7 +1011,8 @@ export class HarborMapLayer {
           area: g.span * g.base,
           h: g.h,
           gantry: { ux: g.ux, uy: g.uy, span: g.span, base: g.base, color: gantryColor,
-            model: part.layout === "rtg" ? "yard-rtg" : undefined,
+            model: scene.id === "busan-new-port" && part.key === "south-asc" ? "yard-bnct-armg"
+              : part.layout === "rtg" ? "yard-rtg" : undefined,
             asc: part.layout === "asc" },
         });
       }
@@ -1050,7 +1051,8 @@ export class HarborMapLayer {
             kind: g.model, spanM: g.span, wheelbaseM: g.base,
             nominalHeightM: p.h, fromModel: model, heightExaggeration: hs,
           }),
-          colors: { frame: g.color, boom: shade(g.color, 0.82) }, livery: g.color,
+          colors: { frame: g.model === "yard-bnct-armg" ? "#af3337" : g.color,
+            boom: g.model === "yard-bnct-armg" ? "#8d282e" : shade(g.color, 0.82) }, livery: g.color,
           night: night > 0.5, nightLift: night > 0.5 ? 0.6 : 0, shadow: false,
         });
         if (sprite) {
