@@ -516,3 +516,19 @@ So the bands do lighten the water next to the quays, but the change is small bec
 `seaMid`/`seaDeep` gradient already carries most of the tone and the shelf can only push it toward the
 shallow tone. Making it read as a clear depth gradient would need the basin fill itself to be depth-driven
 (a water-depth raster), which is a different data source, not another alpha tweak.
+
+## Ship and crane placement re-verified (2026-12-12, main 3e41fb0)
+
+The ledger's two recorded defects were re-checked on the operating build, at close cameras over the
+south quay (`at=128.812,35.069,1.2`) and over the north quay (`129.0945,35.0992,2.2` for the north port).
+
+- **"Ship hulls on the quay / apron"**: NO in both ports. Every hull lies in the water alongside the
+  quay edge.
+- **"Crane legs through a hull"**: the first read flagged the Busan New Port south quay
+  (x1105-1520, y625-700). A 4x and then 6x crop of the same area shows the waterside legs running down
+  past the quay-edge line and **ending on the grey apron**; only the upper parts of the legs overlap the
+  dark hull and container stacks behind them, which is the normal overlap of a quay crane standing
+  behind a berthed ship. No foot ends on a hull.
+
+The berth solver's own test (`tests/vessel-berths.test.ts`, 47 cases across eight ports) passes, so the
+geometry the review sees and the geometry the code intends agree.
