@@ -345,3 +345,30 @@ uniform depending on the zoom.
 same grid and bearing, and the `dgt` clip now ends at 35.0799 so nothing overlaps (there is a test
 that no two bays share ground). Result: dgt 243 -> 198 bays, dgt-north 16, scene 2403 -> 2374 bays,
 441 yard machines.
+
+## Default-view review: what is a real defect (2026-12-12)
+
+Two independent reads of the operating default view (main `882da26`, `at` default, 1600x1000, bottom
+87 px band excluded) scored it 5/10 and listed four defects each. Checked one by one:
+
+- **"DGT back land is a large empty flat grey slab" — the slab is real reclaimed fill.** Esri World
+  Imagery z16 over 128.7490-128.7705, 35.0800-35.0945 (read 2026-12-12) shows the middle of that area
+  as unfinished reclamation: grey preloaded plots with drain grids and dikes on the west block, tan
+  earth fill with surcharge plots and haul tracks on the east block, brown scrub on the south, and one
+  warehouse under construction. 38 % of the crop is bare fill; only the east part (x 1380+) is finished
+  port land. So the scene is right to draw it empty. What is missing is the *texture* of a fill plot
+  (drain grid, dike lines, plot edges), not structures.
+- **"Open water is one flat blue with nothing on it, dashes look like debug overlays" — partly real.**
+  The moving-vessel count is low because the AIS sample for this scene carries 10 vessels, 5 of them
+  with no length (drawn as nothing); berths add 15. The dashes are the mapped fairway centreline, drawn
+  at 0.28 alpha over the water (recorded earlier as correct-by-data but visually heavy at this zoom).
+- **"Hills are a blurry low-resolution texture" — real and already recorded.** `terrain.webp` is
+  1493x1652 relief shaded once; at 0.139 px/m a Gadeokdo ridge is 100-200 px, so the raster reads
+  smeared. Replacing the raster with procedural shading plus instanced trees is a scene-scale job
+  (already listed as the remaining gap in the ledger).
+- **"Berthed ships not readable, cranes are thin white spikes" — real and already recorded.** At
+  0.139 px/m a 295 m hull is 41 px long and 6-9 px tall; crane girders are 1-2 px. This is the zoom
+  ceiling the ledger documents (frame definition pins zoom to fit DGT + HPNT + Gadeokdo).
+
+So of eight flagged items, one was a false positive (the fill slab is real), two are already-recorded
+gaps with a known structural cause, and one is partly real (fairway dashes too strong at this zoom).
