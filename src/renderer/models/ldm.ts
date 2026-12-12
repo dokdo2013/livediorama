@@ -54,6 +54,46 @@ export function parseLdm(buffer: ArrayBuffer): LdmModel {
   };
 }
 
+/** Content hash per model, from the build (vite.config.ts). Empty under tests and unknown names. */
+const LDM_VERSIONS: Readonly<Record<string, string>> =
+  typeof __LDM_VERSIONS__ !== "undefined" ? __LDM_VERSIONS__ : {};
+
+/** The URL a model is fetched from: the gzip copy when the browser can inflate it, versioned when the build knows its hash. */
+export function modelUrl(baseUrl: string, name: string, gzip: boolean): string {
+  const v = LDM_VERSIONS[name];
+  return `${baseUrl}${name}.ldm${gzip ? ".gz" : ""}${v ? `?v=${v}` : ""}`;
+}
+
+/** Inflate a gzip body (magic 1f 8b); anything else (already inflated by the network stack) passes through. */
+export async function inflateIfGzip(buf: ArrayBuffer): Promise<ArrayBuffer> {
+  const head = new Uint8Array(buf, 0, Math.min(2, buf.byteLength));
+  if (head.length < 2 || head[0] !== 0x1f || head[1] !== 0x8b) return buf;
+  const stream = new Blob([buf]).stream().pipeThrough(new DecompressionStream("gzip"));
+  return new Response(stream).arrayBuffer();
+}
+
+async function fetchBytes(url: string): Promise<ArrayBuffer> {
+  const res = await fetch(url);
+  if (!res.ok) throw new Error(`HTTP ${res.status}`);
+  return res.arrayBuffer();
+}
+
+/**
+ * Model bytes, preferring the gzip copy written at build time (4-8x smaller: Cloudflare Pages does
+ * not compress octet-stream). Falls back to the raw `.ldm` when the copy is missing (dev server, a
+ * model added after the build) or the browser has no `DecompressionStream`.
+ */
+async function fetchModelBytes(baseUrl: string, name: string): Promise<ArrayBuffer> {
+  if (name in LDM_VERSIONS && typeof DecompressionStream !== "undefined") {
+    try {
+      return await inflateIfGzip(await fetchBytes(modelUrl(baseUrl, name, true)));
+    } catch {
+      // fall through to the uncompressed file
+    }
+  }
+  return fetchBytes(modelUrl(baseUrl, name, false));
+}
+
 /** Lazy loader: `get` returns the model once it has arrived and starts the download otherwise. */
 export class ModelLibrary {
   private readonly models = new Map<string, LdmModel | null>();
@@ -66,11 +106,7 @@ export class ModelLibrary {
     if (hit !== undefined) return hit;
     if (!this.pending.has(name) && typeof fetch !== "undefined") {
       this.pending.add(name);
-      fetch(`${this.baseUrl}${name}.ldm`)
-        .then((res) => {
-          if (!res.ok) throw new Error(`HTTP ${res.status}`);
-          return res.arrayBuffer();
-        })
+      fetchModelBytes(this.baseUrl, name)
         .then((buf) => this.models.set(name, parseLdm(buf)))
         .catch((err) => {
           console.warn(`[LiveDiorama] model ${name} unavailable:`, err);
