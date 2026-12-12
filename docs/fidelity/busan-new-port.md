@@ -443,3 +443,23 @@ build: 3.46 % of the frame changes, and the independent read finds "soft warm am
 repeat along the road edges and light up the street surface" in the lower-left district
 (x340-900, y560-1100) and along the east roads (x1380-2000, y60-650), where the old frame had only
 tiny dim grey-white dots.
+
+## Default-view "drawn wrong" items, checked (2026-12-12, main 8388caa)
+
+A read of the operating default view (main `8388caa`) listed three things as rendering defects. Each
+was cropped and re-read at 3-4x:
+
+- **"A white dashed line runs across open water and clips the island's west shore" (840-985, 690-1040) —
+  correct by construction.** At 3x (x880-1060, y660-880) the dashes follow the labelled "Approach
+  Channel" and read as a fairway centreline; the line ends at the port quay at its top and passes close
+  to the island without crossing it. This is `channelCoords` stroked as a dashed centreline, which is
+  what a nautical chart shows.
+- **"Short white dashes float loose in the basin" (1030-1095, 450-525)** — the same channel line where it
+  crosses the basin, not a separate object.
+- **"The blue DGT cranes stand beyond the quay edge with their feet over water" (720-785, 260-395) —
+  disproved at 4x.** Under every leg base of all three crane groups the colour is grey apron inside the
+  beige quay-edge strip; only the booms and the cast shadows reach out over the water.
+
+So of the three, none is a geometry bug. The remaining real items at this scene are the ones already in
+the ledger: the relief raster's softness (now 5 m, still bilinear over 30 m DEM), the DGT cargo area
+being genuinely 25 % stacked in the imagery, and the zoom ceiling.
