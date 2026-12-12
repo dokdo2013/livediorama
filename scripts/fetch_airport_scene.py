@@ -800,6 +800,20 @@ def compile_airport(scene_id: str):
         layers["buildings"] = kept
     for b in layers["buildings"]:
         b.pop("_part", None)
+    # An airport scene with no railway layer cannot contain a railway station. OSM still tags a few
+    # apron-side structures `building=train_station` (Istanbul has three, the largest 411 x 35 m, all
+    # of them unnamed and standing on open pavement) and the renderer draws them as station blocks:
+    # the 2026-12-12 review measured "an isolated diagonal grey slab with no road leading to it,
+    # possibly floating geometry" at (845-875, 728-768). With no `railways` in the bundle these are
+    # apron buildings, so the tag is demoted rather than trusted.
+    if not layers.get("railways"):
+        demoted = 0
+        for b in layers["buildings"]:
+            if b.get("kind") == "train_station":
+                b["kind"] = "apron_building"
+                demoted += 1
+        if demoted:
+            print(f"[{scene_id}] Demoted {demoted} train_station building(s): the scene has no railway layer")
     facade_max = cfg.get("gateFootOnFacade")
     if facade_max:
         def in_ring(pt, ring):
