@@ -2218,7 +2218,7 @@ export class HarborMapLayer {
     if (camera.zoom > 0.09 && this.trees.length > 0) {
       const squash = 1 / camera.pitch;
       // A canopy must stay a visible dot at 3-7 m per pixel.
-      const rFloor = 1.5 / Math.max(0.05, camera.zoom);
+      const rFloor = 2.2 / Math.max(0.05, camera.zoom);
       const radiusOf = (t: { r: number }): number => Math.max(t.r, rFloor);
       ctx.fillStyle = palette.night > 0.5 ? "rgba(2, 8, 16, 0.3)" : "rgba(32, 44, 60, 0.16)";
       const seen: Tree[] = [];
@@ -2238,11 +2238,11 @@ export class HarborMapLayer {
       for (const t of seen) {
         const h = t.h * hs;
         const rr = radiusOf(t);
-        ctx.fillStyle = shade(palette.park, 0.58 * t.tone);
+        ctx.fillStyle = shade(palette.park, 0.42 * t.tone);
         ctx.beginPath();
         ctx.ellipse(t.x + up.ux * h * 0.5, t.y + up.uy * h * 0.5, rr, rr * squash, -camera.rotation, 0, Math.PI * 2);
         ctx.fill();
-        ctx.fillStyle = shade(palette.park, 0.78 * t.tone);
+        ctx.fillStyle = shade(palette.park, 0.66 * t.tone);
         ctx.beginPath();
         ctx.ellipse(t.x + up.ux * h, t.y + up.uy * h, rr * 0.72, rr * 0.72 * squash, -camera.rotation, 0, Math.PI * 2);
         ctx.fill();
