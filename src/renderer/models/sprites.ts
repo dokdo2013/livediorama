@@ -517,7 +517,12 @@ export class ModelSprites {
         this.standIns++;
         return standIn;
       }
-      if (this.frameBakeMs >= FRAME_BAKE_HARD_MS) return null;
+      if (this.frameBakeMs >= FRAME_BAKE_HARD_MS) {
+        // Past the hard budget any sprite of the same model and paint beats none: a null sends the caller
+        // to its flat fallback, which bakes its own canvas per heading and view (traffic.ts SpriteCache) -
+        // CI measured 359-525 canvases created in one rotate/pinch frame at Hamburg that way.
+        return this.closestVariant(family, base, bucket, buckets, req.ppm, true);
+      }
     }
     const t0 = now();
     const result = this.bake(model, req, (bucket / buckets) * Math.PI * 2, scale);
@@ -558,7 +563,7 @@ export class ModelSprites {
    * then the nearest heading (turning). Its `radius` is in metres, so callers draw it at the right
    * size whatever resolution it was baked at.
    */
-  private closestVariant(family: string, base: string, bucket: number, buckets: number, ppm: number): SpriteResult | null {
+  private closestVariant(family: string, base: string, bucket: number, buckets: number, ppm: number, anyHeading = false): SpriteResult | null {
     const keys = this.variants.get(family);
     if (!keys) return null;
     let best: SpriteResult | null = null;
@@ -569,7 +574,7 @@ export class ModelSprites {
       const d = Math.abs(e.bucket - bucket);
       const turn = Math.min(d, buckets - d);
       // More than 15 degrees off would show a vehicle visibly facing the wrong way: bake instead.
-      if (turn * 360 > buckets * 15) continue;
+      if (!anyHeading && turn * 360 > buckets * 15) continue;
       const score = turn * 100 + (e.base === base ? 0 : 10) + Math.abs(Math.log2(e.ppm / ppm));
       if (score < bestScore) {
         bestScore = score;
