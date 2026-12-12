@@ -1007,16 +1007,34 @@ export class UrbanMapLayer {
       ctx.stroke();
     }
 
-    // 2b. Street lamps, night only. Small warm dots along the trunk/primary roads, which is what a
-    // night harbour reads as from the air; they are baked into the ground pass like the crowns.
-    if (palette.night > 0.3 && this.streetLamps.length > 0) {
-      const r = Math.max(1.6 / Math.max(0.02, camera.zoom), 5);
-      ctx.fillStyle = `rgba(255, 226, 158, ${(0.85 * palette.night).toFixed(2)})`;
-      for (const [lx, ly] of this.streetLamps) {
+    // 2b. Street lamps, night only: a warm pool plus a bright bulb, the same treatment `map-layer.ts`
+    // gives a flat scene. Harbour scenes render through THIS layer, which had no lamps, so the night
+    // frame measured 0.13 % lit pixels. The flat layer also gates on `camera.zoom > 0.25`; a wide
+    // harbour fits near 0.11, so that gate is lowered here or the lamps never draw.
+    if (palette.night > 0.3 && camera.zoom > 0.05 && this.streetLamps.length > 0) {
+      const hs = Math.max(1.6, 3.9 * camera.lift * camera.zoom);
+      const lampUp = 8 * hs;
+      const up = camera.upVector();
+      const bulbs: Pt[] = [];
+      for (const lamp of this.streetLamps) {
+        const c = camera.worldToScreen(lamp[0], lamp[1]);
+        if (c.sx < -40 || c.sx > camera.viewportW + 40 || c.sy < -40 || c.sy > camera.viewportH + 40) continue;
+        const g = ctx.createRadialGradient(lamp[0], lamp[1], 1, lamp[0], lamp[1], 17);
+        g.addColorStop(0, `rgba(255, 214, 150, ${0.34 * palette.night})`);
+        g.addColorStop(1, "rgba(255, 214, 150, 0)");
+        ctx.fillStyle = g;
         ctx.beginPath();
-        ctx.arc(lx, ly, r, 0, Math.PI * 2);
+        ctx.arc(lamp[0], lamp[1], 17, 0, Math.PI * 2);
         ctx.fill();
+        bulbs.push([lamp[0] + up.ux * lampUp, lamp[1] + up.uy * lampUp]);
       }
+      ctx.fillStyle = `rgba(255, 236, 190, ${0.9 * palette.night})`;
+      ctx.beginPath();
+      for (const b of bulbs) {
+        ctx.moveTo(b[0] + 1.1, b[1]);
+        ctx.arc(b[0], b[1], 1.1, 0, Math.PI * 2);
+      }
+      ctx.fill();
     }
 
     // 3. Bus terminal aprons / staging yards (concrete deck with lane guidelines)
