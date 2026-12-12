@@ -651,3 +651,27 @@ Ego production at `at=128.795,35.056,0.6`, wx=CLR, day/night:
 
 This closes the verified fairway land-crossing item only, not the scene's other visual-detail gaps.
 Whole-scene judging6/10 and in-progress remain unchanged.
+
+
+## ASC portal visibility: production check and limits (2026-12-13)
+
+PR #769 merged `a3cd5ec830870b9200d3282e1985f5819558b686`; main CI/deploy succeeded.
+ASC remains a separate procedural portal, not the RTG mesh. Existing generic frames already had legs;
+the change makes the support strokes heavier and the night girder lighter, adds ground-level bogie
+blocks and separates ASC handling. Shared RTG scaling is a refactor preserving nominal dimensions,
+not a correction to an existing ASC/RTG mix-up (an earlier explanation incorrectly implied one).
+
+VM typecheck+81 focused tests and full PR verify/preview passed. Ego final preview at
+`at=128.812,35.066,2.6`, day/night: `/private/tmp/pr769final-day.png`, night.png. Read-only review
+identified Π frames, traced legs to lane colour and identified dark bogie blocks; no confirmed
+floating/penetration, far-side legs hidden. Preview verdict Ship.
+
+Production ego uses the same at/theme/wx parameters: `/private/tmp/prod769-day.png`, night.png.
+Independent Read-only review confirms upper girders and trolley, good day/night contrast, no visible
+upper-structure clipping. **Ground bogies and full leg-to-ground contact were NOT confirmed** at the
+production screenshot scale; rear legs remain hidden. Do not substitute the preview verdict for
+production evidence. No confirmed floating/penetration is also not proof of all contacts being clear.
+
+Remaining gaps: foreshortened support strokes, indistinct ground bogies/rails, generic trolley oval,
+uncertain rear support contact. The night pale frame vs daytime pink is intentional contrast styling,
+not proof that the real terminal changes its paint. No whole-scene score change or done promotion.
