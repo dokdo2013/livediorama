@@ -177,7 +177,7 @@ def smoothstep(e0: float, e1: float, x: np.ndarray) -> np.ndarray:
     return t * t * (3 - 2 * t)
 
 
-def bake(scene_id: str, dem_dir: str, cover_dir: str, out_dir: str, margin_m: float = 0.0) -> dict:
+def bake(scene_id: str, dem_dir: str, cover_dir: str, out_dir: str, margin_m: float = 0.0, contour_detail: bool = False) -> dict:
     map_path = os.path.join(ROOT, "public", "scenes", scene_id, "data", "map-osm.json")
     with open(map_path, encoding="utf-8") as f:
         bbox = json.load(f)["bbox"]
@@ -297,11 +297,22 @@ def bake(scene_id: str, dem_dir: str, cover_dir: str, out_dir: str, margin_m: fl
     over(LIGHT, np.clip(shade, 0, None) * 2.1 * steep)
 
     # Index contours every 100 m on the hills only, faint: they mark height without banding.
-    band = np.floor(h / 100.0)
-    edge = np.zeros_like(h, dtype=bool)
-    edge[:, 1:] |= band[:, 1:] != band[:, :-1]
-    edge[1:, :] |= band[1:, :] != band[:-1, :]
-    over(CONTOUR, edge * 0.22 * smoothstep(60, 110, h))
+    if contour_detail:
+        # Convert height residual to an approximate ground distance using the local gradient.
+        # This gives a soft line of consistent width instead of a binary raster-cell edge.
+        period = 50.0
+        residual = np.abs(h - np.rint(h / period) * period)
+        grade = np.hypot(dzdx, dzdy)
+        distance = residual / np.maximum(grade, 0.025)
+        ink = (1 - smoothstep(1.5, 6.5, distance)) * smoothstep(0.06, 0.18, grade)
+        index = np.abs(h - np.rint(h / 100.0) * 100.0) < period / 2
+        over(CONTOUR, ink * np.where(index, 0.27, 0.15) * smoothstep(65, 115, h - h_low))
+    else:
+        band = np.floor(h / 100.0)
+        edge = np.zeros_like(h, dtype=bool)
+        edge[:, 1:] |= band[:, 1:] != band[:, :-1]
+        edge[1:, :] |= band[1:, :] != band[:-1, :]
+        over(CONTOUR, edge * 0.22 * smoothstep(60, 110, h))
 
     out = np.zeros((oh, ow, 4), dtype=np.uint8)
     safe = np.where(a > 1e-4, a, 1)
@@ -332,11 +343,12 @@ def main() -> None:
     ap.add_argument("--cover-dir", required=True)
     ap.add_argument("--margin-m", type=float, default=0.0, help="extra band beyond the 20%% bbox margin")
     ap.add_argument("--px-m", type=float, default=PX_M, help="output pixel size in metres (default 10)")
+    ap.add_argument("--contour-detail", action="store_true", help="add soft 50 m relief contours")
     args = ap.parse_args()
     PX_M = float(args.px_m)
     for sid in args.scenes:
         out_dir = os.path.join(ROOT, "public", "scenes", sid, "data")
-        print(json.dumps(bake(sid, args.dem_dir, args.cover_dir, out_dir, args.margin_m)))
+        print(json.dumps(bake(sid, args.dem_dir, args.cover_dir, out_dir, args.margin_m, args.contour_detail)))
 
 
 if __name__ == "__main__":
