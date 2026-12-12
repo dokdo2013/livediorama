@@ -104,7 +104,10 @@ export const BUSAN_NEW_PORT_SCENE: SceneManifest = {
   // the stacks read as texture rather than blocks. 1.30 puts the quay and both container yards across
   // the middle of the frame. Measured before/after on the preview against the same default view.
   defaultZoomScale: 1.3,
-  view: { headingDeg: 346, tiltDeg: 45 },
+  // Tilt lowered from 45 to 32: at a shallower tilt the same zoom spreads more ground across the frame
+  // and buildings occlude each other less, which is the only way to make the terminal read larger without
+  // changing the zoom (the framing regression test in tests/busan-new-port.test.ts pins the extent).
+  view: { headingDeg: 346, tiltDeg: 32 },
   weatherStation: "RKPK",
   mapUrl: "/scenes/busan-new-port/data/map-osm.json",
   // The OSM fetch closes its land ring along its own clip box; that edge crossed the
