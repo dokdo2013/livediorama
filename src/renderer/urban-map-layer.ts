@@ -83,6 +83,9 @@ export interface UrbanMapData {
     railways?: UrbanTrackFeature[];
     /** Water outlines under the harbour key name. */
     waterPolygons?: OsmPolygon[];
+    /** Baked terrain relief overlay (scripts/bake_terrain.py). */
+    terrainUrl?: string;
+    terrainMarginM?: number;
     subwayTracks?: UrbanTrackFeature[];
     platforms?: OsmPolygon[];
     parks?: OsmPolygon[];
@@ -296,6 +299,17 @@ export class UrbanMapLayer {
   /** Scene id and projection, kept for the yard generator. */
   private readonly sceneId: string = "";
   private projection!: LocalProjection;
+  /**
+   * Baked terrain relief (`terrain.webp`). This layer never drew it, so every harbour scene carried a
+   * 350 KB relief image that was downloaded and never shown - the review kept measuring "a flat
+   * single-colour ground" on Busan New Port while the file sat right there in the scene.
+   */
+  private terrainImage: HTMLImageElement | null = null;
+  /** Called once the terrain image decodes, so the caller can drop its static bake. */
+  onTerrainReady?: () => void;
+  private terrainMarginM = 0;
+  /** Land rings used to clip the relief, so it never paints over open water. */
+  private landClipRings: Pt[][] = [];
   private readonly landRings: Pt[][] = [];
   private readonly railLines: { pts: Pt[]; half: number }[] = [];
   private readonly parks: ProjectedPoly[];
@@ -347,7 +361,13 @@ export class UrbanMapLayer {
   private seoulloPaths: SeoulloPaths | null = null;
   private seoul284DeckPointCache: Pt | null | undefined = undefined;
 
-  constructor(data: UrbanMapData, projection: LocalProjection, region: RegionStyle = GENERIC_REGION) {
+  constructor(
+    data: UrbanMapData,
+    projection: LocalProjection,
+    region: RegionStyle = GENERIC_REGION,
+    /** Scene terrain overlay; the flat layer reads it from the manifest, this one did not. */
+    terrain?: { url?: string; marginM?: number }
+  ) {
     this.domain = data.domain;
     this.sceneId = (data as { scene?: string }).scene ?? "";
     this.projection = projection;
@@ -383,6 +403,17 @@ export class UrbanMapLayer {
       ...projectPolys(data.layers.piers ?? []).filter((p) => p.pts.length >= 3).map((p) => p.pts),
     ];
     this.railLines = projectPolys(data.layers.railways ?? []).map((r) => ({ pts: r.pts, half: 6 }));
+    this.landClipRings = this.landRings.filter((r) => r.length >= 3);
+    this.terrainMarginM = terrain?.marginM ?? 0;
+    if (terrain?.url && typeof Image !== "undefined") {
+      const img = new Image();
+      img.decoding = "async";
+      img.onload = () => {
+        this.terrainImage = img;
+        this.onTerrainReady?.();
+      };
+      img.src = terrain.url;
+    }
     this.busAprons = projectPolys(data.layers.busAprons);
     this.platforms = projectPolys(data.layers.platforms);
     this.roads = projectPolys(data.layers.roads);
@@ -1155,6 +1186,31 @@ export class UrbanMapLayer {
         this.fillPoly(ctx, w.pts, w.holes);
         ctx.stroke();
       }
+    }
+
+    // 1b. Baked terrain relief, clipped to the land. The flat layer has always drawn this; this layer
+    // never did, so a harbour scene downloaded its `terrain.webp` (350 KB for Busan New Port) and threw
+    // it away - which is why every review measured "a flat single-colour ground" while the relief file
+    // was sitting in the scene folder. The overlay is never stretched, and at night it only darkens.
+    if (this.terrainImage) {
+      if (this.landClipRings.length > 0) {
+        ctx.save();
+        ctx.beginPath();
+        for (const ring of this.landClipRings) this.tracePoly(ctx, ring, true);
+        ctx.clip();
+      }
+      const wb = this.projection.worldBounds;
+      const mx = wb.width * 0.06 + this.terrainMarginM;
+      const my = wb.height * 0.06 + this.terrainMarginM;
+      ctx.imageSmoothingEnabled = true;
+      if (palette.night > 0.5) {
+        ctx.globalCompositeOperation = "multiply";
+        ctx.globalAlpha = 0.85;
+      }
+      ctx.drawImage(this.terrainImage, wb.minX - mx, wb.minY - my, wb.width + 2 * mx, wb.height + 2 * my);
+      ctx.globalCompositeOperation = "source-over";
+      ctx.globalAlpha = 1;
+      if (this.landClipRings.length > 0) ctx.restore();
     }
 
     // 2. Parks & green spaces
