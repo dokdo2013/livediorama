@@ -110,6 +110,11 @@ export function paintBoxes(
   }
 }
 
+/** Canvases a SpriteCache may create per animation frame, across all caches (see `get`). */
+const NEW_PER_FRAME = 8;
+let frameStamp = -1;
+let createdThisFrame = 0;
+
 /** Sprites keyed by model, color, heading bucket and view; oldest entries are dropped first. */
 export class SpriteCache {
   private readonly cache = new Map<string, HTMLCanvasElement | OffscreenCanvas>();
@@ -128,6 +133,16 @@ export class SpriteCache {
   ): HTMLCanvasElement | OffscreenCanvas | null {
     const hit = this.cache.get(key);
     if (hit) return hit;
+    // The key carries the heading bucket and the camera pitch, so a rotation or tilt asks for a new canvas
+    // for every vehicle at once. Creating them all in one frame stalled it (a GPU-backed canvas each);
+    // past the per-frame cap the caller skips drawing that vehicle for a frame and it fills in next frame.
+    const stamp = typeof performance !== "undefined" ? Math.floor(performance.now() / 16) : 0;
+    if (stamp !== frameStamp) {
+      frameStamp = stamp;
+      createdThisFrame = 0;
+    }
+    if (createdThisFrame >= NEW_PER_FRAME) return null;
+    createdThisFrame++;
     const size = Math.ceil(radiusM * 2 * ppm);
     let canvas: HTMLCanvasElement | OffscreenCanvas;
     if (typeof OffscreenCanvas !== "undefined") canvas = new OffscreenCanvas(size, size);
