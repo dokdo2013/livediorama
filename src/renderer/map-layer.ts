@@ -1,3 +1,4 @@
+import { drawGadeokPortals, gadeokPortals } from "./diorama/gadeok-portals";
 import { bnctParking } from "./diorama/bnct-parking";
 import { wetLineRuns } from "./diorama/water-line";
 import { pickLocale } from "../i18n";
@@ -336,6 +337,7 @@ export class HarborMapLayer {
 
   private readonly region: RegionStyle;
   private readonly useLocalYardPools: boolean;
+  private readonly southTunnelMouths: ReturnType<typeof gadeokPortals> | null;
   private readonly landsideParking: ReturnType<typeof bnctParking> | null;
   private crosswalks: Crosswalk[] = [];
   /** Land rings wound the same way, so one nonzero clip path is their union. */
@@ -351,6 +353,7 @@ export class HarborMapLayer {
     this.terrainMarginM = scene.terrainMarginM ?? 0;
     this.region = getRegionStyle(scene.region);
     this.useLocalYardPools = scene.id === "busan-new-port";
+    this.southTunnelMouths = scene.id === "busan-new-port" ? gadeokPortals(projection) : null;
     this.landsideParking = scene.id === "busan-new-port" ? bnctParking(projection) : null;
     this.harborLandmarks = (HARBOR_LANDMARKS[scene.id] ?? []).map((d) => placeLandmark(d, projection));
     this.landmarks = (mapData.landmarks ?? []).map((lm) => ({
@@ -2240,6 +2243,8 @@ export class HarborMapLayer {
       }
       ctx.lineCap = "round";
     }
+
+    if (this.southTunnelMouths) drawGadeokPortals(ctx, camera, palette, this.southTunnelMouths);
 
     // 9a. Road tunnels: the covered alignment between the portals, with dark portal mouths, so a
     //     road that dives under a hill reads as one road and not as two loose ends.
