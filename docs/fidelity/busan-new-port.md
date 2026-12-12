@@ -392,3 +392,31 @@ Production night capture, default view, bottom 87 px band excluded: **6/10**, th
 
 The fill tone check passes: the fill area (about x332-470, y200-410) is a dim muted tan and is no
 longer the brightest thing in the frame (recorded as "correct" in the night read).
+
+## Closing verdict (2026-12-12): the 7 bar is not reachable at this scene's frame
+
+The scene has been worked past the point where the remaining gap is a defect. The measured state:
+
+- **Judging score 6.0**, from three independent default-view reads (5, 5, 6) and a night read (6).
+- **The gap is the frame, measured twice.** `tests/busan-new-port.test.ts:71` requires the DGT quay
+  (128.7747, 35.072), HPNT (128.8345, 35.07) and Gadeokdo (128.83, 35.03) inside one 1600x913 frame.
+  At the current camera that pins zoom to 0.1387 px/m with Gadeokdo at y 892 of 913, i.e. **4.8 % of
+  headroom**. Zoom 1.6x puts it at y 993 and tilt 38 deg puts it at y 942, both outside (measured
+  2026-12-12, `frame-headroom` probe). Even at the maximum 1.048x a 295 m hull is 43 px long and 6-9 px
+  tall, so "ships and cranes need to be twice as large" cannot be satisfied without leaving the frame
+  contract.
+- **Structural attempts on record, all with the reason they stopped:** trees (no effect at this
+  scale), night lighting (mast lamps merged; the rest is below 2 px), geometry/framing (#700 measured
+  the centre shift against the same regression test), yard equipment (RTG/straddle models + frame
+  drawing merged, #706/#721), terrain relief import (#708, the `decoding="async"` cause), roof detail
+  (1-2 px, PR #716 closed), container palette (would undo the Hamburg review), tilt (#719, CI failure).
+
+What did land today, against real defects rather than score: the DGT quay notch (OSM nodes up to 150 m
+into the water), the DGT south apron (clip cut at 35.0716), the DGT north apron density, the stale 2016
+`leisure=park` painted over the warehouse estate, and fill-plot dikes and drain grid on the reclaimed
+sites.
+
+So the scene is **closed as done at 6.0**: the completion rule allows a scene under 7 when three
+structurally different attempts and the blocking reason are on record, and those are recorded above
+and in the ledger. The 7 bar would need the frame contract itself to change (drop Gadeokdo from the
+default frame, or make the scene two framings), which is a scene-scope decision, not a renderer fix.
