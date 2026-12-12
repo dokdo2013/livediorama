@@ -269,3 +269,16 @@ nodes either side of the run intact.
 
 The quay moving east of the old OSM line adds 2 yard bays inside the dgt clip (241 -> 243, scene total
 2377 -> 2379), so `tests/maritime-yards.test.ts` records the new count.
+
+### Re-review of the straightened edge (PR #730 preview, head a8d8dd3)
+
+Preview capture at the same camera (`at=128.7726,35.0768,0.55`) against the operating one:
+
+- The square step the review saw is gone. Water pixels inside the same crop box (x140-460, y60-260 of
+  the 2x crop) fall 38,617 -> 14,128, and the water-to-quay edge is one vertical line there.
+- What is left is the mole. South-west of the terminal the edge still bends away as a diagonal, and
+  Esri World Imagery z17 (128.7690-128.7760, 35.0640-35.0720) confirms it: a rock seawall runs from
+  the south end of the straight quay south-west to the shore, closing the south side of the reclaimed
+  land. It is not a mapping artefact and not part of the container quay, so it stays.
+- The drawn face sits 8 m inside the measured quay face (drawn edge lon 128.77504 against a face of
+  128.77490-128.77500), i.e. on the pavement, so the render never cuts into water along the berth.
