@@ -2344,11 +2344,14 @@ export class HarborMapLayer {
       // Busan New Port: light the pavement at each mast, not the full container-block footprint.
       // A tighter shoulder keeps the pools local and leaves the stack pass to occlude the pavement.
       const r = this.useLocalYardPools ? 54 : 68;
+      // A small pool loses contrast at overview scale. Lift its core and shoulder,
+      // not its radius or the container surfaces, and ease back to the close view.
+      const overview = Math.max(0, Math.min(1, (YARD_BAY_ZOOM - camera.zoom) / 0.20));
       const core = this.useLocalYardPools
-        ? `rgba(255, 228, 180, ${0.40 * palette.night})`
+        ? `rgba(255, 228, 180, ${(0.40 + 0.22 * overview) * palette.night})`
         : `rgba(255, 214, 150, ${0.2 * palette.night})`;
       const shoulder = this.useLocalYardPools
-        ? `rgba(255, 228, 180, ${0.14 * palette.night})`
+        ? `rgba(255, 228, 180, ${(0.14 + 0.13 * overview) * palette.night})`
         : `rgba(255, 214, 150, ${0.07 * palette.night})`;
       for (const m of this.yardMasts) {
         const c = camera.worldToScreen(m[0], m[1]);

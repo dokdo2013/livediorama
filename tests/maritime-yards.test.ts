@@ -386,6 +386,9 @@ describe("yard bake cost", () => {
     expect(nightBlocks).not.toContain("rgba(255, 228, 180, 0.4)");
     expect(nightBlocks).not.toContain("rgba(235, 140, 56, 0.58)");
     expect(bakeStops("ground", 0)).not.toContain("rgba(255, 228, 180, 0.4)");
+    camera.zoom = 0.18;
+    expect(bakeStops("ground", 1)).toContain("rgba(255, 228, 180, 0.62)");
+    expect(bakeStops("blocks", 1)).not.toContain("rgba(255, 228, 180, 0.62)");
   });
 
   it("generates the biggest yards within the load budget", () => {
