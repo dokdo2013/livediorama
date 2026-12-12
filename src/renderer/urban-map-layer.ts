@@ -824,7 +824,7 @@ export class UrbanMapLayer {
           // Crown radius in metres. A 3-6 m crown is 0.4-0.7 px at the harbour fit zoom (0.113), which
           // is why the first attempt changed nothing on screen: the trees were drawn, just sub-pixel.
           // 11-19 m reads as woodland canopy at that zoom and stays inside a tree at close range.
-          this.trees.push({ x: tx, y: ty, r: 11 + r1 * 8, tone: 0.9 + r2 * 0.22 });
+          this.trees.push({ x: tx, y: ty, r: 16 + r1 * 11, tone: 0.9 + r2 * 0.22 });
         }
       }
     }
@@ -1030,10 +1030,19 @@ export class UrbanMapLayer {
     // The default fit for a wide harbour scene lands near zoom 0.11, so a 0.18 floor drew nothing at
     // the view the review actually looks at. The crowns are baked into the ground pass either way.
     if (this.trees.length > 0 && camera.zoom >= 0.05) {
+      // Two tones, darker than the park fill: drawing crowns in `palette.park` itself made them the
+      // same colour as the polygon under them, so 368 trees changed nothing on screen (measured: a
+      // pixel diff of the production and preview captures showed only moving vehicles).
+      const treeDark = shade(palette.park, 0.62);
+      const treeMid = shade(palette.park, 0.74);
+      // Radius is in metres, so at the harbour fit zoom (0.113) a 16-27 m crown is only 2.3 px and the
+      // 368 crowns read as a faint tint. Nothing smaller than 3 px is a tree on screen, so the radius
+      // takes a pixel floor; at close range the metre radius wins and the canopy stays true to scale.
+      const minR = 3 / Math.max(0.02, camera.zoom);
       for (const t of this.trees) {
         ctx.beginPath();
-        ctx.arc(t.x, t.y, t.r, 0, Math.PI * 2);
-        ctx.fillStyle = shade(palette.park, t.tone * 0.78);
+        ctx.arc(t.x, t.y, Math.max(t.r, minR), 0, Math.PI * 2);
+        ctx.fillStyle = t.tone > 1.0 ? treeMid : treeDark;
         ctx.fill();
       }
     }
