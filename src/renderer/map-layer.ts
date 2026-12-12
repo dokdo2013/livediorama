@@ -1719,12 +1719,27 @@ export class HarborMapLayer {
     // visible water while every probe lands just outside the polygon. A small outward margin closes that
     // gap; the second Busan pass still measured "dark road lines lying on the water next to the HPNT
     // bridges, (1262,430) to (1286,385)" with the exact-polygon test.
+    // A water ring is a polygon with many vertices, and this runs once per road probe: the first
+    // version of the margin cost enough to fail the block-bake time cap ("yard bake cost ... under the
+    // call and time cap"). Each polygon therefore gets a precomputed box grown by the margin, and the
+    // polygon test only runs for probes inside that box.
     const waterMarginM = 6;
+    const waterBoxes = this.waterPolygons.map((w) => {
+      let minX = Infinity, minY = Infinity, maxX = -Infinity, maxY = -Infinity;
+      for (const q of w.pts) {
+        if (q[0] < minX) minX = q[0];
+        if (q[0] > maxX) maxX = q[0];
+        if (q[1] < minY) minY = q[1];
+        if (q[1] > maxY) maxY = q[1];
+      }
+      return { pts: w.pts, minX: minX - waterMarginM, minY: minY - waterMarginM, maxX: maxX + waterMarginM, maxY: maxY + waterMarginM };
+    });
     const overWater = (p: Pt): boolean => {
-      for (const w of this.waterPolygons) {
-        if (pointInPolygon(p[0], p[1], w.pts)) return true;
+      for (const b of waterBoxes) {
+        if (p[0] < b.minX || p[0] > b.maxX || p[1] < b.minY || p[1] > b.maxY) continue;
+        if (pointInPolygon(p[0], p[1], b.pts)) return true;
         for (const [dx, dy] of [[waterMarginM, 0], [-waterMarginM, 0], [0, waterMarginM], [0, -waterMarginM]] as const) {
-          if (pointInPolygon(p[0] + dx, p[1] + dy, w.pts)) return true;
+          if (pointInPolygon(p[0] + dx, p[1] + dy, b.pts)) return true;
         }
       }
       return false;
