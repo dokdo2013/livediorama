@@ -89,6 +89,8 @@ export interface UrbanMapData {
     undergroundPlatforms?: OsmPolygon[];
     signals?: UrbanSignalFeature[];
     busStops?: UrbanSignalFeature[];
+    /** `landuse` polygons (forest, farmland, meadow). Harbour scenes carry these instead of parks. */
+    landuse?: OsmPolygon[];
   };
 }
 
@@ -285,6 +287,10 @@ export class UrbanMapLayer {
   private readonly domain: "rail" | "transit";
   private readonly water: ProjectedPoly[];
   private readonly parks: ProjectedPoly[];
+  /** Woodland and farmland from `landuse`; `parks` alone carried no trees on a harbour hill. */
+  private readonly woodland: ProjectedPoly[];
+  /** Baked tree crowns (ground pass), stable across reloads because the grid is deterministic. */
+  private readonly trees: { x: number; y: number; r: number; tone: number }[] = [];
   private readonly busAprons: ProjectedPoly[];
   private readonly platforms: ProjectedPoly[];
   private readonly roads: ProjectedPoly[];
@@ -360,6 +366,12 @@ export class UrbanMapLayer {
 
     this.water = projectPolys(data.layers.water);
     this.parks = projectPolys(data.layers.parks);
+    // A harbour scene has no parks sheet but does carry landuse forest and farmland; without this the
+    // 2026-12-12 review's "hills are a blurry green smear with no trees" is exactly what renders.
+    this.woodland = projectPolys((data.layers.landuse ?? []) as never).filter(
+      (p) => p.kind === "forest" || p.kind === "farmland" || p.kind === "meadow" || p.kind === "orchard"
+    );
+    this.plantTrees();
     this.busAprons = projectPolys(data.layers.busAprons);
     this.platforms = projectPolys(data.layers.platforms);
     this.roads = projectPolys(data.layers.roads);
@@ -785,6 +797,36 @@ export class UrbanMapLayer {
    * Height in metres of the deck a vehicle at this ground point stands on: a viaduct track or a bus
    * deck. 0 at street level. Static grid lookup, cheap enough per car segment per frame.
    */
+  /**
+   * Deterministic tree grid inside woodland. Same jittered-grid idea the flat MapLayer uses for parks,
+   * so a reload draws the same forest, and the crowns are baked into the ground pass rather than
+   * redrawn each frame.
+   */
+  private plantTrees(): void {
+    for (const poly of this.woodland) {
+      let minX = Infinity, maxX = -Infinity, minY = Infinity, maxY = -Infinity;
+      for (const p of poly.pts) {
+        if (p[0] < minX) minX = p[0];
+        if (p[0] > maxX) maxX = p[0];
+        if (p[1] < minY) minY = p[1];
+        if (p[1] > maxY) maxY = p[1];
+      }
+      const step = Math.max(16, Math.sqrt(((maxX - minX) * (maxY - minY)) / 420));
+      for (let y = minY; y <= maxY; y += step) {
+        for (let x = minX; x <= maxX; x += step) {
+          if (this.trees.length > 3200) return;
+          const r1 = hash01(x, y);
+          const r2 = hash01(y + 3, x - 7);
+          if (r1 < 0.2) continue;
+          const tx = x + (r1 - 0.5) * step * 0.9;
+          const ty = y + (r2 - 0.5) * step * 0.9;
+          if (!pointInPolygon(tx, ty, poly.pts)) continue;
+          this.trees.push({ x: tx, y: ty, r: 3.2 + r1 * 2.6, tone: 0.9 + r2 * 0.22 });
+        }
+      }
+    }
+  }
+
   /** True when a footprint covers mapped bus apron - a terminal shed, not a rail platform canopy. */
   private overBusApron(b: { pts: Pt[] }): boolean {
     if (this.busAprons.length === 0) return false;
@@ -980,6 +1022,15 @@ export class UrbanMapLayer {
       this.tracePoly(ctx, p.pts, true);
       ctx.fill();
       ctx.stroke();
+    }
+    // Woodland crowns, over the green fill. The ground pass is baked, so this costs nothing per frame.
+    if (this.trees.length > 0 && camera.zoom >= 0.18) {
+      for (const t of this.trees) {
+        ctx.beginPath();
+        ctx.arc(t.x, t.y, t.r, 0, Math.PI * 2);
+        ctx.fillStyle = shade(palette.park, t.tone * 0.78);
+        ctx.fill();
+      }
     }
 
     // 3. Bus terminal aprons / staging yards (concrete deck with lane guidelines)
