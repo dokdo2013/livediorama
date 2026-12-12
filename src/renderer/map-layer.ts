@@ -77,6 +77,7 @@ import type {
 } from "../types/diorama";
 
 interface ProjectedPoly {
+  portalOnly?: boolean;
   pts: [number, number][];
   closed?: boolean;
   kind?: string;
@@ -353,6 +354,7 @@ export class HarborMapLayer {
     const mapLayer = (arr: readonly OsmPolygon[] | undefined): ProjectedPoly[] =>
       (arr ?? []).map((g) => ({
         closed: g.closed,
+        portalOnly: g.portalOnly,
         kind: g.kind,
         pts: projPts(g.pts),
         ...(g.holes?.length ? { holes: g.holes.map(projPts) } : {}),
@@ -2110,6 +2112,7 @@ export class HarborMapLayer {
       ctx.setLineDash([9, 7]);
       ctx.strokeStyle = palette.night > 0.5 ? "rgba(150, 165, 185, 0.32)" : "rgba(70, 78, 88, 0.34)";
       for (const t of this.tunnels) {
+        if (t.portalOnly) continue;
         this.tracePath(ctx, t.pts, false);
         ctx.lineWidth = ROAD_WIDTH_M(t.kind) * 0.55;
         ctx.stroke();

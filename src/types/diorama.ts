@@ -327,6 +327,8 @@ export interface LandmarkDef {
 }
 
 export interface OsmPolygon {
+  /** Render only mapped mouths, never an underground alignment on the hill surface. */
+  portalOnly?: boolean;
   pts: [number, number][];
   closed?: boolean;
   kind?: string;
