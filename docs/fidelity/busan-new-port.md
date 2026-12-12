@@ -332,3 +332,16 @@ estate, which is one of the large "empty grey or beige patches" the default-view
 `scripts/drop_busan_stale_park.py` removes that one polygon (landuse 33 -> 32, park 17 -> 16). Other
 park polygons are untouched: they were not verified in this pass, and dropping unverified areas would
 be worse than leaving them. Yard counts are unchanged (2403 bays, 447 yard machines).
+
+## DGT north apron (2026-12-12)
+
+Between the gate road at 35.0799 and the dense stacks at 35.0830 the imagery (Esri z16,
+128.7605-128.7755 x 35.0745-35.0925, read 2026-12-12) shows short, sparse container rows and a few
+small buildings, not bare ground. The dgt part covered that band at the same density as the dense
+yard above it, which overstates it and leaves the top of the terminal looking either empty or too
+uniform depending on the zoom.
+
+`maritime-yards.ts` splits it out as `dgt-north` over 128.7694-128.7745, 35.0799-35.0816 at fill 0.35,
+same grid and bearing, and the `dgt` clip now ends at 35.0799 so nothing overlaps (there is a test
+that no two bays share ground). Result: dgt 243 -> 198 bays, dgt-north 16, scene 2403 -> 2374 bays,
+441 yard machines.

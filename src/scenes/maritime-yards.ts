@@ -132,7 +132,7 @@ export const MARITIME_YARDS: Partial<Record<LiveSceneId, SceneYards>> = {
         spec: { pitch: 42, blockLen: 340 },
         source: "crops 128.818,35.0685 and 128.830,35.0705: RTG, 6 rows, 40-45 m lanes, parallel to the 78 deg quay" },
       { key: "dgt", gantryColor: "#e07a30", name: "Dongwon Global Terminal", osm: "w864163962",
-        clip: [128.7694, 35.0716, 128.7745, 35.0818], layout: "asc", bearing: 90,
+        clip: [128.7694, 35.0716, 128.7745, 35.0799], layout: "asc", bearing: 90,
         spec: { stackW: 30, pitch: 42, blockLen: 300 },
         source: "crops 128.774,35.075 and 128.772,35.0835: 9-10 row blocks E-W at right angles to the N-S quay, end transfer zones; the rest of the OSM area is reclamation" },
       // The south end of the terminal: paved and stacked in the imagery, but outside the clip above,
@@ -141,6 +141,15 @@ export const MARITIME_YARDS: Partial<Record<LiveSceneId, SceneYards>> = {
       // lat 35.07182-35.08170 and the paved area below it lon 128.76840-128.77494, lat
       // 35.07042-35.07169, all of it inside the OSM terminal ring w864163962. Same layout and bearing
       // as the row above, so the blocks continue the same grid.
+      // The north apron of the same terminal: between the gate road at 35.0799 and the dense stacks at
+      // 35.0830 the imagery (Esri z16, 128.7605-128.7755 x 35.0745-35.0925, 2026-12-12) shows short,
+      // sparse container rows and a few small buildings, not bare ground. Keeping it in one carefully
+      // filled part with the yard above would overstate the density, so it is its own part at a lower
+      // fill, same grid.
+      { key: "dgt-north", gantryColor: "#e07a30", name: "Dongwon Global Terminal (north apron)", osm: "w864163962",
+        clip: [128.7694, 35.0799, 128.7745, 35.0816], layout: "asc", bearing: 90,
+        spec: { stackW: 30, pitch: 42, blockLen: 300, fill: 0.35 },
+        source: "crop 128.7605-128.7755,35.0745-35.0925 (Esri z16, 2026-12-12): short sparse rows between the gate road and the dense stacks" },
       { key: "dgt-south", gantryColor: "#e07a30", name: "Dongwon Global Terminal (south apron)", osm: "w864163962",
         clip: [128.7694, 35.0703, 128.7745, 35.0716], layout: "asc", bearing: 90,
         spec: { stackW: 30, pitch: 42, blockLen: 300, fill: 0.85 },

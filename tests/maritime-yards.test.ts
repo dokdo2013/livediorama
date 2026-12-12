@@ -35,7 +35,9 @@ const EXPECTED_BAYS: Record<string, number> = {
   // moved east of the OSM jog, so the dgt clip holds 2 more bays (241 -> 243). 2394 after the DGT
   // south apron part (dgt-south) was added from the z16 imagery read: 15 bays from 35.0703-35.0716,
   // then 24 at fill 0.85 after the operating capture showed the rows only half filling at 0.55.
-  "busan-new-port": 2403,
+  // 2374 after the DGT north apron part (dgt-north, 16 bays at fill 0.35) took lat 35.0799-35.0816
+  // out of the dgt clip (243 -> 198 bays), matching the sparse rows the z16 imagery shows there.
+  "busan-new-port": 2374,
   "singapore-strait": 3747,
   "rotterdam-port": 139,
   "panama-canal": 416,
