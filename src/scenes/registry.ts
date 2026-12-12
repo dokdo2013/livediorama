@@ -112,7 +112,7 @@ export const BUSAN_NEW_PORT_SCENE: SceneManifest = {
   // default view as a ruler-straight fake coastline, so it is pushed off-screen.
   landReachM: { w: 3000 },
   // Copernicus GLO-30 relief, baked once: scripts/bake_terrain.py.
-  terrainUrl: "/scenes/busan-new-port/data/terrain.webp?v=contour-detail-1",
+  terrainUrl: "/scenes/busan-new-port/data/terrain.webp?v=soft-shadows-1",
   sampleReplayUrl: "/scenes/busan-new-port/data/sample-replay.json",
   sampleBerthsUrl: "/scenes/busan-new-port/data/sample-berths.json",
   liveBerthsApiUrl: "/api/berths?scene=busan-new-port",
