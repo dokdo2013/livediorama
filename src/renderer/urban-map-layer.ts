@@ -310,6 +310,8 @@ export class UrbanMapLayer {
   private terrainMarginM = 0;
   /** Land rings used to clip the relief, so it never paints over open water. */
   private landClipRings: Pt[][] = [];
+  /** Yard light-mast positions, kept so the night pass can pool light around them. */
+  private readonly yardMasts: Pt[] = [];
   private readonly landRings: Pt[][] = [];
   private readonly railLines: { pts: Pt[]; half: number }[] = [];
   private readonly parks: ProjectedPoly[];
@@ -969,6 +971,7 @@ export class UrbanMapLayer {
         });
       }
       for (const m of res.masts) {
+        this.yardMasts.push([m[0], m[1]]);
         const r = 2.2;
         const ring: Pt[] = [
           [m[0] - r, m[1] - r],
@@ -1222,6 +1225,24 @@ export class UrbanMapLayer {
       ctx.globalCompositeOperation = "source-over";
       ctx.globalAlpha = 1;
       if (this.landClipRings.length > 0) ctx.restore();
+    }
+
+    // 1c. Yard floodlight pools at night. The masts were stood up but never lit, so a night frame
+    // measured only 0.19 % lit pixels: the blocks were there and dark. A terminal at night is lit
+    // across its apron, so each mast gets a wide, soft pool rather than a point.
+    if (palette.night > 0.3 && this.yardMasts.length > 0 && camera.zoom >= 0.05) {
+      const r = Math.max(40, 26 / Math.max(0.02, camera.zoom));
+      for (const m of this.yardMasts) {
+        const g = ctx.createRadialGradient(m[0], m[1], 2, m[0], m[1], r);
+        g.addColorStop(0, `rgba(255, 232, 175, ${0.62 * palette.night})`);
+        g.addColorStop(0.35, `rgba(255, 222, 150, ${0.34 * palette.night})`);
+        g.addColorStop(0.7, `rgba(255, 216, 140, ${0.14 * palette.night})`);
+        g.addColorStop(1, "rgba(255, 214, 150, 0)");
+        ctx.fillStyle = g;
+        ctx.beginPath();
+        ctx.arc(m[0], m[1], r, 0, Math.PI * 2);
+        ctx.fill();
+      }
     }
 
     // 2. Parks & green spaces
