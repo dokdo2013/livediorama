@@ -1,6 +1,6 @@
 name: Perf Bench
 
-# Interaction benchmark (wheel/pinch/drag/rotate/tilt/keys/hover/click/resize; touch pinch/pan/fling/twist) on every scene.
+# Interaction benchmark (tools/perf/bench-ci.mjs; wheel/pinch/drag/rotate/tilt/keys/hover/click/resize; touch pinch/pan/fling/twist) on every scene.
 # Runs here, never on the operator Mac (2026-12-12: no heavy work on the Mac mini).
 # Trigger: push to a perf-bench/** branch, or manual dispatch. BEFORE/AFTER hosts come from the inputs or the defaults.
 on:
@@ -14,13 +14,13 @@ on:
 jobs:
   bench:
     runs-on: ubuntu-latest
-    timeout-minutes: 60
+    timeout-minutes: 150
     strategy:
       fail-fast: false
       matrix:
         side: [before, after]
         mode: [desktop, mobile]
-        shard: [1, 2, 3, 4]
+        shard: [1, 2, 3, 4, 5, 6, 7]
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-node@v4
@@ -35,15 +35,15 @@ jobs:
       - name: Run
         env:
           CHROME_BIN: /usr/bin/google-chrome
-          DPR: "2"
-          SETTLE: ${{ matrix.mode == 'mobile' && '15000' || '10000' }}
+          SETTLE: "12000"
         run: |
           ALL="world,busan-north-port,busan-new-port,seoul-station,seoul-express-bus,incheon-airport,tokyo-station,shinjuku-busta,singapore-strait,dubai-airport,rotterdam-port,london-heathrow,zurich-hb,new-york-gct,panama-canal,port-of-los-angeles,san-francisco-airport,tokyo-haneda,paris-cdg,frankfurt-airport,new-york-jfk,hamburg-port,sydney-harbour,london-st-pancras,singapore-changi,shanghai-yangshan,istanbul-airport,sao-paulo-gru"
-          S=$(echo "$ALL" | tr ',' '\n' | awk -v n=${{ matrix.shard }} 'NR%4==n%4' | paste -sd, -)
+          S=$(echo "$ALL" | tr ',' '\n' | awk -v n=${{ matrix.shard }} 'NR%7==n%7' | paste -sd, -)
           HOST="${{ matrix.side == 'before' && steps.hosts.outputs.before || steps.hosts.outputs.after }}"
           mkdir -p results
-          node tools/perf/interact.mjs "$HOST" "$S" ${{ matrix.mode }} results/${{ matrix.side }}-${{ matrix.mode }}-${{ matrix.shard }}.json
+          node tools/perf/bench-ci.mjs "$HOST" "$S" ${{ matrix.mode }} results/${{ matrix.side }}-${{ matrix.mode }}-${{ matrix.shard }}.json
       - uses: actions/upload-artifact@v4
+        if: always()
         with:
           name: perf-${{ matrix.side }}-${{ matrix.mode }}-${{ matrix.shard }}
           path: results/

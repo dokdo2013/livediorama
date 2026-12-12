@@ -1,4 +1,5 @@
-// Merge interact.mjs results into one markdown table: per scene and action, worst frame and p95 (before -> after).
+// Merge bench-ci.mjs results: per scene and action, before -> after for GPU-independent signals
+// (static bakes, canvases created, JS time per frame) and frame intervals (software raster, relative only).
 import { readFileSync, readdirSync } from "node:fs";
 const dir = process.argv[2] || "results";
 const runs = {};
@@ -6,15 +7,11 @@ for (const f of readdirSync(dir, { recursive: true })) {
   if (!String(f).endsWith(".json")) continue;
   const j = JSON.parse(readFileSync(`${dir}/${f}`, "utf8"));
   const tag = String(f).includes("before") ? "before" : "after";
-  for (const [scene, r] of Object.entries(j.results)) for (const [a, v] of Object.entries(r.actions)) {
-    const k = `${j.mode}|${scene}|${a}`;
-    (runs[k] ??= {})[tag] = v;
-  }
+  for (const [scene, r] of Object.entries(j.results)) for (const [a, v] of Object.entries(r.actions)) (runs[`${j.mode}|${scene}|${a}`] ??= {})[tag] = v;
 }
-const rows = Object.entries(runs).sort();
-console.log("| mode | scene | action | max ms before→after | p95 before→after | frames>100ms before→after |\n|---|---|---|---|---|---|");
-for (const [k, v] of rows) {
+const x = (b, n, k) => `${b?.[k] ?? "-"}→${n?.[k] ?? "-"}`;
+console.log("| mode | scene | action | static bakes | canvases | JS max ms | JS sum ms | frame max ms | frame p95 ms |\n|---|---|---|---|---|---|---|---|---|");
+for (const [k, v] of Object.entries(runs).sort()) {
   const [m, s, a] = k.split("|");
-  const b = v.before ?? {}, n = v.after ?? {};
-  console.log(`| ${m} | ${s} | ${a} | ${b.max ?? "-"}→${n.max ?? "-"} | ${b.p95 ?? "-"}→${n.p95 ?? "-"} | ${b.jank100 ?? "-"}→${n.jank100 ?? "-"} |`);
+  console.log(`| ${m} | ${s} | ${a} | ${x(v.before, v.after, "bakes")} | ${x(v.before, v.after, "canvases")} | ${x(v.before, v.after, "jsMax")} | ${x(v.before, v.after, "jsSum")} | ${x(v.before, v.after, "max")} | ${x(v.before, v.after, "p95")} |`);
 }
