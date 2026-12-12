@@ -331,6 +331,10 @@ export class HarborMapLayer {
   private readonly terrainMarginM: number;
   /** Baked hill tint, hillshade and contours (Copernicus GLO-30), drawn once into the static layer. */
   private terrainImage: HTMLImageElement | null = null;
+  /** WorldCover tree probability for this scene (bake_terrain.py forest.png); null when a scene has none. */
+  private forestMask: HTMLImageElement | null = null;
+  /** Guard so the mask is planted once (it can fire again if the layer is re-created). */
+  private forestPlanted = false;
   private terrainSettled = true;
 
   constructor(mapData: OsmMapData, projection: LocalProjection, scene: SceneManifest) {
@@ -452,6 +456,22 @@ export class HarborMapLayer {
         this.terrainSettled = true;
       };
       img.src = scene.terrainUrl;
+      // Tree planting mask (bake_terrain.py writes forest.png beside terrain.webp): WorldCover's
+      // forest/scrub probability over the same bounds. OSM has no forest polygon for many port scenes,
+      // so the park-polygon pass below leaves hills bare and the relief raster alone reads as a
+      // smeared wash. The mask adds canopies where the imagery has trees, on the same ground.
+      const maskUrl = scene.terrainUrl.replace(/terrain\.webp$/, "forest.png");
+      const mask = new Image();
+      mask.decoding = "async";
+      mask.onload = () => {
+        this.forestMask = mask;
+        this.plantForestTrees();
+        this.terrainSettled = true;
+      };
+      mask.onerror = () => {
+        this.terrainSettled = true;
+      };
+      mask.src = maskUrl;
     }
 
     this.seamarks = (L.seamarks ?? []).map((s, i) => {
@@ -1325,6 +1345,60 @@ export class HarborMapLayer {
   }
 
   /**
+   * Plants canopies where the baked WorldCover mask says there are trees. Runs once, when the mask
+   * loads, and appends to the OSM park trees so the same drawing code handles both. A sample every
+   * 45 m of ground keeps the count near 1,500 per scene; the mask is sampled bilinearly so a forest
+   * edge thins out instead of ending on a straight line.
+   */
+  private plantForestTrees(): void {
+    const mask = this.forestMask;
+    if (!mask || this.forestPlanted) return;
+    this.forestPlanted = true;
+    const wb = this.projection.worldBounds;
+    const mx = wb.width * TERRAIN_MARGIN_FRAC + this.terrainMarginM;
+    const my = wb.height * TERRAIN_MARGIN_FRAC + this.terrainMarginM;
+    const left = wb.minX - mx;
+    const top = wb.minY - my;
+    const width = wb.width + 2 * mx;
+    const height = wb.height + 2 * my;
+    const mw = mask.width;
+    const mh = mask.height;
+    const canvas = document.createElement("canvas");
+    canvas.width = mw;
+    canvas.height = mh;
+    const mctx = canvas.getContext("2d");
+    if (!mctx) return;
+    mctx.drawImage(mask, 0, 0);
+    let data: Uint8ClampedArray;
+    try {
+      data = mctx.getImageData(0, 0, mw, mh).data;
+    } catch {
+      return;
+    }
+    const at = (x: number, y: number): number => {
+      const gx = Math.max(0, Math.min(mw - 1, Math.round(((x - left) / width) * (mw - 1))));
+      const gy = Math.max(0, Math.min(mh - 1, Math.round(((y - top) / height) * (mh - 1))));
+      return data[(gy * mw + gx) * 4] / 255;
+    };
+    const step = 45;
+    const budget = 1600;
+    for (let y = top; y <= top + height; y += step) {
+      for (let x = left; x <= left + width; x += step) {
+        if (this.trees.length >= budget) return;
+        const jx = x + (hash01(x, y) - 0.5) * step * 0.9;
+        const jy = y + (hash01(y + 3, x - 7) - 0.5) * step * 0.9;
+        const p = at(jx, jy);
+        // Thin the planting with the probability: a lone tree at a mask edge is a dot, dense forest is
+        // still sparse enough to keep the count down.
+        if (hash01(jx * 0.37, jy * 0.41) > p * 1.15) continue;
+        const r1 = hash01(jx, jy + 11);
+        const r2 = hash01(jy + 5, jx - 3);
+        this.trees.push({ x: jx, y: jy, h: 7 + r2 * 8, r: 3.8 + r1 * 3, tone: 0.88 + r2 * 0.24 });
+      }
+    }
+  }
+
+  /**
    * Dikes and drain grid of a reclaimed fill plot (`landuse=construction`). The plot is split into
    * 110 m cells by dikes drawn a touch darker than the sand, and each cell carries a 11 m drain grid
    * in a lighter tone. Sizes are read from Busan New Port's imagery: the plots there are 60-140 m
@@ -2121,8 +2195,15 @@ export class HarborMapLayer {
     }
 
     // 9d. Park trees (canopies are round on screen, so they are drawn as counter-squashed ellipses)
-    if (camera.zoom > 0.28 && this.trees.length > 0) {
+    // A hill at a port overview has no crisp detail except its canopies: the relief raster is a 5 m
+    // bilinear wash magnified 30-70x, so without trees a foreground hill reads as "smeared green blobs"
+    // (Busan New Port review 2026-12-12). The gate was 0.28, above this scene's 0.139 overview, so the
+    // default frame drew no trees at all even once the mask supplied them.
+    if (camera.zoom > 0.09 && this.trees.length > 0) {
       const squash = 1 / camera.pitch;
+      // A canopy must stay a visible dot at 3-7 m per pixel.
+      const rFloor = 1.5 / Math.max(0.05, camera.zoom);
+      const radiusOf = (t: { r: number }): number => Math.max(t.r, rFloor);
       ctx.fillStyle = palette.night > 0.5 ? "rgba(2, 8, 16, 0.3)" : "rgba(32, 44, 60, 0.16)";
       const seen: Tree[] = [];
       ctx.beginPath();
@@ -2132,20 +2213,22 @@ export class HarborMapLayer {
         seen.push(t);
         const ox = t.x + cast.dx * t.h * 0.7;
         const oy = t.y + cast.dy * t.h * 0.7;
-        ctx.moveTo(ox + t.r, oy);
-        ctx.arc(ox, oy, t.r, 0, Math.PI * 2);
+        const rr0 = radiusOf(t);
+        ctx.moveTo(ox + rr0, oy);
+        ctx.arc(ox, oy, rr0, 0, Math.PI * 2);
       }
       ctx.fill();
       seen.sort((a, b) => camera.depthOf(a.x, a.y) - camera.depthOf(b.x, b.y));
       for (const t of seen) {
         const h = t.h * hs;
+        const rr = radiusOf(t);
         ctx.fillStyle = shade(palette.park, 0.58 * t.tone);
         ctx.beginPath();
-        ctx.ellipse(t.x + up.ux * h * 0.5, t.y + up.uy * h * 0.5, t.r, t.r * squash, -camera.rotation, 0, Math.PI * 2);
+        ctx.ellipse(t.x + up.ux * h * 0.5, t.y + up.uy * h * 0.5, rr, rr * squash, -camera.rotation, 0, Math.PI * 2);
         ctx.fill();
         ctx.fillStyle = shade(palette.park, 0.78 * t.tone);
         ctx.beginPath();
-        ctx.ellipse(t.x + up.ux * h, t.y + up.uy * h, t.r * 0.72, t.r * 0.72 * squash, -camera.rotation, 0, Math.PI * 2);
+        ctx.ellipse(t.x + up.ux * h, t.y + up.uy * h, rr * 0.72, rr * 0.72 * squash, -camera.rotation, 0, Math.PI * 2);
         ctx.fill();
       }
     }

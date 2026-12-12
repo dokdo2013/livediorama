@@ -311,6 +311,17 @@ def bake(scene_id: str, dem_dir: str, cover_dir: str, out_dir: str, margin_m: fl
     # Lossy WebP with alpha: a quarter of the PNG size, and the overlay is soft colour anyway.
     path = os.path.join(out_dir, "terrain.webp")
     Image.fromarray(out, "RGBA").save(path, "WEBP", quality=85, alpha_quality=90, method=6)
+
+    # Tree mask: the WorldCover forest/scrub probability as an 8-bit image, so the renderer can plant
+    # canopies where the imagery has trees. OSM carries no forest polygon for many port scenes (Busan
+    # New Port has parks only in the north, and none on Gadeokdo), so a park-polygon tree pass leaves
+    # a hill with no trees at all and the relief raster alone reads as a smeared wash. Downsampled 2x
+    # (one byte per 2 output pixels) and quantised to 64 levels: it is a planting mask, not a picture.
+    mask = (np.clip(forest, 0, 1) * 63).astype(np.uint8) * 4
+    mh, mw = max(1, oh // 2), max(1, ow // 2)
+    mask_img = Image.fromarray(mask[: mh * 2, : mw * 2].reshape(mh, 2, mw, 2).mean(axis=(1, 3)).astype(np.uint8), "L")
+    mask_path = os.path.join(out_dir, "forest.png")
+    mask_img.save(mask_path, "PNG", optimize=True)
     stats = {
         "scene": scene_id,
         "size": [ow, oh],
@@ -320,6 +331,7 @@ def bake(scene_id: str, dem_dir: str, cover_dir: str, out_dir: str, margin_m: fl
         "forestShare": round(float((forest > 0.5).mean()), 3),
         "bounds": [round(min_lon, 6), round(min_lat, 6), round(max_lon, 6), round(max_lat, 6)],
         "bytes": os.path.getsize(path),
+        "forestMask": os.path.getsize(mask_path),
     }
     return stats
 
