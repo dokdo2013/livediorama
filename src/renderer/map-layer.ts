@@ -1906,6 +1906,7 @@ export class HarborMapLayer {
     // ending on a straight diagonal. The overlay is never stretched: that moved Hong Kong's hills off
     // their ridges (2026-12-07).
     if (this.terrainImage) {
+      ctx.save();
       // Clip the baked overlay to the land, like the two paths below it already do.
       //
       // This path was the only one of the three without a clip, so the relief image painted over open
@@ -1927,13 +1928,20 @@ export class HarborMapLayer {
       // By day the cover and hillshade sit over the land colour; at night they only darken it
       // (multiply), so sunlit slopes never glow brighter than the lit city.
       if (palette.night > 0.5) {
-        ctx.globalCompositeOperation = "multiply";
-        ctx.globalAlpha = 0.85;
+        if (this.mutedDaySea && typeof ctx.filter === "string") {
+          // Multiplying the already dim land drives both shaded and midtone slopes toward
+          // black. Keep luminance differences in the baked image but cap its brightest
+          // channel at 56/255 before blending. No new asset or animated draw pass.
+          ctx.filter = "saturate(0.65) brightness(0.22)";
+          ctx.globalAlpha = 0.78;
+        } else {
+          ctx.globalCompositeOperation = "multiply";
+          ctx.globalAlpha = 0.85;
+        }
       }
       ctx.drawImage(this.terrainImage, wb.minX - mx, wb.minY - my, wb.width + 2 * mx, wb.height + 2 * my);
-      ctx.globalCompositeOperation = "source-over";
-      ctx.globalAlpha = 1;
       if (this.landClip.length) ctx.restore();
+      ctx.restore();
     }
     ctx.restore();
 
