@@ -1234,8 +1234,9 @@ export class UrbanMapLayer {
       const r = Math.max(40, 26 / Math.max(0.02, camera.zoom));
       for (const m of this.yardMasts) {
         const g = ctx.createRadialGradient(m[0], m[1], 2, m[0], m[1], r);
-        g.addColorStop(0, `rgba(255, 226, 160, ${0.30 * palette.night})`);
-        g.addColorStop(0.5, `rgba(255, 216, 140, ${0.13 * palette.night})`);
+        g.addColorStop(0, `rgba(255, 232, 175, ${0.62 * palette.night})`);
+        g.addColorStop(0.35, `rgba(255, 222, 150, ${0.34 * palette.night})`);
+        g.addColorStop(0.7, `rgba(255, 216, 140, ${0.14 * palette.night})`);
         g.addColorStop(1, "rgba(255, 214, 150, 0)");
         ctx.fillStyle = g;
         ctx.beginPath();
