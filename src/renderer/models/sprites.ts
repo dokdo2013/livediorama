@@ -588,9 +588,23 @@ export class ModelSprites {
     return best;
   }
 
+  /** WebGL contexts lost so far, and when the baker last tried to create one. */
+  private contextLosses = 0;
+  private lastInitMs = -Infinity;
+
   private init(): boolean {
     if (this.gl) return true;
     if (this.failed) return false;
+    // A lost context used to be recreated on the very next bake, every frame. Creating a 2048 px WebGL
+    // context is expensive (7.7 s of getContext during one zoom at Singapore Strait under software GL,
+    // profiled 2026-12-12) and a device that lost it under memory pressure tends to lose it again. Retry
+    // at most every 5 s, and after three losses keep the cached sprites and the flat fallback only.
+    if (this.contextLosses > 0 && now() - this.lastInitMs < 5000) return false;
+    if (this.contextLosses >= 3) {
+      this.failed = true;
+      return false;
+    }
+    this.lastInitMs = now();
     try {
       const size = MAX_SPRITE_PX * SUPERSAMPLE;
       const canvas: HTMLCanvasElement | OffscreenCanvas =
@@ -626,6 +640,7 @@ export class ModelSprites {
         this.uniforms[u] = gl.getUniformLocation(program, u);
       }
       canvas.addEventListener("webglcontextlost", () => {
+        this.contextLosses++;
         this.gl = null;
         this.program = null;
         this.buffers.clear();
