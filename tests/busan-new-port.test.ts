@@ -87,6 +87,10 @@ describe("Busan New Port land", () => {
     expect(layer.seamarks).toHaveLength(map.layers.seamarks.length);
     expect(layer.seamarks.some((mark) => mark.kind === "light_minor" && mark.color === "red")).toBe(true);
     expect(layer.beamLights).toEqual([]);
+    const fixed = layer.seamarks.filter((mark) => mark.fixedLight);
+    expect(fixed).toHaveLength(5);
+    expect(fixed.every((mark) => /^light_(major|minor)$/.test(mark.kind))).toBe(true);
+    expect(fixed.some((mark) => !layer.isWater(mark.x, mark.y))).toBe(true);
   });
 
   it("keeps no sea mark deep inside the land", () => {
