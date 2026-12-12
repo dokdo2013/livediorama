@@ -123,7 +123,9 @@ for (const sc of scenes) {
   const url = sc === "world" ? `${host}/?view=world` : `${host}/?scene=${sc}`;
   await send("Page.navigate", { url });
   await sleep(Number(process.env.SETTLE || 12000));
-  const names = (await ev(`Object.keys(window.__b.actions[${JSON.stringify(mode)}])`, 20000)) || [];
+  // A scene whose first bake stalls software raster for tens of seconds used to time out here and leave an empty
+  // result (Panama, Hamburg, Yangshan in the first runs); wait for the page to answer instead.
+  const names = (await ev(`Object.keys(window.__b.actions[${JSON.stringify(mode)}])`, 120000)) || [];
   const r = { actions: {} };
   for (const n of names) r.actions[n] = (await ev(`window.__b.run(${JSON.stringify(mode)}, ${JSON.stringify(n)})`, 90000)) ?? { timeout: true };
   results[sc] = r;
