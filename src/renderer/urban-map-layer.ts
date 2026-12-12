@@ -821,7 +821,10 @@ export class UrbanMapLayer {
           const tx = x + (r1 - 0.5) * step * 0.9;
           const ty = y + (r2 - 0.5) * step * 0.9;
           if (!pointInPolygon(tx, ty, poly.pts)) continue;
-          this.trees.push({ x: tx, y: ty, r: 3.2 + r1 * 2.6, tone: 0.9 + r2 * 0.22 });
+          // Crown radius in metres. A 3-6 m crown is 0.4-0.7 px at the harbour fit zoom (0.113), which
+          // is why the first attempt changed nothing on screen: the trees were drawn, just sub-pixel.
+          // 11-19 m reads as woodland canopy at that zoom and stays inside a tree at close range.
+          this.trees.push({ x: tx, y: ty, r: 11 + r1 * 8, tone: 0.9 + r2 * 0.22 });
         }
       }
     }
