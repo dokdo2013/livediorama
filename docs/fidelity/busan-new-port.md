@@ -372,3 +372,23 @@ Two independent reads of the operating default view (main `882da26`, `at` defaul
 
 So of eight flagged items, one was a false positive (the fill slab is real), two are already-recorded
 gaps with a known structural cause, and one is partly real (fairway dashes too strong at this zoom).
+
+## Night re-review after the fill texture (2026-12-12, main a7a5f1c)
+
+Production night capture, default view, bottom 87 px band excluded: **6/10**, three defects flagged.
+
+- **"Crane and quay floodlights show as fuzzy vertical smears" — the sprite glow, not a geometry bug.**
+  At 0.139 px/m a quay crane is 10-20 px wide and its boom lamp halo is wider than the crane body, so
+  the halo reads as a vertical smear. This is the same zoom ceiling the daytime reads hit.
+- **"Soft glow blobs float off the DGT quay over the water" — disproved at 4x.** The 4x crop
+  (x550-710, y200-360) shows every glow sitting on a gantry crane with red obstruction lights under
+  it; the halo spills a little onto the water beside it, which is what a lamp over a quay does. None
+  floats over open water.
+- **"Large flat reclaimed slabs have no surface detail or lighting" — real, and the reason the fill
+  dikes were added.** The texture is drawn now (preview and production both measure a 2.9 % pixel
+  change inside the fill box against the previous build), but at 0.139 px/m it reads as a faint grid
+  rather than as plots, and the site has no night lighting of its own. Real construction sites are lit
+  by a few tall work lights; that is a smaller next step than restyling the terrain.
+
+The fill tone check passes: the fill area (about x332-470, y200-410) is a dim muted tan and is no
+longer the brightest thing in the frame (recorded as "correct" in the night read).
