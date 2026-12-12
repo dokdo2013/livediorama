@@ -282,3 +282,16 @@ Preview capture at the same camera (`at=128.7726,35.0768,0.55`) against the oper
   land. It is not a mapping artefact and not part of the container quay, so it stays.
 - The drawn face sits 8 m inside the measured quay face (drawn edge lon 128.77504 against a face of
   128.77490-128.77500), i.e. on the pavement, so the render never cuts into water along the berth.
+
+## DGT south apron (2026-12-12)
+
+The dgt yard part clipped at 35.0716, but the terminal's apron and stacks continue south to 35.0704.
+Esri World Imagery z16 over 128.7655-128.7805, 35.0695-35.0835 (read 2026-12-12) puts the stacks at
+lon 128.76963-128.77355, lat 35.07182-35.08170 and the paved ground below them at lon
+128.76840-128.77494, lat 35.07042-35.07169, with about 45 % of the whole paved area stacked. All of
+it is inside the OSM terminal ring w864163962, so the clip was the only thing keeping it empty.
+
+`maritime-yards.ts` gains a `dgt-south` part over 128.7694-128.7745, 35.0703-35.0716, same `asc`
+layout, bearing 90 and block length as the part above, so the new blocks continue the same grid:
++15 bays, +3 blocks, +2 masts (scene total 2379 -> 2394 bays, 444 -> 447 yard machines).
+`tests/maritime-yards.test.ts` records the new bay count; every other part is unchanged.
