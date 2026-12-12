@@ -1715,7 +1715,20 @@ export class HarborMapLayer {
     // polyline draped flat on water with no bridge deck, next to the actual bridge" at
     // (1260-1295, 384-445) and (1225-1240, 450-460). Those stretches are cut here; the bridge itself
     // still draws, because it lives in the bridges layer.
-    const overWater = (p: Pt): boolean => this.waterPolygons.some((w) => pointInPolygon(p[0], p[1], w.pts));
+    // Water rings in this scene are drawn a few metres inside the quay edge, so a ribbon can sit on the
+    // visible water while every probe lands just outside the polygon. A small outward margin closes that
+    // gap; the second Busan pass still measured "dark road lines lying on the water next to the HPNT
+    // bridges, (1262,430) to (1286,385)" with the exact-polygon test.
+    const waterMarginM = 6;
+    const overWater = (p: Pt): boolean => {
+      for (const w of this.waterPolygons) {
+        if (pointInPolygon(p[0], p[1], w.pts)) return true;
+        for (const [dx, dy] of [[waterMarginM, 0], [-waterMarginM, 0], [0, waterMarginM], [0, -waterMarginM]] as const) {
+          if (pointInPolygon(p[0] + dx, p[1] + dy, w.pts)) return true;
+        }
+      }
+      return false;
+    };
     const roadRuns = (pts: readonly Pt[]): Pt[][] => {
       if (this.waterPolygons.length === 0) return [pts as Pt[]];
       // Sample along every edge, not only at its vertices: an OSM way is node-sparse, so a single
