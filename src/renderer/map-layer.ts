@@ -336,6 +336,7 @@ export class HarborMapLayer {
 
   private readonly region: RegionStyle;
   private readonly useLocalYardPools: boolean;
+  private readonly mutedDaySea: boolean;
   private readonly landsideParking: ReturnType<typeof bnctParking> | null;
   private crosswalks: Crosswalk[] = [];
   /** Land rings wound the same way, so one nonzero clip path is their union. */
@@ -351,6 +352,7 @@ export class HarborMapLayer {
     this.terrainMarginM = scene.terrainMarginM ?? 0;
     this.region = getRegionStyle(scene.region);
     this.useLocalYardPools = scene.id === "busan-new-port";
+    this.mutedDaySea = scene.id === "busan-new-port";
     this.landsideParking = scene.id === "busan-new-port" ? bnctParking(projection) : null;
     this.harborLandmarks = (HARBOR_LANDMARKS[scene.id] ?? []).map((d) => placeLandmark(d, projection));
     this.landmarks = (mapData.landmarks ?? []).map((lm) => ({
@@ -1601,11 +1603,20 @@ export class HarborMapLayer {
     nowSec: number
   ): void {
     const { viewportW, viewportH } = camera;
-    const grad = ctx.createLinearGradient(0, 0, viewportW * 0.4, viewportH);
-    grad.addColorStop(0, palette.seaMid);
-    grad.addColorStop(0.55, palette.seaDeep);
-    grad.addColorStop(1, palette.seaDeep);
-    ctx.fillStyle = grad;
+    // Esri imagery shows muted blue-green water, not uniformly visible shallows.
+    // Retain the original palette at dusk/night and keep tint independent of depth.
+    const dayTint = this.mutedDaySea ? (1 - palette.night) * (1 - palette.dusk) : 0;
+    if (dayTint === 1) {
+      ctx.fillStyle = "#7da9ac";
+    } else {
+      const grad = ctx.createLinearGradient(0, 0, viewportW * 0.4, viewportH);
+      const mid = dayTint ? mixHex(palette.seaMid, "#7da9ac", dayTint) : palette.seaMid;
+      const deep = dayTint ? mixHex(palette.seaDeep, "#7da9ac", dayTint) : palette.seaDeep;
+      grad.addColorStop(0, mid);
+      grad.addColorStop(0.55, deep);
+      grad.addColorStop(1, deep);
+      ctx.fillStyle = grad;
+    }
     ctx.fillRect(0, 0, viewportW, viewportH);
 
     ctx.save();
@@ -1619,7 +1630,7 @@ export class HarborMapLayer {
     const right = camera.screenRight();
 
     ctx.strokeStyle =
-      palette.night > 0.5 ? "rgba(130, 185, 235, 0.08)" : "rgba(255, 255, 255, 0.22)";
+      palette.night > 0.5 ? "rgba(130, 185, 235, 0.08)" : `rgba(255, 255, 255, ${0.22 - 0.10 * dayTint})`;
     ctx.lineWidth = Math.max(1.2 / camera.zoom, 2);
     ctx.lineCap = "round";
     ctx.beginPath();
@@ -1684,10 +1695,11 @@ export class HarborMapLayer {
     // "jagged, staircase-like depth bands ... a rendering artifact rather than sea" (default-view review
     // that same day), because each ring is a stroke of the land polygon and its edges follow the
     // coast's straight segments. A single wide band at a low alpha has no visible edge pair.
+    const dayTint = this.mutedDaySea ? (1 - palette.night) * (1 - palette.dusk) : 0;
     const haloM = coastHaloWidthM(camera.zoom);
-    if (palette.night < 0.5) {
+    if (palette.night < 0.5 && dayTint < 1) {
       ctx.strokeStyle = palette.seaShallow;
-      ctx.globalAlpha = 0.14;
+      ctx.globalAlpha = 0.14 * (1 - dayTint);
       ctx.lineWidth = haloM * 9;
       for (const poly of this.landPolygons) {
         this.tracePath(ctx, poly.pts, true);
@@ -1695,12 +1707,15 @@ export class HarborMapLayer {
       }
       ctx.globalAlpha = 1;
     }
+    ctx.globalAlpha = 1 - 0.72 * dayTint;
     for (const poly of this.landPolygons) {
       this.tracePath(ctx, poly.pts, true);
       ctx.strokeStyle = palette.seaShallow;
-      ctx.lineWidth = haloM;
+      ctx.lineWidth = haloM * (1 - 0.65 * dayTint);
       ctx.stroke();
     }
+
+    ctx.globalAlpha = 1;
 
     // 2. Quay wall: the land slab seen from the side, so land sits above the water
     if (tilted) {
