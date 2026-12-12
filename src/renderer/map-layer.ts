@@ -1337,8 +1337,19 @@ export class HarborMapLayer {
     lu: ProjectedPoly,
     palette: ResolvedMapPalette
   ): void {
-    const cell = 110;
-    if (cell * camera.zoom < 6) return;
+    // A fill site is not graph paper. The first version laid one even 110 m grid plus an 11 m drain grid
+    // over the whole polygon, and the review read exactly that: "one perfectly even grid of equal
+    // squares ... looks like graph paper on top of the ground instead of drains dug into it" (2026-12-12).
+    // The imagery of Busan New Port's reclamation (z16, 128.7490-128.7705 x 35.0800-35.0945) shows
+    // instead: irregular plots of 60-200 m split by dikes that do not line up across the site, some plots
+    // subdivided by a few haul tracks, and large parts with nothing drawn on them at all. So this draws
+    // plot boundaries from a jittered, offset grid (each boundary wobbles and each row of plots is
+    // shifted), subdivides only a third of the plots, and leaves the rest blank.
+    // Plots are big: the imagery's reclamation blocks are 200-400 m across, and only some are
+    // subdivided. A 130 m cell still read as "nearly identical small cells ... jittered paving tiles"
+    // (review of the first jittered cut), so the cell is 300 m and most boundaries are left out.
+    const cell = 300;
+    if (cell * camera.zoom < 9) return;
     const pts = lu.pts;
     let minX = Infinity, maxX = -Infinity, minY = Infinity, maxY = -Infinity;
     for (const p of pts) {
@@ -1347,38 +1358,69 @@ export class HarborMapLayer {
       if (p[1] < minY) minY = p[1];
       if (p[1] > maxY) maxY = p[1];
     }
-    // Keep the work bounded: a huge site at a close zoom is clipped by the viewport anyway.
-    const maxCells = 900;
-    if (((maxX - minX) / cell) * ((maxY - minY) / cell) > maxCells) return;
+    const cols = Math.floor((maxX - minX) / cell) + 1;
+    const rows = Math.floor((maxY - minY) / cell) + 1;
+    if (cols * rows > 900) return;
     this.tracePath(ctx, pts, true);
     ctx.save();
     ctx.clip();
-    ctx.globalAlpha = palette.night > 0.5 ? 0.5 : 0.35;
-    ctx.strokeStyle = shade(mixHex(palette.land, "#8A7A5E", 0.7), palette.night > 0.5 ? 0.6 : 0.92);
-    ctx.lineWidth = 3.5;
-    ctx.beginPath();
-    for (let x = Math.ceil(minX / cell) * cell; x <= maxX; x += cell) {
-      ctx.moveTo(x, minY);
-      ctx.lineTo(x, maxY);
+    const hash = (a: number, b: number): number => {
+      const v = Math.sin(a * 127.1 + b * 311.7) * 43758.5453;
+      return v - Math.floor(v);
+    };
+    // Dike lines: one per plot boundary, wobbled along their length and offset per row/column so they
+    // never form a continuous straight line across the site.
+    ctx.globalAlpha = palette.night > 0.5 ? 0.42 : 0.26;
+    ctx.strokeStyle = shade(mixHex(palette.land, "#8A7A5E", 0.7), palette.night > 0.5 ? 0.6 : 0.9);
+    ctx.lineWidth = 3;
+    ctx.lineCap = "round";
+    ctx.lineJoin = "round";
+    const wobble = 6;
+    const line = (ax: number, ay: number, bx: number, by: number, seed: number): void => {
+      const steps = Math.max(2, Math.round(Math.hypot(bx - ax, by - ay) / 40));
+      ctx.beginPath();
+      ctx.moveTo(ax, ay);
+      for (let i = 1; i <= steps; i++) {
+        const t = i / steps;
+        const n = i === steps ? 0 : (hash(seed, i) - 0.5) * 2 * wobble;
+        // offset perpendicular to the segment
+        const dx = bx - ax;
+        const dy = by - ay;
+        const len = Math.hypot(dx, dy) || 1;
+        ctx.lineTo(ax + dx * t - (dy / len) * n, ay + dy * t + (dx / len) * n);
+      }
+      ctx.stroke();
+    };
+    for (let c = 1; c < cols; c++) {
+      for (let rr = 0; rr < rows; rr++) {
+        if (hash(c * 3.1, rr * 7.7) < 0.45) continue; // most boundaries are missing entirely
+        const y0 = minY + rr * cell + (hash(c, rr) - 0.5) * 45;
+        const y1 = minY + (rr + 1) * cell + (hash(c, rr + 1) - 0.5) * 45;
+        const x = minX + c * cell + (hash(c * 5.3, rr) - 0.5) * 40;
+        line(x, y0, x, y1, c * 31 + rr);
+      }
     }
-    for (let y = Math.ceil(minY / cell) * cell; y <= maxY; y += cell) {
-      ctx.moveTo(minX, y);
-      ctx.lineTo(maxX, y);
+    for (let rr = 1; rr < rows; rr++) {
+      for (let c = 0; c < cols; c++) {
+        if (hash(c * 11.3, rr * 2.9) < 0.45) continue;
+        const x0 = minX + c * cell + (hash(c, rr) - 0.5) * 45;
+        const x1 = minX + (c + 1) * cell + (hash(c + 1, rr) - 0.5) * 45;
+        const y = minY + rr * cell + (hash(c * 7.1, rr) - 0.5) * 40;
+        line(x0, y, x1, y, rr * 17 + c);
+      }
     }
-    ctx.stroke();
-    ctx.globalAlpha = palette.night > 0.5 ? 0.22 : 0.18;
+    // A few haul tracks inside a third of the plots only.
+    ctx.globalAlpha = palette.night > 0.5 ? 0.2 : 0.14;
     ctx.strokeStyle = shade(mixHex(palette.land, "#EFE6D2", 0.6), palette.night > 0.5 ? 0.55 : 0.95);
-    ctx.lineWidth = 1.2;
-    ctx.beginPath();
-    for (let x = Math.ceil(minX / 11) * 11; x <= maxX; x += 11) {
-      ctx.moveTo(x, minY);
-      ctx.lineTo(x, maxY);
+    ctx.lineWidth = 1.4;
+    for (let c = 0; c < cols; c++) {
+      for (let rr = 0; rr < rows; rr++) {
+        if (hash(c * 2.3, rr * 9.1) > 0.22) continue;
+        const x = minX + (c + 0.15 + hash(c, rr) * 0.3) * cell;
+        const y = minY + (rr + 0.15 + hash(rr, c) * 0.3) * cell;
+        line(x, y, x + cell * 0.45, y + cell * (hash(c * 13, rr) > 0.5 ? 0.35 : -0.3), c * 53 + rr);
+      }
     }
-    for (let y = Math.ceil(minY / 11) * 11; y <= maxY; y += 11) {
-      ctx.moveTo(minX, y);
-      ctx.lineTo(maxX, y);
-    }
-    ctx.stroke();
     ctx.restore();
   }
 
