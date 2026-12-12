@@ -2121,8 +2121,18 @@ export class HarborMapLayer {
     }
 
     // 9d. Park trees (canopies are round on screen, so they are drawn as counter-squashed ellipses)
-    if (camera.zoom > 0.28 && this.trees.length > 0) {
+    // Trees are the only crisp detail a hill has at a port overview: the relief raster is a 5-10 m
+    // bilinear wash magnified 30-70x, so without canopies a foreground hill reads as "smeared green
+    // blobs with no tree clumps" (Busan New Port review 2026-12-12, which put the hills at a third of
+    // the frame and called the whole scene low-res). The gate was 0.28, above this scene's 0.139
+    // overview, so the scene's hills had no trees at all in the default frame. Drawn from 0.09 now;
+    // each canopy is clamped to a 1.6 px minimum so a far tree is a dot rather than nothing.
+    const treeMin = 0.09;
+    if (camera.zoom > treeMin && this.trees.length > 0) {
       const squash = 1 / camera.pitch;
+      // A canopy has to stay a visible dot when the scene is drawn at 3-7 m per pixel.
+      const rFloor = 1.6 / Math.max(0.05, camera.zoom);
+      const radius = (t: { r: number }): number => Math.max(t.r, rFloor);
       ctx.fillStyle = palette.night > 0.5 ? "rgba(2, 8, 16, 0.3)" : "rgba(32, 44, 60, 0.16)";
       const seen: Tree[] = [];
       ctx.beginPath();
@@ -2132,20 +2142,22 @@ export class HarborMapLayer {
         seen.push(t);
         const ox = t.x + cast.dx * t.h * 0.7;
         const oy = t.y + cast.dy * t.h * 0.7;
-        ctx.moveTo(ox + t.r, oy);
-        ctx.arc(ox, oy, t.r, 0, Math.PI * 2);
+        const rr = radius(t);
+        ctx.moveTo(ox + rr, oy);
+        ctx.arc(ox, oy, rr, 0, Math.PI * 2);
       }
       ctx.fill();
       seen.sort((a, b) => camera.depthOf(a.x, a.y) - camera.depthOf(b.x, b.y));
       for (const t of seen) {
         const h = t.h * hs;
+        const rr = radius(t);
         ctx.fillStyle = shade(palette.park, 0.58 * t.tone);
         ctx.beginPath();
-        ctx.ellipse(t.x + up.ux * h * 0.5, t.y + up.uy * h * 0.5, t.r, t.r * squash, -camera.rotation, 0, Math.PI * 2);
+        ctx.ellipse(t.x + up.ux * h * 0.5, t.y + up.uy * h * 0.5, rr, rr * squash, -camera.rotation, 0, Math.PI * 2);
         ctx.fill();
         ctx.fillStyle = shade(palette.park, 0.78 * t.tone);
         ctx.beginPath();
-        ctx.ellipse(t.x + up.ux * h, t.y + up.uy * h, t.r * 0.72, t.r * 0.72 * squash, -camera.rotation, 0, Math.PI * 2);
+        ctx.ellipse(t.x + up.ux * h, t.y + up.uy * h, rr * 0.72, rr * 0.72 * squash, -camera.rotation, 0, Math.PI * 2);
         ctx.fill();
       }
     }
