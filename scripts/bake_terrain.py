@@ -177,7 +177,7 @@ def smoothstep(e0: float, e1: float, x: np.ndarray) -> np.ndarray:
     return t * t * (3 - 2 * t)
 
 
-def bake(scene_id: str, dem_dir: str, cover_dir: str, out_dir: str, margin_m: float = 0.0, contour_detail: bool = False) -> dict:
+def bake(scene_id: str, dem_dir: str, cover_dir: str, out_dir: str, margin_m: float = 0.0, contour_detail: bool = False, soft_shadows: bool = False) -> dict:
     map_path = os.path.join(ROOT, "public", "scenes", scene_id, "data", "map-osm.json")
     with open(map_path, encoding="utf-8") as f:
         bbox = json.load(f)["bbox"]
@@ -293,7 +293,14 @@ def bake(scene_id: str, dem_dir: str, cover_dir: str, out_dir: str, margin_m: fl
     steep = smoothstep(1.2, 7.0, slope) * (0.35 + 0.65 * relief)
     # The dead zone removed the plain's noise but also most of the northern relief (2026-12-07 GRU
     # review at 7.5), so what does clear the threshold is shaded harder: fewer, stronger shapes.
-    over(SHADE, np.clip(-shade, 0, None) * 5.2 * steep)
+    shade_alpha = np.clip(-shade, 0, None) * 5.2 * steep
+    if soft_shadows:
+        # The old opacity clips many distinct steep slopes to the same dark color.
+        # Preserve mild shadows, compress only the high end, and retain the underlying cover.
+        knee = 0.28
+        excess = np.maximum(shade_alpha - knee, 0)
+        shade_alpha = np.minimum(shade_alpha, knee) + 0.36 * -np.expm1(-excess / 0.36)
+    over(SHADE, shade_alpha)
     over(LIGHT, np.clip(shade, 0, None) * 2.1 * steep)
 
     # Index contours every 100 m on the hills only, faint: they mark height without banding.
@@ -344,11 +351,12 @@ def main() -> None:
     ap.add_argument("--margin-m", type=float, default=0.0, help="extra band beyond the 20%% bbox margin")
     ap.add_argument("--px-m", type=float, default=PX_M, help="output pixel size in metres (default 10)")
     ap.add_argument("--contour-detail", action="store_true", help="add soft 50 m relief contours")
+    ap.add_argument("--soft-shadows", action="store_true", help="compress strong hillshade opacity without clipping")
     args = ap.parse_args()
     PX_M = float(args.px_m)
     for sid in args.scenes:
         out_dir = os.path.join(ROOT, "public", "scenes", sid, "data")
-        print(json.dumps(bake(sid, args.dem_dir, args.cover_dir, out_dir, args.margin_m, args.contour_detail)))
+        print(json.dumps(bake(sid, args.dem_dir, args.cover_dir, out_dir, args.margin_m, args.contour_detail, args.soft_shadows)))
 
 
 if __name__ == "__main__":
