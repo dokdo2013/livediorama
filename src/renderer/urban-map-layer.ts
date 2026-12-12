@@ -202,6 +202,46 @@ function lineColor(name: string): string | null {
   return null;
 }
 
+/** Buildings bucketed by the square box around their centre that a reach test can accept. */
+export class BuildingGrid<T = ExtrudedUrbanBuilding> {
+  private readonly cells = new Map<number, T[]>();
+  /** Items whose box cannot be bucketed (NaN centre or reach): a reach test never rejects them. */
+  private readonly always: T[] = [];
+  private static readonly EMPTY: readonly never[] = [];
+
+  constructor(private readonly size: number) {}
+
+  private static key(ix: number, iy: number): number {
+    return (ix + 0x8000) * 0x10000 + (iy + 0x8000);
+  }
+
+  add(item: T, cx: number, cy: number, reach: number): void {
+    if (!Number.isFinite(cx) || !Number.isFinite(cy) || !Number.isFinite(reach)) {
+      this.always.push(item);
+      return;
+    }
+    const x0 = Math.floor((cx - reach) / this.size);
+    const x1 = Math.floor((cx + reach) / this.size);
+    const y0 = Math.floor((cy - reach) / this.size);
+    const y1 = Math.floor((cy + reach) / this.size);
+    for (let ix = x0; ix <= x1; ix++) {
+      for (let iy = y0; iy <= y1; iy++) {
+        const k = BuildingGrid.key(ix, iy);
+        const list = this.cells.get(k);
+        if (list) list.push(item);
+        else this.cells.set(k, [item]);
+      }
+    }
+  }
+
+  /** Every item whose box contains the point (and possibly a few more from the same cell). */
+  near(x: number, y: number): readonly T[] {
+    const cell = this.cells.get(BuildingGrid.key(Math.floor(x / this.size), Math.floor(y / this.size))) ?? BuildingGrid.EMPTY;
+    if (this.always.length === 0) return cell;
+    return [...cell, ...this.always];
+  }
+}
+
 interface ExtrudedUrbanBuilding {
   pts: Pt[];
   cx: number;
@@ -1987,7 +2027,7 @@ export class UrbanMapLayer {
     ctx.globalAlpha = palette.night > 0.45 ? 0.72 : 0.62;
     // Same rule as the x-ray pass: a span under a building is not drawn across its roof.
     for (const tr of this.subwayTracks) {
-      const runs = this.trackRunsShownAtGround(tr.pts, camera);
+      const runs = this.ghostRunsFor(tr.pts, camera);
       // Dark casing first: a coloured line on beige ground needs an edge to hold it.
       ctx.strokeStyle = palette.night > 0.45 ? "rgba(6,16,24,0.55)" : "rgba(24,32,40,0.4)";
       ctx.lineWidth = 4.6 * invZ;
@@ -2015,6 +2055,65 @@ export class UrbanMapLayer {
    * tracks over the MetLife block and the Park Avenue strip). Splitting the polyline here lets every
    * caller draw only what stands in the open.
    */
+
+  /**
+   * `trackRunsShownAtGround` for the ghost pass, cached per track.
+   *
+   * The split depends only on the buildings and on the camera's rotation and tilt: `worldToScreen` is
+   * a rotation, a tilt and then a pan and a uniform zoom, and a point-in-polygon answer does not change
+   * under a pan or a uniform scale. Re-running it every frame cost 90 % of the frame on Grand Central,
+   * Tokyo Station and Zurich (2.7 / 4.6 / 46 fps measured on production 2026-12-12), for a result that
+   * only changes while the view is being rotated or tilted.
+   */
+  private ghostRunsFor(pts: readonly Pt[], camera: DioramaCamera): Pt[][] {
+    const v = camera.towardViewer();
+    const key = `${v.vx}|${v.vy}|${camera.pitch}|${camera.lift}|${this.buildingIndexVersion()}`;
+    const hit = this.ghostRunCache.get(pts);
+    if (hit && hit.key === key) return hit.runs;
+    const runs = this.trackRunsShownAtGround(pts, camera);
+    this.ghostRunCache.set(pts, { key, runs });
+    return runs;
+  }
+
+  private readonly ghostRunCache = new WeakMap<readonly Pt[], { key: string; runs: Pt[][] }>();
+  private bIndex: {
+    src: ExtrudedUrbanBuilding[];
+    n: number;
+    version: number;
+    under: BuildingGrid;
+    occ: BuildingGrid;
+  } | null = null;
+  private bIndexVersion = 0;
+
+  /**
+   * Uniform grids over the buildings, one per reach rule of `underBuilding` and `occludedByBuilding`.
+   *
+   * Both tests already skip a building whose reach box does not contain the point, but they walked
+   * every building to find that out: a few thousand buildings times every probe of every track and
+   * every vehicle, each frame. A grid cell lists the buildings whose reach box overlaps it, so the
+   * lookup returns a superset of the buildings that pass the reach test, and the reach test itself is
+   * still applied unchanged - the answers are the same, only the buildings that could never match are
+   * no longer visited. Rebuilt when the building array is replaced or grows (yards are appended).
+   */
+  private buildingIndex(): NonNullable<UrbanMapLayer["bIndex"]> {
+    const src = this.buildings;
+    if (this.bIndex && this.bIndex.src === src && this.bIndex.n === src.length) return this.bIndex;
+    const under = new BuildingGrid(64);
+    const occ = new BuildingGrid(64);
+    for (const b of src) {
+      under.add(b, b.cx, b.cy, Math.sqrt(b.area) * 0.75 + 4);
+      // The widest reach `occludedByBuilding` can use, mesh growth included whether or not the mesh
+      // is attached yet, so the grid never drops a building the exact test would keep.
+      const meshGrow = Math.max(12, Math.sqrt(b.area) * 0.35);
+      occ.add(b, b.cx, b.cy, b.height * 1.2 + Math.sqrt(b.area) * 0.8 + 6 + meshGrow * 2);
+    }
+    this.bIndex = { src, n: src.length, version: ++this.bIndexVersion, under, occ };
+    return this.bIndex;
+  }
+
+  private buildingIndexVersion(): number {
+    return this.buildingIndex().version;
+  }
 
   private trackRunsShownAtGround(pts: readonly Pt[], camera?: DioramaCamera): Pt[][] {
     const runs: Pt[][] = [];
@@ -2102,7 +2201,7 @@ export class UrbanMapLayer {
    * Over-track concourses are excluded: they are painted after the trains on purpose.
    */
   underBuilding(wx: number, wy: number, minHeightM = 6, skipSeeThrough = false, slackM = 0): boolean {
-    for (const b of this.buildings) {
+    for (const b of this.buildingIndex().under.near(wx, wy)) {
       if (b.overTrack || b.canopy || b.busDeck) continue;
       if (skipSeeThrough && this.seeThrough(b)) continue;
       if (b.height < minHeightM) continue;
@@ -2144,7 +2243,7 @@ export class UrbanMapLayer {
   ): boolean {
     const target = camera.worldToScreen(wx, wy, wz);
     const up = camera.upVector();
-    for (const b of this.buildings) {
+    for (const b of this.buildingIndex().occ.near(wx, wy)) {
       // Over-track halls are painted after the trains on purpose, so they never hide a body. They
       // do hide it for labelling purposes: a chip over a hall roof would point at nothing.
       // An open platform canopy is a thin translucent slab, so it lets the track under it show through -
