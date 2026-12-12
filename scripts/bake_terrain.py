@@ -38,6 +38,8 @@ import tifffile
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 EARTH_R = 6378137.0
 PX_M = 10.0  # output pixel size in metres (default; --px-m overrides per run)
+# Slope facets for the hillshade. 1 = the old smooth lighting.
+FACETS = 14
 
 # Land cover is 10 m, so a 5 m grid does not add class detail, but it halves the pixel stair on
 # class edges and on the hillshade, which is what makes a close view read as "a blurry low-resolution
@@ -229,10 +231,21 @@ def bake(scene_id: str, dem_dir: str, cover_dir: str, out_dir: str, margin_m: fl
     h = _blur(h, 1.5)
 
     # 3. Hillshade, light from the north-west at 40 deg (cartographic convention).
+    # Slopes are quantised into facets before lighting. A smooth 30 m DEM magnified 30-70x on screen is a
+    # soft wash and reads as "a blurry, smeared heightmap with no clear forms" (every default-view review
+    # of Busan New Port, 2026-12-12); the same heights lit per facet read as a built-up diorama hill.
+    # The facet count is scene-independent: 14 steps across the slope angles present in the scene.
     dzdx = np.gradient(h, PX_M, axis=1)
     dzdy = -np.gradient(h, PX_M, axis=0)  # rows run south
+    slope_mag = np.sqrt(dzdx * dzdx + dzdy * dzdy)
     az, alt = math.radians(315), math.radians(40)
     lx, ly, lz = math.sin(az) * math.cos(alt), math.cos(az) * math.cos(alt), math.sin(alt)
+    if FACETS > 1:
+        step = max(1e-4, float(np.percentile(slope_mag[slope_mag > 0.02], 98)) / FACETS) if np.any(slope_mag > 0.02) else 0.02
+        mag_q = np.round(slope_mag / step) * step
+        scale = np.divide(mag_q, slope_mag, out=np.zeros_like(slope_mag), where=slope_mag > 1e-6)
+        dzdx = dzdx * scale
+        dzdy = dzdy * scale
     norm = np.sqrt(dzdx * dzdx + dzdy * dzdy + 1)
     illum = (-dzdx * lx - dzdy * ly + lz) / norm
     shade = illum - lz  # 0 on flat ground
@@ -325,15 +338,17 @@ def bake(scene_id: str, dem_dir: str, cover_dir: str, out_dir: str, margin_m: fl
 
 
 def main() -> None:
-    global PX_M
+    global PX_M, FACETS
     ap = argparse.ArgumentParser()
     ap.add_argument("scenes", nargs="+")
     ap.add_argument("--dem-dir", required=True)
     ap.add_argument("--cover-dir", required=True)
     ap.add_argument("--margin-m", type=float, default=0.0, help="extra band beyond the 20%% bbox margin")
     ap.add_argument("--px-m", type=float, default=PX_M, help="output pixel size in metres (default 10)")
+    ap.add_argument("--facets", type=int, default=FACETS, help="slope facets for the hillshade (1 = smooth)")
     args = ap.parse_args()
     PX_M = float(args.px_m)
+    FACETS = max(1, int(args.facets))
     for sid in args.scenes:
         out_dir = os.path.join(ROOT, "public", "scenes", sid, "data")
         print(json.dumps(bake(sid, args.dem_dir, args.cover_dir, out_dir, args.margin_m)))
