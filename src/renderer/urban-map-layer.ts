@@ -657,13 +657,22 @@ export class UrbanMapLayer {
     // at 0.13 % lit pixels; harbour scenes render through this layer and it had no lamps at all.
     for (const chain of this.roadChains) {
       if (chain.kind === "secondary") continue;
-      let next = 30;
+      // Walk by DISTANCE and interpolate, not vertex by vertex: a stitched chain has vertices 8-10 m
+      // apart with long straight runs, so stepping vertices gave 123 lamps where the 55 m spacing asks
+      // for roughly 1,900 - and 123 dots on a 103 km road network changed nothing at night.
+      const total = chain.cum[chain.cum.length - 1] ?? 0;
       let flip = false;
-      for (let v = 0; v < chain.pts.length; v++) {
-        if (chain.cum[v] < next) continue;
-        next = chain.cum[v] + 55;
-        const p = chain.pts[v];
-        this.streetLamps.push([p[0] + (flip ? 7 : -7), p[1] + (flip ? 7 : -7)]);
+      for (let d = 30; d < total; d += 55) {
+        let v = 1;
+        while (v < chain.cum.length && chain.cum[v] < d) v += 1;
+        if (v >= chain.pts.length) break;
+        const a = chain.pts[v - 1];
+        const b = chain.pts[v];
+        const segLen = (chain.cum[v] ?? 0) - (chain.cum[v - 1] ?? 0);
+        const t = segLen > 0 ? (d - chain.cum[v - 1]) / segLen : 0;
+        const x = a[0] + (b[0] - a[0]) * t;
+        const y = a[1] + (b[1] - a[1]) * t;
+        this.streetLamps.push([x + (flip ? 7 : -7), y + (flip ? 7 : -7)]);
         flip = !flip;
       }
     }
