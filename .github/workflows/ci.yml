@@ -50,19 +50,36 @@ jobs:
     needs: verify
     if: github.event_name == 'push' && github.ref == 'refs/heads/main'
     runs-on: ubuntu-latest
+    # Production deploys run one at a time. 2026-12-12: four PRs merged within a minute, their deploys
+    # ran in parallel and the #724 build finished last, so production served a commit missing the two
+    # later merges until it was rolled back by hand.
+    concurrency:
+      group: production-deploy
+      cancel-in-progress: false
     permissions:
       contents: read
       deployments: write
     steps:
       - uses: actions/checkout@v4
 
+      # A run whose verify finished late can reach this job after a newer commit already deployed.
+      # Only the commit that is main's head right now deploys; an older one would roll production back.
+      - name: Skip unless this commit is still main's head
+        id: head
+        run: |
+          head=$(git ls-remote origin refs/heads/main | cut -f1)
+          echo "main=$head this=${GITHUB_SHA}"
+          if [ "$head" = "${GITHUB_SHA}" ]; then echo "deploy=true" >> "$GITHUB_OUTPUT"; else echo "deploy=false" >> "$GITHUB_OUTPUT"; fi
+
       - name: Download verified dist artifact
+        if: steps.head.outputs.deploy == 'true'
         uses: actions/download-artifact@v4
         with:
           name: livediorama-dist
           path: dist/
 
       - name: Deploy to Cloudflare Pages
+        if: steps.head.outputs.deploy == 'true'
         uses: cloudflare/wrangler-action@v3
         with:
           apiToken: ${{ secrets.CLOUDFLARE_API_TOKEN }}
