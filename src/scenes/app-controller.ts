@@ -534,7 +534,10 @@ export class LiveDioramaApp {
       await this.ensureWorldAtlasLoaded();
       this.showLoading(false);
       this.renderDynamicHud(true);
-      void this.loadScene(this.scene.id, false, false);
+      // No scene is built behind the atlas. It used to load the default scene here, which downloaded
+      // its relief, map and models and started its live polling while only the atlas was on screen
+      // (Busan North Port: 290 KB + 4 API calls, measured 2026-12-12). Entering a hub or "back to
+      // scene" goes through enterLiveScene, which builds the scene when no layer exists yet.
     } else {
       await this.loadScene(this.scene.id, false, true);
     }
@@ -573,10 +576,13 @@ export class LiveDioramaApp {
     this.renderDynamicHud(true);
   }
 
+  /** True once a scene's map layer is built (false behind a cold-started World Atlas). */
+  private hasSceneLayer(): boolean {
+    return Boolean(this.mapLayer || this.urbanMapLayer || this.airportMapLayer);
+  }
+
   async enterLiveScene(sceneId: SceneId): Promise<void> {
-    const switching =
-      sceneId !== this.scene.id ||
-      (!this.mapLayer && !this.urbanMapLayer && !this.airportMapLayer);
+    const switching = sceneId !== this.scene.id || !this.hasSceneLayer();
     this.appView = "scene";
     this.syncUrlParams();
     this.updateDocumentTitle();
@@ -889,16 +895,20 @@ export class LiveDioramaApp {
     if (this.berthPollTimer != null) window.clearInterval(this.berthPollTimer);
 
     this.livePollTimer = window.setInterval(() => {
+      // Nothing is drawn from live data while the atlas is open; the scene polls again on entry.
+      if (this.appView === "world") return;
       if (this.isMaritimeScene()) void this.pollLiveAis(this.sceneLoadToken);
       else if (this.isAviationScene()) void this.pollLiveFlights(this.sceneLoadToken);
       else if (LIVE_RAIL_SCENES.has(this.scene.id)) void this.pollLiveRail(this.sceneLoadToken);
       else if (LIVE_BUS_SCENES.has(this.scene.id)) void this.pollLiveBuses(this.sceneLoadToken);
     }, 20_000);
     this.weatherPollTimer = window.setInterval(() => {
+      if (this.appView === "world") return;
       void this.pollWeather(this.sceneLoadToken);
       if (!this.isAviationScene()) void this.pollLiveTraffic(this.sceneLoadToken);
     }, 300_000);
     this.berthPollTimer = window.setInterval(() => {
+      if (this.appView === "world") return;
       void this.pollBerths(this.sceneLoadToken);
     }, 600_000);
   }
