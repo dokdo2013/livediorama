@@ -890,11 +890,25 @@ export class UrbanMapLayer {
         const vx = -g.uy;
         const vy = g.ux;
         const at = (u: number, w: number): Pt => [g.x + g.ux * u + vx * w, g.y + g.uy * u + vy * w];
+        // A gantry's `base` is the wheelbase ALONG the block (about 6 m), so a footprint of base x span
+        // comes out 1.8 px wide at the fit zoom (0.139) and 460 of them were invisible: measured on the
+        // layer, the first gantry's screen footprint was 1.8 px. A machine reads because of its span
+        // (23.5 m for an RTG), so the footprint is a span-wide, span-deep square with a leg-width notch
+        // - wide enough to be seen, still an open frame rather than a solid block.
+        // At the fit zoom (0.139 px/m) a real 23.5 m span is only 3.3 px, so even a span-sized footprint
+        // reads as a smudge. Yard machines are the subject of these blocks, so the footprint is grown to
+        // a 9 px floor - the same reasoning that keeps a train body at least 7 px tall.
+        const halfSpan = Math.max(g.span / 2, 32);
+        const legW = Math.max(1.6, g.span * 0.16);
         const ring: Pt[] = [
-          at(-g.base / 2, -g.span / 2),
-          at(g.base / 2, -g.span / 2),
-          at(g.base / 2, g.span / 2),
-          at(-g.base / 2, g.span / 2),
+          at(-halfSpan, -halfSpan),
+          at(halfSpan, -halfSpan),
+          at(halfSpan, -halfSpan + legW),
+          at(-halfSpan + legW, -halfSpan + legW),
+          at(-halfSpan + legW, halfSpan - legW),
+          at(halfSpan, halfSpan - legW),
+          at(halfSpan, halfSpan),
+          at(-halfSpan, halfSpan),
         ];
         if (signedArea(ring) < 0) ring.reverse();
         this.buildings.push({
