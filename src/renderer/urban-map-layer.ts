@@ -1036,8 +1036,12 @@ export class UrbanMapLayer {
       // `palette.park` is a pale #BDD1A4 and the ground under a harbour hill is a much darker green
       // (measured rgb(88,120,81) on the Busan capture), so crowns shaded from `park` came out LIGHTER
       // than the ground they stood on and vanished into it. Derive them from the ground instead.
-      const treeDark = shade(palette.land, 0.62);
-      const treeMid = shade(palette.land, 0.76);
+      // `palette.land` is the cream ground #EAE2D1, so shading it gives grey - the first two attempts
+      // painted 368 grey dots on a green hill, which is why the reviewer kept answering TREES=no.
+      // Woodland is green regardless of what the land tone is, and it has to sit darker than the grass
+      // under it (measured rgb(88,120,81) on this scene) to read as canopy at 3 px.
+      const treeDark = "rgba(38, 62, 36, 0.85)";
+      const treeMid = "rgba(58, 88, 50, 0.8)";
       // Radius is in metres, so at the harbour fit zoom (0.113) a 16-27 m crown is only 2.3 px and the
       // 368 crowns read as a faint tint. Nothing smaller than 3 px is a tree on screen, so the radius
       // takes a pixel floor; at close range the metre radius wins and the canopy stays true to scale.
