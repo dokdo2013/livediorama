@@ -733,7 +733,10 @@ export class HarborMapLayer {
       .slice(0, 40)
       .map((p) => ({ x: p.cx, y: p.cy, h: p.h, phase: hash01(p.cx, p.cy) }));
 
-    this.beamLights = this.seamarks
+    // The Busan New Port extract has light classes and colours, not surveyed beam
+    // sectors. Its breakwater lights are mapped as flashing lights, not rotating
+    // searchlights. Keep the navaid markers, but do not invent sweeping wedges.
+    this.beamLights = scene.id === "busan-new-port" ? [] : this.seamarks
       .filter((sm) => /light_(major|minor)|lighthouse/.test(sm.kind ?? ""))
       .slice(0, 5)
       .map((sm) => ({ x: sm.x, y: sm.y, color: sm.color ?? "", phase: sm.phase }));
