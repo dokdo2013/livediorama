@@ -1718,9 +1718,25 @@ export class HarborMapLayer {
     const overWater = (p: Pt): boolean => this.waterPolygons.some((w) => pointInPolygon(p[0], p[1], w.pts));
     const roadRuns = (pts: readonly Pt[]): Pt[][] => {
       if (this.waterPolygons.length === 0) return [pts as Pt[]];
+      // Sample along every edge, not only at its vertices: an OSM way is node-sparse, so a single
+      // 300 m edge can span a whole basin with both ends on land - and that is exactly the case the
+      // 2026-12-12 Busan review still measured after the vertex-only version ("dark road polyline still
+      // over open water beside the light bridge, (1286,384) to (1262,430)").
+      const probes: Pt[] = [];
+      for (let i = 0; i < pts.length; i++) {
+        probes.push(pts[i]);
+        if (i + 1 < pts.length) {
+          const a = pts[i];
+          const b = pts[i + 1];
+          const n = Math.max(1, Math.ceil(Math.hypot(b[0] - a[0], b[1] - a[1]) / 10));
+          for (let k = 1; k < n; k++) {
+            probes.push([a[0] + ((b[0] - a[0]) * k) / n, a[1] + ((b[1] - a[1]) * k) / n]);
+          }
+        }
+      }
       const out: Pt[][] = [];
       let run: Pt[] = [];
-      for (const p of pts) {
+      for (const p of probes) {
         if (overWater(p)) {
           if (run.length >= 2) out.push(run);
           run = [];
