@@ -1033,8 +1033,11 @@ export class UrbanMapLayer {
       // Two tones, darker than the park fill: drawing crowns in `palette.park` itself made them the
       // same colour as the polygon under them, so 368 trees changed nothing on screen (measured: a
       // pixel diff of the production and preview captures showed only moving vehicles).
-      const treeDark = shade(palette.park, 0.62);
-      const treeMid = shade(palette.park, 0.74);
+      // `palette.park` is a pale #BDD1A4 and the ground under a harbour hill is a much darker green
+      // (measured rgb(88,120,81) on the Busan capture), so crowns shaded from `park` came out LIGHTER
+      // than the ground they stood on and vanished into it. Derive them from the ground instead.
+      const treeDark = shade(palette.land, 0.62);
+      const treeMid = shade(palette.land, 0.76);
       // Radius is in metres, so at the harbour fit zoom (0.113) a 16-27 m crown is only 2.3 px and the
       // 368 crowns read as a faint tint. Nothing smaller than 3 px is a tree on screen, so the radius
       // takes a pixel floor; at close range the metre radius wins and the canopy stays true to scale.
