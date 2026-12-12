@@ -883,6 +883,59 @@ export class UrbanMapLayer {
       } catch {
         continue;
       }
+      // Yard gantries (RTG/ASC frames) as thin leg pairs rather than boxes: the generator returns them
+      // with a span, wheelbase and height, and without them the yard is bare stacks - the review
+      // measured "no straddle carriers and no yard cranes" when only `res.blocks` was ported.
+      for (const g of res.gantries) {
+        const vx = -g.uy;
+        const vy = g.ux;
+        const at = (u: number, w: number): Pt => [g.x + g.ux * u + vx * w, g.y + g.uy * u + vy * w];
+        const ring: Pt[] = [
+          at(-g.base / 2, -g.span / 2),
+          at(g.base / 2, -g.span / 2),
+          at(g.base / 2, g.span / 2),
+          at(-g.base / 2, g.span / 2),
+        ];
+        if (signedArea(ring) < 0) ring.reverse();
+        this.buildings.push({
+          pts: ring,
+          cx: g.x,
+          cy: g.y,
+          height: g.h,
+          kind: "yardGantry",
+          seed: hash01(g.x, g.y),
+          isLandmark: false,
+          area: g.base * g.span,
+          name: "",
+          nameKo: "",
+          surveyed: true,
+          replaced: false,
+        });
+      }
+      for (const m of res.masts) {
+        const r = 2.2;
+        const ring: Pt[] = [
+          [m[0] - r, m[1] - r],
+          [m[0] + r, m[1] - r],
+          [m[0] + r, m[1] + r],
+          [m[0] - r, m[1] + r],
+        ];
+        this.buildings.push({
+          pts: ring,
+          cx: m[0],
+          cy: m[1],
+          height: 28,
+          kind: "yardMast",
+          seed: hash01(m[0], m[1]),
+          isLandmark: false,
+          area: 4 * r * r,
+          name: "",
+          nameKo: "",
+          surveyed: true,
+          replaced: false,
+        });
+      }
+
       for (const b of res.blocks) {
         const pts = signedArea(b.ring) < 0 ? [...b.ring].reverse() : b.ring;
         this.buildings.push({
