@@ -491,3 +491,28 @@ Closed without merge, per the rule that a change whose effect cannot be confirme
 useful part is kept for the next attempt: the mask bake and the planting code are written and
 understood; what a future attempt needs is a different visual language at this zoom (clustered
 canopy **patches** several pixels wide, or a crisper relief) rather than more individual trees.
+
+## Water depth bands (2026-12-12)
+
+The default-view review: "the water is one flat blue with no shallows or depth gradient". The layer had
+a single `seaShallow` ring of `coastHaloWidthM` (8-42 m) on each land ring, which at this zoom is a 1-6 px
+edge and leaves the whole basin one tone.
+
+Three wider, fainter rings are stroked under it (5.5x, 3.2x and 1.9x the halo width at 0.10, 0.14 and
+0.20 alpha, day only), so the tone falls off with distance from the shore instead of ending on a line.
+The static layer bakes it, so the per-frame cost is unchanged.
+
+### Measured result of the depth bands
+
+Reads kept calling the gradient "faint", so it was measured instead of judged by eye: same crop, same
+camera, sampling a 50 m patch of water against the western quay and a 200 m patch of open basin.
+
+| build | shore water | open basin | difference |
+|---|---|---|---|
+| before | (121,174,194) | (101,141,153) | -20 / -33 / -41 |
+| after (34 halo widths) | (121,174,194) | (108,147,157) | -13 / -27 / -37 |
+
+So the bands do lighten the water next to the quays, but the change is small because the basin's own
+`seaMid`/`seaDeep` gradient already carries most of the tone and the shelf can only push it toward the
+shallow tone. Making it read as a clear depth gradient would need the basin fill itself to be depth-driven
+(a water-depth raster), which is a different data source, not another alpha tweak.

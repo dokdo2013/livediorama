@@ -1525,7 +1525,23 @@ export class HarborMapLayer {
     ctx.lineJoin = "miter";
     ctx.miterLimit = 3;
     ctx.lineCap = "round";
+    // Depth bands: a shallow shelf that fades out over three steps instead of one hard ring, so a
+    // harbour basin does not read as "one even blue from the open basin right up to the quays"
+    // (default-view review 2026-12-12). Each band is a stroke of the land ring at twice the width of
+    // the one inside it, at a lower alpha, so the tone falls off with distance from the shore.
     const haloM = coastHaloWidthM(camera.zoom);
+    if (palette.night < 0.5) {
+      for (const [w, alpha] of [[haloM * 34, 0.14], [haloM * 20, 0.16], [haloM * 11, 0.2], [haloM * 6, 0.24], [haloM * 3, 0.3]] as const) {
+        ctx.strokeStyle = palette.seaShallow;
+        ctx.globalAlpha = alpha;
+        ctx.lineWidth = w;
+        for (const poly of this.landPolygons) {
+          this.tracePath(ctx, poly.pts, true);
+          ctx.stroke();
+        }
+      }
+      ctx.globalAlpha = 1;
+    }
     for (const poly of this.landPolygons) {
       this.tracePath(ctx, poly.pts, true);
       ctx.strokeStyle = palette.seaShallow;
