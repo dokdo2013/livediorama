@@ -1,7 +1,7 @@
 import { shipCategoryKey } from "../i18n";
 import { quantisePpm, sharedModelSprites, spriteCastFor, type SpriteResult } from "./models/sprites";
 import { drawLampAtFar, lampLevel } from "./diorama/lights";
-import { MIN_SHIP_PX } from "./berth-solver";
+import { isStopped, MIN_SHIP_PX } from "./berth-solver";
 import { SCENE_LIGHTS } from "../design-system/scene-tokens";
 import type { DioramaCamera } from "../core/camera";
 import type { LocalProjection } from "../core/projection";
@@ -127,6 +127,13 @@ export function shipModel(
   return { name: livery?.model ?? HULL_MODEL[cls], colors, cls, livery: livery ? `${livery.id}:${paint % generic.length}` : `${cls}:${paint % 1000}` };
 }
 
+/** A 5° sprite bin can swing the end of a 366 m ship nearly 8 m across a 3 m fender gap.
+ * Keep coarse bins for moving and small vessels; the finer cache keys only follow the camera
+ * for long stopped hulls, whose solved world heading is normally stable. */
+export function vesselSpriteHeadingBuckets(length: number, sog: number, navStatus?: number | null): number {
+  return length >= 120 && isStopped({ sog, navStatus }) ? 720 : 72;
+}
+
 function shipSprite(
   v: RenderedVessel,
   cat: ShipCategory,
@@ -156,6 +163,7 @@ function shipSprite(
   const d = camera.toScreenGround(Math.sin(h), -Math.cos(h));
   return sprites.get(spec.name, {
     angle: Math.atan2(d.y, d.x),
+    buckets: vesselSpriteHeadingBuckets(length, v.sog ?? 0, v.navStatus),
     pitch: camera.pitch,
     lift: camera.lift,
     ppm: quantisePpm(Math.min(6, Math.max(0.35, (lengthPx / length) * 2))),
