@@ -82,6 +82,35 @@ def straddle(name='yard-straddle'):
     m.export({'class': 'yard-equipment', 'kind': 'straddle', 'height': top})
 
 
+def bnct_armg(name='yard-bnct-armg'):
+    """BNCT official equipment photo 03: solid red portal, deep beam, white sign plates.
+
+    Nominal span, base and height follow the current yard layout, not photo measurements.
+    Rail bogies are schematic and the hoist is stowed above the stack clearance envelope.
+    """
+    m = Model(name, SLOTS + [('sign', '#e5e5df', 'solid')])
+    for x in (-15, 15):
+        for y in (-5, 5):
+            m.box('dark', x-.65, x+.65, y-1.10, y+1.10, 0, 1.2)
+            m.box('frame', x-.85, x+.85, y-.85, y+.85, 1.2, 22.0)
+        m.box('frame', x-.9, x+.9, -5.9, 5.9, 1.2, 2.45)
+        m.box('boom', x-1.0, x+1.0, -5.9, 5.9, 21.3, 23.0)
+    for y in (-4.45, 4.45):
+        m.box('frame', -16.1, 16.1, y-.77, y+.77, 20.7, 24.0)
+        outside = y + (.78 if y > 0 else -.78)
+        for x, width in [(-8.4,3.2), (-3.4,2.0), (2,3.8), (8.6,3.0)]:
+            m.box('sign', x-width/2, x+width/2, outside-.04, outside+.04, 22.35, 23.12)
+        seg(m, 'frame', (-15.7, outside, 24.9), (15.7, outside, 24.9), .09)
+        for x in (-15.6, -10, -5, 0, 5, 10, 15.6):
+            seg(m, 'frame', (x,outside,24), (x,outside,24.9), .09)
+    m.box('boom', -7.3, -3.7, -5.05, 5.05, 24.0, 25.45)
+    for y in (-.85, .85):
+        seg(m, 'dark', (-5.5,y,24), (-5.5,y,19.25), .075)
+    m.box('dark', -6.75, -4.25, -1.5, 1.5, 18.65, 19.25)
+    m.export({'class': 'yard-equipment', 'kind': 'armg', 'span': 30, 'height': 24})
+
+
 def build():
     rtg()
     straddle()
+    bnct_armg()

@@ -32,13 +32,28 @@ describe("yard machine scaling and ASC portal", () => {
     expect(z).toBeCloseTo(1);
   });
 
-  it("marks ASC gantries but leaves ASC off the RTG mesh path", () => {
+  it("grounds the BNCT portal", () => {
+    const armg = model("yard-bnct-armg");
+    expect(armg.min[2]).toBe(0);
+    expect(armg.height).toBe(24);
+    expect(armg.slots.map((s) => s.name)).toContain("sign");
+    expect(yardMachineScale({ kind: "yard-bnct-armg", spanM: 30, wheelbaseM: 10,
+      nominalHeightM: 24, fromModel: armg, heightExaggeration: 1 })).toEqual([1, 1, 1]);
+    const dark = armg.slots.findIndex((s) => s.name === "dark");
+    expect(dark).toBeGreaterThanOrEqual(0);
+    expect(armg.max[2]).toBeGreaterThan(armg.height);
+  });
+
+  it("uses a separate BNCT ARMG mesh without changing the other ASC machines", () => {
     const scene = getSceneManifest("busan-new-port");
     const data = JSON.parse(fs.readFileSync("public/scenes/busan-new-port/data/map-osm.json", "utf8")) as OsmMapData;
     const layer = new HarborMapLayer(data, new LocalProjection(scene.bbox), scene);
     const asc = layer.yardGantryPrisms.filter((p) => p.gantry?.asc);
     expect(asc.length).toBeGreaterThan(0);
-    expect(asc.every((p) => p.gantry!.model === undefined)).toBe(true);
+    const bnct = asc.filter((p) => p.gantry!.model === "yard-bnct-armg");
+    expect(bnct.length).toBeGreaterThan(0);
+    expect(bnct.length).toBeLessThan(asc.length);
+    expect(asc.every((p) => p.gantry!.model !== "yard-rtg")).toBe(true);
     expect(layer.yardGantryPrisms.some((p) => p.gantry?.model === "yard-rtg")).toBe(true);
   });
 });

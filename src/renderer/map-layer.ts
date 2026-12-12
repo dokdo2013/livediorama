@@ -25,7 +25,7 @@ import {
   type Crosswalk,
 } from "./diorama/polyline";
 import { drawApartmentNumber, drawRoofDetails, regionalRoofColor } from "./diorama/roofs";
-import { yardMachineScale } from "./diorama/yard-machine-scale";
+import { yardMachineScale, type YardMachineKind } from "./diorama/yard-machine-scale";
 import { getRegionStyle, type RegionStyle } from "../regions";
 import { flashOn } from "./diorama/ambient";
 import {
@@ -53,7 +53,7 @@ import { CanalLocks } from "./diorama/canal-locks";
 import { TerrainShade, canopyPattern, coverTone, mixHex, type GroundCover } from "./diorama/terrain";
 import { cablePolyline, layoutSuspension, suspenders, type SuspensionLayout, type SuspensionSpec } from "./diorama/suspension";
 import type { ShadowCast } from "./diorama/sun";
-import { ShoreIndex, solveShipPoses, type ShipInput, type ShipPose } from "./berth-solver";
+import { obbsOverlap, ShoreIndex, solveShipPoses, type Obb, type ShipInput, type ShipPose } from "./berth-solver";
 import {
   CRANE_NIGHT_LIFT,
   CRANE_SPECS,
@@ -123,7 +123,7 @@ interface Prism {
   /** Yard gantry or straddle carrier: drawn as a frame, sorted with the stacks, no block shadow. */
   gantry?: {
     ux: number; uy: number; span: number; base: number; color: string;
-    model?: "yard-rtg" | "yard-straddle";
+    model?: YardMachineKind;
     /** ASC (automated stacking crane) portal: down-drawn gantry with a gap under the girder. */
     asc?: boolean;
   };
@@ -998,7 +998,18 @@ export class HarborMapLayer {
         });
       }
       const gantryColor = part.gantryColor ?? GANTRY_COLORS[part.layout];
+      const bnctArmg = scene.id === "busan-new-port" && part.key === "south-asc";
+      const placedArmg: Obb[] = [];
       for (const g of res.gantries) {
+        if (bnctArmg) {
+          // Neighbouring blocks can put sampled poses abreast on nearly coincident rails.
+          // These poses are illustrative: omit the later conflicting machine rather than
+          // moving it off its rails or showing interpenetrating support frames.
+          const envelope: Obb = { cx: g.x, cy: g.y, ux: g.ux, uy: g.uy,
+            hl: 6.1 * g.base / 10, hb: 16.1 * g.span / 30 };
+          if (placedArmg.some((box) => obbsOverlap(box, envelope, 0.2))) continue;
+          placedArmg.push(envelope);
+        }
         const vx = -g.uy;
         const vy = g.ux;
         const at = (u: number, w: number): Pt => [g.x + g.ux * u + vx * w, g.y + g.uy * u + vy * w];
@@ -1011,7 +1022,8 @@ export class HarborMapLayer {
           area: g.span * g.base,
           h: g.h,
           gantry: { ux: g.ux, uy: g.uy, span: g.span, base: g.base, color: gantryColor,
-            model: part.layout === "rtg" ? "yard-rtg" : undefined,
+            model: bnctArmg ? "yard-bnct-armg"
+              : part.layout === "rtg" ? "yard-rtg" : undefined,
             asc: part.layout === "asc" },
         });
       }
@@ -1044,13 +1056,15 @@ export class HarborMapLayer {
         const direction = camera.toScreenGround(-g.uy, g.ux);
         const sprite = sprites.get(g.model, {
           angle: Math.atan2(direction.y, direction.x), pitch: camera.pitch, lift: camera.lift,
+          buckets: g.model === "yard-bnct-armg" ? 720 : undefined,
           ppm: quantisePpm(Math.min(4, Math.max(0.5, camera.zoom * 2))),
           // Scale rail-centre span/wheelbase and nominal girder height, never outer bounds.
           scale: yardMachineScale({
             kind: g.model, spanM: g.span, wheelbaseM: g.base,
             nominalHeightM: p.h, fromModel: model, heightExaggeration: hs,
           }),
-          colors: { frame: g.color, boom: shade(g.color, 0.82) }, livery: g.color,
+          colors: { frame: g.model === "yard-bnct-armg" ? "#af3337" : g.color,
+            boom: g.model === "yard-bnct-armg" ? "#8d282e" : shade(g.color, 0.82) }, livery: g.color,
           night: night > 0.5, nightLift: night > 0.5 ? 0.6 : 0, shadow: false,
         });
         if (sprite) {

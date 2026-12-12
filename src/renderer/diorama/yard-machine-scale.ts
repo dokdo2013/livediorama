@@ -1,6 +1,6 @@
 import type { LdmModel } from "../models/ldm";
 
-export type YardMachineKind = "yard-rtg" | "yard-straddle";
+export type YardMachineKind = "yard-rtg" | "yard-straddle" | "yard-bnct-armg";
 
 /** Surveyed machine spec. The nominal height ends at the girder, not the machinery-house
  * bounding box, so it must be scaled by the explicit model height (parseLdm preserves it).
@@ -9,6 +9,7 @@ export type YardMachineKind = "yard-rtg" | "yard-straddle";
  */
 export const YARD_MACHINE_SPECS = {
   "yard-rtg": { spanM: 23.5, wheelbaseM: 7, nominalHeightM: 18 },
+  "yard-bnct-armg": { spanM: 30, wheelbaseM: 10, nominalHeightM: 24 },
   "yard-straddle": { spanM: 3.5, wheelbaseM: 6.4, nominalHeightM: 14.5 },
 } as const;
 
