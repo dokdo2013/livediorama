@@ -334,6 +334,7 @@ export class HarborMapLayer {
   readonly channelRuns: Pt[][];
 
   private readonly region: RegionStyle;
+  private readonly useLocalYardPools: boolean;
   private crosswalks: Crosswalk[] = [];
   /** Land rings wound the same way, so one nonzero clip path is their union. */
   private readonly landClip: [number, number][][];
@@ -347,6 +348,7 @@ export class HarborMapLayer {
     this.projection = projection;
     this.terrainMarginM = scene.terrainMarginM ?? 0;
     this.region = getRegionStyle(scene.region);
+    this.useLocalYardPools = scene.id === "busan-new-port";
     this.harborLandmarks = (HARBOR_LANDMARKS[scene.id] ?? []).map((d) => placeLandmark(d, projection));
     this.landmarks = (mapData.landmarks ?? []).map((lm) => ({
       ...lm,
@@ -1264,7 +1266,7 @@ export class HarborMapLayer {
       // near the lamp/crane lines and to fade toward the back of each block". So each block gets a
       // gradient from its lamp-facing edge inward - bright at the mast row, gone by the far side.
       // 0.10 measured as no change at all (2,478 -> 2,492 warm-grey pixels), so the near end is 0.34.
-      for (const b of this.yardBlockPrisms) {
+      for (const b of this.useLocalYardPools ? [] : this.yardBlockPrisms) {
         let nx = 0, ny = 0;
         for (const [x, y] of b.ring) { nx += x; ny += y; }
         nx /= b.ring.length; ny /= b.ring.length;
@@ -2281,9 +2283,15 @@ export class HarborMapLayer {
       // Keppel: past this point shrinking the reach costs brightness without separating the masts
       // (they sit closer on screen than twice the reach at overview zoom). Kept at 68 and left the
       // remaining merge as a recorded gap rather than traded for a dimmer apron.
-      const r = 68;
-      const core = `rgba(255, 214, 150, ${0.2 * palette.night})`;
-      const shoulder = `rgba(255, 214, 150, ${0.07 * palette.night})`;
+      // Busan New Port: light the pavement at each mast, not the full container-block footprint.
+      // A tighter shoulder keeps the pools local and leaves the stack pass to occlude the pavement.
+      const r = this.useLocalYardPools ? 54 : 68;
+      const core = this.useLocalYardPools
+        ? `rgba(255, 228, 180, ${0.40 * palette.night})`
+        : `rgba(255, 214, 150, ${0.2 * palette.night})`;
+      const shoulder = this.useLocalYardPools
+        ? `rgba(255, 228, 180, ${0.14 * palette.night})`
+        : `rgba(255, 214, 150, ${0.07 * palette.night})`;
       for (const m of this.yardMasts) {
         const c = camera.worldToScreen(m[0], m[1]);
         const reach = r * camera.zoom + 20;
@@ -2291,7 +2299,7 @@ export class HarborMapLayer {
         const g = ctx.createRadialGradient(m[0], m[1], 4, m[0], m[1], r);
         g.addColorStop(0, core);
         g.addColorStop(0.35, shoulder);
-        g.addColorStop(1, "rgba(255, 214, 150, 0)");
+        g.addColorStop(1, this.useLocalYardPools ? "rgba(255, 228, 180, 0)" : "rgba(255, 214, 150, 0)");
         ctx.fillStyle = g;
         ctx.beginPath();
         ctx.arc(m[0], m[1], r, 0, Math.PI * 2);
