@@ -135,6 +135,16 @@ export const MARITIME_YARDS: Partial<Record<LiveSceneId, SceneYards>> = {
         clip: [128.7694, 35.0716, 128.7745, 35.0818], layout: "asc", bearing: 90,
         spec: { stackW: 30, pitch: 42, blockLen: 300 },
         source: "crops 128.774,35.075 and 128.772,35.0835: 9-10 row blocks E-W at right angles to the N-S quay, end transfer zones; the rest of the OSM area is reclamation" },
+      // The south end of the terminal: paved and stacked in the imagery, but outside the clip above,
+      // which ends at 35.0716. Esri World Imagery z16 (128.7655-128.7805, 35.0695-35.0835, 2026-12-12
+      // read) puts the apron and stacks down to 35.0704: the stacks box runs lon 128.76963-128.77355,
+      // lat 35.07182-35.08170 and the paved area below it lon 128.76840-128.77494, lat
+      // 35.07042-35.07169, all of it inside the OSM terminal ring w864163962. Same layout and bearing
+      // as the row above, so the blocks continue the same grid.
+      { key: "dgt-south", gantryColor: "#e07a30", name: "Dongwon Global Terminal (south apron)", osm: "w864163962",
+        clip: [128.7694, 35.0703, 128.7745, 35.0716], layout: "asc", bearing: 90,
+        spec: { stackW: 30, pitch: 42, blockLen: 300, fill: 0.55 },
+        source: "crop 128.7655-128.7805,35.0695-35.0835 (Esri z16, 2026-12-12): apron and stacks continue to 35.0704; 45 % of the paved area is stacked" },
     ],
   },
   "singapore-strait": {
