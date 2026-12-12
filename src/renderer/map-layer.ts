@@ -1616,6 +1616,7 @@ export class HarborMapLayer {
     // a 2.5 px feather of the union looks the same as feathering each patch.
     const outer = ctx;
     const layer = softened ? scratchLayer(outer) : null;
+    const deferredPlots: (typeof this.landuseSorted)[number][] = [];
     if (layer) {
       layer.setTransform(1, 0, 0, 1, 0, 0);
       layer.clearRect(0, 0, layer.canvas.width, layer.canvas.height);
@@ -1669,6 +1670,14 @@ export class HarborMapLayer {
         // The land-use pass runs under a 2.5 px blur so a polygon's own edge fades into the ground
         // (see `softened` below). A blurred 1-3 px line disappears, so the plots are drawn with the
         // filter off and restored afterwards.
+        // With the scratch layer the land-use fills are not filtered at all (the layer is blurred once
+        // below), so the plots are drawn after that composite, unblurred. Setting `blur` back on here put
+        // the per-polygon blur back on every later fill: 36 s of software raster to open Hamburg, against
+        // 2.3 s with the filter off (workbench profile, 2026-12-12).
+        if (layer) {
+          deferredPlots.push(lu);
+          continue;
+        }
         const softNow = softened;
         if (softNow) ctx.filter = "none";
         // A fill site is not a blank slab: the imagery of Busan New Port's reclamation (z16,
@@ -1691,6 +1700,7 @@ export class HarborMapLayer {
       outer.filter = "blur(2.5px)";
       outer.drawImage(layer.canvas as CanvasImageSource, 0, 0);
       outer.restore();
+      for (const lu of deferredPlots) this.drawFillPlots(outer, camera, lu, palette);
     }
     // 4b. Terrain relief: one drawImage of the baked overlay, still clipped to the land. A scene that
     // bakes the overlay wider (`terrainMarginM`, made with scripts/bake_terrain.py --margin-m) draws
