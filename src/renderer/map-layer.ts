@@ -1531,7 +1531,7 @@ export class HarborMapLayer {
     // the one inside it, at a lower alpha, so the tone falls off with distance from the shore.
     const haloM = coastHaloWidthM(camera.zoom);
     if (palette.night < 0.5) {
-      for (const [w, alpha] of [[haloM * 14, 0.12], [haloM * 8, 0.16], [haloM * 4.5, 0.22], [haloM * 2.2, 0.28]] as const) {
+      for (const [w, alpha] of [[haloM * 34, 0.14], [haloM * 20, 0.16], [haloM * 11, 0.2], [haloM * 6, 0.24], [haloM * 3, 0.3]] as const) {
         ctx.strokeStyle = palette.seaShallow;
         ctx.globalAlpha = alpha;
         ctx.lineWidth = w;
