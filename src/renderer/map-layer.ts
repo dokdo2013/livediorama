@@ -1709,13 +1709,37 @@ export class HarborMapLayer {
     }
 
     // 9. Roads: all casings first, then surfaces (so junctions merge), then lane marks
-    const visibleRoads = this.roads.filter((rd) => {
-      const major = rd.kind === "motorway" || rd.kind === "trunk";
-      const tertiary = rd.kind === "tertiary";
-      if (tertiary && camera.zoom < 0.2) return false;
-      if (!major && !tertiary && camera.zoom < 0.12) return false;
-      return true;
-    });
+    //
+    // A road that crosses open water without being tagged `bridge` is a mapping gap, and drawing it
+    // lays a grey ribbon across the basin: the 2026-12-12 Busan New Port review measured "a dark road
+    // polyline draped flat on water with no bridge deck, next to the actual bridge" at
+    // (1260-1295, 384-445) and (1225-1240, 450-460). Those stretches are cut here; the bridge itself
+    // still draws, because it lives in the bridges layer.
+    const overWater = (p: Pt): boolean => this.waterPolygons.some((w) => pointInPolygon(p[0], p[1], w.pts));
+    const roadRuns = (pts: readonly Pt[]): Pt[][] => {
+      if (this.waterPolygons.length === 0) return [pts as Pt[]];
+      const out: Pt[][] = [];
+      let run: Pt[] = [];
+      for (const p of pts) {
+        if (overWater(p)) {
+          if (run.length >= 2) out.push(run);
+          run = [];
+        } else {
+          run.push(p);
+        }
+      }
+      if (run.length >= 2) out.push(run);
+      return out;
+    };
+    const visibleRoads = this.roads
+      .filter((rd) => {
+        const major = rd.kind === "motorway" || rd.kind === "trunk";
+        const tertiary = rd.kind === "tertiary";
+        if (tertiary && camera.zoom < 0.2) return false;
+        if (!major && !tertiary && camera.zoom < 0.12) return false;
+        return true;
+      })
+      .flatMap((rd) => roadRuns(rd.pts).map((pts) => ({ ...rd, pts })));
     const roadWidth = ROAD_WIDTH_M;
     ctx.lineJoin = "round";
     ctx.strokeStyle = palette.roadCasing;
