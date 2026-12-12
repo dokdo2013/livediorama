@@ -1434,6 +1434,40 @@ export class UrbanMapLayer {
     obstacles: readonly LabelObstacle[] = [],
     staticKey = ""
   ): void {
+    // Night street lamps. They must be painted AFTER the ground pass: at position 2b the road paint
+    // and the extruded buildings covered every pool, which is why widening and brightening them moved
+    // the lit-pixel share only 0.13 -> 0.15 % and the image check still answered LAMPS=no.
+    if (palette.night > 0.3 && camera.zoom > 0.05 && this.streetLamps.length > 0) {
+      ctx.save();
+      camera.applyGroundTransform(ctx);
+      const hs2 = Math.max(1.6, 3.9 * camera.lift * camera.zoom);
+      const lampUp2 = 8 * hs2;
+      const up2 = camera.upVector();
+      const bulbs2: Pt[] = [];
+      for (const lamp of this.streetLamps) {
+        const c = camera.worldToScreen(lamp[0], lamp[1]);
+        if (c.sx < -60 || c.sx > camera.viewportW + 60 || c.sy < -60 || c.sy > camera.viewportH + 60) continue;
+        const lampR = 30;
+        const g = ctx.createRadialGradient(lamp[0], lamp[1], 2, lamp[0], lamp[1], lampR);
+        g.addColorStop(0, `rgba(255, 214, 150, ${0.62 * palette.night})`);
+        g.addColorStop(0.45, `rgba(255, 208, 140, ${0.24 * palette.night})`);
+        g.addColorStop(1, "rgba(255, 214, 150, 0)");
+        ctx.fillStyle = g;
+        ctx.beginPath();
+        ctx.arc(lamp[0], lamp[1], lampR, 0, Math.PI * 2);
+        ctx.fill();
+        bulbs2.push([lamp[0] + up2.ux * lampUp2, lamp[1] + up2.uy * lampUp2]);
+      }
+      ctx.fillStyle = `rgba(255, 236, 190, ${0.9 * palette.night})`;
+      ctx.beginPath();
+      for (const b of bulbs2) {
+        ctx.moveTo(b[0] + 1.1, b[1]);
+        ctx.arc(b[0], b[1], 1.1, 0, Math.PI * 2);
+      }
+      ctx.fill();
+      ctx.restore();
+    }
+
     // Elevated bridges / skygardens lifted in 2.5D
     if (this.bridges.length > 0) {
       const up = camera.upVector();
