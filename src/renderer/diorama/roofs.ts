@@ -46,7 +46,10 @@ export function drawRoofDetails(
   heightPx: number,
   night: number
 ): void {
-  if (camera.zoom < 0.7) return;
+  // Roof clutter (tanks, vents, stair heads) used to need zoom 0.7, which no wide harbour scene
+  // reaches - Busan New Port fits at 0.139 - so every back-land roof there was a bare slab. The
+  // shapes stay sub-pixel below ~0.2, so this floor is the point where they begin to read at all.
+  if (camera.zoom < 0.2) return;
   const up = camera.upVector();
   const r = hash01(b.cx * 1.9, b.cy * 0.6);
   if (b.h <= 22 && b.area >= 60 && b.area <= 900 && r < style.roofs.tankShare) {
