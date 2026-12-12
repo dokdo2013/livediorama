@@ -1024,10 +1024,52 @@ export function groundFootprintClear(
   bridges: readonly (readonly Pt[])[],
   occupied: readonly (readonly Pt[])[]
 ): boolean {
+  // Bounding-box rejection first. Every test below needs the two shapes within `clearance` of each
+  // other (a vertex inside, or two segments closer than the clearance), so a pair whose boxes are
+  // farther apart cannot hit and the answer is unchanged. Without it every ground aircraft was tested
+  // against every building, tower and stand outline of the airport - and a taxiing aircraft changes
+  // position every frame, so this ran every frame: 85 % of the frame on Heathrow (34.5 fps) and Haneda
+  // (47.7 fps), production profile 2026-12-12.
+  const fb: Bounds = { ...EMPTY_BOUNDS };
+  growBounds(fb, footprint);
+  const closed = [...footprint, footprint[0]];
+  const hitsRing = (ring: readonly Pt[]): boolean =>
+    !boxesApart(fb, ringBounds(ring), 2 + BOX_SLACK) &&
+    (pathHitsRing(closed, ring, 2) || pointInPolygon(ring[0][0], ring[0][1], footprint));
+  return !obstacles.some(hitsRing) && !occupied.some(hitsRing) &&
+    !bridges.some((path) => !boxesApart(fb, ringBounds(path), 1.8 + BOX_SLACK) && pathHitsRing(path, footprint, 1.8));
+}
+
+/** The test above without the box rejection: the reference its answers must match (tests only). */
+export function groundFootprintClearFullScan(
+  footprint: readonly Pt[],
+  obstacles: readonly (readonly Pt[])[],
+  bridges: readonly (readonly Pt[])[],
+  occupied: readonly (readonly Pt[])[]
+): boolean {
   const closed = [...footprint, footprint[0]];
   return ![...obstacles, ...occupied].some((ring) =>
     pathHitsRing(closed, ring, 2) || pointInPolygon(ring[0][0], ring[0][1], footprint)
   ) && !bridges.some((path) => pathHitsRing(path, footprint, 1.8));
+}
+
+/** Extra margin on the box rejection so floating-point rounding can never reject a real hit. */
+const BOX_SLACK = 1;
+const ringBoundsCache = new WeakMap<readonly Pt[], Bounds>();
+
+/** Bounds of an outline, memoised per array (obstacle outlines are built once per airport). */
+function ringBounds(ring: readonly Pt[]): Bounds {
+  let b = ringBoundsCache.get(ring);
+  if (!b) {
+    b = { ...EMPTY_BOUNDS };
+    growBounds(b, ring);
+    ringBoundsCache.set(ring, b);
+  }
+  return b;
+}
+
+function boxesApart(a: Bounds, b: Bounds, clearance: number): boolean {
+  return a.x1 + clearance < b.x0 || b.x1 + clearance < a.x0 || a.y1 + clearance < b.y0 || b.y1 + clearance < a.y0;
 }
 
 /** Cache visibility decisions, not telemetry objects: a fresh array and changed
