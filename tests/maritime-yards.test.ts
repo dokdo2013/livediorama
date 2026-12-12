@@ -30,7 +30,10 @@ const PORTS: LiveSceneId[] = [
 /** Generated bays per scene (exact: the generator is deterministic). */
 const EXPECTED_BAYS: Record<string, number> = {
   "busan-north-port": 946,
-  "busan-new-port": 2377, // 85 imagery-read quay cranes keep their apron bands clear; BCT yard added
+  // 85 imagery-read quay cranes keep their apron bands clear; BCT yard added. 2379 after the DGT
+  // quay edge was straightened onto the imagery line (scripts/straighten_dgt_quay.py): the coastline
+  // moved east of the OSM jog, so the dgt clip holds 2 more bays (241 -> 243).
+  "busan-new-port": 2379,
   "singapore-strait": 3747,
   "rotterdam-port": 139,
   "panama-canal": 416,

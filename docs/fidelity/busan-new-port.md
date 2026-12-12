@@ -241,3 +241,44 @@ Score stays at **after 8.0**. The two items that hold are both continuations of 
 recorded (breakwater stroke width, DGT yard west of the clip), and neither is what keeps the scene
 from 7: the DGT quay notch and the fairway dashes running into the BCT land are still open. The scene
 stays `in-progress`.
+
+## DGT quay edge straightened onto the imagery (2026-12-12)
+
+The "DGT quay steps back into water" defect recorded above is an OSM mapping artefact, not a real
+recess. OSM way 574764661 draws the terminal's south-east quay with a jog:
+
+    128.77327,35.06927 -> 128.77355,35.07037 -> 128.77390,35.07037 -> 128.77463,35.07130
+    -> 128.77457,35.07129 -> 128.77458,35.07150 -> 128.77503,35.07150 -> 128.77500,35.08217
+
+Esri World Imagery z18 over 128.77213-128.77761, 35.06823-35.07384 was measured on 2026-12-12: the
+water-to-quay face was located row by row (scan from the water side to the first 25-pixel bright run,
+523 rows) and is one vertical line at lon **128.77490-128.77500** from lat 35.0682 to 35.0738, with no
+jog, no recess and no corner anywhere on that reach. Against that face the jog sits in the water:
+node 226 at -150 m, 229 at -123 m, 230 at -92 m, 231 at -29 m, 232 at -35 m. Only the closing node
+128.77503,35.07150 is on the face.
+
+So the renderer was drawing the quay where the water is, which is exactly the notch the review saw
+(the 2x crop of the operating capture at `at=128.7726,35.0768,0.55`, box (715,685)-(850,760)).
+
+`scripts/straighten_dgt_quay.py` moves those eight water-side nodes onto the face, 8 m east of it
+(drawn edge lon 128.77504, the paved side, so the drawn quay never cuts into water) and keeps the
+closing node and the rest of the ring. Only the two rings that carry the jog change
+(`landPolygons[21]` and `coastlines[21]`); no other layer moves. `tests/dgt-quay-line.test.ts` holds
+the shape: no jog node left, the run vertical on one longitude and 0-20 m east of the face, the OSM
+nodes either side of the run intact.
+
+The quay moving east of the old OSM line adds 2 yard bays inside the dgt clip (241 -> 243, scene total
+2377 -> 2379), so `tests/maritime-yards.test.ts` records the new count.
+
+### Re-review of the straightened edge (PR #730 preview, head a8d8dd3)
+
+Preview capture at the same camera (`at=128.7726,35.0768,0.55`) against the operating one:
+
+- The square step the review saw is gone. Water pixels inside the same crop box (x140-460, y60-260 of
+  the 2x crop) fall 38,617 -> 14,128, and the water-to-quay edge is one vertical line there.
+- What is left is the mole. South-west of the terminal the edge still bends away as a diagonal, and
+  Esri World Imagery z17 (128.7690-128.7760, 35.0640-35.0720) confirms it: a rock seawall runs from
+  the south end of the straight quay south-west to the shore, closing the south side of the reclaimed
+  land. It is not a mapping artefact and not part of the container quay, so it stays.
+- The drawn face sits 8 m inside the measured quay face (drawn edge lon 128.77504 against a face of
+  128.77490-128.77500), i.e. on the pavement, so the render never cuts into water along the berth.
