@@ -1,5 +1,6 @@
 import type { DioramaCamera } from "../core/camera";
-import { quantisePpm, sharedModelSprites, spriteOversample } from "./models/sprites";
+import { quantisePpm, sharedModelSprites, spriteDeviceScale, spriteOversample } from "./models/sprites";
+import { isFullQuality } from "./render-quality";
 import { drawVehicleBeam, drawVehicleLamps, lampLevel, type VehicleLightSpec } from "./diorama/lights";
 import { SCENE_LIGHT_RULES } from "../design-system/scene-tokens";
 import type { RenderedCorridorVehicle } from "../core/corridor-entities";
@@ -69,6 +70,20 @@ export const MIN_TRAIN_PPM = 0.1;
 /** Pixels per metre a train car is baked at for this zoom. */
 export function trainModelPpm(zoom: number, oversample = spriteOversample()): number {
   return quantisePpm(Math.min(24, Math.max(MIN_TRAIN_PPM, zoom * oversample)));
+}
+
+/**
+ * Train raster on the High preset: the pre-2026-12-12 rule (11 ppm floor, `zoom * 2 * stretch`,
+ * 24 cap) - Hyeonwoo: on High the picture must be what it was - but never more than 4x the device
+ * pixels the car covers (floor 4 ppm for the 13 px minimum draw). Past that the old rule only grew
+ * the raster (777-1024 px for a car drawn 30-70 px) without changing the downsampled pixels, and it
+ * filled the sprite cache so Seoul Station re-baked ~800 sprites a second at rest.
+ */
+export function trainModelPpmHigh(zoom: number, stretch: number, deviceScale: number): number {
+  const old = Math.min(24, Math.max(11, zoom * 2 * stretch));
+  const capped = Math.min(old, Math.max(4, zoom * Math.max(1, deviceScale) * 4));
+  // Never coarser than the balanced path either (close zoom on a 3x screen asks for more than 11 ppm).
+  return quantisePpm(Math.max(capped, Math.min(24, zoom * Math.max(2, deviceScale * 1.5))));
 }
 
 /**
@@ -485,7 +500,9 @@ export class CorridorSpriteRenderer {
     // floor of 11 ppm times the stretch baked 777-1024 px sprites for cars drawn ~40 px wide, so a
     // dozen of them filled the 18 MP cache, evicted every road vehicle and the page re-baked ~800
     // sprites a second (Seoul Station at 2x DPR: 2.8 fps, 2026-12-12).
-    const modelPpm = trainModelPpm(camera.zoom);
+    const modelPpm = isFullQuality()
+      ? trainModelPpmHigh(camera.zoom, stretch, spriteDeviceScale())
+      : trainModelPpm(camera.zoom);
 
     ctx.save();
     // An underground train is an x-ray under the street: at 0.62 it read as a train running on the

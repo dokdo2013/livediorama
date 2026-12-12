@@ -1,4 +1,5 @@
 import { LDM_STRIDE, ModelLibrary, type LdmModel } from "./ldm";
+import { isFullQuality } from "../render-quality";
 
 /**
  * Turns 3D vehicle models into sprites for the 2D scene. A model is rendered
@@ -320,6 +321,11 @@ const FRAME_BAKE_MAX_COUNT = 6;
 
 let deviceScale = 1;
 
+/** Device pixels per CSS pixel the sprites were last sized for. */
+export function spriteDeviceScale(): number {
+  return deviceScale;
+}
+
 /** Device pixels per CSS pixel of the main canvas, set by the app when it sizes the canvas. */
 export function setSpriteDeviceScale(dpr: number): void {
   deviceScale = Number.isFinite(dpr) && dpr > 0 ? dpr : 1;
@@ -514,8 +520,19 @@ export class ModelSprites {
     // Hard cap on the count too: the time budget only sees the CPU side of a bake (the GPU work and the
     // read back are asynchronous), so a frame that met many new vessels could bake 130 at once (CI, Sydney
     // and Rotterdam rotate, 2026-12-12). Past it the closest sprite of any heading stands in, or nothing.
-    if (this.frameBakes >= FRAME_BAKE_MAX_COUNT * 3) return this.closestVariant(family, base, bucket, buckets, req.ppm, true);
-    if (this.frameBakeMs >= FRAME_BAKE_BUDGET_MS || this.frameBakes >= FRAME_BAKE_MAX_COUNT) {
+    if (isFullQuality()) {
+      // High: never show a vehicle at another heading or a coarser raster than one zoom step. Past the
+      // frame budget only the same heading baked one half-octave away stands in (a zoom step), for the
+      // frame or two until its own bake; everything else is baked now.
+      if (this.frameBakeMs >= FRAME_BAKE_BUDGET_MS || this.frameBakes >= FRAME_BAKE_MAX_COUNT) {
+        const near = this.sameHeadingNeighbour(base, bucket, req.ppm);
+        if (near) {
+          this.standIns++;
+          return near;
+        }
+      }
+    } else if (this.frameBakes >= FRAME_BAKE_MAX_COUNT * 3) return this.closestVariant(family, base, bucket, buckets, req.ppm, true);
+    else if (this.frameBakeMs >= FRAME_BAKE_BUDGET_MS || this.frameBakes >= FRAME_BAKE_MAX_COUNT) {
       const standIn = this.closestVariant(family, base, bucket, buckets, req.ppm);
       if (standIn) {
         this.standIns++;
@@ -567,6 +584,15 @@ export class ModelSprites {
    * then the nearest heading (turning). Its `radius` is in metres, so callers draw it at the right
    * size whatever resolution it was baked at.
    */
+  /** A cached bake of exactly this model, paint, view and heading, one quantised resolution step away. */
+  private sameHeadingNeighbour(base: string, bucket: number, ppm: number): SpriteResult | null {
+    for (const k of [ppm / Math.SQRT2, ppm * Math.SQRT2]) {
+      const hit = this.cache.get(`${base}|${bucket}|${k.toFixed(3)}`);
+      if (hit) return hit.result;
+    }
+    return null;
+  }
+
   private closestVariant(family: string, base: string, bucket: number, buckets: number, ppm: number, anyHeading = false): SpriteResult | null {
     const keys = this.variants.get(family);
     if (!keys) return null;

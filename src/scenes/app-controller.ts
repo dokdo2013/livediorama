@@ -70,6 +70,7 @@ import {
   type ShipPose,
 } from "../renderer/berth-solver";
 import { setSpriteDeviceScale, sharedModelSprites } from "../renderer/models/sprites";
+import { setFullQuality } from "../renderer/render-quality";
 import { CorridorSpriteRenderer, hudObstacleRects } from "../renderer/corridor-sprites";
 import { AircraftSpriteRenderer } from "../renderer/aircraft-sprites";
 import { AtmosphereLayer, parseWeatherPhenomena } from "../renderer/atmosphere";
@@ -3400,6 +3401,7 @@ export class LiveDioramaApp {
   }
 
   private readonly frameLoop = (nowMs: number): void => {
+    setFullQuality(this.renderConfig.tier === "high");
     sharedModelSprites().beginFrame();
     StaticLayerCache.beginFrame();
     if (typeof document !== "undefined" && document.hidden) {
