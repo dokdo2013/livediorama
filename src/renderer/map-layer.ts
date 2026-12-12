@@ -1724,6 +1724,35 @@ export class HarborMapLayer {
     // call and time cap"). Each polygon therefore gets a precomputed box grown by the margin, and the
     // polygon test only runs for probes inside that box.
     const waterMarginM = 12;
+    // `waterPolygons` is incomplete for a port scene: Busan New Port maps only 10 water rings, the
+    // largest about 270 m across, so the channel between DGT and PNIT has no polygon at all and the cut
+    // could not fire there ("dark road segment over open water east of HPNT, (1265,433)->(1292,385)",
+    // 2026-12-12). The land rings are complete, so for a road the complement of land is water: a probe
+    // that is inside no land polygon is on water by definition. Both tests run; either one cuts.
+    const landRings = this.landPolygons.map((g) => {
+      let minX = Infinity, minY = Infinity, maxX = -Infinity, maxY = -Infinity;
+      for (const q of g.pts) {
+        if (q[0] < minX) minX = q[0];
+        if (q[0] > maxX) maxX = q[0];
+        if (q[1] < minY) minY = q[1];
+        if (q[1] > maxY) maxY = q[1];
+      }
+      return { pts: g.pts, minX, minY, maxX, maxY, area: Math.abs((maxX - minX) * (maxY - minY)) };
+    });
+    // The largest land mass is the mainland; a probe outside every land ring AND inside the mainland's
+    // bounding box is in a basin, not in open sea beyond the map edge.
+    const mainland = landRings.reduce((a, b) => (b.area > a.area ? b : a), landRings[0] ?? { pts: [], minX: 0, minY: 0, maxX: 0, maxY: 0, area: 0 });
+    const inAnyLand = (p: Pt): boolean => {
+      for (const r of landRings) {
+        if (p[0] < r.minX || p[0] > r.maxX || p[1] < r.minY || p[1] > r.maxY) continue;
+        if (pointInPolygon(p[0], p[1], r.pts)) return true;
+      }
+      return false;
+    };
+    const inBasin = (p: Pt): boolean =>
+      landRings.length > 0 &&
+      p[0] >= mainland.minX && p[0] <= mainland.maxX && p[1] >= mainland.minY && p[1] <= mainland.maxY &&
+      !inAnyLand(p);
     const waterBoxes = this.waterPolygons.map((w) => {
       let minX = Infinity, minY = Infinity, maxX = -Infinity, maxY = -Infinity;
       for (const q of w.pts) {
@@ -1735,6 +1764,7 @@ export class HarborMapLayer {
       return { pts: w.pts, minX: minX - waterMarginM, minY: minY - waterMarginM, maxX: maxX + waterMarginM, maxY: maxY + waterMarginM };
     });
     const overWater = (p: Pt): boolean => {
+      if (inBasin(p)) return true;
       for (const b of waterBoxes) {
         if (p[0] < b.minX || p[0] > b.maxX || p[1] < b.minY || p[1] > b.maxY) continue;
         if (pointInPolygon(p[0], p[1], b.pts)) return true;
@@ -1745,7 +1775,7 @@ export class HarborMapLayer {
       return false;
     };
     const roadRuns = (pts: readonly Pt[]): Pt[][] => {
-      if (this.waterPolygons.length === 0) return [pts as Pt[]];
+      if (this.waterPolygons.length === 0 && landRings.length === 0) return [pts as Pt[]];
       // Sample along every edge, not only at its vertices: an OSM way is node-sparse, so a single
       // 300 m edge can span a whole basin with both ends on land - and that is exactly the case the
       // 2026-12-12 Busan review still measured after the vertex-only version ("dark road polyline still
