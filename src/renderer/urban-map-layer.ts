@@ -785,6 +785,16 @@ export class UrbanMapLayer {
    * Height in metres of the deck a vehicle at this ground point stands on: a viaduct track or a bus
    * deck. 0 at street level. Static grid lookup, cheap enough per car segment per frame.
    */
+  /** True when a footprint covers mapped bus apron - a terminal shed, not a rail platform canopy. */
+  private overBusApron(b: { pts: Pt[] }): boolean {
+    if (this.busAprons.length === 0) return false;
+    const [x0, y0, x1, y1] = bboxOf(b.pts);
+    return this.busAprons.some((a) => {
+      const [ax0, ay0, ax1, ay1] = bboxOf(a.pts);
+      return ax0 < x1 && ax1 > x0 && ay0 < y1 && ay1 > y0;
+    });
+  }
+
   vehicleLift(wx: number, wy: number): number {
     return this.elevation.empty ? 0 : this.elevation.at(wx, wy);
   }
@@ -2104,7 +2114,12 @@ export class UrbanMapLayer {
       // off stage after stage until only the canopy fills were left). 0.82 keeps the glass-shed look -
       // the platform edge and the train roof under the slab still hint through - without painting the
       // tracks as if they were behind frosted glass.
-      ctx.globalAlpha = b.canopy ? 0.82 : 1;
+      // A bus terminal roof is not a platform canopy. The 0.82 alpha exists so a train under a
+      // Shinkansen platform shed still hints through; over a bus apron it does the opposite and lets
+      // the ground buses painted before the block layer show as whole vehicles lying ON the roof. The
+      // 2026-12-12 re-review read exactly that: "buses drawn on top of the brown roof of the terminal
+      // (844,455), (853,464), (873,485), (889,502)". A roof with a bus apron under it is opaque.
+      ctx.globalAlpha = !b.canopy ? 1 : this.overBusApron(b) ? 1 : 0.82;
       for (let i = 0; i < pts.length; i++) {
         const a = pts[i];
         const c = pts[(i + 1) % pts.length];
