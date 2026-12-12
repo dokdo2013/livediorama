@@ -1,3 +1,4 @@
+import { bnctParking } from "./diorama/bnct-parking";
 import { wetLineRuns } from "./diorama/water-line";
 import { pickLocale } from "../i18n";
 import type { DioramaCamera } from "../core/camera";
@@ -335,6 +336,7 @@ export class HarborMapLayer {
 
   private readonly region: RegionStyle;
   private readonly useLocalYardPools: boolean;
+  private readonly landsideParking: ReturnType<typeof bnctParking> | null;
   private crosswalks: Crosswalk[] = [];
   /** Land rings wound the same way, so one nonzero clip path is their union. */
   private readonly landClip: [number, number][][];
@@ -349,6 +351,7 @@ export class HarborMapLayer {
     this.terrainMarginM = scene.terrainMarginM ?? 0;
     this.region = getRegionStyle(scene.region);
     this.useLocalYardPools = scene.id === "busan-new-port";
+    this.landsideParking = scene.id === "busan-new-port" ? bnctParking(projection) : null;
     this.harborLandmarks = (HARBOR_LANDMARKS[scene.id] ?? []).map((d) => placeLandmark(d, projection));
     this.landmarks = (mapData.landmarks ?? []).map((lm) => ({
       ...lm,
@@ -1941,6 +1944,24 @@ export class HarborMapLayer {
         ctx.fill();
       }
       ctx.restore();
+    }
+
+    // Only the surveyed footprint, at scales where the pavement is distinguishable.
+    if (this.landsideParking && camera.zoom >= 0.3) {
+      const { ring, cars } = this.landsideParking;
+      const [x, y] = ring[0];
+      const { sx, sy } = camera.worldToScreen(x, y);
+      const margin = camera.zoom * 200;
+      if (sx >= -margin && sx <= camera.viewportW + margin && sy >= -margin && sy <= camera.viewportH + margin) {
+        this.tracePath(ctx, ring, true);
+        ctx.fillStyle = mixHex(palette.portYard, "#777d7e", 0.48 * (1 - palette.night));
+        ctx.fill();
+        if (camera.zoom >= 0.75) for (const car of cars) {
+          this.tracePath(ctx, car.ring, true);
+          ctx.fillStyle = shade(car.paint, 1 - 0.67 * palette.night);
+          ctx.fill();
+        }
+      }
     }
 
     // 5. Inland water cutouts (islands inside a water multipolygon stay land)

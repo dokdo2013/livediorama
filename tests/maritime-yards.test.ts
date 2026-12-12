@@ -1,3 +1,4 @@
+import { bnctParking } from "../src/renderer/diorama/bnct-parking";
 import fs from "node:fs";
 import { describe, expect, it } from "vitest";
 import { getSceneManifest, SCENE_LIST } from "../src/scenes/registry";
@@ -319,6 +320,20 @@ describe("yard places from the review", () => {
     expect(inBox("hamburg-port", [9.9305, 53.497, 9.9362, 53.511])).toBeGreaterThan(100); // Altenwerder
     expect(inBox("hong-kong-port", [114.110, 22.315, 114.140, 22.345])).toBeGreaterThan(300); // Kwai Tsing
   });
+});
+
+it("places deterministic BNCT parked cars inside a dry footprint", () => {
+  const { layer } = layerOf("busan-new-port");
+  const lot = bnctParking(layer.projection);
+  expect(lot).toEqual(bnctParking(layer.projection));
+  expect(lot.cars.length).toBeGreaterThan(20);
+  expect(lot.cars.length).toBeLessThan(140);
+  for (const [x, y] of lot.ring) expect(layer.isWater(x, y)).toBe(false);
+  for (const car of lot.cars) for (const [x, y] of car.ring) {
+    expect(pointInPolygon(x, y, lot.ring)).toBe(true);
+    expect(layer.isWater(x, y)).toBe(false);
+    expect(layer.buildingPrisms.some((b) => pointInPolygon(x, y, b.ring))).toBe(false);
+  }
 });
 
 describe("yard bake cost", () => {
