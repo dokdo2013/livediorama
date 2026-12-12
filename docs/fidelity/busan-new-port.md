@@ -622,3 +622,32 @@ Production serves `assets/index-CgxdAloH.js`. Ego captures at `at=128.808,35.081
 VM typecheck and77 focused tests passed; final headb248c8f PR verify/preview succeeded. The Node
 suite has no browser WebGL and uses the fallback path, so those tests alone cannot prove the mesh
 appearance; production image inspection above provides that separate evidence.
+
+
+## Wet-only fairway production verification (2026-12-13)
+
+PR #764 merged `386bf29f16216767c512ebd40afff213fd6fe3d1`; main CI/deploy succeeded.
+Production serves `assets/index-CQoHWu_Z.js`.
+
+Correction to earlier image-only dismissal: the original channelCoords actually cross the current
+land polygons. In segments2/3, 125/568 of1001 samples lie inland; (128.795,35.056) is solid land.
+A label saying Approach Channel does not establish that every polyline segment is water.
+
+`wetLineRuns` samples the existing line at10m, requiring centre and four cardinal12m clearance
+points on water, once at map construction. Only retained water runs are rendered; no replacement
+navigational route is invented and no land check is added to animation frames. VM typecheck+78
+focused tests pass, including actual BCT crossing, retained segment-quarter water checks, synthetic
+split/bend and existing75 yard time/call caps. PR full verify/preview passed.
+
+Ego production at `at=128.795,35.056,0.6`, wx=CLR, day/night:
+`/private/tmp/prod764-day.png`, `/private/tmp/prod764-night.png`. Independent Read-only review PASS:
+
+- No dash crosses BCT yard/quay or Gadeokdo land; day/night agree.
+- Last north-quay dash near (911,412-413) stops before shoreline highlight at415-416 and land at417.
+- South run starts4-6px below the quay land and remains6-10px from island water-edge highlights.
+- Disconnected runs intentionally remain disconnected: no invented chord over land.
+- No obvious new geometry regressions. At normal zoom a dash can appear to touch the shore, but no
+  inspected dash pixels lie on land; boundary accuracy remains limited by mapped shore geometry.
+
+This closes the verified fairway land-crossing item only, not the scene's other visual-detail gaps.
+Whole-scene judging6/10 and in-progress remain unchanged.
