@@ -313,6 +313,8 @@ export class UrbanMapLayer {
   private readonly buildingsCarryBlockNames: boolean;
   /** Roads and road bridges joined into drivable chains for the ambient traffic layer. */
   readonly roadChains: Chain[];
+  /** Street-lamp points along the bigger roads, lit at night (baked into the ground pass). */
+  private readonly streetLamps: Pt[] = [];
   /** Placement of the baked old-station landmark, in scene metres. */
   private readonly seoul284: { x: number; y: number };
   /** True when this scene carries the outline the baked old-station mesh replaces. */
@@ -651,6 +653,20 @@ export class UrbanMapLayer {
           elevated: (b.lift ?? 0) > 0,
         })),
     ]).map((line) => buildChain(line, line.kind === "primary" ? 10 : 8));
+    // Night streets. The review measured "no streetlights or car headlights" and the whole night frame
+    // at 0.13 % lit pixels; harbour scenes render through this layer and it had no lamps at all.
+    for (const chain of this.roadChains) {
+      if (chain.kind === "secondary") continue;
+      let next = 30;
+      let flip = false;
+      for (let v = 0; v < chain.pts.length; v++) {
+        if (chain.cum[v] < next) continue;
+        next = chain.cum[v] + 55;
+        const p = chain.pts[v];
+        this.streetLamps.push([p[0] + (flip ? 7 : -7), p[1] + (flip ? 7 : -7)]);
+        flip = !flip;
+      }
+    }
     this.crosswalks = region.road.crosswalks
       ? findCrosswalks(this.roads.map((r) => ({ pts: r.pts, width: ROAD_WIDTH_M[r.kind] ?? 12 })))
       : [];
@@ -980,6 +996,18 @@ export class UrbanMapLayer {
       this.tracePoly(ctx, p.pts, true);
       ctx.fill();
       ctx.stroke();
+    }
+
+    // 2b. Street lamps, night only. Small warm dots along the trunk/primary roads, which is what a
+    // night harbour reads as from the air; they are baked into the ground pass like the crowns.
+    if (palette.night > 0.3 && this.streetLamps.length > 0) {
+      const r = Math.max(1.6 / Math.max(0.02, camera.zoom), 5);
+      ctx.fillStyle = `rgba(255, 226, 158, ${(0.85 * palette.night).toFixed(2)})`;
+      for (const [lx, ly] of this.streetLamps) {
+        ctx.beginPath();
+        ctx.arc(lx, ly, r, 0, Math.PI * 2);
+        ctx.fill();
+      }
     }
 
     // 3. Bus terminal aprons / staging yards (concrete deck with lane guidelines)
