@@ -464,7 +464,9 @@ export class HarborMapLayer {
       // smeared wash. The mask adds canopies where the imagery has trees, on the same ground.
       const maskUrl = scene.terrainUrl.replace(/terrain\.webp$/, "forest.png");
       const mask = new Image();
-      mask.decoding = "async";
+      // No `decoding = "async"`: it hands the element back before its pixels are ready, and the
+      // readback below then runs on an empty canvas (the same trap that kept this scene's terrain.webp
+      // from drawing at all, #708). A mask read is a one-off at load, so synchronous decoding is fine.
       mask.onload = () => {
         this.forestMask = mask;
         this.plantForestTrees();
