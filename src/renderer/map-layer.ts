@@ -1586,12 +1586,18 @@ export class HarborMapLayer {
         // the night level toward a dark warm earth, so the site darkens with the land around it.
         ctx.fillStyle = mixHex(palette.land, mixHex("#DCD0A8", "#3B352A", palette.night), 0.85);
         ctx.fill();
+        // The land-use pass runs under a 2.5 px blur so a polygon's own edge fades into the ground
+        // (see `softened` below). A blurred 1-3 px line disappears, so the plots are drawn with the
+        // filter off and restored afterwards.
+        const softNow = softened;
+        if (softNow) ctx.filter = "none";
         // A fill site is not a blank slab: the imagery of Busan New Port's reclamation (z16,
         // 128.7490-128.7705 x 35.0800-35.0945, read 2026-12-12) shows preloaded plots divided by dikes
         // with a rectangular drain grid inside each plot, which is what makes the area read as a site
         // under construction rather than as an empty grey rectangle at the default view. Both are drawn
         // on a world-anchored grid so they survive zooming and never crawl between frames.
         this.drawFillPlots(ctx, camera, lu, palette);
+        if (softNow) ctx.filter = "blur(2.5px)";
         continue;
       } else {
         ctx.fillStyle = palette.industrial;
