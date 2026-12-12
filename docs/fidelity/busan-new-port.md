@@ -594,3 +594,31 @@ Previous #749 statement that 0.6px canopies made this impossible was not establi
 observation; the static-coordinate approach now demonstrates visible canopies. Do not repeat that
 hypothesis as a proven limitation. Static layers still bake once; the new glyphs add bounded static
 bake work and map bytes, not a new per-frame drawing pass.
+
+
+## RTG mesh connected and production-verified (2026-12-13)
+
+PR #761 merged `4d6ceb286a2de4537827b8882d5c71b0674af526`; main CI/deploy succeeded.
+The existing `yard-rtg.ldm` asset had no renderer reference: close yards drew hand-stroked frames.
+It now blits a cached model sprite in the static block bake, using +X across the block and +Y along
+travel. Rail-centre span23.5m and wheelbase7m, not tyre bounding-box size, set the scale. Model
+availability joins the existing cache readiness key. There is no added per-frame geometry pass.
+ASC and straddle keep their old frame path: CTT straddle inspection had unresolved perching/scale
+candidates, so that rollout was removed rather than claimed verified.
+
+Production serves `assets/index-CgxdAloH.js`. Ego captures at `at=128.808,35.081,2.6`, wx=CLR:
+`/private/tmp/prod761-day.png` and `/private/tmp/prod761-night.png`. Independent Read-only review:
+
+- Real 3D gold portal legs, raised dark top frame, white trolley/cab block, dark wheel pairs visible;
+  not translucent rectangles or flat bars. Separate cab details cannot be resolved at this scale.
+- Front wheels land on the lane strips; frames span across rows consistently.
+- Confirmed container penetration or floating equipment: none. Rear wheels hidden by stacks remain
+  unverified, not assumed correct. No distinct RTG contact shadows were identified.
+- **Yard close-up only:** day7.5/10, night7/10. These are not whole-scene scores and do not replace
+  the ledger's overall judging6/10. Wide overview retains its previous representation.
+- Remaining gaps: identical machine pose/shape, modest height above stacks, gold frame contrast under
+  amber yard wash, and ASC/straddle frame-only presentation.
+
+VM typecheck and77 focused tests passed; final headb248c8f PR verify/preview succeeded. The Node
+suite has no browser WebGL and uses the fallback path, so those tests alone cannot prove the mesh
+appearance; production image inspection above provides that separate evidence.
