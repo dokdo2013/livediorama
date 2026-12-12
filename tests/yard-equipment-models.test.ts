@@ -7,7 +7,7 @@ import { parseLdm } from "../src/renderer/models/ldm";
 import type { OsmMapData } from "../src/types/diorama";
 
 describe("yard equipment meshes are connected", () => {
-  it("assigns RTG and straddle meshes, never relabels ASC as an RTG", () => {
+  it("assigns only verified RTG meshes, keeps ASC and straddle fallback", () => {
     const scene = getSceneManifest("busan-new-port");
     const data = JSON.parse(fs.readFileSync("public/scenes/busan-new-port/data/map-osm.json", "utf8")) as OsmMapData;
     const layer = new HarborMapLayer(data, new LocalProjection(scene.bbox), scene);
@@ -15,6 +15,15 @@ describe("yard equipment meshes are connected", () => {
     expect(kinds.has("yard-rtg")).toBe(true);
     expect(kinds.has("yard-straddle")).toBe(false);
     expect(kinds.has(undefined)).toBe(true); // ASC retains its existing distinct frame.
+  });
+  it("preserves nominal girder height rather than shrinking to machinery-house bounds", () => {
+    const bytes = fs.readFileSync("public/models/yard-rtg.ldm");
+    const model = parseLdm(Uint8Array.from(bytes).buffer);
+    expect(model.height).toBe(18);
+    expect(model.max[2]).toBeCloseTo(20.6);
+    const scaleZ = 18 / model.height;
+    expect(15.5 * scaleZ - 5 * 2.9).toBeGreaterThanOrEqual(1);
+    expect(15.5 * 18 / model.max[2]).toBeLessThan(5 * 2.9);
   });
   it("both referenced models have finite dimensions and distinct cab/tyre materials", () => {
     for (const name of ["yard-rtg", "yard-straddle"]) {
