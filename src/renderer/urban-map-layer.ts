@@ -89,6 +89,8 @@ export interface UrbanMapData {
     undergroundPlatforms?: OsmPolygon[];
     signals?: UrbanSignalFeature[];
     busStops?: UrbanSignalFeature[];
+    /** `landuse` polygons (park, grass, forest, wood): harbour scenes carry these, not parks. */
+    landuse?: OsmPolygon[];
   };
 }
 
@@ -313,6 +315,12 @@ export class UrbanMapLayer {
   private readonly buildingsCarryBlockNames: boolean;
   /** Roads and road bridges joined into drivable chains for the ambient traffic layer. */
   readonly roadChains: Chain[];
+  /** Green space from `landuse` (park, grass, forest, wood). This layer never read it, so a harbour
+   * scene showed none of its mapped parks and the review measured "a blurry green smear with no trees". */
+  private readonly greens: ProjectedPoly[] = [];
+  /** Baked tree crowns inside `greens`, deterministic across reloads. */
+  private readonly trees: { x: number; y: number; r: number; tone: number }[] = [];
+
   /** Street-lamp points along the bigger roads, lit at night (baked into the ground pass). */
   private readonly streetLamps: Pt[] = [];
   /** Placement of the baked old-station landmark, in scene metres. */
@@ -653,6 +661,35 @@ export class UrbanMapLayer {
           elevated: (b.lift ?? 0) > 0,
         })),
     ]).map((line) => buildChain(line, line.kind === "primary" ? 10 : 8));
+    // Green space. `parks` is empty in every harbour scene; the polygons live under `landuse`.
+    this.greens.push(
+      ...projectPolys((data.layers.landuse ?? []) as never).filter(
+        (p) => p.kind === "park" || p.kind === "grass" || p.kind === "forest" || p.kind === "wood" || p.kind === "meadow",
+      ),
+    );
+    for (const poly of this.greens) {
+      let minX = Infinity, maxX = -Infinity, minY = Infinity, maxY = -Infinity;
+      for (const p of poly.pts) {
+        if (p[0] < minX) minX = p[0];
+        if (p[0] > maxX) maxX = p[0];
+        if (p[1] < minY) minY = p[1];
+        if (p[1] > maxY) maxY = p[1];
+      }
+      const step = Math.max(14, Math.sqrt(((maxX - minX) * (maxY - minY)) / 300));
+      for (let y = minY; y <= maxY; y += step) {
+        for (let x = minX; x <= maxX; x += step) {
+          if (this.trees.length > 2600) break;
+          const r1 = hash01(x, y);
+          const r2 = hash01(y + 3, x - 7);
+          if (r1 < 0.25) continue;
+          const tx = x + (r1 - 0.5) * step * 0.9;
+          const ty = y + (r2 - 0.5) * step * 0.9;
+          if (!pointInPolygon(tx, ty, poly.pts)) continue;
+          this.trees.push({ x: tx, y: ty, r: 9 + r1 * 7, tone: 0.9 + r2 * 0.22 });
+        }
+      }
+    }
+
     // Night streets. The review measured "no streetlights or car headlights" and the whole night frame
     // at 0.13 % lit pixels; harbour scenes render through this layer and it had no lamps at all.
     for (const chain of this.roadChains) {
@@ -1035,6 +1072,33 @@ export class UrbanMapLayer {
         ctx.arc(b[0], b[1], 1.1, 0, Math.PI * 2);
       }
       ctx.fill();
+    }
+
+    // 2b. Green space (park / grass / forest / wood) and its trees. This layer never read `landuse`,
+    // so a harbour scene showed none of its mapped parks and trees - the review measured "a blurry
+    // green smear with no trees". Colours are fixed here, not derived from the palette: `palette.park`
+    // is pale #BDD1A4 and `palette.land` is cream #EAE2D1, so shading either gave a tone that either
+    // matched the ground (invisible) or read as grey dots on grass.
+    if (this.greens.length > 0) {
+      ctx.fillStyle = "rgba(74, 96, 60, 0.85)";
+      ctx.strokeStyle = "rgba(60, 80, 50, 0.7)";
+      ctx.lineWidth = Math.max(1, invZ);
+      for (const poly of this.greens) {
+        this.tracePoly(ctx, poly.pts, true);
+        ctx.fill();
+        ctx.stroke();
+      }
+    }
+    if (this.trees.length > 0 && camera.zoom >= 0.05) {
+      const minR = 2.6 / Math.max(0.02, camera.zoom);
+      const dark = "rgba(34, 56, 32, 0.9)";
+      const mid = "rgba(52, 80, 44, 0.85)";
+      for (const t of this.trees) {
+        ctx.beginPath();
+        ctx.arc(t.x, t.y, Math.max(t.r, minR), 0, Math.PI * 2);
+        ctx.fillStyle = t.tone > 1.0 ? mid : dark;
+        ctx.fill();
+      }
     }
 
     // 3. Bus terminal aprons / staging yards (concrete deck with lane guidelines)
