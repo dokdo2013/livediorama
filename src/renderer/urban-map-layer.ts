@@ -1700,7 +1700,7 @@ export class UrbanMapLayer {
    * these vehicles in the pass *before* the buildings instead, so the building covers them.
    * Over-track concourses are excluded: they are painted after the trains on purpose.
    */
-  underBuilding(wx: number, wy: number, minHeightM = 6, skipSeeThrough = false): boolean {
+  underBuilding(wx: number, wy: number, minHeightM = 6, skipSeeThrough = false, slackM = 0): boolean {
     for (const b of this.buildings) {
       if (b.overTrack || b.canopy || b.busDeck) continue;
       if (skipSeeThrough && this.seeThrough(b)) continue;
@@ -1708,6 +1708,18 @@ export class UrbanMapLayer {
       const reach = Math.sqrt(b.area) * 0.75 + 4;
       if (Math.abs(wx - b.cx) > reach || Math.abs(wy - b.cy) > reach) continue;
       if (pointInPolygon(wx, wy, b.pts)) return true;
+      // A vehicle sprite is wider than the point that represents it. The 2026-12-11 Seoul Station
+      // review measured a train nose clipping a building corner while every car CENTRE tested
+      // `under=false` (car 0 at (712,580), car 1 at (717,568), both outside the footprint) - the body
+      // overhangs. `slackM` lets a caller ask "is there a building within one vehicle half-width",
+      // which is what a sprite's footprint actually covers.
+      if (slackM > 0) {
+        for (const [dx, dy] of [[slackM, 0], [-slackM, 0], [0, slackM], [0, -slackM],
+          [slackM * 0.707, slackM * 0.707], [-slackM * 0.707, slackM * 0.707],
+          [slackM * 0.707, -slackM * 0.707], [-slackM * 0.707, -slackM * 0.707]] as const) {
+          if (pointInPolygon(wx + dx, wy + dy, b.pts)) return true;
+        }
+      }
     }
     return false;
   }
