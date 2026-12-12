@@ -697,3 +697,33 @@ night 5.5 and 5. They measure reviewer variation on a partial frame, not a new w
 Soft terrain, repetitive crowns and flat reclaimed surfaces remain review candidates. The suggested
 south-yard depth expansion is not supported by the existing satellite comparison: actual stack areas
 fit the current parts, with vacant transfer and truck staging areas outside. No score or status change.
+
+## BNCT B2 hull alignment: production verification (2026-12-13)
+
+[PR #773](https://github.com/dokdo2013/livediorama/pull/773) merged at
+`7e103bde75b72bd33f3f9e903bc4ceaefc4fc750`; main verify/deploy run 49010637745 passed.
+Both production hosts served `assets/index-C7q4QOAv.js`, matching the preview.
+
+The [official BNCT schedule](https://info.bnctkorea.com/esvc/vessel/berthScheduleT) identified OOCL
+BERLIN as a 366.47 m ship at B2, port-side alongside. Using that call's adapter coordinates,
+the solved OBB clears land, but rounding its screen heading to a 5° sprite bucket crosses the mapped
+shore. With 0.5° buckets it clears land again. The smaller bucket applies to long stopped hulls;
+moving and smaller hulls retain their prior bucket, and static caches are unchanged.
+
+At `at=128.815,35.067,2.6`, Korean/day/CLR, the 1668 × 2078 complete frames are
+`/private/tmp/bnp773-prod.png`, `/private/tmp/bnp773-preview.png`, and `/private/tmp/bnp773-post.png`.
+An independent image read of the enlarged preview showed the water gap below the red hull, absent
+before. The post-deploy reader found the same thin blue-grey strip, but could not distinguish water
+in shadow from concrete by eye. Pixel sampling resolved the local comparison: at x=905 the
+lowest red hull pixel was y=757 before and y=744 in preview and after deployment; after deployment,
+y=747–748 are cool blue-grey (98,125,134 and 97,125,133), above the warmer edge. At the uncovered
+control x=1040 the edge pixels were unchanged. This verifies the inspected BNCT B2 stretch only,
+not every ship, bearing, crane contact or lighting condition.
+
+The separate full-frame production comparison before #773 against the loaded [TinySFO](https://tinysfo.com/)
+reference scored day 5.5/10 and night 6/10 (night judged without a TinySFO night reference).
+An independent read without the reference scored 6.5 and 6. Major remaining differences are flat apron
+surfaces, soft hillshade, repetitive tree crowns and orange bands across the night stacks. The
+BNCT [official equipment photos](https://www.bnctkorea.com/terminal/equipment) show thin poles but
+are insufficient to identify the high-mast fixture crown; no mast shape is inferred from them.
+The previous overall verdict of 6/10 and in-progress status are unchanged; this was a local fix.
