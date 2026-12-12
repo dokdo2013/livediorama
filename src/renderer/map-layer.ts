@@ -1723,7 +1723,7 @@ export class HarborMapLayer {
     // version of the margin cost enough to fail the block-bake time cap ("yard bake cost ... under the
     // call and time cap"). Each polygon therefore gets a precomputed box grown by the margin, and the
     // polygon test only runs for probes inside that box.
-    const waterMarginM = 6;
+    const waterMarginM = 12;
     const waterBoxes = this.waterPolygons.map((w) => {
       let minX = Infinity, minY = Infinity, maxX = -Infinity, maxY = -Infinity;
       for (const q of w.pts) {
