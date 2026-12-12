@@ -10,6 +10,7 @@ on:
     inputs:
       before: { description: "Base URL measured as before", default: "https://diorama24.live" }
       after: { description: "Base URL measured as after", default: "https://diorama24.live" }
+      scenes: { description: "Comma-separated scenes (empty = all)", default: "" }
 
 jobs:
   bench:
@@ -38,6 +39,8 @@ jobs:
           SETTLE: "12000"
         run: |
           ALL="world,busan-north-port,busan-new-port,seoul-station,seoul-express-bus,incheon-airport,tokyo-station,shinjuku-busta,singapore-strait,dubai-airport,rotterdam-port,london-heathrow,zurich-hb,new-york-gct,panama-canal,port-of-los-angeles,san-francisco-airport,tokyo-haneda,paris-cdg,frankfurt-airport,new-york-jfk,hamburg-port,sydney-harbour,london-st-pancras,singapore-changi,shanghai-yangshan,istanbul-airport,sao-paulo-gru"
+          [ -n "${{ github.event.inputs.scenes }}" ] && ALL="${{ github.event.inputs.scenes }}"
+          [ -f tools/perf/scenes.env ] && . tools/perf/scenes.env
           S=$(echo "$ALL" | tr ',' '\n' | awk -v n=${{ matrix.shard }} 'NR%7==n%7' | paste -sd, -)
           HOST="${{ matrix.side == 'before' && steps.hosts.outputs.before || steps.hosts.outputs.after }}"
           mkdir -p results
