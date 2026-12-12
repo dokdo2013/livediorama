@@ -322,6 +322,17 @@ describe("yard places from the review", () => {
   });
 });
 
+it("keeps the two BNCT pavement strips on dry ground and out of the route graph", () => {
+  const { layer } = layerOf("busan-new-port");
+  expect(layer.bnctSouthPavement).toHaveLength(2);
+  for (const line of layer.bnctSouthPavement) {
+    expect(line.length).toBeGreaterThan(100);
+    for (const [x, y] of line) expect(layer.isWater(x, y)).toBe(false);
+    expect(layer.roads.some((road) => road.pts === line)).toBe(false);
+  }
+  expect(layerOf("busan-north-port").layer.bnctSouthPavement).toHaveLength(0);
+});
+
 it("places deterministic BNCT parked cars inside a dry footprint", () => {
   const { layer } = layerOf("busan-new-port");
   const lot = bnctParking(layer.projection);

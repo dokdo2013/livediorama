@@ -79,6 +79,13 @@ import type {
   SceneManifest,
 } from "../types/diorama";
 
+// OSM 1149343021/1149343022, restricted to the paired paved stretch visible in
+// the Esri export. These are surface cues, not vehicle routes or opening status.
+const BNCT_SOUTH_PAVEMENT: Pt[][] = [
+  [[128.8067, 35.061017], [128.80768, 35.061124], [128.813334, 35.062035], [128.81555, 35.062403]],
+  [[128.8067, 35.061143], [128.807592, 35.061235], [128.809177, 35.061495], [128.813004, 35.062117], [128.81555, 35.062532]],
+];
+
 interface ProjectedPoly {
   pts: [number, number][];
   closed?: boolean;
@@ -337,6 +344,7 @@ export class HarborMapLayer {
   private readonly region: RegionStyle;
   private readonly useLocalYardPools: boolean;
   private readonly mutedDaySea: boolean;
+  readonly bnctSouthPavement: Pt[][];
   private readonly landsideParking: ReturnType<typeof bnctParking> | null;
   private crosswalks: Crosswalk[] = [];
   /** Land rings wound the same way, so one nonzero clip path is their union. */
@@ -554,6 +562,10 @@ export class HarborMapLayer {
     });
 
     this.buildYards(scene, projection);
+
+    this.bnctSouthPavement = scene.id === "busan-new-port"
+      ? BNCT_SOUTH_PAVEMENT.flatMap((line) => wetLineRuns(projPts(line), (x, y) => this.isLand(x, y), 5, 8))
+      : [];
 
     this.channelPts = projPts(scene.channelCoords);
     this.channelRuns = wetLineRuns(this.channelPts, (x, y) => this.isWater(x, y));
@@ -1979,6 +1991,18 @@ export class HarborMapLayer {
           continue;
         this.tracePath(ctx, lu.pts, true);
         ctx.fill();
+      }
+      ctx.restore();
+    }
+
+    if (camera.zoom >= 0.30 && this.bnctSouthPavement.length) {
+      ctx.save();
+      ctx.strokeStyle = mixHex(palette.portYard, palette.roadMinor, 0.58);
+      ctx.lineWidth = 11;
+      ctx.lineCap = "butt";
+      for (const line of this.bnctSouthPavement) {
+        this.tracePath(ctx, line, false);
+        ctx.stroke();
       }
       ctx.restore();
     }
