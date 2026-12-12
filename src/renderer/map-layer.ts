@@ -335,6 +335,8 @@ export class HarborMapLayer {
   private forestMask: HTMLImageElement | null = null;
   /** Guard so the mask is planted once (it can fire again if the layer is re-created). */
   private forestPlanted = false;
+  /** Bumps when the forest mask plants its trees, so the static cache is baked once more. */
+  private forestRevision = 0;
   private terrainSettled = true;
 
   constructor(mapData: OsmMapData, projection: LocalProjection, scene: SceneManifest) {
@@ -1380,6 +1382,7 @@ export class HarborMapLayer {
       const gy = Math.max(0, Math.min(mh - 1, Math.round(((y - top) / height) * (mh - 1))));
       return data[(gy * mw + gx) * 4] / 255;
     };
+    const before = this.trees.length;
     const step = 45;
     const budget = 1600;
     for (let y = top; y <= top + height; y += step) {
@@ -1396,6 +1399,12 @@ export class HarborMapLayer {
         this.trees.push({ x: jx, y: jy, h: 7 + r2 * 8, r: 3.8 + r1 * 3, tone: 0.88 + r2 * 0.24 });
       }
     }
+    if (this.trees.length !== before) this.forestRevision++;
+  }
+
+  /** Changes when the forest mask has planted trees (part of the static-layer cache key). */
+  get treeRevision(): number {
+    return this.forestRevision;
   }
 
   /**

@@ -3829,6 +3829,7 @@ export class LiveDioramaApp {
         cast.dy.toFixed(2),
         perf.shadows ? "s1" : "s0",
         mapLayer.landmarkModelsReady ? "lm" : "lf",
+        `t${mapLayer.treeRevision}`,
       ].join("|");
       this.staticLayer.draw(
         this.ctx,
