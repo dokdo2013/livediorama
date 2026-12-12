@@ -24,7 +24,7 @@ describe("surveyed forest canopy clusters", () => {
     const clusters = layer.trees.filter((t) => t.cluster);
     expect(clusters.length).toBeGreaterThan(1000);
     expect(clusters.length).toBeLessThanOrEqual(1800);
-    for (const t of clusters) expect(layer.isLand(t.x, t.y)).toBe(true);
+    for (const t of clusters) expect(layer.shoreIndex.isLand(t.x, t.y)).toBe(true);
     const again = new HarborMapLayer(data, projection, scene);
     expect(again.trees.filter((t) => t.cluster)).toEqual(clusters);
   });
