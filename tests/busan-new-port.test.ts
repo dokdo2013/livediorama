@@ -187,7 +187,13 @@ it("connects the BNCT gate apron to the yard without crossing the railway", () =
   const roof = layer.buildingPrisms.find((p) => p.openCanopy)!;
   expect(inside(ll([roof.cx, roof.cy]), apron)).toBe(true);
   const yards = map.layers.landuse.filter((p) => p.kind === "harbour");
-  expect(apron.some((p) => yards.some((y) => inside(p, y.pts)))).toBe(true);
+  // The eastern half of the north edge must join the mapped yard along its length,
+  // not merely cross it at one vertex and leave a wedge in the rendered pavement.
+  const [aJoin, bJoin] = apron.slice(1, 3);
+  for (const t of [0, 0.25, 0.5, 0.75, 1]) {
+    const pt: LL = [aJoin[0] + (bJoin[0] - aJoin[0]) * t, aJoin[1] + (bJoin[1] - aJoin[1]) * t];
+    expect(yards.some((y) => inside(pt, y.pts))).toBe(true);
+  }
   for (let i = 0; i < apron.length; i++) {
     const a = apron[i], b = apron[(i + 1) % apron.length];
     for (let j = 0; j <= 20; j++) {

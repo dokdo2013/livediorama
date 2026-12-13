@@ -378,9 +378,10 @@ export class HarborMapLayer {
       });
 
     // Approximate connected pavement from the georeferenced BNCT aerial, not
-    // a surveyed plaza boundary. The north/east edge overlaps the existing yard.
+    // a surveyed plaza boundary. Extend the northern join into the same-tone
+    // yard fill to avoid exposing a sliver from the differing source edges.
     this.bnctGateApron = scene.id === "busan-new-port" ? projPts([
-      [128.8158125, 35.06404375], [128.816675, 35.06417125], [128.8182125, 35.06430625],
+      [128.8158125, 35.06404375], [128.816675, 35.06431], [128.8182125, 35.06457],
       [128.8182125, 35.06370625], [128.81765, 35.06363125], [128.81699375, 35.06351125],
       [128.816675, 35.06345125], [128.8160375, 35.063485], [128.81579375, 35.06365375],
     ]) : [];
