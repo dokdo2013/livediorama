@@ -35,3 +35,18 @@ it.each(['yard-bnct-armg', 'yard-dgt-armg'])('checks %s supports against the gen
   expect({wet,stackHits,supportHits}).toEqual({wet:0,stackHits:0,supportHits:0});
   expect(Math.max(...bays.map(b=>b.h))).toBeLessThan(18.65);
 });
+
+it('paints BCT with the orange DGT stacking-crane model, not the pink BNCT livery', () => {
+  const scene = getSceneManifest('busan-new-port');
+  const layer = new HarborMapLayer(JSON.parse(fs.readFileSync('public/scenes/busan-new-port/data/map-osm.json','utf8')), new LocalProjection(scene.bbox), scene);
+  const [w, s, e, n] = [128.7966, 35.0612, 128.8050, 35.0662];
+  const sw = layer.projection.lonLatToWorld(w, s);
+  const ne = layer.projection.lonLatToWorld(e, n);
+  const inBct = layer.yardGantryPrisms.filter((p) => p.cx > Math.min(sw.x, ne.x) && p.cx < Math.max(sw.x, ne.x)
+    && p.cy > Math.min(sw.y, ne.y) && p.cy < Math.max(sw.y, ne.y));
+  expect(inBct.length).toBeGreaterThan(0);
+  for (const p of inBct) {
+    expect(p.gantry?.model).toBe('yard-dgt-armg');
+    expect(p.gantry?.color).toBe('#e07a30');
+  }
+});

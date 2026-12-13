@@ -120,7 +120,10 @@ export const MARITIME_YARDS: Partial<Record<LiveSceneId, SceneYards>> = {
         clip: [128.8083, 35.0600, 128.8193, 35.0760], layout: "asc", bearing: 169,
         spec: { stackW: 26, pitch: 37.5, blockLen: 320 },
         source: "Esri export (2400×995, actual extent in docs/fidelity/busan-new-port.md): approx. 169 deg axis and 37.5 m repeating block pitch in two interior sample windows; exact row ends not surveyed" },
-      { key: "bct", name: "BCT (Terminal 6)", osm: null, gantryColor: "#d0607a",
+      // Esri export 128.7978-128.8022 x 35.0626-35.0654 (2026-12-13): orange rail-mounted stacking
+      // cranes spanning each block, perpendicular to the quay, striped transfer zones at the quay ends.
+      // Not the pink of BNCT next door; same orange as DGT.
+      { key: "bct", name: "BCT (Terminal 6)", osm: null, gantryColor: "#e07a30",
         clip: [128.7966, 35.0612, 128.8050, 35.0662], layout: "asc", bearing: 170,
         spec: { stackW: 26, pitch: 32, blockLen: 300, fill: 0.6 },
         source: "crops 128.7985,35.0648 and 128.8025,35.0663 (2026-12-07): blocks at right angles to the 79 deg quay from 128.797 east, about 55% full; OSM has no terminal area west of w415867529" },

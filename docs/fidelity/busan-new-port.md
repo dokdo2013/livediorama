@@ -937,3 +937,15 @@ The whole-scene score has stayed between 5 and 7 since 2026-12-12 (#757: day 7/n
 4. **Night.** Yard lamp parameters (#442): measured no effect, because the yard sits at the left of the default view. Localised mast pools (#775, verified at close range), crane boom glow and obstruction lights (#448, #449). *Blocker:* reviewers score the overview, where pools are sub-pixel. The remaining look is a uniform navy grade, and changing it would alter all night scenes.
 
 Remaining gaps (unchanged): flat close-range surfaces, sparse generic warehouse and depot buildings, no lane or berth markings or truck queues, flat water and quay faces, repetitive canopy, and weak night stack separation.
+
+## Yard equipment survey by terminal (2026-12-13)
+
+Esri World Imagery exports, about 400 m wide and north-up (`/private/tmp/bnp-equip.DALphd/`), read without operator names:
+
+- **North container terminal** (crops at 128.792, 128.808 and 128.826, lat 35.0805): yellow to pale-cream RTGs spanning east–west blocks parallel to the quay, about 12–15 per crop. Rendered as the `yard-rtg` Blender mesh with the default RTG yellow.
+- **South terminal east** (128.827, 35.0685): yellow RTGs parallel to the quay, about 10. The quay cranes are salmon/red-orange. Rendered as `yard-rtg`.
+- **BNCT** (128.813, 35.067): pink/salmon-red gantries spanning blocks perpendicular to the quay, with transfer strips at the quay ends, about 14. Rendered as the `yard-bnct-armg` mesh.
+- **BCT** (128.800, 35.064): **orange** rail-mounted stacking cranes perpendicular to the quay, with striped transfer zones, about 15–20. The ledger previously drew them with BNCT's pink procedural frame; now they use the orange `yard-dgt-armg` Blender mesh.
+- **DGT** (128.772, 35.076): orange/salmon gantries perpendicular to the east quay, about 19, several per block. Rendered as `yard-dgt-armg`.
+
+The BCT change re-uses the existing static sprite cache. No per-frame geometry was added. The support-clearance test (`tests/bnct-armg-clearance.test.ts`) now covers the BCT machines too.

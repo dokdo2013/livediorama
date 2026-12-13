@@ -1038,7 +1038,8 @@ export class HarborMapLayer {
       }
       const gantryColor = part.gantryColor ?? GANTRY_COLORS[part.layout];
       const bnctArmg = scene.id === "busan-new-port" && part.key === "south-asc";
-      const dgtArmg = scene.id === "busan-new-port" && ["dgt", "dgt-north", "dgt-south"].includes(part.key);
+      // BCT runs the same orange rail-mounted stacking cranes as DGT (imagery 2026-12-13).
+      const dgtArmg = scene.id === "busan-new-port" && ["dgt", "dgt-north", "dgt-south", "bct"].includes(part.key);
       const placedArmg: Obb[] = [];
       for (const g of res.gantries) {
         if (bnctArmg || dgtArmg) {
