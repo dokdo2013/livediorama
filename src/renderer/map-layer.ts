@@ -1870,50 +1870,71 @@ export class HarborMapLayer {
    * Everything that never moves: terrain, yards, roads, shadows, extruded
    * buildings and container stacks. Painted into the static cache, not per frame.
    */
-  private craneWaterLampsCache?: Array<{ x0: number; y0: number; x1: number; y1: number; halfW: number }>;
+  private craneWaterLampsCache?: Array<{ x: number; y: number; ux: number; uy: number; fwd: number; back: number }>;
   /**
-   * Where each quay crane's floodlight actually falls on water, as a run that starts at the waterline
-   * and ends where the water does (computed once; static layer only).
+   * Where each quay crane's floodlight falls on water: the point where the water starts under the boom,
+   * plus how far the water runs in each direction along the boom axis (computed once; static layer only).
    *
-   * Two earlier attempts drew round pools past the boom tip. The reviews kept answering "no reflection
-   * on the water", and it was right: a round glow centred on the crane is spill over the quay edge, and
-   * a hand-built streak polygon read as "hard-edged floating shapes, one drawn on land" (#864 preview).
-   * This version probes the water along the crane's own seaward axis, keeps only the contiguous wet run,
-   * and draws it as one soft ellipse whose ends are both on water by construction.
+   * The reviews drove three revisions. A round pool past the boom tip read as "no reflection". A
+   * hand-built streak polygon read as "hard-edged floating shapes, one drawn on land". Probing the water
+   * run fixed both, but drawing it away from the camera made it read as a vertical pillar in the close
+   * quay view (#864). A reflection lies between the light and the viewer, so the draw step picks the
+   * run direction that heads toward the camera on screen.
    */
-  craneWaterLamps(): Array<{ x0: number; y0: number; x1: number; y1: number; halfW: number }> {
+  craneWaterLamps(): Array<{ x: number; y: number; ux: number; uy: number; fwd: number; back: number }> {
     if (!this.craneWaterLampsCache) {
-      const out: Array<{ x0: number; y0: number; x1: number; y1: number; halfW: number }> = [];
+      const out: Array<{ x: number; y: number; ux: number; uy: number; fwd: number; back: number }> = [];
       for (const cr of this.cranes) {
         if (cr.kind !== "sts") continue;
         const spec = CRANE_SPECS[cr.size];
         const reach = spec.gauge / 2 + spec.outreach;
-        // Toward the water is the crane's own boom axis; probe it so a mis-tagged crane cannot point the
-        // light inland.
-        let dir = 1;
         const wet = (t: number, sgn: number): boolean => this.isWater(cr.x + cr.dx * sgn * t, cr.y + cr.dy * sgn * t);
         let fwd = 0, back = 0;
-        for (let t = reach * 0.5; t <= reach + 200; t += 10) {
-          if (wet(t, 1) && t > fwd) fwd = t;
-          if (wet(t, -1) && t > back) back = t;
+        for (let t = reach * 0.45; t <= reach + 220; t += 8) {
+          if (wet(t, 1)) fwd = t;
+          if (wet(t, -1)) back = t;
         }
-        if (back > fwd) dir = -1;
-        const along = (t: number): [number, number] => [cr.x + cr.dx * dir * t, cr.y + cr.dy * dir * t];
-        let start = -1, end = -1;
-        for (let t = reach * 0.45; t <= reach + 200; t += 8) {
-          if (this.isWater(...along(t))) {
-            if (start < 0) start = t;
-            end = t;
-          } else if (start >= 0 && t - end > 40) break;
-        }
-        if (start < 0 || end - start < 30) continue;
-        const [x0, y0] = along(start);
-        const [x1, y1] = along(end);
-        out.push({ x0, y0, x1, y1, halfW: Math.min(30, 10 + (end - start) * 0.16) });
+        if (fwd < reach * 0.45 && back < reach * 0.45) continue;
+        const useFwd = fwd >= back;
+        const ux = useFwd ? cr.dx : -cr.dx;
+        const uy = useFwd ? cr.dy : -cr.dy;
+        const run = useFwd ? fwd : back;
+        // Start just inside the water so the first pixels are not on the quay or the hull.
+        const start = Math.min(run, reach * 0.45 + 12);
+        const x = cr.x + ux * start;
+        const y = cr.y + uy * start;
+        if (!this.isWater(x, y)) continue;
+        out.push({ x, y, ux, uy, fwd: Math.max(0, fwd - start), back: Math.max(0, back - start) });
       }
       this.craneWaterLampsCache = out;
     }
     return this.craneWaterLampsCache;
+  }
+
+  /**
+   * The reflection runs as they are drawn for this camera: each start point plus the end that heads
+   * toward the viewer, clipped to water and capped at 130 m (a berthed hull is 30-50 m wide, so a longer
+   * run crossed it and read as a pillar at close zoom).
+   */
+  craneReflectionRuns(camera: DioramaCamera): Array<{ x0: number; y0: number; x1: number; y1: number; halfW: number }> {
+    const downWorld = camera.toScreenGround(0, 1);
+    const downLen = Math.hypot(downWorld.x, downWorld.y) || 1;
+    const dxs = downWorld.x / downLen;
+    const dys = downWorld.y / downLen;
+    const out: Array<{ x0: number; y0: number; x1: number; y1: number; halfW: number }> = [];
+    for (const w of this.craneWaterLamps()) {
+      const toward = w.ux * dxs + w.uy * dys >= 0 ? 1 : -1;
+      const avail = toward > 0 ? w.fwd : w.back;
+      const len = Math.min(avail, 130);
+      if (len < 24) continue;
+      const ux = w.ux * toward;
+      const uy = w.uy * toward;
+      const x1 = w.x + ux * len;
+      const y1 = w.y + uy * len;
+      if (!this.isWater(x1, y1)) continue;
+      out.push({ x0: w.x, y0: w.y, x1, y1, halfW: Math.min(26, 10 + len * 0.13) });
+    }
+    return out;
   }
 
   drawStatic(
@@ -2625,19 +2646,15 @@ export class HarborMapLayer {
     //      on the sea there in this static layer, under the ships (a berthed hull covers it) and under
     //      the per-frame crane glow. Only cranes whose pool centre is on water get one.
     if (palette.night > 0.35 && this.cranes.length > 0) {
-      for (const w of this.craneWaterLamps()) {
-        const dx = w.x1 - w.x0;
-        const dy = w.y1 - w.y0;
-        const len = Math.hypot(dx, dy) || 1;
+      for (const w of this.craneReflectionRuns(camera)) {
+        const len = Math.hypot(w.x1 - w.x0, w.y1 - w.y0) || 1;
         ctx.save();
         ctx.translate((w.x0 + w.x1) / 2, (w.y0 + w.y1) / 2);
-        ctx.rotate(Math.atan2(dy, dx));
-        // One radial gradient stretched into an ellipse: soft at both ends and along both sides, unlike
-        // the hard-edged polygon of the first attempt.
+        ctx.rotate(Math.atan2(w.y1 - w.y0, w.x1 - w.x0));
         ctx.scale(len / 2, w.halfW);
         const g = ctx.createRadialGradient(0, 0, 0, 0, 0, 1);
-        g.addColorStop(0, `rgba(255, 212, 138, ${(0.3 * palette.night).toFixed(3)})`);
-        g.addColorStop(0.45, `rgba(255, 206, 132, ${(0.13 * palette.night).toFixed(3)})`);
+        g.addColorStop(0, `rgba(255, 212, 138, ${(0.28 * palette.night).toFixed(3)})`);
+        g.addColorStop(0.45, `rgba(255, 206, 132, ${(0.12 * palette.night).toFixed(3)})`);
         g.addColorStop(1, "rgba(255, 200, 128, 0)");
         ctx.fillStyle = g;
         ctx.beginPath();
