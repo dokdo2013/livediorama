@@ -4,6 +4,7 @@ import { LocalProjection } from "../src/core/projection";
 import { HarborMapLayer } from "../src/renderer/map-layer";
 import { getSceneManifest } from "../src/scenes/registry";
 import type { OsmMapData } from "../src/types/diorama";
+import { pointInPolygon } from "../src/renderer/diorama/geometry";
 
 // OSM minor streets (scripts/add_minor_roads.py): a ground-only street grid for the towns.
 it("busan-new-port: minor streets load as their own layer and stay out of traffic and yard layout", () => {
@@ -18,6 +19,11 @@ it("busan-new-port: minor streets load as their own layer and stay out of traffi
       expect(lon >= bb.minLon && lon <= bb.maxLon && lat >= bb.minLat && lat <= bb.maxLat).toBe(true);
     }
   }
+  // No minor street runs under a generated container block or bay (#848 review: a BNCT service way
+  // surfaced on both sides of a reefer block).
+  const rings = [...layer.yardBlockPrisms, ...layer.yardBayPrisms, ...layer.stackPrisms].map((p) => p.ring);
+  const under = layer.minorRoads.filter((r) => r.pts.some(([x, y]) => rings.some((g) => pointInPolygon(x, y, g))));
+  expect(under).toEqual([]);
   // The main road layer is untouched, so traffic, lamps and yard clearances do not change.
   expect(layer.roads.every((r) => !["residential", "service", "unclassified", "living_street"].includes(r.kind ?? ""))).toBe(true);
 });
