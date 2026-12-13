@@ -290,6 +290,8 @@ export class HarborMapLayer {
   readonly piers: ProjectedPoly[];
   readonly breakwaters: ProjectedPoly[];
   readonly roads: ProjectedPoly[];
+  /** Minor streets (residential, service): ground layer only, not traffic, lamps or yard layout. */
+  readonly minorRoads: ProjectedPoly[];
   readonly bridges: ProjectedPoly[];
   readonly railways: ProjectedPoly[];
   readonly buildings: ProjectedPoly[];
@@ -418,6 +420,7 @@ export class HarborMapLayer {
     this.piers = mapLayer(L.piers);
     this.breakwaters = mapLayer(L.breakwaters);
     this.roads = mapLayer(L.roads);
+    this.minorRoads = mapLayer(L.minorRoads);
     this.bridges = mapLayer(L.bridges);
     this.railways = this.dropRailUnderDecks(mapLayer(L.railways));
     this.buildings = mapLayer(L.buildings);
@@ -686,7 +689,7 @@ export class HarborMapLayer {
 
     // WorldCover canopy clusters arrive with the map, before the first static bake. No image-load
     // race and no north-first budget starvation. Existing park trees stay unchanged.
-    const forestObstacles = [...this.roads, ...this.bridges, ...this.buildings].map((p) => ({
+    const forestObstacles = [...this.roads, ...this.minorRoads, ...this.bridges, ...this.buildings].map((p) => ({
       pts: p.pts,
       minX: Math.min(...p.pts.map((v) => v[0])), maxX: Math.max(...p.pts.map((v) => v[0])),
       minY: Math.min(...p.pts.map((v) => v[1])), maxY: Math.max(...p.pts.map((v) => v[1])),
@@ -2308,6 +2311,28 @@ export class HarborMapLayer {
       .flatMap((rd) => roadRuns(rd.pts, rd.kind).map((pts) => ({ ...rd, pts })));
     const roadWidth = ROAD_WIDTH_M;
     ctx.lineJoin = "round";
+    // Minor streets under the main roads: the towns and back areas had no street grid at all, because
+    // the scene map kept only tertiary and above (whole-scene reviews: apartment blocks "on bare
+    // ground", "no street grid"). Thin, casing a shade lighter than the main roads' so the grid
+    // reads as secondary, and clipped off the water like every other road.
+    if (this.minorRoads.length > 0 && camera.zoom >= 0.12) {
+      const minor = this.minorRoads.flatMap((rd) => roadRuns(rd.pts, rd.kind).map((pts) => ({ ...rd, pts })));
+      const minorWidth = (kind?: string): number => (kind === "service" ? 3.6 : 5);
+      ctx.strokeStyle = palette.roadCasing;
+      ctx.globalAlpha = 0.75;
+      for (const rd of minor) {
+        this.tracePath(ctx, rd.pts, false);
+        ctx.lineWidth = minorWidth(rd.kind) + 2;
+        ctx.stroke();
+      }
+      ctx.globalAlpha = 1;
+      ctx.strokeStyle = palette.roadMinor;
+      for (const rd of minor) {
+        this.tracePath(ctx, rd.pts, false);
+        ctx.lineWidth = minorWidth(rd.kind);
+        ctx.stroke();
+      }
+    }
     ctx.strokeStyle = palette.roadCasing;
     for (const rd of visibleRoads) {
       this.tracePath(ctx, rd.pts, false);

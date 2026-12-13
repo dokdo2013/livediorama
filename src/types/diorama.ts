@@ -387,6 +387,8 @@ export interface OsmMapData {
   layers: {
     /** Static canopy clusters sampled from WorldCover class 10; not individual surveyed trees. */
     forestClusters?: [number, number][];
+    /** OSM residential/service/unclassified streets: drawn thin in the static ground layer only. */
+    minorRoads?: OsmPolygon[];
     landPolygons: OsmPolygon[];
     waterPolygons?: OsmPolygon[];
     coastlines: OsmPolygon[];
