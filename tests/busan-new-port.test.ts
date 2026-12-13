@@ -1,3 +1,4 @@
+import { resolvePalette } from "../src/renderer/palette";
 import fs from "node:fs";
 import path from "node:path";
 import { describe, expect, it } from "vitest";
@@ -205,4 +206,31 @@ it("connects the BNCT gate apron to the yard without crossing the railway", () =
       expect(edgeDistanceM(p, railSegments)).toBeGreaterThan(8);
     }
   }
+});
+
+
+it("draws the dry Gadeokhaean-ro bank segment continuously beside the canal", () => {
+  const projection = new LocalProjection(scene.bbox);
+  const layer = new HarborMapLayer(map, projection, scene);
+  const camera = new DioramaCamera(projection.worldBounds, { initialZoom: 1.5 });
+  camera.setViewport(1680, 2056);
+  camera.setView(scene.view!);
+  const palette = resolvePalette({ night: 0, dusk: 0 });
+  const paths: LL[][] = [];
+  let line: LL[] = [];
+  const stub = {
+    strokeStyle: "",
+    beginPath: () => { line = []; },
+    moveTo: (x: number, y: number) => { line = [[x, y]]; },
+    lineTo: (x: number, y: number) => { line.push([x, y]); },
+    stroke: () => { if (stub.strokeStyle === palette.roadCasing) paths.push(line.slice()); },
+    createLinearGradient: () => ({ addColorStop: () => {} }),
+    createRadialGradient: () => ({ addColorStop: () => {} }),
+  };
+  const ctx = new Proxy(stub, { get: (t, k) => Reflect.get(t, k) ?? (() => {}) }) as unknown as CanvasRenderingContext2D;
+  layer.drawStatic(ctx, camera, palette, { dx: 0, dy: 0, strength: 0 }, "ground");
+  const west = projection.lonLatToWorld(128.81155, 35.06030);
+  const east = projection.lonLatToWorld(128.81410, 35.06025);
+  const hits = (run: LL[], x: number, y: number) => run.some(([a, b]) => Math.hypot(a-x, b-y) < 10);
+  expect(paths.some((run) => hits(run, west.x, west.y) && hits(run, east.x, east.y))).toBe(true);
 });
