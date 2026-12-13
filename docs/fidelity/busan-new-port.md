@@ -918,3 +918,7 @@ The blue taper in the BNCT landside view matches [OSM canal 574811534](https://w
 ### Gadeokhaean-ro canal bank in production
 
 [#831](https://github.com/dokdo2013/livediorama/pull/831), merge `8b8a055f8f37c5fe8a6c5354c8faa5181e425a75`, passed [main verify and deploy](https://github.com/dokdo2013/livediorama/actions/runs/49068645207). The matched daytime view (`128.8126,35.06025,3`, CLR) shows the previously interrupted road continuing along the north bank. The 1000 × 400 px crop matched between production and preview, both serving `assets/index-B6G2SBdt.js`. The road and canal are visually separate at this scale; slight contact between their outlines at the tapered end was not resolved. No water geometry or routing changed. Evidence: `/private/tmp/ld831-{base,pr,post}.png`. This is not a new whole-scene score.
+
+## Southern reclamation surface trial
+
+The [Esri imagery export](https://server.arcgisonline.com/ArcGIS/rest/services/World_Imagery/MapServer/export?bbox=128.751,35.0605,128.7675,35.078&bboxSR=4326&imageSR=4326&size=990,1050&format=jpg&f=image) for the southern construction polygon shows irregular branching tones rather than the existing rectangular plot strokes. Two [Wayback](https://livingatlas.arcgis.com/wayback/) releases show broadly similar branching, but the small branches vary and the imagery does not establish present water extent. The trial substitutes a coarse land-tint trace for the grid on that polygon only. It does not reproduce the imagery mosaic seam, change the land or water geometry, or modify routing.

@@ -347,6 +347,8 @@ export class HarborMapLayer {
   private readonly region: RegionStyle;
   private readonly useLocalYardPools: boolean;
   private readonly mutedDaySea: boolean;
+  private readonly southernFill: ProjectedPoly | undefined;
+  private readonly southernFillBands: Pt[][];
   private readonly gadeokCanal: ProjectedPoly | undefined;
   readonly bnctGateApron: Pt[];
   private readonly landsideParking: ReturnType<typeof bnctParking> | null;
@@ -408,6 +410,15 @@ export class HarborMapLayer {
     this.gadeokCanal = this.waterPolygons[canalIndex];
     this.coastlines = mapLayer(L.coastlines);
     this.landuse = mapLayer(L.landuse);
+    const southernFillIndex = scene.id === "busan-new-port" ? L.landuse.findIndex((g) =>
+      g.kind === "construction" && g.pts.some(([lon, lat]) => lon === 128.75287 && lat === 35.06141)) : -1;
+    this.southernFill = this.landuse[southernFillIndex];
+    // Coarse tonal traces from the 990×1050 Esri export, not mapped water or tracks.
+    this.southernFillBands = this.southernFill ? [
+      [[530,510],[580,535],[630,555],[690,575],[740,598],[780,620],[795,635],
+        [770,660],[720,682],[675,705],[645,730],[625,765],[610,800],[597,840]],
+      [[675,705],[620,715],[560,718],[500,715]],
+    ].map((band) => projPts(band.map(([x,y]) => [128.751 + x / 60000, 35.078 - y / 60000]))) : [];
     const luRankOf = (kind: string | undefined): number =>
       kind === "park" || kind === "grass" || kind === "recreation_ground"
         ? 0
@@ -1544,6 +1555,26 @@ export class HarborMapLayer {
     lu: ProjectedPoly,
     palette: ResolvedMapPalette
   ): void {
+    if (lu === this.southernFill) {
+      this.tracePath(ctx, lu.pts, true);
+      ctx.save();
+      ctx.clip();
+      ctx.lineCap = "round";
+      ctx.lineJoin = "round";
+      ctx.strokeStyle = mixHex("#777e65", "#34382e", palette.night);
+      for (let i = 0; i < this.southernFillBands.length; i++) {
+        this.tracePath(ctx, this.southernFillBands[i]);
+        ctx.lineWidth = i === 0 ? 31 : 18;
+        ctx.globalAlpha = 0.09;
+        ctx.stroke();
+        ctx.lineWidth = i === 0 ? 15 : 8;
+        ctx.globalAlpha = 0.14;
+        ctx.stroke();
+      }
+      ctx.restore();
+      return;
+    }
+
     // A fill site is not graph paper. The first version laid one even 110 m grid plus an 11 m drain grid
     // over the whole polygon, and the review read exactly that: "one perfectly even grid of equal
     // squares ... looks like graph paper on top of the ground instead of drains dug into it" (2026-12-12).
