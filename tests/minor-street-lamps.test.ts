@@ -7,7 +7,8 @@ import { getSceneManifest } from "../src/scenes/registry";
 // Minor streets (town lanes, terminal back roads) got their own sparser lamps after #857 lit the
 // main roads only (#858, #862 reviews: "most roads are dark").
 describe("street lamps on the minor streets", () => {
-  for (const id of ["busan-new-port", "busan-north-port"] as const) {
+  // Only Busan New Port carries the OSM minor-street layer (scripts/add_minor_roads.py).
+for (const id of ["busan-new-port"] as const) {
     it(`${id}: lights the minor grid, stays bounded, keeps lamps off water`, () => {
       const scene = getSceneManifest(id);
       const layer = new HarborMapLayer(JSON.parse(fs.readFileSync(`public/scenes/${id}/data/map-osm.json`, "utf8")), new LocalProjection(scene.bbox), scene);
