@@ -1033,14 +1033,15 @@ export class HarborMapLayer {
       }
       const gantryColor = part.gantryColor ?? GANTRY_COLORS[part.layout];
       const bnctArmg = scene.id === "busan-new-port" && part.key === "south-asc";
+      const dgtArmg = scene.id === "busan-new-port" && ["dgt", "dgt-north", "dgt-south"].includes(part.key);
       const placedArmg: Obb[] = [];
       for (const g of res.gantries) {
-        if (bnctArmg) {
+        if (bnctArmg || dgtArmg) {
           // Neighbouring blocks can put sampled poses abreast on nearly coincident rails.
           // These poses are illustrative: omit the later conflicting machine rather than
           // moving it off its rails or showing interpenetrating support frames.
           const envelope: Obb = { cx: g.x, cy: g.y, ux: g.ux, uy: g.uy,
-            hl: 6.1 * g.base / 10, hb: 16.1 * g.span / 30 };
+            hl: 6.1 * g.base / 10, hb: (bnctArmg ? 16.1 / 30 : 17.95 / 34) * g.span };
           if (placedArmg.some((box) => obbsOverlap(box, envelope, 0.2))) continue;
           placedArmg.push(envelope);
         }
@@ -1056,7 +1057,7 @@ export class HarborMapLayer {
           area: g.span * g.base,
           h: g.h,
           gantry: { ux: g.ux, uy: g.uy, span: g.span, base: g.base, color: gantryColor,
-            model: bnctArmg ? "yard-bnct-armg"
+            model: bnctArmg ? "yard-bnct-armg" : dgtArmg ? "yard-dgt-armg"
               : part.layout === "rtg" ? "yard-rtg" : undefined,
             asc: part.layout === "asc" },
         });
@@ -1090,7 +1091,7 @@ export class HarborMapLayer {
         const direction = camera.toScreenGround(-g.uy, g.ux);
         const sprite = sprites.get(g.model, {
           angle: Math.atan2(direction.y, direction.x), pitch: camera.pitch, lift: camera.lift,
-          buckets: g.model === "yard-bnct-armg" ? 720 : undefined,
+          buckets: g.model === "yard-bnct-armg" || g.model === "yard-dgt-armg" ? 720 : undefined,
           ppm: quantisePpm(Math.min(4, Math.max(0.5, camera.zoom * 2))),
           // Scale rail-centre span/wheelbase and nominal girder height, never outer bounds.
           scale: yardMachineScale({

@@ -5,10 +5,10 @@ import { HarborMapLayer } from '../src/renderer/map-layer';
 import { obbsOverlap, type Obb } from '../src/renderer/berth-solver';
 import { getSceneManifest } from '../src/scenes/registry';
 
-it('checks BNCT ARMG supports against the generated yard', () => {
+it.each(['yard-bnct-armg', 'yard-dgt-armg'])('checks %s supports against the generated yard', (model) => {
   const scene = getSceneManifest('busan-new-port');
   const layer = new HarborMapLayer(JSON.parse(fs.readFileSync('public/scenes/busan-new-port/data/map-osm.json','utf8')), new LocalProjection(scene.bbox), scene);
-  const machines = layer.yardGantryPrisms.filter(p => p.gantry?.model === 'yard-bnct-armg');
+  const machines = layer.yardGantryPrisms.filter(p => p.gantry?.model === model);
   const bays = layer.yardBayPrisms.map(p => {
     const {a,b} = p.stripes!;
     const hl = Math.hypot(...a)/2;
@@ -18,7 +18,7 @@ it('checks BNCT ARMG supports against the generated yard', () => {
   let wet=0, stackHits=0, supportHits=0;
   for (const p of machines) {
     const {ux,uy,span,base} = p.gantry!;
-    const sl = base/10, sw=span/30;
+    const sl = base/10, sw=span/(model === 'yard-bnct-armg' ? 30 : 34);
     // Combined sill/legs/bogies envelope under 20.7 m, excluding the stowed spreader.
     for(const sign of [-1,1]) {
       const support = {cx:p.cx-sign*uy*span/2,cy:p.cy+sign*ux*span/2,ux,uy,hl:6.1*sl,hb:1*sw};
@@ -30,7 +30,7 @@ it('checks BNCT ARMG supports against the generated yard', () => {
       supports.push(support);
     }
   }
-  console.log('BNCT clearance', { machines: machines.length, wet, stackHits, supportHits, maxTierHeight: Math.max(...bays.map(b=>b.h)) });
+  console.log(model + ' clearance', { machines: machines.length, wet, stackHits, supportHits, maxTierHeight: Math.max(...bays.map(b=>b.h)) });
   expect(machines.length).toBeGreaterThan(0);
   expect({wet,stackHits,supportHits}).toEqual({wet:0,stackHits:0,supportHits:0});
   expect(Math.max(...bays.map(b=>b.h))).toBeLessThan(18.65);
