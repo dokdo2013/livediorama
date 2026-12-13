@@ -2527,26 +2527,48 @@ export class HarborMapLayer {
           continue;
         }
         if (p.openCanopy) {
-          // Height and support arrangement are illustrative. No traffic or lights are added.
+          // The long edge spans the gate lanes. The photo supports a shallow
+          // vault and a row of slender supports; heights and spacing are illustrative.
+          const ring = p.ring;
+          const length = (i: number) => Math.hypot(ring[i][0] - ring[i + 1][0], ring[i][1] - ring[i + 1][1]);
+          const k = length(0) > length(1) ? 0 : 1;
+          const [a, b, c, d] = [0, 1, 2, 3].map((i) => ring[(k + i) % 4]);
+          const at = (along: number, across: number, h: number): Pt => [
+            (a[0] + (b[0] - a[0]) * along) * (1 - across) + (d[0] + (c[0] - d[0]) * along) * across + up.ux * h,
+            (a[1] + (b[1] - a[1]) * along) * (1 - across) + (d[1] + (c[1] - d[1]) * along) * across + up.uy * h,
+          ];
           const lift = tilted ? p.h * hs : 0;
-          const ox = up.ux * lift, oy = up.uy * lift;
           if (tilted && camera.zoom >= 0.65) {
-            ctx.strokeStyle = mappedTone("#777e81", palette.night);
-            ctx.lineWidth = 0.65;
+            // One fixed row on the western side; the photo does not establish exact footing coordinates.
+            const row = a[0] + b[0] < c[0] + d[0] ? 0.10 : 0.90;
+            ctx.strokeStyle = mappedTone("#c5c9c8", palette.night);
+            ctx.lineWidth = 0.85;
             ctx.beginPath();
-            for (const [x, y] of p.ring) {
-              const px = x + (p.cx - x) * 0.13, py = y + (p.cy - y) * 0.13;
-              ctx.moveTo(px, py);
-              ctx.lineTo(px + ox, py + oy);
+            for (let i = 0; i < 7; i++) {
+              const along = 0.08 + i * 0.14;
+              ctx.moveTo(...at(along, row, 0));
+              ctx.lineTo(...at(along, row, lift));
             }
             ctx.stroke();
           }
-          this.tracePath(ctx, p.ring.map(([x, y]): Pt => [x + ox, y + oy]), true);
-          ctx.fillStyle = mappedTone("#c4c8c5", palette.night);
-          ctx.fill();
-          ctx.strokeStyle = mappedTone("#8d9596", palette.night);
-          ctx.lineWidth = 0.85;
-          ctx.stroke();
+          const roofHeight = (across: number) => lift + (tilted ? hs * 0.85 * 4 * across * (1 - across) : 0);
+          const tones = ["#bac2c3", "#c6cece", "#c4cccc", "#afb8ba"];
+          for (let i = 0; i < tones.length; i++) {
+            const u = i / tones.length, v = (i + 1) / tones.length;
+            this.tracePath(ctx, [at(0, u, roofHeight(u)), at(1, u, roofHeight(u)),
+              at(1, v, roofHeight(v)), at(0, v, roofHeight(v))], true);
+            ctx.fillStyle = mappedTone(tones[i], palette.night);
+            ctx.fill();
+          }
+          if (camera.zoom >= 0.65) {
+            ctx.fillStyle = mappedTone("#709589", palette.night);
+            for (let i = 0; i < 6; i++) {
+              const t = 0.15 + i * 0.14;
+              this.tracePath(ctx, [at(t - 0.038, 0.5, roofHeight(0.5)), at(t, 0.36, roofHeight(0.36)),
+                at(t + 0.038, 0.5, roofHeight(0.5)), at(t, 0.64, roofHeight(0.64))], true);
+              ctx.fill();
+            }
+          }
           continue;
         }
         if (p.landmark && tilted && this.drawLandmarkBuilding(ctx, camera, p.landmark, hs, palette.night)) continue;
