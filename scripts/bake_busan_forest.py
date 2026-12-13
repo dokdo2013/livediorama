@@ -37,11 +37,32 @@ def main():
     lats = np.array([p[1] for p in coords])
     cover = sample_cover(args.cover_dir, lats, lons)
     forest = sorted((p for p, c in zip(coords, cover) if c == 10 and int(p[2][4:6], 16) / 255 < (0.35 + int(hashlib.sha256(f'{int(p[0]*1000)//3}:{int(p[1]*1000)//3}'.encode()).hexdigest()[:2], 16) / 255 * 0.65)), key=lambda p: p[2])[:1800]
+    # In the Gadeokdo close-up, a 65 m sparse grid leaves continuous woodland
+    # looking like an orchard. Refine only this window; retain the outer grid.
+    west, south, east, north = 128.823, 35.023, 128.839, 35.037
+    forest = [p for p in forest if not (west <= p[0] < east and south <= p[1] < north)]
+    dense = []
+    for iy, lat in enumerate(np.arange(south + 15 / ky, north, 30 / ky)):
+        for ix, lon in enumerate(np.arange(west + 15 / kx, east, 30 / kx)):
+            rank = hashlib.sha256(f'dense:{ix}:{iy}'.encode()).digest()
+            x = lon + (rank[0] / 255 - .5) * 12 / kx
+            y = lat + (rank[1] / 255 - .5) * 12 / ky
+            if west <= x < east and south <= y < north:
+                dense.append((x, y, rank.hex()))
+    x, y, _ = zip(*dense)
+    x, y = np.array(x), np.array(y)
+    # Keep the denser field away from class boundaries and clearings.
+    interior = np.ones(x.shape, dtype=bool)
+    for dx, dy in ((0, 0), (15, 0), (-15, 0), (0, 15), (0, -15)):
+        interior &= sample_cover(args.cover_dir, y + dy / ky, x + dx / kx) == 10
+    forest.extend(p for p, keep in zip(dense, interior) if keep)
     points = sorted([[round(lon, 6), round(lat, 6)] for lon, lat, _ in forest])
+    if len(points) > 4400:
+        raise SystemExit('Canopy point budget exceeded')
     data['layers']['forestClusters'] = points
     path.write_text(json.dumps(data, separators=(',', ':'), ensure_ascii=False))
     print(json.dumps({'clusters': len(points), 'southOf35.05': int(sum(lat < 35.05 for _, lat in points)),
-                      'source': 'ESA WorldCover 10m 2021 v200 class 10', 'gridMeters': 65}))
+                      'source': 'ESA WorldCover 10m 2021 v200 class 10', 'baseGridMeters': 65, 'localGridMeters': 30}))
 
 
 if __name__ == '__main__':

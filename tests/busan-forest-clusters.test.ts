@@ -13,7 +13,9 @@ const projection = new LocalProjection(scene.bbox);
 describe("surveyed forest canopy clusters", () => {
   it("covers the southern hills without a north-first budget cutoff", () => {
     const points = data.layers.forestClusters!;
-    expect(points.length).toBe(1800);
+    expect(points.length).toBe(3969);
+    const local = points.filter(([lon, lat]) => lon >= 128.823 && lon < 128.839 && lat >= 35.023 && lat < 35.037);
+    expect(local.length).toBeGreaterThan(2000);
     expect(points.filter(([, lat]) => lat < 35.05).length).toBeGreaterThan(800);
     expect(points.filter(([, lat]) => lat > 35.08).length).toBeGreaterThan(100);
     expect(new Set(points.map((p) => p.join(","))).size).toBe(points.length);
@@ -23,7 +25,7 @@ describe("surveyed forest canopy clusters", () => {
     const layer = new HarborMapLayer(data, projection, scene);
     const clusters = layer.trees.filter((t) => t.cluster);
     expect(clusters.length).toBeGreaterThan(1000);
-    expect(clusters.length).toBeLessThanOrEqual(1800);
+    expect(clusters.length).toBeLessThanOrEqual(4400);
     for (const t of clusters) expect(layer.shoreIndex.isLand(t.x, t.y)).toBe(true);
     const again = new HarborMapLayer(data, projection, scene);
     expect(again.trees.filter((t) => t.cluster)).toEqual(clusters);
