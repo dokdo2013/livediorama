@@ -176,6 +176,12 @@ const ROAD_CLASS: Record<string, RoadClass> = {
   trunk: { lanes: 2, speed: 18, spacing: 92 },
   primary: { lanes: 1, speed: 13, spacing: 88 },
   secondary: { lanes: 1, speed: 10, spacing: 120 },
+  // Terminal service lanes and the OSM minor-street grid drawn by HarborMapLayer. Without these a
+  // container terminal's apron had no vehicles at all, which the whole-scene reviews kept ranking as
+  // the missing sense of work (#858, #862). Slow and sparse: a shuttle every ~190 m at 7 m/s.
+  service: { lanes: 1, speed: 7, spacing: 190 },
+  unclassified: { lanes: 1, speed: 8, spacing: 170 },
+  residential: { lanes: 1, speed: 8, spacing: 210 },
 };
 
 const LANE_W = 3.3;
