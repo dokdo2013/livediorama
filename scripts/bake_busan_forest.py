@@ -40,14 +40,21 @@ def main():
     # In the Gadeokdo close-up, a 65 m sparse grid leaves continuous woodland
     # looking like an orchard. Refine only this window; retain the outer grid.
     west, south, east, north = 128.823, 35.023, 128.839, 35.037
-    forest = [p for p in forest if not (west <= p[0] < east and south <= p[1] < north)]
+    def density_weight(lon, lat):
+        edge_m = min((lon - west) * kx, (east - lon) * kx,
+                     (lat - south) * ky, (north - lat) * ky)
+        t = min(1.0, max(0.0, edge_m / 420.0))
+        return 0.82 * t * t * (3 - 2 * t)
+
+    # Crossfade the two sample fields instead of replacing at a hard boundary.
+    forest = [p for p in forest if int(p[2][6:10], 16) / 65536 >= density_weight(*p[:2])]
     dense = []
     for iy, lat in enumerate(np.arange(south + 15 / ky, north, 30 / ky)):
         for ix, lon in enumerate(np.arange(west + 15 / kx, east, 30 / kx)):
             rank = hashlib.sha256(f'dense:{ix}:{iy}'.encode()).digest()
-            x = lon + (rank[0] / 255 - .5) * 12 / kx
-            y = lat + (rank[1] / 255 - .5) * 12 / ky
-            if west <= x < east and south <= y < north:
+            x = lon + (rank[0] / 255 - .5) * 23 / kx
+            y = lat + (rank[1] / 255 - .5) * 23 / ky
+            if int(rank.hex()[6:10], 16) / 65536 < density_weight(x, y):
                 dense.append((x, y, rank.hex()))
     x, y, _ = zip(*dense)
     x, y = np.array(x), np.array(y)
