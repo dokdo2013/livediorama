@@ -110,7 +110,34 @@ def bnct_armg(name='yard-bnct-armg'):
     m.export({'class': 'yard-equipment', 'kind': 'armg', 'span': 30, 'height': 24})
 
 
+def dgt_armg():
+    """DGT official ARMG photos: orange braced portal, white plates, dark cable reel.
+
+    Dimensions are nominal scene dimensions, not a survey of the machine.
+    """
+    m = Model('yard-dgt-armg', SLOTS + [('sign', '#e5e5df', 'solid'), ('spreader', '#d6ab37', 'solid')])
+    for x in (-17, 17):
+        for y in (-5, 5):
+            m.box('dark', x-.6, x+.6, y-.95, y+.95, 0, 1.2)
+            seg(m, 'frame', (x,y,1.2), (x,y*.74,21.1), .70)
+        m.box('frame', x-.8, x+.8, -6, 6, 1.2, 2.35)
+        seg(m, 'frame', (x,-4.7,3), (x,3.8,15.8), .30)
+        m.box('boom', x-.9, x+.9, -2.0, 1.7, 2.35, 4.5)
+    m.cyl('dark', (17.55,0,4.4), (17.95,0,4.4), 1.55, seg=12)
+    for y in (-3.8,3.8):
+        m.box('frame', -17.8, 17.8, y-.67, y+.67, 20.6, 24)
+        sign_y = y + (.69 if y > 0 else -.69)
+        for x in (-7,0,7):
+            m.box('sign', x-1.7, x+1.7, sign_y-.04, sign_y+.04, 22.15, 23.1)
+    m.box('frame', -4.1, -.4, -4.55, 4.55, 24, 25.5)
+    for y in (-.8,.8):
+        seg(m, 'dark', (-2.25,y,24), (-2.25,y,19.25), .075)
+    m.box('spreader', -3.5,-1,-1.5,1.5,18.65,19.25)
+    m.export({'class': 'yard-equipment', 'kind': 'armg', 'span': 34, 'height': 24})
+
+
 def build():
     rtg()
     straddle()
     bnct_armg()
+    dgt_armg()
