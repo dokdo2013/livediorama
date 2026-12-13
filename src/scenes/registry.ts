@@ -107,7 +107,7 @@ export const BUSAN_NEW_PORT_SCENE: SceneManifest = {
   view: { headingDeg: 346, tiltDeg: 45 },
   weatherStation: "RKPK",
   // Scene JSON is cached for an hour; change its version when the static canopy data changes.
-  mapUrl: "/scenes/busan-new-port/data/map-osm.json?v=ungdong-warehouses-1",
+  mapUrl: "/scenes/busan-new-port/data/map-osm.json?v=ungdong-roofs-1",
   // The OSM fetch closes its land ring along its own clip box; that edge crossed the
   // default view as a ruler-straight fake coastline, so it is pushed off-screen.
   landReachM: { w: 3000 },
