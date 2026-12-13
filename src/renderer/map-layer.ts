@@ -1870,32 +1870,48 @@ export class HarborMapLayer {
    * Everything that never moves: terrain, yards, roads, shadows, extruded
    * buildings and container stacks. Painted into the static cache, not per frame.
    */
-  private craneWaterLampsCache?: Array<{ x: number; y: number; ux: number; uy: number; r: number; sx?: number; sy?: number; len?: number }>;
+  private craneWaterLampsCache?: Array<{ x0: number; y0: number; x1: number; y1: number; halfW: number }>;
   /**
-   * Water points lit by each quay crane's boom floodlight, and the streak that runs from the hull line
-   * toward the viewer (computed once; static layer only). The first version drew one round pool past
-   * the boom tip, and the reviews kept reporting "no reflection on the water": a round glow centred on
-   * the crane is light spilling over the quay edge, not a reflection. A reflection is the pool's light
-   * smeared across the water away from the source, so a long, narrow streak in the water direction is
-   * drawn from the pool toward the harbour centre.
+   * Where each quay crane's floodlight actually falls on water, as a run that starts at the waterline
+   * and ends where the water does (computed once; static layer only).
+   *
+   * Two earlier attempts drew round pools past the boom tip. The reviews kept answering "no reflection
+   * on the water", and it was right: a round glow centred on the crane is spill over the quay edge, and
+   * a hand-built streak polygon read as "hard-edged floating shapes, one drawn on land" (#864 preview).
+   * This version probes the water along the crane's own seaward axis, keeps only the contiguous wet run,
+   * and draws it as one soft ellipse whose ends are both on water by construction.
    */
-  craneWaterLamps(): Array<{ x: number; y: number; ux: number; uy: number; r: number; sx?: number; sy?: number; len?: number }> {
+  craneWaterLamps(): Array<{ x0: number; y0: number; x1: number; y1: number; halfW: number }> {
     if (!this.craneWaterLampsCache) {
-      this.craneWaterLampsCache = [];
+      const out: Array<{ x0: number; y0: number; x1: number; y1: number; halfW: number }> = [];
       for (const cr of this.cranes) {
         if (cr.kind !== "sts") continue;
         const spec = CRANE_SPECS[cr.size];
-        // Centred just past the boom tip: at 0.45 x outreach a berthed hull (beam up to ~50 m) covered the
-        // pool and the preview review saw no change (#843 first revision).
-        const a = spec.gauge / 2 + spec.outreach * 0.95;
-        const x = cr.x + cr.dx * a;
-        const y = cr.y + cr.dy * a;
-        if (!this.isWater(x, y)) continue;
-        // The streak continues in the crane's own seaward direction while it stays on water.
-        let len = 0;
-        while (len < 190 && this.isWater(x + cr.dx * (len + 18), y + cr.dy * (len + 18))) len += 18;
-        this.craneWaterLampsCache.push({ x, y, ux: cr.dx, uy: cr.dy, r: 62, sx: cr.dx, sy: cr.dy, len });
+        const reach = spec.gauge / 2 + spec.outreach;
+        // Toward the water is the crane's own boom axis; probe it so a mis-tagged crane cannot point the
+        // light inland.
+        let dir = 1;
+        const wet = (t: number, sgn: number): boolean => this.isWater(cr.x + cr.dx * sgn * t, cr.y + cr.dy * sgn * t);
+        let fwd = 0, back = 0;
+        for (let t = reach * 0.5; t <= reach + 200; t += 10) {
+          if (wet(t, 1) && t > fwd) fwd = t;
+          if (wet(t, -1) && t > back) back = t;
+        }
+        if (back > fwd) dir = -1;
+        const along = (t: number): [number, number] => [cr.x + cr.dx * dir * t, cr.y + cr.dy * dir * t];
+        let start = -1, end = -1;
+        for (let t = reach * 0.45; t <= reach + 200; t += 8) {
+          if (this.isWater(...along(t))) {
+            if (start < 0) start = t;
+            end = t;
+          } else if (start >= 0 && t - end > 40) break;
+        }
+        if (start < 0 || end - start < 30) continue;
+        const [x0, y0] = along(start);
+        const [x1, y1] = along(end);
+        out.push({ x0, y0, x1, y1, halfW: Math.min(30, 10 + (end - start) * 0.16) });
       }
+      this.craneWaterLampsCache = out;
     }
     return this.craneWaterLampsCache;
   }
@@ -2610,39 +2626,23 @@ export class HarborMapLayer {
     //      the per-frame crane glow. Only cranes whose pool centre is on water get one.
     if (palette.night > 0.35 && this.cranes.length > 0) {
       for (const w of this.craneWaterLamps()) {
+        const dx = w.x1 - w.x0;
+        const dy = w.y1 - w.y0;
+        const len = Math.hypot(dx, dy) || 1;
         ctx.save();
-        ctx.translate(w.x, w.y);
-        ctx.rotate(Math.atan2(w.uy, w.ux));
-        ctx.scale(1, 0.45);
-        const g = ctx.createRadialGradient(0, 0, 2, 0, 0, w.r);
-        g.addColorStop(0, `rgba(255, 214, 140, ${(0.32 * palette.night).toFixed(3)})`);
-        g.addColorStop(0.55, `rgba(255, 206, 128, ${(0.11 * palette.night).toFixed(3)})`);
-        g.addColorStop(1, "rgba(255, 206, 128, 0)");
+        ctx.translate((w.x0 + w.x1) / 2, (w.y0 + w.y1) / 2);
+        ctx.rotate(Math.atan2(dy, dx));
+        // One radial gradient stretched into an ellipse: soft at both ends and along both sides, unlike
+        // the hard-edged polygon of the first attempt.
+        ctx.scale(len / 2, w.halfW);
+        const g = ctx.createRadialGradient(0, 0, 0, 0, 0, 1);
+        g.addColorStop(0, `rgba(255, 212, 138, ${(0.3 * palette.night).toFixed(3)})`);
+        g.addColorStop(0.45, `rgba(255, 206, 132, ${(0.13 * palette.night).toFixed(3)})`);
+        g.addColorStop(1, "rgba(255, 200, 128, 0)");
         ctx.fillStyle = g;
         ctx.beginPath();
-        ctx.arc(0, 0, w.r, 0, Math.PI * 2);
+        ctx.arc(0, 0, 1, 0, Math.PI * 2);
         ctx.fill();
-        // The reflection streak: same hue, much lower alpha, tapering with distance.
-        if (w.len && w.sx !== undefined && w.sy !== undefined) {
-          const gx = w.x + w.sx * w.len;
-          const gy = w.y + w.sy * w.len;
-          const sg = ctx.createLinearGradient(w.x, w.y, gx, gy);
-          sg.addColorStop(0, `rgba(255, 214, 140, ${(0.16 * palette.night).toFixed(3)})`);
-          sg.addColorStop(0.45, `rgba(255, 208, 132, ${(0.07 * palette.night).toFixed(3)})`);
-          sg.addColorStop(1, "rgba(255, 206, 128, 0)");
-          ctx.save();
-          ctx.translate(w.x, w.y);
-          ctx.rotate(Math.atan2(w.sy, w.sx));
-          ctx.fillStyle = sg;
-          ctx.beginPath();
-          ctx.moveTo(0, -w.r * 0.5);
-          ctx.lineTo(w.len, -w.r * 0.13);
-          ctx.lineTo(w.len, w.r * 0.13);
-          ctx.lineTo(0, w.r * 0.5);
-          ctx.closePath();
-          ctx.fill();
-          ctx.restore();
-        }
         ctx.restore();
       }
     }

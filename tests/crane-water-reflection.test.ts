@@ -4,22 +4,21 @@ import { LocalProjection } from "../src/core/projection";
 import { HarborMapLayer } from "../src/renderer/map-layer";
 import { getSceneManifest } from "../src/scenes/registry";
 
-// A crane floodlight reflection on the water is a streak away from the source, not a round pool
-// centred on the crane (#862 review: "no reflections on the water").
-it("busan-new-port: crane reflections run seaward over water, not back over the quay", () => {
+// A crane floodlight reflection is the light that falls on water: it must start and end on water and
+// must not be drawn over the quay or the stacks (#864 preview: "hard-edged shapes, one on land").
+it("busan-new-port: every crane reflection run lies entirely on water", () => {
   const scene = getSceneManifest("busan-new-port");
   const layer = new HarborMapLayer(JSON.parse(fs.readFileSync("public/scenes/busan-new-port/data/map-osm.json", "utf8")), new LocalProjection(scene.bbox), scene);
-  const lamps = layer.craneWaterLamps();
-  expect(lamps.length).toBeGreaterThan(2);
-  const streaked = lamps.filter((l) => (l.len ?? 0) > 0);
-  expect(streaked.length).toBeGreaterThan(2);
-  for (const l of streaked) {
-    const endX = l.x + (l.sx ?? 0) * (l.len ?? 0);
-    const endY = l.y + (l.sy ?? 0) * (l.len ?? 0);
-    // Both ends of the streak are water, so it does not spill back over the quay.
-    expect(layer.isWater(l.x, l.y)).toBe(true);
-    expect(layer.isWater(endX, endY)).toBe(true);
-    // It is a streak, not a disc: at least twice the pool radius.
-    expect(l.len ?? 0).toBeGreaterThan(l.r);
+  const runs = layer.craneWaterLamps();
+  expect(runs.length).toBeGreaterThan(2);
+  for (const r of runs) {
+    expect(layer.isWater(r.x0, r.y0)).toBe(true);
+    expect(layer.isWater(r.x1, r.y1)).toBe(true);
+    // Sample the whole run, so a spur that crosses the quay edge is caught.
+    for (let t = 0; t <= 1.0001; t += 0.1) {
+      expect(layer.isWater(r.x0 + (r.x1 - r.x0) * t, r.y0 + (r.y1 - r.y0) * t)).toBe(true);
+    }
+    expect(Math.hypot(r.x1 - r.x0, r.y1 - r.y0)).toBeGreaterThan(30);
   }
+  expect(layer.craneWaterLamps()).toBe(runs); // computed once
 });
