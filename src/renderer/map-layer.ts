@@ -128,6 +128,8 @@ interface Prism {
    * edge `b` across it (one stripe per colour).
    */
   stripes?: { o: Pt; a: Pt; b: Pt; colors: string[] };
+  /** Open canopy: roof and schematic posts, never solid walls. */
+  openCanopy?: boolean;
   /** Yard gantry or straddle carrier: drawn as a frame, sorted with the stacks, no block shadow. */
   gantry?: {
     ux: number; uy: number; span: number; base: number; color: string;
@@ -436,6 +438,16 @@ export class HarborMapLayer {
         ),
       });
     });
+
+    if (scene.id === "busan-new-port") {
+      // OSM way 415787392 (building=roof), matched to the aerial roof. Retain
+      // the mapped position: a small photo offset does not establish a ground offset.
+      const ring = projPts([[128.8165714, 35.0639415], [128.8166963, 35.0634814],
+        [128.816964, 35.0635301], [128.8168391, 35.0639902]]);
+      if (signedArea(ring) < 0) ring.reverse();
+      const [cx, cy] = centroid(ring);
+      this.buildingPrisms.push({ ring, cx, cy, area: signedArea(ring), h: 6, openCanopy: true });
+    }
 
     this.sceneLandmarkBuildings = scene.landmarkBuildings ?? [];
     // Baked landmarks replace the mapped buildings inside their footprint (one prism keeps the
@@ -2485,7 +2497,7 @@ export class HarborMapLayer {
 
     if (prisms.length > 0) {
       if (tilted) {
-        if (part !== "blocks") this.fillPrismShadows(ctx, camera, prisms.filter((p) => !p.gantry), hs, palette, cast);
+        if (part !== "blocks") this.fillPrismShadows(ctx, camera, prisms.filter((p) => !p.gantry && !p.openCanopy), hs, palette, cast);
         prisms.sort((a, b) => camera.depthOf(a.cx, a.cy) - camera.depthOf(b.cx, b.cy));
       }
       const viewer = camera.towardViewer();
@@ -2512,6 +2524,61 @@ export class HarborMapLayer {
         }
         if (p.gantry) {
           if (part !== "ground") this.drawYardGantry(ctx, p, up, hs, palette.night, camera);
+          continue;
+        }
+        if (p.openCanopy) {
+          // The long edge spans the gate lanes. The photo supports a shallow
+          // vault and a row of slender supports; heights and spacing are illustrative.
+          const ring = p.ring;
+          const length = (i: number) => Math.hypot(ring[i][0] - ring[i + 1][0], ring[i][1] - ring[i + 1][1]);
+          const k = length(0) > length(1) ? 0 : 1;
+          const [a, b, c, d] = [0, 1, 2, 3].map((i) => ring[(k + i) % 4]);
+          const at = (along: number, across: number, h: number): Pt => [
+            (a[0] + (b[0] - a[0]) * along) * (1 - across) + (d[0] + (c[0] - d[0]) * along) * across + up.ux * h,
+            (a[1] + (b[1] - a[1]) * along) * (1 - across) + (d[1] + (c[1] - d[1]) * along) * across + up.uy * h,
+          ];
+          const lift = tilted ? p.h * hs : 0;
+          const roofHeight = (across: number) => lift + (tilted ? hs * 0.85 * 4 * across * (1 - across) : 0);
+          if (tilted && camera.zoom >= 0.65) {
+            // One fixed row on the western side; footings are schematic.
+            const row = a[0] + b[0] < c[0] + d[0] ? 0.10 : 0.90;
+            const posts = Array.from({ length: 7 }, (_, i) => 0.08 + i * 0.14);
+            if (camera.zoom >= 1.2) {
+              ctx.fillStyle = mappedTone("#666862", palette.night);
+              ctx.beginPath();
+              for (const along of posts) {
+                const [x, y] = at(along, row, 0);
+                ctx.moveTo(x + 0.78, y);
+                ctx.arc(x, y, 0.78, 0, Math.PI * 2);
+              }
+              ctx.fill();
+            }
+            ctx.strokeStyle = mappedTone("#c5c9c8", palette.night);
+            ctx.lineWidth = 0.85;
+            ctx.beginPath();
+            for (const along of posts) {
+              ctx.moveTo(...at(along, row, 0));
+              ctx.lineTo(...at(along, row, roofHeight(row)));
+            }
+            ctx.stroke();
+          }
+          const tones = ["#bac2c3", "#c6cece", "#c4cccc", "#afb8ba"];
+          for (let i = 0; i < tones.length; i++) {
+            const u = i / tones.length, v = (i + 1) / tones.length;
+            this.tracePath(ctx, [at(0, u, roofHeight(u)), at(1, u, roofHeight(u)),
+              at(1, v, roofHeight(v)), at(0, v, roofHeight(v))], true);
+            ctx.fillStyle = mappedTone(tones[i], palette.night);
+            ctx.fill();
+          }
+          if (camera.zoom >= 0.65) {
+            ctx.fillStyle = mappedTone("#709589", palette.night);
+            for (let i = 0; i < 6; i++) {
+              const t = 0.15 + i * 0.14;
+              this.tracePath(ctx, [at(t - 0.038, 0.5, roofHeight(0.5)), at(t, 0.36, roofHeight(0.36)),
+                at(t + 0.038, 0.5, roofHeight(0.5)), at(t, 0.64, roofHeight(0.64))], true);
+              ctx.fill();
+            }
+          }
           continue;
         }
         if (p.landmark && tilted && this.drawLandmarkBuilding(ctx, camera, p.landmark, hs, palette.night)) continue;

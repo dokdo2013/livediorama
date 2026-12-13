@@ -162,3 +162,14 @@ describe("Busan New Port zones", () => {
     expect(classifyHarborZone(128.790, 35.0775, scene)).toBe("zoneNewNorthTerminal");
   });
 });
+
+it("keeps the mapped BNCT gate roof as a dry, open canopy", () => {
+  const projection = new LocalProjection(scene.bbox);
+  const layer = new HarborMapLayer(map, projection, scene);
+  const roofs = layer.buildingPrisms.filter((p) => p.openCanopy);
+  expect(roofs).toHaveLength(1);
+  const roof = roofs[0];
+  expect(roof.ring).toHaveLength(4);
+  expect(roof.ring.every(([x, y]) => !layer.isWater(x, y))).toBe(true);
+  expect(projection.worldToLonLat(roof.cx, roof.cy).lon).toBeCloseTo(128.81677, 4);
+});
