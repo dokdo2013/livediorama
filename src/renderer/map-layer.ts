@@ -2358,8 +2358,9 @@ export class HarborMapLayer {
       ctx.setLineDash([9, 7]);
       // Review of the Gadeok bores (#839): light-grey dashes on the dark night ground outshone the lit
       // road, and at close zooms the full-alpha dashes read like rail sleepers. The covered alignment
-      // is a hint, so it stays a shade darker than the ground at night and lighter by day.
-      ctx.strokeStyle = palette.night > 0.5 ? "rgba(96, 108, 124, 0.2)" : "rgba(70, 78, 88, 0.24)";
+      // is a hint, so at night it stays a shade darker than the ground. The day tone is unchanged:
+      // at 0.24 the dashes vanished over the Gadeokdo canopy (#840 preview review).
+      ctx.strokeStyle = palette.night > 0.5 ? "rgba(96, 108, 124, 0.2)" : "rgba(70, 78, 88, 0.34)";
       for (const t of this.tunnels) {
         this.tracePath(ctx, t.pts, false);
         ctx.lineWidth = ROAD_WIDTH_M(t.kind) * 0.55;
