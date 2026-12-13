@@ -1870,9 +1870,16 @@ export class HarborMapLayer {
    * Everything that never moves: terrain, yards, roads, shadows, extruded
    * buildings and container stacks. Painted into the static cache, not per frame.
    */
-  private craneWaterLampsCache?: Array<{ x: number; y: number; ux: number; uy: number; r: number }>;
-  /** Water points lit by each quay crane's boom floodlight (computed once; static layer only). */
-  craneWaterLamps(): Array<{ x: number; y: number; ux: number; uy: number; r: number }> {
+  private craneWaterLampsCache?: Array<{ x: number; y: number; ux: number; uy: number; r: number; sx?: number; sy?: number; len?: number }>;
+  /**
+   * Water points lit by each quay crane's boom floodlight, and the streak that runs from the hull line
+   * toward the viewer (computed once; static layer only). The first version drew one round pool past
+   * the boom tip, and the reviews kept reporting "no reflection on the water": a round glow centred on
+   * the crane is light spilling over the quay edge, not a reflection. A reflection is the pool's light
+   * smeared across the water away from the source, so a long, narrow streak in the water direction is
+   * drawn from the pool toward the harbour centre.
+   */
+  craneWaterLamps(): Array<{ x: number; y: number; ux: number; uy: number; r: number; sx?: number; sy?: number; len?: number }> {
     if (!this.craneWaterLampsCache) {
       this.craneWaterLampsCache = [];
       for (const cr of this.cranes) {
@@ -1884,7 +1891,10 @@ export class HarborMapLayer {
         const x = cr.x + cr.dx * a;
         const y = cr.y + cr.dy * a;
         if (!this.isWater(x, y)) continue;
-        this.craneWaterLampsCache.push({ x, y, ux: cr.dx, uy: cr.dy, r: 62 });
+        // The streak continues in the crane's own seaward direction while it stays on water.
+        let len = 0;
+        while (len < 190 && this.isWater(x + cr.dx * (len + 18), y + cr.dy * (len + 18))) len += 18;
+        this.craneWaterLampsCache.push({ x, y, ux: cr.dx, uy: cr.dy, r: 62, sx: cr.dx, sy: cr.dy, len });
       }
     }
     return this.craneWaterLampsCache;
@@ -2612,6 +2622,27 @@ export class HarborMapLayer {
         ctx.beginPath();
         ctx.arc(0, 0, w.r, 0, Math.PI * 2);
         ctx.fill();
+        // The reflection streak: same hue, much lower alpha, tapering with distance.
+        if (w.len && w.sx !== undefined && w.sy !== undefined) {
+          const gx = w.x + w.sx * w.len;
+          const gy = w.y + w.sy * w.len;
+          const sg = ctx.createLinearGradient(w.x, w.y, gx, gy);
+          sg.addColorStop(0, `rgba(255, 214, 140, ${(0.16 * palette.night).toFixed(3)})`);
+          sg.addColorStop(0.45, `rgba(255, 208, 132, ${(0.07 * palette.night).toFixed(3)})`);
+          sg.addColorStop(1, "rgba(255, 206, 128, 0)");
+          ctx.save();
+          ctx.translate(w.x, w.y);
+          ctx.rotate(Math.atan2(w.sy, w.sx));
+          ctx.fillStyle = sg;
+          ctx.beginPath();
+          ctx.moveTo(0, -w.r * 0.5);
+          ctx.lineTo(w.len, -w.r * 0.13);
+          ctx.lineTo(w.len, w.r * 0.13);
+          ctx.lineTo(0, w.r * 0.5);
+          ctx.closePath();
+          ctx.fill();
+          ctx.restore();
+        }
         ctx.restore();
       }
     }
