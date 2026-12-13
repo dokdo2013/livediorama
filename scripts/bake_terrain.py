@@ -177,7 +177,19 @@ def smoothstep(e0: float, e1: float, x: np.ndarray) -> np.ndarray:
     return t * t * (3 - 2 * t)
 
 
-def bake(scene_id: str, dem_dir: str, cover_dir: str, out_dir: str, margin_m: float = 0.0, contour_detail: bool = False, soft_shadows: bool = False) -> dict:
+def canopy_grain(shape: tuple[int, int], pixel_m: float) -> np.ndarray:
+    """Illustrative stand and crown-scale variation; never a surveyed tree map."""
+    rng = np.random.default_rng(416)
+    h, w = shape
+    out = np.zeros(shape, dtype=np.float32)
+    for spacing, gain in ((55.0, 0.11), (15.0, 0.10)):
+        size = (max(2, round(w * pixel_m / spacing)), max(2, round(h * pixel_m / spacing)))
+        field = rng.uniform(-1, 1, (size[1], size[0])).astype(np.float32)
+        out += gain * np.asarray(Image.fromarray(field).resize((w, h), Image.Resampling.BILINEAR))
+    return out
+
+
+def bake(scene_id: str, dem_dir: str, cover_dir: str, out_dir: str, margin_m: float = 0.0, contour_detail: bool = False, soft_shadows: bool = False, forest_grain: bool = False) -> dict:
     map_path = os.path.join(ROOT, "public", "scenes", scene_id, "data", "map-osm.json")
     with open(map_path, encoding="utf-8") as f:
         bbox = json.load(f)["bbox"]
@@ -268,7 +280,7 @@ def bake(scene_id: str, dem_dir: str, cover_dir: str, out_dir: str, margin_m: fl
     def over(color: np.ndarray, alpha: np.ndarray) -> None:
         nonlocal a
         alpha = np.clip(alpha, 0, 1)
-        rgb[:] = color[None, None, :] * alpha[..., None] + rgb * (1 - alpha[..., None])
+        rgb[:] = color * alpha[..., None] + rgb * (1 - alpha[..., None])
         a = alpha + a * (1 - alpha)
 
     # Green is weighted by relief: on a flat, dense old city (Hong Kong's Kowloon and Central) the
@@ -282,7 +294,14 @@ def bake(scene_id: str, dem_dir: str, cover_dir: str, out_dir: str, margin_m: fl
     cover_a = 0.12 + 0.60 * relief
     over(CROP, crop * 0.45)
     over(SCRUB, scrub * cover_a)
-    over(FOREST, forest * cover_a)
+    if forest_grain:
+        # Subtle texture only in dense tree cover, before the existing relief/shade.
+        # Suppress grain near cover edges instead of spilling onto pavement or water.
+        mask = smoothstep(0.80, 0.99, forest)
+        strength = 1 + mask * canopy_grain(forest.shape, PX_M)
+        over(FOREST[None, None, :] * strength[..., None], forest * cover_a)
+    else:
+        over(FOREST, forest * cover_a)
     green = np.clip(forest + scrub, 0, 1)
     over(TINT, relief * (0.18 + 0.22 * smoothstep(40, 260, h)) * (1 - green))
     # Slope, not height, decides where the shading lands: a plateau field (GRU sits at 700-1400 m) had
@@ -352,11 +371,12 @@ def main() -> None:
     ap.add_argument("--px-m", type=float, default=PX_M, help="output pixel size in metres (default 10)")
     ap.add_argument("--contour-detail", action="store_true", help="add soft 50 m relief contours")
     ap.add_argument("--soft-shadows", action="store_true", help="compress strong hillshade opacity without clipping")
+    ap.add_argument("--forest-grain", action="store_true", help="bake illustrative detail within dense tree cover")
     args = ap.parse_args()
     PX_M = float(args.px_m)
     for sid in args.scenes:
         out_dir = os.path.join(ROOT, "public", "scenes", sid, "data")
-        print(json.dumps(bake(sid, args.dem_dir, args.cover_dir, out_dir, args.margin_m, args.contour_detail, args.soft_shadows)))
+        print(json.dumps(bake(sid, args.dem_dir, args.cover_dir, out_dir, args.margin_m, args.contour_detail, args.soft_shadows, args.forest_grain)))
 
 
 if __name__ == "__main__":
