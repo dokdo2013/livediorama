@@ -1738,6 +1738,24 @@ export class HarborMapLayer {
    * Everything that never moves: terrain, yards, roads, shadows, extruded
    * buildings and container stacks. Painted into the static cache, not per frame.
    */
+  private craneWaterLampsCache?: Array<{ x: number; y: number; ux: number; uy: number; r: number }>;
+  /** Water points lit by each quay crane's boom floodlight (computed once; static layer only). */
+  craneWaterLamps(): Array<{ x: number; y: number; ux: number; uy: number; r: number }> {
+    if (!this.craneWaterLampsCache) {
+      this.craneWaterLampsCache = [];
+      for (const cr of this.cranes) {
+        if (cr.kind !== "sts") continue;
+        const spec = CRANE_SPECS[cr.size];
+        const a = spec.gauge / 2 + spec.outreach * 0.45;
+        const x = cr.x + cr.dx * a;
+        const y = cr.y + cr.dy * a;
+        if (!this.isWater(x, y)) continue;
+        this.craneWaterLampsCache.push({ x, y, ux: cr.dx, uy: cr.dy, r: 46 });
+      }
+    }
+    return this.craneWaterLampsCache;
+  }
+
   drawStatic(
     ctx: CanvasRenderingContext2D,
     camera: DioramaCamera,
@@ -2406,6 +2424,29 @@ export class HarborMapLayer {
         ctx.beginPath();
         ctx.arc(yard.x, yard.y, yard.r, 0, Math.PI * 2);
         ctx.fill();
+      }
+    }
+
+    // 9b0. Night: the quay cranes' boom floodlights on the water outboard of the quay. Three whole-scene
+    //      reviews of Busan New Port read the night basin as one flat teal with "no light reflected
+    //      under the crane glows". The light falls on the water off the boom, so a soft warm pool is laid
+    //      on the sea there in this static layer, under the ships (a berthed hull covers it) and under
+    //      the per-frame crane glow. Only cranes whose pool centre is on water get one.
+    if (palette.night > 0.35 && this.cranes.length > 0) {
+      for (const w of this.craneWaterLamps()) {
+        ctx.save();
+        ctx.translate(w.x, w.y);
+        ctx.rotate(Math.atan2(w.uy, w.ux));
+        ctx.scale(1, 0.45);
+        const g = ctx.createRadialGradient(0, 0, 2, 0, 0, w.r);
+        g.addColorStop(0, `rgba(255, 214, 140, ${(0.2 * palette.night).toFixed(3)})`);
+        g.addColorStop(0.6, `rgba(255, 206, 128, ${(0.07 * palette.night).toFixed(3)})`);
+        g.addColorStop(1, "rgba(255, 206, 128, 0)");
+        ctx.fillStyle = g;
+        ctx.beginPath();
+        ctx.arc(0, 0, w.r, 0, Math.PI * 2);
+        ctx.fill();
+        ctx.restore();
       }
     }
 
