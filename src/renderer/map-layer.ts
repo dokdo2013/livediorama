@@ -2799,7 +2799,7 @@ export class HarborMapLayer {
               : "#36465c"
             : (p.color as string)
           : p.roofColour
-            ? mappedTone(p.roofColour, palette.night)
+            ? mappedRoofTone(p.roofColour, palette.building, palette.night)
             : regionalRoofColor(this.region, p, palette.building, palette.night);
         // Every wall used to be the single `palette.buildingShadow` tone unless OSM carried a facade
         // colour (35 of 562 Busan buildings do), so the whole skyline read as identical tan boxes
@@ -4603,6 +4603,18 @@ export function coastHaloWidthM(zoom: number): number {
 }
 
 /** A colour read from the map data, dimmed for dusk and night like the regional roof tints. */
+/**
+ * A mapped or imagery-sampled roof after dark. Darkening the day colour alone kept warm roofs warm
+ * (olive and maroon in a navy scene) and pushed dark solar roofs below the ground, so they read as
+ * holes (#855 review). The roof is pulled toward the night building tone instead, keeping a trace of
+ * its own colour so neighbouring roofs still differ.
+ */
+export function mappedRoofTone(color: string, nightRoof: string, night: number): string {
+  if (night > 0.5) return mixHex(shade(color, 0.62), nightRoof, 0.62);
+  if (night > 0.2) return mixHex(shade(color, 0.82), nightRoof, 0.3);
+  return color;
+}
+
 export function mappedTone(color: string, night: number): string {
   return night > 0.5 ? shade(color, 0.42) : night > 0.2 ? shade(color, 0.7) : color;
 }
