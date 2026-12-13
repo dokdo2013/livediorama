@@ -148,6 +148,8 @@ export interface YardGantry {
   span: number;
   base: number;
   h: number;
+  /** How far the machine may travel along the block from this pose (m, negative then positive). */
+  travel?: [number, number];
 }
 
 /** Machine sizes per layout: RTG 23.5 m span over 6 rows and a truck lane, about 18 m high
@@ -561,7 +563,8 @@ export function generateYardPart(part: YardPartInput, env: YardEnv, nowMs: () =>
                 gv = v - halfW + ((row + 0.5) * spec.stackW) / spec.rows;
                 span = spec.stackW / spec.rows + 1.2;
               }
-              gantries.push({ x: gu * ux + gv * vx, y: gu * uy + gv * vy, ux, uy, span, base: machine.base, h: machine.h });
+              gantries.push({ x: gu * ux + gv * vx, y: gu * uy + gv * vy, ux, uy, span, base: machine.base, h: machine.h,
+                travel: [Math.min(0, su0 + machine.base / 2 - gu), Math.max(0, su1 - machine.base / 2 - gu)] });
             }
           }
           blocks.push({

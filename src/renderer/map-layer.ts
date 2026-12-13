@@ -1041,15 +1041,30 @@ export class HarborMapLayer {
       // BCT runs the same orange rail-mounted stacking cranes as DGT (imagery 2026-12-13).
       const dgtArmg = scene.id === "busan-new-port" && ["dgt", "dgt-north", "dgt-south", "bct"].includes(part.key);
       const placedArmg: Obb[] = [];
-      for (const g of res.gantries) {
+      for (let g of res.gantries) {
         if (bnctArmg || dgtArmg) {
           // Neighbouring blocks can put sampled poses abreast on nearly coincident rails.
-          // These poses are illustrative: omit the later conflicting machine rather than
-          // moving it off its rails or showing interpenetrating support frames.
+          // These poses are illustrative, so a conflicting machine travels along its own rails
+          // (within the stacked part of its block) to the nearest clear spot. It is omitted only
+          // when no clear spot exists, never moved off its rails or drawn through another frame.
+          const hl = 6.1 * g.base / 10;
           const envelope: Obb = { cx: g.x, cy: g.y, ux: g.ux, uy: g.uy,
-            hl: 6.1 * g.base / 10, hb: (bnctArmg ? 16.1 / 30 : 17.95 / 34) * g.span };
-          if (placedArmg.some((box) => obbsOverlap(box, envelope, 0.2))) continue;
+            hl, hb: (bnctArmg ? 16.1 / 30 : 17.95 / 34) * g.span };
+          const [back, ahead] = g.travel ?? [0, 0];
+          const step = 2 * hl + 0.5;
+          let shift: number | null = null;
+          for (let k = 0; shift === null && k <= 12; k++) {
+            for (const d of k === 0 ? [0] : [k * step, -k * step]) {
+              if (d < back || d > ahead) continue;
+              const box = { ...envelope, cx: g.x + g.ux * d, cy: g.y + g.uy * d };
+              if (!placedArmg.some((o) => obbsOverlap(o, box, 0.2))) { shift = d; break; }
+            }
+          }
+          if (shift === null) continue;
+          envelope.cx = g.x + g.ux * shift;
+          envelope.cy = g.y + g.uy * shift;
           placedArmg.push(envelope);
+          g = { ...g, x: envelope.cx, y: envelope.cy };
         }
         const vx = -g.uy;
         const vy = g.ux;
