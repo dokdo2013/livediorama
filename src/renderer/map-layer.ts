@@ -347,6 +347,7 @@ export class HarborMapLayer {
   private readonly region: RegionStyle;
   private readonly useLocalYardPools: boolean;
   private readonly mutedDaySea: boolean;
+  private readonly gadeokCanal: ProjectedPoly | undefined;
   readonly bnctGateApron: Pt[];
   private readonly landsideParking: ReturnType<typeof bnctParking> | null;
   private crosswalks: Crosswalk[] = [];
@@ -401,6 +402,10 @@ export class HarborMapLayer {
       return signedArea(ring) < 0 ? [...ring].reverse() : ring;
     });
     this.waterPolygons = mapLayer(L.waterPolygons);
+    // OSM 574811534 borders Gadeokhaean-ro rather than crossing it.
+    const canalIndex = scene.id === "busan-new-port" ? L.waterPolygons?.findIndex((w) =>
+      w.kind === "canal" && w.pts.some(([lon, lat]) => lon === 128.81397 && lat === 35.0602)) ?? -1 : -1;
+    this.gadeokCanal = this.waterPolygons[canalIndex];
     this.coastlines = mapLayer(L.coastlines);
     this.landuse = mapLayer(L.landuse);
     const luRankOf = (kind: string | undefined): number =>
@@ -2197,20 +2202,25 @@ export class HarborMapLayer {
         if (q[1] < minY) minY = q[1];
         if (q[1] > maxY) maxY = q[1];
       }
-      return { pts: w.pts, minX: minX - waterMarginM, minY: minY - waterMarginM, maxX: maxX + waterMarginM, maxY: maxY + waterMarginM };
+      return { pts: w.pts, gadeokCanal: w === this.gadeokCanal, minX: minX - waterMarginM, minY: minY - waterMarginM, maxX: maxX + waterMarginM, maxY: maxY + waterMarginM };
     });
-    const overWater = (p: Pt): boolean => {
+    const bankWest = this.projection.lonLatToWorld(128.81125, 35.06031);
+    const bankEast = this.projection.lonLatToWorld(128.81836, 35.06015);
+    const overWater = (p: Pt, bankSegment: boolean): boolean => {
       if (inBasin(p)) return true;
       for (const b of waterBoxes) {
         if (p[0] < b.minX || p[0] > b.maxX || p[1] < b.minY || p[1] > b.maxY) continue;
         if (pointInPolygon(p[0], p[1], b.pts)) return true;
-        for (const [dx, dy] of [[waterMarginM, 0], [-waterMarginM, 0], [0, waterMarginM], [0, -waterMarginM]] as const) {
+        // On the photo-confirmed bank segment, clip only where the drawn road
+        // casing reaches this canal, not within the open-basin safety halo.
+        const pad = b.gadeokCanal && bankSegment ? (ROAD_WIDTH_M("tertiary") + 3) / 2 : waterMarginM;
+        for (const [dx, dy] of [[pad, 0], [-pad, 0], [0, pad], [0, -pad]]) {
           if (pointInPolygon(p[0] + dx, p[1] + dy, b.pts)) return true;
         }
       }
       return false;
     };
-    const roadRuns = (pts: readonly Pt[]): Pt[][] => {
+    const roadRuns = (pts: readonly Pt[], kind?: string): Pt[][] => {
       if (this.waterPolygons.length === 0 && landRings.length === 0) return [pts as Pt[]];
       // Sample along every edge, not only at its vertices: an OSM way is node-sparse, so a single
       // 300 m edge can span a whole basin with both ends on land - and that is exactly the case the
@@ -2231,7 +2241,10 @@ export class HarborMapLayer {
       const out: Pt[][] = [];
       let run: Pt[] = [];
       for (const p of probes) {
-        if (overWater(p)) {
+        const t = (p[0] - bankWest.x) / (bankEast.x - bankWest.x);
+        const bankSegment = this.gadeokCanal !== undefined && kind === "tertiary" && t >= 0 && t <= 1 &&
+          Math.abs(p[1] - (bankWest.y + t * (bankEast.y - bankWest.y))) < 0.05;
+        if (overWater(p, bankSegment)) {
           if (run.length >= 2) out.push(run);
           run = [];
         } else {
@@ -2249,7 +2262,7 @@ export class HarborMapLayer {
         if (!major && !tertiary && camera.zoom < 0.12) return false;
         return true;
       })
-      .flatMap((rd) => roadRuns(rd.pts).map((pts) => ({ ...rd, pts })));
+      .flatMap((rd) => roadRuns(rd.pts, rd.kind).map((pts) => ({ ...rd, pts })));
     const roadWidth = ROAD_WIDTH_M;
     ctx.lineJoin = "round";
     ctx.strokeStyle = palette.roadCasing;
