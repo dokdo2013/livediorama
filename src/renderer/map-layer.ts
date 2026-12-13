@@ -347,6 +347,7 @@ export class HarborMapLayer {
   private readonly region: RegionStyle;
   private readonly useLocalYardPools: boolean;
   private readonly mutedDaySea: boolean;
+  readonly bnctGateApron: Pt[];
   private readonly landsideParking: ReturnType<typeof bnctParking> | null;
   private crosswalks: Crosswalk[] = [];
   /** Land rings wound the same way, so one nonzero clip path is their union. */
@@ -375,6 +376,14 @@ export class HarborMapLayer {
         const p = projection.lonLatToWorld(lon, lat);
         return [p.x, p.y];
       });
+
+    // Approximate connected pavement from the georeferenced BNCT aerial, not
+    // a surveyed plaza boundary. The north/east edge overlaps the existing yard.
+    this.bnctGateApron = scene.id === "busan-new-port" ? projPts([
+      [128.8158125, 35.06404375], [128.816675, 35.06417125], [128.8182125, 35.06430625],
+      [128.8182125, 35.06370625], [128.81765, 35.06363125], [128.81699375, 35.06351125],
+      [128.816675, 35.06345125], [128.8160375, 35.063485], [128.81579375, 35.06365375],
+    ]) : [];
 
     const mapLayer = (arr: readonly OsmPolygon[] | undefined): ProjectedPoly[] =>
       (arr ?? []).map((g) => ({
@@ -2005,6 +2014,14 @@ export class HarborMapLayer {
         ctx.fill();
       }
       ctx.restore();
+    }
+
+    // Paint the continuous apron before roads/rail, using the same material
+    // as the adjoining yard. This has no effect on routes or yard placement.
+    if (this.bnctGateApron.length > 0) {
+      this.tracePath(ctx, this.bnctGateApron, true);
+      ctx.fillStyle = palette.portYard;
+      ctx.fill();
     }
 
     // Only the surveyed footprint, at scales where the pavement is distinguishable.
