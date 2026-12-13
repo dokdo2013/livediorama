@@ -13,7 +13,7 @@ const projection = new LocalProjection(scene.bbox);
 describe("surveyed forest canopy clusters", () => {
   it("covers the southern hills without a north-first budget cutoff", () => {
     const points = data.layers.forestClusters!;
-    expect(points.length).toBe(4200);
+    expect(points.length).toBe(6200);
     expect(points.filter(([, lat]) => lat < 35.05).length).toBeGreaterThan(800);
     expect(points.filter(([, lat]) => lat > 35.08).length).toBeGreaterThan(100);
     expect(new Set(points.map((p) => p.join(","))).size).toBe(points.length);
@@ -23,7 +23,7 @@ describe("surveyed forest canopy clusters", () => {
     const layer = new HarborMapLayer(data, projection, scene);
     const clusters = layer.trees.filter((t) => t.cluster);
     expect(clusters.length).toBeGreaterThan(1000);
-    expect(clusters.length).toBeLessThanOrEqual(4200);
+    expect(clusters.length).toBeLessThanOrEqual(6200);
     for (const t of clusters) expect(layer.shoreIndex.isLand(t.x, t.y)).toBe(true);
     const again = new HarborMapLayer(data, projection, scene);
     expect(again.trees.filter((t) => t.cluster)).toEqual(clusters);
@@ -42,5 +42,24 @@ describe("surveyed forest canopy clusters", () => {
     });
     expect(visible.length).toBeGreaterThan(100);
     expect(visible.every((t) => t.r * camera.zoom >= 1.5)).toBe(true);
+  });
+
+  it("fills the drawn terrain margin north of the bbox, where the default view shows the Gadeokdo hills", () => {
+    const points = data.layers.forestClusters!;
+    const bbox = scene.bbox;
+    const h = bbox.maxLat - bbox.minLat;
+    const margin = points.slice(4200);
+    expect(margin.length).toBeGreaterThan(0);
+    expect(margin.length).toBeLessThanOrEqual(2000);
+    // Margin clusters are only outside the bbox and inside the 20 % terrain margin.
+    for (const [lon, lat] of margin) {
+      const outside = lon < bbox.minLon || lon > bbox.maxLon || lat < bbox.minLat || lat > bbox.maxLat;
+      expect(outside).toBe(true);
+      expect(lat).toBeLessThanOrEqual(bbox.maxLat + h * 0.2 + 1e-6);
+    }
+    const layer = new HarborMapLayer(data, projection, scene);
+    const north = layer.trees.filter((t) => t.cluster && projection.worldToLonLat(t.x, t.y).lat > bbox.maxLat);
+    expect(north.length).toBeGreaterThan(500);
+    for (const t of north) expect(layer.shoreIndex.isLand(t.x, t.y)).toBe(true);
   });
 });

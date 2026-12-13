@@ -702,7 +702,9 @@ export class HarborMapLayer {
       }
       return false;
     });
-    for (const [lon, lat] of (L.forestClusters ?? []).slice(0, 4200)) {
+    // 4,200 centres inside the bbox plus up to 2,000 in the drawn terrain margin north and west of it
+    // (scripts/bake_busan_forest.py), where the default view shows the forested hills as bare hillshade.
+    for (const [lon, lat] of (L.forestClusters ?? []).slice(0, 6200)) {
       const p = projection.lonLatToWorld(lon, lat);
       const seed = hash01(p.x, p.y);
       const radius = 12 + seed * 6;
