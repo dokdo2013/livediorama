@@ -291,7 +291,7 @@ export class HarborMapLayer {
   readonly breakwaters: ProjectedPoly[];
   readonly roads: ProjectedPoly[];
   /** Minor streets (residential, service): ground layer only, not traffic, lamps or yard layout. */
-  readonly minorRoads: ProjectedPoly[];
+  minorRoads: ProjectedPoly[];
   readonly bridges: ProjectedPoly[];
   readonly railways: ProjectedPoly[];
   readonly buildings: ProjectedPoly[];
@@ -593,6 +593,30 @@ export class HarborMapLayer {
     });
 
     this.buildYards(scene, projection);
+    // A terminal's internal service ways do not follow the generated stack layout, so drawn under the
+    // yard they surfaced on both sides of a container block as if the road ran through it (whole-scene
+    // review after #848, BNCT reefer block). A minor street that touches any generated block or bay
+    // is left out; the main roads keep their own yard clearance.
+    if (this.minorRoads.length > 0 && (this.yardBlockPrisms.length > 0 || this.stackPrisms.length > 0)) {
+      const yardRings = [...this.yardBlockPrisms, ...this.yardBayPrisms, ...this.stackPrisms].map((p) => ({
+        ring: p.ring,
+        minX: Math.min(...p.ring.map((v) => v[0])) - 4, maxX: Math.max(...p.ring.map((v) => v[0])) + 4,
+        minY: Math.min(...p.ring.map((v) => v[1])) - 4, maxY: Math.max(...p.ring.map((v) => v[1])) + 4,
+      }));
+      const onYard = (x: number, y: number): boolean => yardRings.some((r) =>
+        x >= r.minX && x <= r.maxX && y >= r.minY && y <= r.maxY && pointInPolygon(x, y, r.ring));
+      this.minorRoads = this.minorRoads.filter((rd) => {
+        for (let i = 0; i < rd.pts.length; i++) {
+          const a = rd.pts[i];
+          const b = rd.pts[Math.min(i + 1, rd.pts.length - 1)];
+          const n = Math.max(1, Math.ceil(Math.hypot(b[0] - a[0], b[1] - a[1]) / 8));
+          for (let k = 0; k < n; k++) {
+            if (onYard(a[0] + ((b[0] - a[0]) * k) / n, a[1] + ((b[1] - a[1]) * k) / n)) return false;
+          }
+        }
+        return true;
+      });
+    }
 
     this.channelPts = projPts(scene.channelCoords);
     this.channelRuns = wetLineRuns(this.channelPts, (x, y) => this.isWater(x, y));
