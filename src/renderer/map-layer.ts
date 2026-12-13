@@ -675,7 +675,7 @@ export class HarborMapLayer {
       }
       return false;
     });
-    for (const [lon, lat] of (L.forestClusters ?? []).slice(0, 1800)) {
+    for (const [lon, lat] of (L.forestClusters ?? []).slice(0, 4200)) {
       const p = projection.lonLatToWorld(lon, lat);
       const seed = hash01(p.x, p.y);
       const radius = 12 + seed * 6;
