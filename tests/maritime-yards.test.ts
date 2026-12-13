@@ -322,6 +322,20 @@ describe("yard places from the review", () => {
   });
 });
 
+it("keeps traced BNCT transfer paint on dry ground", () => {
+  const { layer } = layerOf("busan-new-port");
+  expect(layer.transferPaint).toHaveLength(13);
+  for (const ring of layer.transferPaint) {
+    for (const [i, a] of ring.entries()) {
+      const b = ring[(i + 1) % ring.length];
+      for (const t of [0, 0.25, 0.5, 0.75]) {
+        expect(layer.isWater(a[0] + (b[0] - a[0]) * t, a[1] + (b[1] - a[1]) * t)).toBe(false);
+      }
+    }
+  }
+  expect(layerOf("busan-north-port").layer.transferPaint).toEqual([]);
+});
+
 it("places deterministic BNCT parked cars inside a dry footprint", () => {
   const { layer } = layerOf("busan-new-port");
   const lot = bnctParking(layer.projection);

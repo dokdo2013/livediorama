@@ -1,3 +1,4 @@
+import { bnctTransferPaint } from "./diorama/bnct-transfer-paint";
 import { bnctParking } from "./diorama/bnct-parking";
 import { wetLineRuns } from "./diorama/water-line";
 import { pickLocale } from "../i18n";
@@ -345,6 +346,7 @@ export class HarborMapLayer {
   private readonly region: RegionStyle;
   private readonly useLocalYardPools: boolean;
   private readonly mutedDaySea: boolean;
+  readonly transferPaint: Pt[][];
   private readonly landsideParking: ReturnType<typeof bnctParking> | null;
   private crosswalks: Crosswalk[] = [];
   /** Land rings wound the same way, so one nonzero clip path is their union. */
@@ -361,6 +363,7 @@ export class HarborMapLayer {
     this.region = getRegionStyle(scene.region);
     this.useLocalYardPools = scene.id === "busan-new-port";
     this.mutedDaySea = scene.id === "busan-new-port";
+    this.transferPaint = scene.id === "busan-new-port" ? bnctTransferPaint(projection) : [];
     this.landsideParking = scene.id === "busan-new-port" ? bnctParking(projection) : null;
     this.harborLandmarks = (HARBOR_LANDMARKS[scene.id] ?? []).map((d) => placeLandmark(d, projection));
     this.landmarks = (mapData.landmarks ?? []).map((lm) => ({
@@ -1993,6 +1996,32 @@ export class HarborMapLayer {
         ctx.fill();
       }
       ctx.restore();
+    }
+
+    // Transfer-pad hatching is surface paint, below the separate stacks pass.
+    if (camera.zoom >= 0.55 && this.transferPaint.length > 0) {
+      for (const pad of this.transferPaint) {
+        const { sx, sy } = camera.worldToScreen(...pad[0]);
+        const margin = 70 * camera.zoom;
+        if (sx < -margin || sy < -margin || sx > camera.viewportW + margin || sy > camera.viewportH + margin) continue;
+        ctx.save();
+        this.tracePath(ctx, pad, true);
+        ctx.clip();
+        ctx.strokeStyle = mixHex("#b49a55", "#504734", palette.night);
+        ctx.lineWidth = 0.68;
+        const x0 = Math.min(...pad.map(([x]) => x));
+        const x1 = Math.max(...pad.map(([x]) => x));
+        const y0 = Math.min(...pad.map(([, y]) => y));
+        const y1 = Math.max(...pad.map(([, y]) => y));
+        const height = y1 - y0;
+        ctx.beginPath();
+        for (let x = x0 - height; x <= x1; x += 4) {
+          ctx.moveTo(x, y0);
+          ctx.lineTo(x + height, y1);
+        }
+        ctx.stroke();
+        ctx.restore();
+      }
     }
 
     // Only the surveyed footprint, at scales where the pavement is distinguishable.
