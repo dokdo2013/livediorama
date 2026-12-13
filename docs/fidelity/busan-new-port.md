@@ -967,3 +967,8 @@ The whole-scene review after #838 (`/private/tmp/bnp839-review.PZHywU/`, 4.5/10 
 ## Construction fill night hue (2026-12-13)
 
 Whole-scene review after #840 (`/private/tmp/bnp842-review.y43FaZ/`, production `assets/index-B9l5daRc.js`): **5/10 overall, day 5.5, night 4.5**, no confirmed geometry defect. Like the two reviews before it, it singled out the reclaimed fill west of DGT as staying orange-brown at night. It is darkened, but it keeps its hue: same-pixel samples are day (214,202,162) → night (60,55,46), while the surrounding night ground is (43,50,61). The night end of the construction fill mix changes from the warm earth `#3B352A` to a neutral `#3A3D42`. Daylight colour is unchanged.
+## Crane floodlight on the night water (2026-12-13)
+
+The last three whole-scene reviews described the night basin as one flat teal, with "no light reflected under the crane glows". Each seaward quay crane now gets a soft warm pool on the water off its boom, centred 0.45 × outreach beyond the waterside rail, elongated seaward, and drawn only where that point is water. The pool is part of the static night ground layer, so berthed hulls and the per-frame crane glow draw over it. The pool positions are computed once per layer. A test checks that every pool is on water and that there is at most one per STS crane.
+
+The first revision centred the pool at 0.45 × outreach with radius 46 m and core alpha 0.2. The preview review scored it unchanged (BNCT night 6.5→6.5, wide 6.5→6.5): berthed hulls covered most pools, and the rest blended into the existing crane halos. The revision moves the centre to just past the boom tip (0.95 × outreach), with radius 62 m and core alpha 0.32.
