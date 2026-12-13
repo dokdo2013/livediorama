@@ -1083,3 +1083,9 @@ Remaining gaps by the last review's ranking: apron vehicles and lane paint, ware
 The whole-scene reviews ranked "aprons have no trucks, yard tractors or lane markings" second, and after #847 the town lanes existed as paint only. Measured: the traffic model's road classes were motorway, trunk, primary and secondary, so every service, unclassified and residential chain was skipped. In Busan New Port the BNCT apron alone has 5 minor ways and 2 main ways (8.6 km), and BCT and DGT have none mapped.
 
 The scene now builds a separate `minorRoadChains` set from the OSM minor-street layer (428 ways after #849; over 50 km of drivable minor street) and hands it to ambient traffic. Traffic gains three slow, sparse classes: service (7 m/s, one shuttle per ~190 m), unclassified and residential. The main-road lane count is unchanged. A test asserts the minor chains exist, total over 50 km and add lanes.
+
+### Apron traffic in production
+
+[#867](https://github.com/dokdo2013/livediorama/pull/867), merge `be939e9fedb2448162e6ed3838abc867fc0e04c0`, passed main verify and deploy (run 49107684400). Both hosts served `assets/index-vFgg24cx.js`. The preview review scored the BNCT apron 8, the Yongwon grid 7 and the overview 7, with production showing no road vehicles in that frame at all; it added about 9 trucks on the apron service road, 12 on the roads below it and 15 in the town (only on drawn roads).
+
+The two things a still could not settle were checked in production. At zoom 6, two captures four seconds apart differ on 0.43 % of pixels, so the vehicles move. A native-resolution crop of the rail corridor shows every vehicle on the road beside the tracks with 32–95 px clearance, and no vehicle overlapping the track (`/private/tmp/ld867-rail-east.png`). The production apron capture matches the preview within 0.36 % of pixels (live traffic positions).
