@@ -123,6 +123,8 @@ interface Prism {
   area: number;
   /** Fixed top color (container stacks); buildings use the palette. */
   color?: string;
+  /** Local mast contribution for each footprint edge, computed once when building the yard. */
+  mastFaceLight?: number[];
   /**
    * Container rows on the top face of a generated yard bay: corner `o`, edge `a` along the bay,
    * edge `b` across it (one stripe per colour).
@@ -216,6 +218,28 @@ const CRANE_HS_MAX = 2.2;
 
 /** Yard high-mast height (m): 30-35 m masts are usual for container yards. */
 const YARD_MAST_M = 32;
+
+/** Stylized direct light only: no new fixtures, ground glow, roofs, or visibility calculation. */
+export function mastFaceLight(ring: readonly Pt[], masts: readonly Pt[]): number[] | undefined {
+  const reach = 64;
+  const gains = ring.map(([ax, ay], i) => {
+    const [bx, by] = ring[(i + 1) % ring.length];
+    const ex = bx - ax, ey = by - ay;
+    const len = Math.hypot(ex, ey) || 1;
+    let strongest = 0;
+    for (const [mx, my] of masts) {
+      const dx = mx - (ax + bx) / 2, dy = my - (ay + by) / 2;
+      const facing = ey * dx - ex * dy;
+      if (facing <= 0 || Math.abs(dx) >= reach || Math.abs(dy) >= reach) continue;
+      const d = Math.hypot(dx, dy);
+      if (d >= reach) continue;
+      strongest = Math.max(strongest, 0.24 * (1 - d / reach) ** 2 * Math.min(1, facing / (len * d)));
+    }
+    return strongest;
+  });
+  return gains.some((gain) => gain > 0) ? gains : undefined;
+}
+
 
 /** The baked terrain overlay covers the scene bbox grown by this fraction per side (scripts/bake_terrain.py). */
 export const TERRAIN_MARGIN_FRAC = 0.2;
@@ -988,7 +1012,8 @@ export class HarborMapLayer {
       const firstBlock = this.yardBlockPrisms.length;
       for (const b of res.blocks) {
         const ring = signedArea(b.ring) < 0 ? [...b.ring].reverse() : b.ring;
-        this.yardBlockPrisms.push({ ring, cx: b.cx, cy: b.cy, area: b.area, h: b.tiers * TIER_M, color: b.color });
+        this.yardBlockPrisms.push({ ring, cx: b.cx, cy: b.cy, area: b.area, h: b.tiers * TIER_M, color: b.color,
+          mastFaceLight: this.useLocalYardPools ? mastFaceLight(ring, res.masts) : undefined });
       }
       for (const bay of res.bays) {
         const hl = bay.len / 2;
@@ -1006,6 +1031,7 @@ export class HarborMapLayer {
           area: bay.len * bay.wid,
           h: bay.tiers * TIER_M,
           color: bay.rowColors[Math.floor(bay.rowColors.length / 2)],
+          mastFaceLight: this.useLocalYardPools ? mastFaceLight(ring, res.masts) : undefined,
           stripes: { o, a: [bay.ux * bay.len, bay.uy * bay.len], b: [vx * bay.wid, vy * bay.wid], colors: bay.rowColors },
         });
       }
@@ -2555,7 +2581,9 @@ export class HarborMapLayer {
             ctx.lineTo(b[0] + ox, b[1] + oy);
             ctx.lineTo(a[0] + ox, a[1] + oy);
             ctx.closePath();
-            ctx.fillStyle = shade(wall, 0.92 + side * 0.16);
+            const baseWall = shade(wall, 0.92 + side * 0.16);
+            const light = night ? (p.mastFaceLight?.[i] ?? 0) : 0;
+            ctx.fillStyle = light > 0 ? mixHex(baseWall, "#c8b49a", light * palette.night) : baseWall;
             ctx.fill();
 
             // Container tiers read as horizontal seams on the stack wall
@@ -2679,7 +2707,9 @@ export class HarborMapLayer {
             for (let i = 1; i < n; i++) ctx.lineTo(ring[i][0], ring[i][1]);
             ctx.closePath();
             ctx.fill();
-            // The visible near wall: the footprint edge shifted by the block height along `up`.
+            // At overview zoom this stylized near wall covers the extrusion. Split it
+            // into faces only when a local night light can give them different tones.
+            const faceLight = night ? p.mastFaceLight : undefined;
             ctx.beginPath();
             for (let i = 0; i < n; i++) {
               const a = ring[i];
@@ -2687,14 +2717,21 @@ export class HarborMapLayer {
               const ex = b[0] - a[0];
               const ey = b[1] - a[1];
               if (ey * -up.ux - ex * -up.uy <= 0) continue;
+              if (faceLight) ctx.beginPath();
               ctx.moveTo(a[0], a[1]);
               ctx.lineTo(b[0], b[1]);
               ctx.lineTo(b[0] + ox, b[1] + oy);
               ctx.lineTo(a[0] + ox, a[1] + oy);
               ctx.closePath();
+              if (faceLight) {
+                ctx.fillStyle = mixHex(shade(top, 0.78), "#c8b49a", faceLight[i] * palette.night);
+                ctx.fill();
+              }
             }
-            ctx.fillStyle = shade(top, 0.78);
-            ctx.fill();
+            if (!faceLight) {
+              ctx.fillStyle = shade(top, 0.78);
+              ctx.fill();
+            }
           } else {
             ctx.fillStyle = top;
             ctx.fill();

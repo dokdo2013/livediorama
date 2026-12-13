@@ -4,7 +4,7 @@ import { describe, expect, it } from "vitest";
 import { getSceneManifest, SCENE_LIST } from "../src/scenes/registry";
 import { LocalProjection } from "../src/core/projection";
 import { DioramaCamera } from "../src/core/camera";
-import { HarborMapLayer, YARD_BAY_ZOOM } from "../src/renderer/map-layer";
+import { HarborMapLayer, mastFaceLight, YARD_BAY_ZOOM } from "../src/renderer/map-layer";
 import { resolvePalette } from "../src/renderer/palette";
 import { pointInPolygon, type Pt } from "../src/renderer/diorama/geometry";
 import { MARITIME_YARDS, yardPartRings } from "../src/scenes/maritime-yards";
@@ -360,6 +360,18 @@ it("keeps harbor canopies but omits their cast shadows when the sun contribution
   expect(noSun.shadows).toBe(0);
   expect(noSun.crowns).toBe(sun.crowns);
   expect(sun.crowns).toBeGreaterThan(0);
+});
+
+it("lights only stack faces facing a nearby mast, without summing duplicate sources", () => {
+  const ring: Pt[] = [[0, 0], [20, 0], [20, 20], [0, 20]];
+  const close = mastFaceLight(ring, [[10, -10]])!;
+  expect(close[0]).toBeGreaterThan(0);
+  expect(close.slice(1)).toEqual([0, 0, 0]);
+  expect(mastFaceLight(ring, [[10, -30]])![0]).toBeLessThan(close[0]);
+  expect(mastFaceLight(ring, [[10, -64]])).toBeUndefined();
+  expect(mastFaceLight(ring, [[10, -10], [10, -10]])).toEqual(close);
+  expect(layerOf("busan-new-port").layer.yardBayPrisms.some((p) => p.mastFaceLight)).toBe(true);
+  expect(layerOf("busan-north-port").layer.yardBayPrisms.some((p) => p.mastFaceLight)).toBe(false);
 });
 
 describe("yard bake cost", () => {
