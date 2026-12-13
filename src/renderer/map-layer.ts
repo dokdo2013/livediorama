@@ -1917,22 +1917,29 @@ export class HarborMapLayer {
    * run crossed it and read as a pillar at close zoom).
    */
   craneReflectionRuns(camera: DioramaCamera): Array<{ x0: number; y0: number; x1: number; y1: number; halfW: number }> {
-    const downWorld = camera.toScreenGround(0, 1);
-    const downLen = Math.hypot(downWorld.x, downWorld.y) || 1;
-    const dxs = downWorld.x / downLen;
-    const dys = downWorld.y / downLen;
     const out: Array<{ x0: number; y0: number; x1: number; y1: number; halfW: number }> = [];
     for (const w of this.craneWaterLamps()) {
-      const toward = w.ux * dxs + w.uy * dys >= 0 ? 1 : -1;
-      const avail = toward > 0 ? w.fwd : w.back;
-      const len = Math.min(avail, 130);
-      if (len < 24) continue;
-      const ux = w.ux * toward;
-      const uy = w.uy * toward;
-      const x1 = w.x + ux * len;
-      const y1 = w.y + uy * len;
+      // Pick the longer wet run, then shorten it until it reads on screen as a patch of light on the
+      // water rather than a column: from the land-side camera a 130 m run on the basin is a tall
+      // vertical streak (#864 review), while the same run alongside DGT lies flat. The cap is in screen
+      // pixels, so it behaves the same at any zoom or camera angle.
+      const useFwd = w.fwd >= w.back;
+      const ux = useFwd ? w.ux : -w.ux;
+      const uy = useFwd ? w.uy : -w.uy;
+      const avail = Math.min(useFwd ? w.fwd : w.back, 130);
+      if (avail < 20) continue;
+      const from = camera.worldToScreen(w.x, w.y);
+      let lo = 0, hi = avail;
+      for (let it = 0; it < 12; it++) {
+        const mid = (lo + hi) / 2;
+        const to = camera.worldToScreen(w.x + ux * mid, w.y + uy * mid);
+        if (Math.hypot(to.sx - from.sx, to.sy - from.sy) <= 46) lo = mid; else hi = mid;
+      }
+      if (lo < 20) continue;
+      const x1 = w.x + ux * lo;
+      const y1 = w.y + uy * lo;
       if (!this.isWater(x1, y1)) continue;
-      out.push({ x0: w.x, y0: w.y, x1, y1, halfW: Math.min(26, 10 + len * 0.13) });
+      out.push({ x0: w.x, y0: w.y, x1, y1, halfW: Math.min(26, 10 + lo * 0.13) });
     }
     return out;
   }
