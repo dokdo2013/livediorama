@@ -1078,3 +1078,8 @@ Goal criterion 2 covers a scene that stays below 7/10: at least three structural
 5. **Map data completion (buildings and streets).** Merged: Ungdong warehouses read from imagery (#853, close view 3→7.5), imagery roof colours (#855, close 6→8.5). *Blocker:* what remains (apron trucks, dock doors, rooftop plant, lane paint) is not in OSM and is too fine to read reliably in the available Esri exports at the scene's working zoom. Adding it procedurally risks repeating #809 and #833: markings that read as artefacts.
 
 Remaining gaps by the last review's ranking: apron vehicles and lane paint, warehouse rooftop detail, water depth and shoreline texture, and town building detail. Status stays in progress; the ≥7 rule is not met.
+## Vehicles on the aprons and town lanes (2026-12-13)
+
+The whole-scene reviews ranked "aprons have no trucks, yard tractors or lane markings" second, and after #847 the town lanes existed as paint only. Measured: the traffic model's road classes were motorway, trunk, primary and secondary, so every service, unclassified and residential chain was skipped. In Busan New Port the BNCT apron alone has 5 minor ways and 2 main ways (8.6 km), and BCT and DGT have none mapped.
+
+The scene now builds a separate `minorRoadChains` set from the OSM minor-street layer (428 ways after #849; over 50 km of drivable minor street) and hands it to ambient traffic. Traffic gains three slow, sparse classes: service (7 m/s, one shuttle per ~190 m), unclassified and residential. The main-road lane count is unchanged. A test asserts the minor chains exist, total over 50 km and add lanes.

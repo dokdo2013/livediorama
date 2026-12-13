@@ -314,6 +314,8 @@ export class HarborMapLayer {
   readonly yardLights: Array<{ x: number; y: number; r: number }>;
   /** Roads and bridges joined into long drivable chains (bridge parts carry a deck height). */
   readonly roadChains: Chain[];
+  /** Minor-street chains for ambient traffic (service lanes, town streets). Ground only. */
+  readonly minorRoadChains: Chain[];
   readonly railChains: Chain[];
   readonly trees: Tree[];
   readonly streetLamps: Pt[];
@@ -683,6 +685,14 @@ export class HarborMapLayer {
       2.5,
       35
     ).map((line) => buildChain(line, 0));
+
+    // Minor streets get their own chains so ambient traffic can use them: the OSM grid is drawn but was
+    // never drivable, so town lanes and terminal service roads carried no vehicles at all (whole-scene
+    // reviews ranked "aprons without vehicles" second). Ground only, and the traffic puts a slow sparse
+    // shuttle on them.
+    this.minorRoadChains = this.minorRoads.length > 0 ? stitchPolylines(
+      this.minorRoads.map((r) => ({ pts: r.pts, kind: r.kind ?? "service", elevated: false }))
+    ).map((line) => buildChain(line, 0)) : [];
 
     // Trees: a jittered grid inside parks, stable across reloads.
     this.trees = [];

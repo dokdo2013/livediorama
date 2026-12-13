@@ -691,7 +691,7 @@ export class LiveDioramaApp {
     this.roofLayer.invalidate();
     this.overheadLayer.invalidate();
       this.traffic = new AmbientTraffic(
-        this.mapLayer.roadChains,
+        [...this.mapLayer.roadChains, ...this.mapLayer.minorRoadChains],
         this.mapLayer.railChains,
         getRegionStyle(this.scene.region)
       );
