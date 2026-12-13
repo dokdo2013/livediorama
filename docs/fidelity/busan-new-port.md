@@ -888,3 +888,7 @@ Production `assets/index-DfOT3XiJ.js`: matched scene settings (CLR, English), ov
 ### BNCT gate apron trial
 
 The Esri export above and [official photo 16](https://www.bnctkorea.com/upload/gallery/img_gallery16.jpg) show pavement continuing under and around the gate into the yard. The rail-side break is visible, but there is no separate paved rectangle under the roof. The static fill approximates the approach surface, merges into the existing yard material and leaves the rail corridor clear. It does not mark individual lanes, create a road, or change routing. Source trace: 2× crop of the 2400 × 995 Esri export beginning at pixel (1470,420), extent as documented above.
+
+### BNCT gate apron in production
+
+[#824](https://github.com/dokdo2013/livediorama/pull/824), merge `f515a1128d68ed265cd0629eb62b3f5a377b7516`, passed [main verify and deploy](https://github.com/dokdo2013/livediorama/actions/runs/49060974191). The first preview scored 6/10 locally against the 3/10 bare-ground baseline in the same review, but left a visible sand wedge at the yard join. The revised preview scored 8/10 in a separate local review: the wedge was no longer visible and the rail stayed clear. Production and preview served `assets/index-C58lACnD.js`; matched day and night 600 × 380 px crops at `128.81677,35.06373,4` were pixel-identical. No lane markings or routing changes. This is not a whole-scene reassessment. Evidence: `/private/tmp/ld824-v2-review.Az9zMM/pair.png` and `/private/tmp/ld824-prod-pair.png`.
