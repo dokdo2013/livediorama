@@ -1351,7 +1351,7 @@ export class HarborMapLayer {
         ctx.lineTo(x0 + a[0] * s1 + b[0] * t1, y0 + a[1] * s1 + b[1] * t1);
         ctx.lineTo(x0 + a[0] * s0 + b[0] * t1, y0 + a[1] * s0 + b[1] * t1);
         ctx.closePath();
-        ctx.fillStyle = night ? shade(colors[k], 0.42) : colors[k];
+        ctx.fillStyle = night ? shade(colors[k], 0.55) : colors[k];
         ctx.fill();
       }
     }
@@ -2844,11 +2844,15 @@ export class HarborMapLayer {
           continue;
         }
         if (p.landmark && tilted && this.drawLandmarkBuilding(ctx, camera, p.landmark, hs, palette.night)) continue;
+        // Night stacks were shaded to 0.42 of their day colour, and the two whole-scene reviews after #853
+        // and #857 both measured them at (37-53, 37-46, 35-47) against a (43,50,61) ground: the yards
+        // read as "near-black" and the container colours vanished. 0.55 keeps the colours readable under
+        // the lamp pools while staying well below the day range.
         const top = isStack
           ? night
             ? p.stripes
-              ? shade(p.color as string, 0.42)
-              : "#36465c"
+              ? shade(p.color as string, 0.55)
+              : "#41526A"
             : (p.color as string)
           : p.roofColour
             ? mappedRoofTone(p.roofColour, palette.building, palette.night)
