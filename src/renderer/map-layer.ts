@@ -791,6 +791,41 @@ export class HarborMapLayer {
         this.streetLamps.push([x, y]);
       }
     }
+    // Minor streets get their own, sparser lamps. The town grids and the terminal back areas were the
+    // darkest part of the night frame after the main roads were lit (#858, #862 reviews: "most roads are
+    // dark", "the Ungdong grid is unlit"). A town lane carries one lamp every ~110 m, so the grid reads
+    // as lit streets without competing with the arterial rows, and the added count stays bounded.
+    if (this.minorRoads.length > 1 && this.streetLamps.length < 2400) {
+      const budget = Math.min(900, 3000 - this.streetLamps.length);
+      const laneStep = Math.max(70, lampStep * 2);
+      let added = 0;
+      for (const rd of this.minorRoads) {
+        if (added >= budget) break;
+        const pts = rd.pts;
+        const cum = [0];
+        for (let k = 1; k < pts.length; k++) cum.push(cum[k - 1] + Math.hypot(pts[k][0] - pts[k - 1][0], pts[k][1] - pts[k - 1][1]));
+        const total = cum[cum.length - 1];
+        const half = rd.kind === "service" ? 5 : 7;
+        let flip = false;
+        let i = 0;
+        for (let d = laneStep * 0.5; d < total && added < budget; d += laneStep) {
+          while (i < pts.length - 2 && cum[i + 1] < d) i++;
+          const segA = pts[i];
+          const segB = pts[i + 1];
+          const seg = cum[i + 1] - cum[i] || 1;
+          const t = Math.min(1, Math.max(0, (d - cum[i]) / seg));
+          const ux = (segB[0] - segA[0]) / seg;
+          const uy = (segB[1] - segA[1]) / seg;
+          const o = flip ? half : -half;
+          const x = segA[0] + (segB[0] - segA[0]) * t - uy * o;
+          const y = segA[1] + (segB[1] - segA[1]) * t + ux * o;
+          flip = !flip;
+          if (this.isWater(x, y)) continue;
+          this.streetLamps.push([x, y]);
+          added++;
+        }
+      }
+    }
 
     // Deck lights on the raised parts of the road chains, every 60 m, alternating sides.
     this.deckLamps = [];
