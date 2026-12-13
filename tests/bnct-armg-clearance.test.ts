@@ -44,7 +44,9 @@ it('paints BCT with the orange DGT stacking-crane model, not the pink BNCT liver
   const ne = layer.projection.lonLatToWorld(e, n);
   const inBct = layer.yardGantryPrisms.filter((p) => p.cx > Math.min(sw.x, ne.x) && p.cx < Math.max(sw.x, ne.x)
     && p.cy > Math.min(sw.y, ne.y) && p.cy < Math.max(sw.y, ne.y));
-  expect(inBct.length).toBeGreaterThan(0);
+  // 30 poses are generated over BCT's blocks; a conflicting pose slides along its rails instead of
+  // being dropped, so no block loses its machine (#837 production showed 6 dropped).
+  expect(inBct.length).toBeGreaterThanOrEqual(30);
   for (const p of inBct) {
     expect(p.gantry?.model).toBe('yard-dgt-armg');
     expect(p.gantry?.color).toBe('#e07a30');
