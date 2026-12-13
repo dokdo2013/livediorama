@@ -2659,6 +2659,30 @@ export class HarborMapLayer {
         if (c.sx < -40 || c.sx > camera.viewportW + 40 || c.sy < -40 || c.sy > camera.viewportH + 60) continue;
         seen.push(t);
       }
+      // A canopy-cluster centre stands for a patch of forest 24-36 m across. Drawn as one dome it read
+      // at close zooms as "trees 2-3x too large and all the same shape" (Busan New Port whole-scene
+      // reviews 2026-12-13, 35-45 px crowns at zoom 1.5). From zoom 0.5 each cluster is drawn as three
+      // smaller crowns of varied size, tone and height around its centre, covering the same patch;
+      // below that the single dome stays, because the split crowns would fall under a pixel.
+      if (camera.zoom >= 0.5) {
+        const split: Tree[] = [];
+        for (const t of seen) {
+          if (!t.cluster) {
+            split.push(t);
+            continue;
+          }
+          const a0 = hash01(t.x * 0.37, t.y * 0.53) * Math.PI * 2;
+          for (let k = 0; k < 3; k++) {
+            const j = hash01(t.x + k * 17.1, t.y - k * 9.3);
+            const a = a0 + (k * Math.PI * 2) / 3 + (j - 0.5) * 0.6;
+            const d = t.r * (0.36 + 0.16 * j);
+            split.push({ cluster: true, x: t.x + Math.cos(a) * d, y: t.y + Math.sin(a) * d,
+              h: t.h * (0.78 + 0.34 * j), r: t.r * (0.44 + 0.16 * j), tone: t.tone * (0.9 + 0.2 * j) });
+          }
+        }
+        seen.length = 0;
+        seen.push(...split);
+      }
       // Match the crane sprite's sun gate. A forced day palette can still be backed by
       // a below-horizon sun, and disabling shadows must not leave displaced tree discs.
       if (cast.strength > 0 && seen.length > 0) {
