@@ -1055,3 +1055,8 @@ A fresh whole-scene review (`/private/tmp/bnp862-review.hSXfxR/`) scored **5.5/1
 ## Lamps on the town and terminal lanes (2026-12-13)
 
 #857 lit the main drivable roads, and the reviews after it still said "most roads are dark" and "the Ungdong grid is unlit" (#858, #862). The OSM minor-street layer from #847 (428 ways in Busan New Port) now carries its own lamps: one every 110 m or more, on alternating sides (service lanes 5 m, others 7 m), skipped on drawn water, and capped at 900 lamps so the total stays under 3,000. The town grid reads as lit streets without competing with the arterial rows. A test checks that the minor grid is lit near most of its lanes, that the total stays bounded and that no lamp stands on water.
+## Crane reflections as streaks (2026-12-13)
+
+Every whole-scene review since #843 has said the water shows no reflection of the crane floodlights. A native-pixel crop of production (`/private/tmp/bnp-watercheck.png`) confirms why: the pool past each boom tip is a round glow, and a round glow centred on the crane reads as light spilling over the quay edge, not as a reflection. #843's first revision was also covered by berthed hulls.
+
+The pool now carries a streak in the crane's seaward direction, lengthening only while it stays on water (up to 190 m), tapering from half the pool width to a sliver, at a low alpha. It is drawn in the static night layer under the ships. A test checks that both ends of every streak are water and that each streak is longer than the pool radius.
