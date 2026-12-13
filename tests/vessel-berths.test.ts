@@ -21,6 +21,7 @@ import {
   type ShipInput,
 } from "../src/renderer/berth-solver";
 import { pointInPolygon } from "../src/renderer/diorama/geometry";
+import { CRANE_SPECS } from "../src/renderer/crane-plan";
 import { getEffectiveDimensions } from "../src/renderer/vessel-sprites";
 import { getSceneManifest } from "../src/scenes/registry";
 import { normalizeGeoJsonVessels } from "../src/adapters/openwaters-ais";
@@ -414,5 +415,51 @@ describe("vessel berths on the drawn shoreline", () => {
     const scheduled = hulls.filter((h) => h.sh.id.startsWith("berth-"));
     expect(scheduled.length).toBeGreaterThan(0);
     for (const h of scheduled) expect(h.p.how, h.sh.id).toBe("berthed");
+  });
+
+  it("busan-north-port: no quay-crane leg stands inside a berthed hull, and every crane stands on land", () => {
+    // Regression guard for the review items "ship on the pier" and "hull passes through crane legs".
+    const s = sceneOf("busan-north-port");
+    const land = drawnLand(s.layer);
+    const f = (n: string) => fs.readFileSync(path.join(ROOT, "tests/fixtures/berths-north", n), "utf8");
+    const calls = selectActiveSlots(
+      [...north.parseBptSchedule(f("bpt-list.html"), north.parseBptBitts(f("bpt-plan.html"))), ...north.parseHbctSchedule(f("hbct.html"))],
+      Date.parse("2026-12-07T09:30:00+09:00")
+    );
+    const ais = normalizeGeoJsonVessels(JSON.parse(fs.readFileSync(path.join(ROOT, "tests/fixtures/live-ais/busan-north-port-3.json"), "utf8")));
+    const aisNames = new Set(ais.map((v) => normalizeVesselName(v.name)));
+    const vessels = [...ais, ...calls.map(berthCallToVessel).filter((v: VesselRecord) => !aisNames.has(normalizeVesselName(v.name)))];
+    const ships: ShipInput[] = vessels.map((v) => {
+      const p = s.projection.lonLatToWorld(v.lon, v.lat);
+      const d = getEffectiveDimensions(v);
+      return { id: v.id, x: p.x, y: p.y, heading: v.heading ?? v.cog ?? 0, length: d.length, beam: d.beam, sog: v.sog ?? 0, navStatus: v.navStatus };
+    });
+    const poses = solveShipPoses(s.layer.shoreIndex, ships);
+    const hulls = ships.map((sh) => {
+      const p = poses.get(sh.id)!;
+      return { id: sh.id, o: hullObb(p.x, p.y, p.heading, sh.length, p.beam ?? sh.beam) };
+    });
+    const inside = (o: Obb, x: number, y: number): boolean => {
+      const rx = x - o.cx;
+      const ry = y - o.cy;
+      return Math.abs(rx * o.ux + ry * o.uy) < o.hl && Math.abs(-rx * o.uy + ry * o.ux) < o.hb;
+    };
+    const sts = s.layer.cranes.filter((c) => c.kind === "sts");
+    expect(sts.length).toBeGreaterThanOrEqual(30);
+    const bad: string[] = [];
+    for (const c of sts) {
+      const spec = CRANE_SPECS[c.size];
+      const px = -c.dy;
+      const py = c.dx;
+      if (!land(c.x, c.y)) bad.push(`crane ${c.x.toFixed(0)},${c.y.toFixed(0)} centre off land`);
+      for (const along of [-spec.halfW, spec.halfW]) {
+        for (const across of [-spec.gauge / 2, spec.gauge / 2]) {
+          const x = c.x + c.dx * across + px * along;
+          const y = c.y + c.dy * across + py * along;
+          for (const h of hulls) if (inside(h.o, x, y)) bad.push(`leg ${x.toFixed(0)},${y.toFixed(0)} inside ${h.id}`);
+        }
+      }
+    }
+    expect(bad).toEqual([]);
   });
 });

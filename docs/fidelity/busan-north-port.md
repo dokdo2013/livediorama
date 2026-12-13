@@ -153,3 +153,9 @@ roof, and it's the landmark this shot exists for".
 - 교량 주탑: 스펙 `pylonHeightM: 190`, `deckHeightM: 64`, 경간 60+227+540+227+60 m. 실측 모델이 맞고, 개요에서 27px는 원근 때문이다.
 - 컨테이너 행 색: `yard-gen.ts`가 행마다 선사 mix로 해시 색을 뽑는다. "무지개 줄무늬"는 채도 인상이지 행 단색 버그가 아니다.
 - 밤에 배가 사라짐: `/api/ais` 응답이 그 시각 0대(error)였다. 렌더 문제가 아니라 데이터 공백이다.
+
+## Ship-on-quay and hull-through-crane-legs guard (2026-12-13)
+
+The two items "ship on the pier" and "hull passes through the crane legs" are now covered by a regression test in `tests/vessel-berths.test.ts`. With the recorded BPT/Hutchison berth calls and the live AIS fixture, the solver output must put no STS leg footprint (gauge × half width from `CRANE_SPECS`) inside any hull, and every STS centre must be on drawn land. The existing test already requires every berthed hull to stay off land. The test passes on main (`5a6dce9`).
+
+Production check on `assets/index-B6G2SBdt.js` with live ships: a day overview, a night overview and zoom-4 close-ups of the Gamman north-west, Gamman south and Sinseondae quays (`/private/tmp/bnn836-*.png`). Native-resolution 3× crops around every ambiguous hull: Sky Jade, Wan Hai 332, Maria C, the KMTC berth, Pancon Victory and Atlantic South (`/private/tmp/bnn836-crops.MaIGdw/`, `/private/tmp/bnn836-crops2.FB7z78/`). No crane footing was inside a hull, and no hull bottom was on the apron. One question remains open: at the KMTC berth, the bow end is hidden by tall stacks, so the reviewer could not tell whether the bow is on land. There is also a marginal draw-order question beside the Atlantic South bridge. The overview review scored day 6.5 and night 7. Its separate close-up score is excluded because the first close-up camera missed the quay.
