@@ -758,18 +758,35 @@ export class HarborMapLayer {
     // The gate is now the road's own length and the scene's lamp budget, not its class: a tertiary port
     // road carries lamps in the imagery exactly like a secondary one. Lamps are spaced 55 m, so this
     // adds points only along roads long enough to matter, and the 1800 cap still bounds the work.
+    // Lamps are placed by walking each chain's length, not at its vertices. A surface road edge is not
+    // subdivided (only raised edges are), and OSM ways are node-sparse, so a lamp per vertex left Busan
+    // New Port with 256 lamps over 104 km of road and 83 km of it in edges longer than 110 m with no
+    // lamp at all (measured 2026-12-13; night review: "roads have no lights"). The spacing grows with
+    // the scene's road length so the budget is shared by every road instead of being spent on the
+    // first chains, and a lamp never stands on drawn water.
     this.streetLamps = [];
-    for (const chain of this.roadChains) {
-      if (chain.cum[chain.cum.length - 1] < 180 || this.streetLamps.length > 1800) continue;
-      const side = offsetPolyline(chain.pts, chain.kind === "primary" ? 7 : 9.5);
-      const other = offsetPolyline(chain.pts, chain.kind === "primary" ? -7 : -9.5);
-      let next = 20;
+    const lampChains = this.roadChains.filter((c) => c.cum[c.cum.length - 1] >= 180);
+    const lampRoadM = lampChains.reduce((s, c) => s + c.cum[c.cum.length - 1], 0);
+    const lampStep = Math.max(55, lampRoadM / 2400);
+    for (const chain of lampChains) {
+      const half = chain.kind === "primary" ? 7 : 9.5;
       let flip = false;
-      for (let v = 0; v < chain.pts.length; v++) {
-        if (chain.cum[v] < next || chain.z[v] > 0.5) continue;
-        next = chain.cum[v] + 55;
-        this.streetLamps.push(flip ? side[v] : other[v]);
+      let i = 0;
+      for (let d = 20; d < chain.cum[chain.cum.length - 1]; d += lampStep) {
+        while (i < chain.pts.length - 2 && chain.cum[i + 1] < d) i++;
+        const seg = chain.cum[i + 1] - chain.cum[i] || 1;
+        const t = Math.min(1, Math.max(0, (d - chain.cum[i]) / seg));
+        if (chain.z[i] + (chain.z[i + 1] - chain.z[i]) * t > 0.5) continue;
+        const a = chain.pts[i];
+        const b = chain.pts[i + 1];
+        const ux = (b[0] - a[0]) / seg;
+        const uy = (b[1] - a[1]) / seg;
+        const o = flip ? half : -half;
+        const x = a[0] + (b[0] - a[0]) * t - uy * o;
+        const y = a[1] + (b[1] - a[1]) * t + ux * o;
         flip = !flip;
+        if (this.isWater(x, y)) continue;
+        this.streetLamps.push([x, y]);
       }
     }
 
