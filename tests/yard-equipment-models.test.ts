@@ -7,14 +7,17 @@ import { parseLdm } from "../src/renderer/models/ldm";
 import type { OsmMapData } from "../src/types/diorama";
 
 describe("yard equipment meshes are connected", () => {
-  it("assigns only verified RTG meshes, keeps ASC and straddle fallback", () => {
+  it("assigns verified RTG and ARMG meshes in Busan New Port, no straddle mesh", () => {
     const scene = getSceneManifest("busan-new-port");
     const data = JSON.parse(fs.readFileSync("public/scenes/busan-new-port/data/map-osm.json", "utf8")) as OsmMapData;
     const layer = new HarborMapLayer(data, new LocalProjection(scene.bbox), scene);
     const kinds = new Set(layer.yardGantryPrisms.map((p) => p.gantry?.model));
     expect(kinds.has("yard-rtg")).toBe(true);
     expect(kinds.has("yard-straddle")).toBe(false);
-    expect(kinds.has(undefined)).toBe(true); // ASC retains its existing distinct frame.
+    // Every Busan New Port stacking-crane yard is surveyed: BNCT pink ARMG, BCT and DGT orange ARMG.
+    expect(kinds.has("yard-bnct-armg")).toBe(true);
+    expect(kinds.has("yard-dgt-armg")).toBe(true);
+    expect(kinds.has(undefined)).toBe(false);
   });
   it("preserves nominal girder height rather than shrinking to machinery-house bounds", () => {
     const bytes = fs.readFileSync("public/models/yard-rtg.ldm");
