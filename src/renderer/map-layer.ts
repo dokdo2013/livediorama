@@ -2848,9 +2848,12 @@ export class HarborMapLayer {
         // and #857 both measured them at (37-53, 37-46, 35-47) against a (43,50,61) ground: the yards
         // read as "near-black" and the container colours vanished. 0.55 keeps the colours readable under
         // the lamp pools while staying well below the day range.
+        // A block without bay stripes used to take one fixed night tone, so every PNIT/PNC/HJNC stack
+        // read as the same blue (#862 review: "the PNIT stacks turn uniformly blue"). Any stack that
+        // carries a colour keeps it at the same night shade; the fixed tone is the last resort.
         const top = isStack
           ? night
-            ? p.stripes
+            ? p.stripes || p.color
               ? shade(p.color as string, 0.55)
               : "#41526A"
             : (p.color as string)
