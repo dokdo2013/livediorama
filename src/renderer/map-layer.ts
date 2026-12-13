@@ -2538,20 +2538,30 @@ export class HarborMapLayer {
             (a[1] + (b[1] - a[1]) * along) * (1 - across) + (d[1] + (c[1] - d[1]) * along) * across + up.uy * h,
           ];
           const lift = tilted ? p.h * hs : 0;
+          const roofHeight = (across: number) => lift + (tilted ? hs * 0.85 * 4 * across * (1 - across) : 0);
           if (tilted && camera.zoom >= 0.65) {
-            // One fixed row on the western side; the photo does not establish exact footing coordinates.
+            // One fixed row on the western side; footings are schematic.
             const row = a[0] + b[0] < c[0] + d[0] ? 0.10 : 0.90;
+            const posts = Array.from({ length: 7 }, (_, i) => 0.08 + i * 0.14);
+            if (camera.zoom >= 1.2) {
+              ctx.fillStyle = mappedTone("#666862", palette.night);
+              ctx.beginPath();
+              for (const along of posts) {
+                const [x, y] = at(along, row, 0);
+                ctx.moveTo(x + 0.78, y);
+                ctx.arc(x, y, 0.78, 0, Math.PI * 2);
+              }
+              ctx.fill();
+            }
             ctx.strokeStyle = mappedTone("#c5c9c8", palette.night);
             ctx.lineWidth = 0.85;
             ctx.beginPath();
-            for (let i = 0; i < 7; i++) {
-              const along = 0.08 + i * 0.14;
+            for (const along of posts) {
               ctx.moveTo(...at(along, row, 0));
-              ctx.lineTo(...at(along, row, lift));
+              ctx.lineTo(...at(along, row, roofHeight(row)));
             }
             ctx.stroke();
           }
-          const roofHeight = (across: number) => lift + (tilted ? hs * 0.85 * 4 * across * (1 - across) : 0);
           const tones = ["#bac2c3", "#c6cece", "#c4cccc", "#afb8ba"];
           for (let i = 0; i < tones.length; i++) {
             const u = i / tones.length, v = (i + 1) / tones.length;
