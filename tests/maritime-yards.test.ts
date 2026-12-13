@@ -38,7 +38,8 @@ const EXPECTED_BAYS: Record<string, number> = {
   // then 24 at fill 0.85 after the operating capture showed the rows only half filling at 0.55.
   // 2374 after the DGT north apron part (dgt-north, 16 bays at fill 0.35) took lat 35.0799-35.0816
   // out of the dgt clip (243 -> 198 bays), matching the sparse rows the z16 imagery shows there.
-  "busan-new-port": 2374,
+  // BNCT south-asc pitch and bearing fitted to the aerial: 225 -> 193 bays.
+  "busan-new-port": 2342,
   "singapore-strait": 3747,
   "rotterdam-port": 139,
   "panama-canal": 416,
