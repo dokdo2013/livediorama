@@ -37,6 +37,47 @@ def main():
     lats = np.array([p[1] for p in coords])
     cover = sample_cover(args.cover_dir, lats, lons)
     forest = sorted((p for p, c in zip(coords, cover) if c == 10 and int(p[2][4:6], 16) / 255 < (0.35 + int(hashlib.sha256(f'{int(p[0]*1000)//3}:{int(p[1]*1000)//3}'.encode()).hexdigest()[:2], 16) / 255 * 0.65)), key=lambda p: p[2])[:1800]
+    # Fill dense stands throughout the scene, never a camera-aligned window.
+    # The class samples are placement constraints, not individual tree surveys.
+    spacing = 38
+    candidates = []
+    for iy, lat in enumerate(np.arange(bbox['minLat'], bbox['maxLat'], spacing / ky)):
+        for ix, lon in enumerate(np.arange(bbox['minLon'], bbox['maxLon'], spacing / kx)):
+            rank = hashlib.sha256(f'interior:{ix}:{iy}'.encode()).digest()
+            x = lon + (rank[0] / 255 - .5) * 28 / kx
+            y = lat + (rank[1] / 255 - .5) * 28 / ky
+            if bbox['minLon'] <= x <= bbox['maxLon'] and bbox['minLat'] <= y <= bbox['maxLat']:
+                candidates.append((x, y, rank))
+    x = np.array([p[0] for p in candidates])
+    y = np.array([p[1] for p in candidates])
+    # Multiple forest samples smoothly reduce placement probability near forest edges.
+    interior = np.zeros(x.shape, dtype=np.uint8)
+    for dx, dy in ((0, 0), (17, 0), (-17, 0), (0, 17), (0, -17)):
+        inside = sample_cover(args.cover_dir, y + dy / ky, x + dx / kx) == 10
+        if not dx and not dy:
+            centre = inside
+        interior += inside
+    accepted = {}
+    def add(point, min_dist):
+        lon, lat, _ = point
+        px, py = (lon - bbox['minLon']) * kx, (lat - bbox['minLat']) * ky
+        a, b = math.floor(px / 24), math.floor(py / 24)
+        for j in range(b-1, b+2):
+            for i in range(a-1, a+2):
+                if any((px-qx)**2 + (py-qy)**2 < min_dist**2 for qx,qy in accepted.get((i,j), ())):
+                    return False
+        accepted.setdefault((a,b), []).append((px,py))
+        return True
+    for p in forest:
+        add(p, 0)
+    extra = sorted((p for p, valid, votes in zip(candidates, centre, interior)
+                    if valid and votes >= 3 and p[2][2] / 256 < ((int(votes)-2) / 3)**2),
+                   key=lambda p: p[2][3:])
+    for p in extra:
+        if len(forest) >= 4200:
+            break
+        if add(p, 22):
+            forest.append(p)
     points = sorted([[round(lon, 6), round(lat, 6)] for lon, lat, _ in forest])
     data['layers']['forestClusters'] = points
     path.write_text(json.dumps(data, separators=(',', ':'), ensure_ascii=False))
