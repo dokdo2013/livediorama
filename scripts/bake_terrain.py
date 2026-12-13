@@ -226,7 +226,12 @@ def bake(scene_id: str, dem_dir: str, cover_dir: str, out_dir: str, margin_m: fl
         + g[y0 + 1][:, x0] * fy * (1 - fx)
         + g[y0 + 1][:, x0 + 1] * fy * fx
     ).astype(np.float32)
-    h = _blur(h, 1.5)
+    # The bilinear upsample is continuous but its slope jumps at every 30 m cell edge, and the hillshade
+    # is a slope image, so a 1.5 px blur on a 5 m grid left the analysis grid visible as faceted 30 m
+    # steps on the hills ("blocky raster steps", Busan New Port review 2026-12-13). The blur is sized
+    # to the cell spacing in metres so it hides the grid at any output resolution; 30 m GLO-30 carries
+    # no relief finer than that.
+    h = _blur(h, max(1.5, 17.5 / PX_M))
 
     # 3. Hillshade, light from the north-west at 40 deg (cartographic convention).
     dzdx = np.gradient(h, PX_M, axis=1)
@@ -256,9 +261,12 @@ def bake(scene_id: str, dem_dir: str, cover_dir: str, out_dir: str, margin_m: fl
     olat = max_lat - (np.arange(oh) + 0.5) / oh * (max_lat - min_lat)
     OLON, OLAT = np.meshgrid(olon, olat)
     cover = sample_cover(cover_dir, OLAT, OLON)
-    forest = _blur(np.isin(cover, (10, 95)).astype(np.float32), 0.8)
-    scrub = _blur(np.isin(cover, (20, 30, 90)).astype(np.float32), 0.8)
-    crop = _blur((cover == 40).astype(np.float32), 0.8)
+    # Feather in metres (8 m), so a 5 m grid does not show the 10 m class cells as 2-pixel stairs on
+    # field and forest edges (same review: "stair-stepped farmland edges").
+    feather = max(0.8, 8.0 / PX_M)
+    forest = _blur(np.isin(cover, (10, 95)).astype(np.float32), feather)
+    scrub = _blur(np.isin(cover, (20, 30, 90)).astype(np.float32), feather)
+    crop = _blur((cover == 40).astype(np.float32), feather)
 
     # Premultiplied "over" compositing: cover, then a hill tint where the cover is not green, then
     # hillshade over everything that has relief, then sparse index contours.
