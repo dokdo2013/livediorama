@@ -1553,6 +1553,51 @@ export class HarborMapLayer {
   }
 
   /**
+   * Furrow rows on a cultivated field: thin, world-anchored lines along the field's longest edge,
+   * every 8 m (orchard: tree rows every 6 m as short dashes). Nothing below a zoom where the rows
+   * would be under 3 px apart, so the overview only shows the field tone.
+   */
+  private drawFieldRows(
+    ctx: CanvasRenderingContext2D,
+    camera: DioramaCamera,
+    lu: ProjectedPoly,
+    palette: ResolvedMapPalette
+  ): void {
+    const orchard = lu.kind === "orchard";
+    const gap = orchard ? 6 : 8;
+    if (gap * camera.zoom < 3) return;
+    const pts = lu.pts;
+    let best = 0, ux = 1, uy = 0;
+    for (let i = 1; i < pts.length; i++) {
+      const dx = pts[i][0] - pts[i - 1][0], dy = pts[i][1] - pts[i - 1][1];
+      const len = Math.hypot(dx, dy);
+      if (len > best) { best = len; ux = dx / len; uy = dy / len; }
+    }
+    const vx = -uy, vy = ux;
+    let minU = Infinity, maxU = -Infinity, minV = Infinity, maxV = -Infinity;
+    for (const [x, y] of pts) {
+      const u = x * ux + y * uy, v = x * vx + y * vy;
+      minU = Math.min(minU, u); maxU = Math.max(maxU, u); minV = Math.min(minV, v); maxV = Math.max(maxV, v);
+    }
+    if ((maxV - minV) / gap > 1500) return;
+    ctx.save();
+    this.tracePath(ctx, pts, true);
+    ctx.clip();
+    const tone = orchard ? "#5E7444" : "#8F8A5C";
+    ctx.strokeStyle = mixHex(tone, "#22262A", palette.night);
+    ctx.globalAlpha = orchard ? 0.55 : 0.32;
+    ctx.lineWidth = orchard ? 2.2 : 1.1;
+    if (orchard) ctx.setLineDash([2.2, 3.8]);
+    ctx.beginPath();
+    for (let v = Math.ceil(minV / gap) * gap; v <= maxV; v += gap) {
+      ctx.moveTo(minU * ux + v * vx, minU * uy + v * vy);
+      ctx.lineTo(maxU * ux + v * vx, maxU * uy + v * vy);
+    }
+    ctx.stroke();
+    ctx.restore();
+  }
+
+  /**
    * Dikes and drain grid of a reclaimed fill plot (`landuse=construction`). The plot is split into
    * 110 m cells by dikes drawn a touch darker than the sand, and each cell carries a 11 m drain grid
    * in a lighter tone. Sizes are read from Busan New Port's imagery: the plots there are 60-140 m
@@ -1896,6 +1941,7 @@ export class HarborMapLayer {
     const outer = ctx;
     const layer = softened ? scratchLayer(outer) : null;
     const deferredPlots: (typeof this.landuseSorted)[number][] = [];
+    const deferredFields: (typeof this.landuseSorted)[number][] = [];
     if (layer) {
       layer.setTransform(1, 0, 0, 1, 0, 0);
       layer.clearRect(0, 0, layer.canvas.width, layer.canvas.height);
@@ -1930,6 +1976,14 @@ export class HarborMapLayer {
         ctx.fill();
         ctx.globalAlpha = 1;
         continue;
+      } else if (lu.kind === "farmland" || lu.kind === "orchard") {
+        // Cultivated land (OSM landuse=farmland/orchard). Without it, Gadeokdo's flat lowland was bare
+        // land tone between the hills; with the minor street grid (#847) it read as "a ghost street
+        // plan". A dry-field tone that follows the night level (the construction fill's lesson: a fixed
+        // daylight tan stays lit after dark), and furrow rows drawn after the feathered composite.
+        const field = lu.kind === "orchard" ? "#9DAA6E" : "#C4BB82";
+        ctx.fillStyle = mixHex(palette.park, mixHex(field, "#34383C", palette.night), 0.6);
+        deferredFields.push(lu);
       } else if (lu.kind === "construction") {
         // Reclaimed land under construction is sand and fill, not a finished yard. Falling through to
         // `industrial` painted a 1,239 x 1,131 m and a 1,282 x 1,781 m polygon in the yard grey at
@@ -1986,6 +2040,7 @@ export class HarborMapLayer {
       outer.restore();
       for (const lu of deferredPlots) this.drawFillPlots(outer, camera, lu, palette);
     }
+    for (const lu of deferredFields) this.drawFieldRows(outer, camera, lu, palette);
     // 4b. Terrain relief: one drawImage of the baked overlay, still clipped to the land. A scene that
     // bakes the overlay wider (`terrainMarginM`, made with scripts/bake_terrain.py --margin-m) draws
     // it that much further, so land pushed off-screen by `landReachM` keeps its relief instead of
