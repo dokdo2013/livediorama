@@ -1746,11 +1746,13 @@ export class HarborMapLayer {
       for (const cr of this.cranes) {
         if (cr.kind !== "sts") continue;
         const spec = CRANE_SPECS[cr.size];
-        const a = spec.gauge / 2 + spec.outreach * 0.45;
+        // Centred just past the boom tip: at 0.45 x outreach a berthed hull (beam up to ~50 m) covered the
+        // pool and the preview review saw no change (#843 first revision).
+        const a = spec.gauge / 2 + spec.outreach * 0.95;
         const x = cr.x + cr.dx * a;
         const y = cr.y + cr.dy * a;
         if (!this.isWater(x, y)) continue;
-        this.craneWaterLampsCache.push({ x, y, ux: cr.dx, uy: cr.dy, r: 46 });
+        this.craneWaterLampsCache.push({ x, y, ux: cr.dx, uy: cr.dy, r: 62 });
       }
     }
     return this.craneWaterLampsCache;
@@ -2439,8 +2441,8 @@ export class HarborMapLayer {
         ctx.rotate(Math.atan2(w.uy, w.ux));
         ctx.scale(1, 0.45);
         const g = ctx.createRadialGradient(0, 0, 2, 0, 0, w.r);
-        g.addColorStop(0, `rgba(255, 214, 140, ${(0.2 * palette.night).toFixed(3)})`);
-        g.addColorStop(0.6, `rgba(255, 206, 128, ${(0.07 * palette.night).toFixed(3)})`);
+        g.addColorStop(0, `rgba(255, 214, 140, ${(0.32 * palette.night).toFixed(3)})`);
+        g.addColorStop(0.55, `rgba(255, 206, 128, ${(0.11 * palette.night).toFixed(3)})`);
         g.addColorStop(1, "rgba(255, 206, 128, 0)");
         ctx.fillStyle = g;
         ctx.beginPath();
