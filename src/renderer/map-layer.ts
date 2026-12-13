@@ -128,6 +128,8 @@ interface Prism {
    * edge `b` across it (one stripe per colour).
    */
   stripes?: { o: Pt; a: Pt; b: Pt; colors: string[] };
+  /** Open canopy: roof and schematic posts, never solid walls. */
+  openCanopy?: boolean;
   /** Yard gantry or straddle carrier: drawn as a frame, sorted with the stacks, no block shadow. */
   gantry?: {
     ux: number; uy: number; span: number; base: number; color: string;
@@ -436,6 +438,16 @@ export class HarborMapLayer {
         ),
       });
     });
+
+    if (scene.id === "busan-new-port") {
+      // OSM way 415787392 (building=roof), matched to the aerial roof. Retain
+      // the mapped position: a small photo offset does not establish a ground offset.
+      const ring = projPts([[128.8165714, 35.0639415], [128.8166963, 35.0634814],
+        [128.816964, 35.0635301], [128.8168391, 35.0639902]]);
+      if (signedArea(ring) < 0) ring.reverse();
+      const [cx, cy] = centroid(ring);
+      this.buildingPrisms.push({ ring, cx, cy, area: signedArea(ring), h: 6, openCanopy: true });
+    }
 
     this.sceneLandmarkBuildings = scene.landmarkBuildings ?? [];
     // Baked landmarks replace the mapped buildings inside their footprint (one prism keeps the
@@ -2485,7 +2497,7 @@ export class HarborMapLayer {
 
     if (prisms.length > 0) {
       if (tilted) {
-        if (part !== "blocks") this.fillPrismShadows(ctx, camera, prisms.filter((p) => !p.gantry), hs, palette, cast);
+        if (part !== "blocks") this.fillPrismShadows(ctx, camera, prisms.filter((p) => !p.gantry && !p.openCanopy), hs, palette, cast);
         prisms.sort((a, b) => camera.depthOf(a.cx, a.cy) - camera.depthOf(b.cx, b.cy));
       }
       const viewer = camera.towardViewer();
@@ -2512,6 +2524,29 @@ export class HarborMapLayer {
         }
         if (p.gantry) {
           if (part !== "ground") this.drawYardGantry(ctx, p, up, hs, palette.night, camera);
+          continue;
+        }
+        if (p.openCanopy) {
+          // Height and support arrangement are illustrative. No traffic or lights are added.
+          const lift = tilted ? p.h * hs : 0;
+          const ox = up.ux * lift, oy = up.uy * lift;
+          if (tilted && camera.zoom >= 0.65) {
+            ctx.strokeStyle = mappedTone("#777e81", palette.night);
+            ctx.lineWidth = 0.65;
+            ctx.beginPath();
+            for (const [x, y] of p.ring) {
+              const px = x + (p.cx - x) * 0.13, py = y + (p.cy - y) * 0.13;
+              ctx.moveTo(px, py);
+              ctx.lineTo(px + ox, py + oy);
+            }
+            ctx.stroke();
+          }
+          this.tracePath(ctx, p.ring.map(([x, y]): Pt => [x + ox, y + oy]), true);
+          ctx.fillStyle = mappedTone("#c4c8c5", palette.night);
+          ctx.fill();
+          ctx.strokeStyle = mappedTone("#8d9596", palette.night);
+          ctx.lineWidth = 0.85;
+          ctx.stroke();
           continue;
         }
         if (p.landmark && tilted && this.drawLandmarkBuilding(ctx, camera, p.landmark, hs, palette.night)) continue;
