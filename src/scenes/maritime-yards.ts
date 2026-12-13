@@ -133,8 +133,8 @@ export const MARITIME_YARDS: Partial<Record<LiveSceneId, SceneYards>> = {
         source: "crops 128.818,35.0685 and 128.830,35.0705: RTG, 6 rows, 40-45 m lanes, parallel to the 78 deg quay" },
       { key: "dgt", gantryColor: "#e07a30", name: "Dongwon Global Terminal", osm: "w864163962",
         clip: [128.7694, 35.0716, 128.7745, 35.0799], layout: "asc", bearing: 90,
-        spec: { stackW: 30, pitch: 42, blockLen: 300 },
-        source: "crops 128.774,35.075 and 128.772,35.0835: 9-10 row blocks E-W at right angles to the N-S quay, end transfer zones; the rest of the OSM area is reclamation" },
+        spec: { stackW: 30, pitch: 42, blockLen: 400 },
+        source: "crops 128.774,35.075 and 128.772,35.0835: 9-10 row blocks E-W at right angles to the N-S quay, end transfer zones; nominal run length tested against the georeferenced Esri footprint overlay; the rest of the OSM area is reclamation" },
       // The south end of the terminal: paved and stacked in the imagery, but outside the clip above,
       // which ends at 35.0716. Esri World Imagery z16 (128.7655-128.7805, 35.0695-35.0835, 2026-12-12
       // read) puts the apron and stacks down to 35.0704: the stacks box runs lon 128.76963-128.77355,
