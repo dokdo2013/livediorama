@@ -1055,3 +1055,14 @@ A fresh whole-scene review (`/private/tmp/bnp862-review.hSXfxR/`) scored **5.5/1
 ## Lamps on the town and terminal lanes (2026-12-13)
 
 #857 lit the main drivable roads, and the reviews after it still said "most roads are dark" and "the Ungdong grid is unlit" (#858, #862). The OSM minor-street layer from #847 (428 ways in Busan New Port) now carries its own lamps: one every 110 m or more, on alternating sides (service lanes 5 m, others 7 m), skipped on drawn water, and capped at 900 lamps so the total stays under 3,000. The town grid reads as lit streets without competing with the arterial rows. A test checks that the minor grid is lit near most of its lanes, that the total stays bounded and that no lamp stands on water.
+
+## Crane reflection on the water: attempt closed (2026-12-13)
+
+Four revisions of [#864](https://github.com/dokdo2013/livediorama/pull/864) tried to replace the round crane glow with a reflection on the water, and every one was rejected in preview review. Production was never changed.
+
+1. A hand-built streak past the boom tip: "hard-edged floating shapes, one drawn on land" (a crane's boom axis pointed inland).
+2. Probing the water along the boom axis and drawing the contiguous wet run: no land spill, but in the close quay view the run headed away from the camera and read as a vertical light pillar (overview 8/10, close 3/10).
+3. Routing the run toward the viewer: the close view then showed nothing, because from the land side the water lies beyond the quay and a viewer-side run falls on the apron.
+4. Capping the drawn run by its length on screen (46 px): no pillar and no land spill, but the effect is invisible under the existing crane glow at both DGT and BNCT.
+
+*Blocker:* the scene cameras look from the land side, so a seaward reflection has almost no water in front of the crane and a viewer-side one lands on the quay. Making the effect read would mean either moving the default cameras offshore or raising the glow above the level the night reviews already accepted. The round glow stays as the crane's floodlight and the water stays unreflective; that remains a fidelity gap, not a defect.
