@@ -152,6 +152,8 @@ interface Prism {
 
 interface Tree {
   cluster?: boolean;
+  /** One of the smaller crowns a cluster is split into at close zoom. */
+  sub?: boolean;
   x: number;
   y: number;
   h: number;
@@ -2659,6 +2661,37 @@ export class HarborMapLayer {
         if (c.sx < -40 || c.sx > camera.viewportW + 40 || c.sy < -40 || c.sy > camera.viewportH + 60) continue;
         seen.push(t);
       }
+      // A canopy-cluster centre stands for a patch of forest 24-36 m across. Drawn as one dome it read
+      // at close zooms as "trees 2-3x too large and all the same shape" (Busan New Port whole-scene
+      // reviews 2026-12-13, 35-45 px crowns at zoom 1.5). From zoom 0.5 each cluster is drawn as three
+      // smaller crowns of varied size, tone and height around its centre, covering the same patch;
+      // below that the single dome stays, because the split crowns would fall under a pixel.
+      if (camera.zoom >= 0.5) {
+        const split: Tree[] = [];
+        for (const t of seen) {
+          if (!t.cluster) {
+            split.push(t);
+            continue;
+          }
+          // Two to four crowns with an uneven spread, so neighbouring clusters do not repeat one
+          // three-lobed shape (#859 review: "a repeated clover pattern"); sized so the crowns cover
+          // about the old dome's ground rather than thinning the stand.
+          const a0 = hash01(t.x * 0.37, t.y * 0.53) * Math.PI * 2;
+          const pick = hash01(t.y * 0.41, t.x * 0.29);
+          const n = pick < 0.25 ? 2 : pick < 0.75 ? 3 : 4;
+          const spread = 0.28 + 0.26 * hash01(t.x * 1.7, t.y * 0.9);
+          for (let k = 0; k < n; k++) {
+            const j = hash01(t.x + k * 17.1, t.y - k * 9.3);
+            const a = a0 + (k * Math.PI * 2) / n + (j - 0.5) * 1.1;
+            const d = t.r * spread * (0.7 + 0.6 * j);
+            const r = t.r * (n === 2 ? 0.66 : n === 3 ? 0.56 : 0.5) * (0.85 + 0.3 * j);
+            split.push({ cluster: true, x: t.x + Math.cos(a) * d, y: t.y + Math.sin(a) * d,
+              h: t.h * (0.78 + 0.34 * j), r, tone: t.tone * (0.9 + 0.2 * j), sub: true });
+          }
+        }
+        seen.length = 0;
+        seen.push(...split);
+      }
       // Match the crane sprite's sun gate. A forced day palette can still be backed by
       // a below-horizon sun, and disabling shadows must not leave displaced tree discs.
       if (cast.strength > 0 && seen.length > 0) {
@@ -2677,8 +2710,10 @@ export class HarborMapLayer {
         const h = t.h * hs;
         // Keep the existing dome and dark underside; a restrained crown highlight
         // separates woodland from the hillshade in night close-ups only.
+        // Split crowns take a third of the night highlight: at full strength each one lit separately and
+        // the hill read as scattered bright dots (#859 review).
         const nightCrown = t.cluster && camera.zoom >= 0.45
-          ? Math.max(0, Math.min(1, (palette.night - 0.65) / 0.27)) : 0;
+          ? Math.max(0, Math.min(1, (palette.night - 0.65) / 0.27)) * (t.sub ? 0.35 : 1) : 0;
         ctx.fillStyle = shade(palette.park, 0.58 * t.tone);
         ctx.beginPath();
         ctx.ellipse(t.x + up.ux * h * 0.5, t.y + up.uy * h * 0.5, t.r, t.r * squash, -camera.rotation, 0, Math.PI * 2);
