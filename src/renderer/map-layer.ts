@@ -1919,7 +1919,12 @@ export class HarborMapLayer {
         // review of the night frame measured it as "the beige polygon west of DGT stays fully lit at
         // day brightness ... the brightest thing in the night frame" (2026-12-11). The sand now follows
         // the night level toward a dark warm earth, so the site darkens with the land around it.
-        ctx.fillStyle = mixHex(palette.land, mixHex("#DCD0A8", "#3B352A", palette.night), 0.85);
+        // The dark warm earth (#3B352A) kept the site warm-brown when every other night ground goes navy:
+        // production samples after #840 put the fill at (56,52,44) next to land at (43,50,61), and three
+        // whole-scene reviews in a row still called it "the tan area stays orange-brown at night". The
+        // night end is now a neutral grey a step lighter than the ground, so the site still reads as open
+        // fill but shares the night grade.
+        ctx.fillStyle = mixHex(palette.land, mixHex("#DCD0A8", "#3A3D42", palette.night), 0.85);
         ctx.fill();
         // The land-use pass runs under a 2.5 px blur so a polygon's own edge fades into the ground
         // (see `softened` below). A blurred 1-3 px line disappears, so the plots are drawn with the
