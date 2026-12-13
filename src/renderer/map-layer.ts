@@ -707,11 +707,15 @@ export class HarborMapLayer {
     });
     // 4,200 centres inside the bbox plus up to 2,000 in the drawn terrain margin north and west of it
     // (scripts/bake_busan_forest.py), where the default view shows the forested hills as bare hillshade.
+    const fields = this.landuse.filter((l) => l.kind === "farmland").map((l) => l.pts);
     for (const [lon, lat] of (L.forestClusters ?? []).slice(0, 6200)) {
       const p = projection.lonLatToWorld(lon, lat);
       const seed = hash01(p.x, p.y);
       const radius = 12 + seed * 6;
       if (!this.isLand(p.x, p.y) || nearForestObstacle(p.x, p.y, radius + 12)) continue;
+      // Not on cultivated fields: once farmland reads as fields, a crown in the middle of one reads
+      // as a stray tree (#848 review). Orchards keep theirs.
+      if (fields.some((f) => pointInPolygon(p.x, p.y, f))) continue;
       // Keep the whole crown inland, not just its centre; class boundaries are only 10 m accurate.
       let inland = true;
       for (let k = 0; k < 8; k++) {
@@ -1982,7 +1986,7 @@ export class HarborMapLayer {
         // plan". A dry-field tone that follows the night level (the construction fill's lesson: a fixed
         // daylight tan stays lit after dark), and furrow rows drawn after the feathered composite.
         const field = lu.kind === "orchard" ? "#9DAA6E" : "#C4BB82";
-        ctx.fillStyle = mixHex(palette.park, mixHex(field, "#34383C", palette.night), 0.6);
+        ctx.fillStyle = mixHex(palette.park, mixHex(field, "#2C3238", palette.night), 0.6);
         deferredFields.push(lu);
       } else if (lu.kind === "construction") {
         // Reclaimed land under construction is sand and fill, not a finished yard. Falling through to

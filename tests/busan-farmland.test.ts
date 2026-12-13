@@ -4,6 +4,7 @@ import { LocalProjection } from "../src/core/projection";
 import { HarborMapLayer } from "../src/renderer/map-layer";
 import { getSceneManifest } from "../src/scenes/registry";
 import type { OsmMapData } from "../src/types/diorama";
+import { pointInPolygon } from "../src/renderer/diorama/geometry";
 
 // OSM cultivated land on Gadeokdo (scripts/add_farmland.py).
 it("busan-new-port: OSM farmland and orchards load as land use on land", () => {
@@ -17,6 +18,10 @@ it("busan-new-port: OSM farmland and orchards load as land use on land", () => {
     const cy = f.pts.reduce((s, p) => s + p[1], 0) / f.pts.length;
     expect(layer.shoreIndex.isLand(cx, cy)).toBe(true);
   }
+  // No canopy cluster stands in a cultivated field.
+  const farm = layer.landuse.filter((l) => l.kind === "farmland");
+  const inField = layer.trees.filter((t) => t.cluster && farm.some((f) => pointInPolygon(t.x, t.y, f.pts)));
+  expect(inField).toEqual([]);
   // Only this scene carries these kinds, so no other scene's land use changes colour.
   for (const id of fs.readdirSync("public/scenes")) {
     if (id === "busan-new-port") continue;
