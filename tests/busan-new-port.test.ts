@@ -173,3 +173,36 @@ it("keeps the mapped BNCT gate roof as a dry, open canopy", () => {
   expect(roof.ring.every(([x, y]) => !layer.isWater(x, y))).toBe(true);
   expect(projection.worldToLonLat(roof.cx, roof.cy).lon).toBeCloseTo(128.81677, 4);
 });
+
+it("connects the BNCT gate apron to the yard without crossing the railway", () => {
+  const projection = new LocalProjection(scene.bbox);
+  const layer = new HarborMapLayer(map, projection, scene);
+  const ll = ([x, y]: LL): LL => {
+    const { lon, lat } = projection.worldToLonLat(x, y);
+    return [lon, lat];
+  };
+  const apron = layer.bnctGateApron.map(ll);
+  const railSegments = map.layers.railways.flatMap((r) =>
+    r.pts.slice(1).map((q, k) => [r.pts[k], q]));
+  const roof = layer.buildingPrisms.find((p) => p.openCanopy)!;
+  expect(inside(ll([roof.cx, roof.cy]), apron)).toBe(true);
+  const yards = map.layers.landuse.filter((p) => p.kind === "harbour");
+  // The eastern half of the north edge must join the mapped yard along its length,
+  // not merely cross it at one vertex and leave a wedge in the rendered pavement.
+  const [aJoin, bJoin] = apron.slice(1, 3);
+  for (const t of [0, 0.25, 0.5, 0.75, 1]) {
+    const pt: LL = [aJoin[0] + (bJoin[0] - aJoin[0]) * t, aJoin[1] + (bJoin[1] - aJoin[1]) * t];
+    expect(yards.some((y) => inside(pt, y.pts))).toBe(true);
+  }
+  for (let i = 0; i < apron.length; i++) {
+    const a = apron[i], b = apron[(i + 1) % apron.length];
+    for (let j = 0; j <= 20; j++) {
+      const t = j / 20;
+      const p: LL = [a[0] + (b[0] - a[0]) * t, a[1] + (b[1] - a[1]) * t];
+      const { x, y } = projection.lonLatToWorld(...p);
+      expect(layer.isWater(x, y)).toBe(false);
+      // Preserve clearance from the southern rail corridor; check open segments.
+      expect(edgeDistanceM(p, railSegments)).toBeGreaterThan(8);
+    }
+  }
+});
