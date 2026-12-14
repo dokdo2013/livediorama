@@ -1329,7 +1329,8 @@ export class LiveDioramaApp {
     if (this.weather?.tempC != null) parts.push(`${Math.round(this.weather.tempC)}°C`);
     if (this.weather?.windKt != null) parts.push(`${Math.round(this.weather.windKt)} ${t("windUnit")}`);
     if (this.isMaritimeScene() && this.weather?.waveHeightM != null) {
-      parts.push(`${this.weather.waveHeightM.toFixed(1)}m`);
+      const at = this.weather.marineAt ? ` @ ${this.weather.marineAt.split(" (")[0]}` : "";
+      parts.push(`${this.weather.waveHeightM.toFixed(1)}m${at}`);
     }
     if (phen.tag === "snow") parts.push(t("weatherSnow"));
     else if (phen.tag === "sleet") parts.push(t("weatherSleet"));
