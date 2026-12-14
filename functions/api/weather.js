@@ -65,7 +65,7 @@ export async function onRequestGet(context) {
     return jsonError(400, "invalid_station");
   }
 
-  const cacheKeyUrl = `https://livediorama.internal/weather-v4/${encodeURIComponent(sceneId || station)}`;
+  const cacheKeyUrl = `https://livediorama.internal/weather-v5/${encodeURIComponent(sceneId || station)}`;
   // Healthy payloads cache 5 min; payloads missing METAR retry after 1 min.
   const ttl = (data) => (data && (data.metarStatus === "unavailable" || data.error) ? 60 : 300);
   try {
@@ -73,7 +73,9 @@ export async function onRequestGet(context) {
       const [metarRes, omRes, marineRes] = await Promise.allSettled([
         loadMetar(context, station),
         cfg ? fetchOpenMeteo(cfg.lat, cfg.lon) : Promise.resolve(null),
-        cfg && cfg.domain === "maritime" ? fetchOpenMeteoMarine(cfg.lat, cfg.lon) : Promise.resolve(null),
+        cfg && cfg.domain === "maritime"
+          ? fetchOpenMeteoMarine(cfg.marinePoint ? cfg.marinePoint.lat : cfg.lat, cfg.marinePoint ? cfg.marinePoint.lon : cfg.lon)
+          : Promise.resolve(null),
       ]);
       const metar = metarRes.status === "fulfilled" ? metarRes.value : { rec: null, answered: false };
       const om = omRes.status === "fulfilled" ? omRes.value : null;
@@ -82,7 +84,8 @@ export async function onRequestGet(context) {
       const status = metarStatus(metar.rec, { nowMs, upstreamAnswered: metar.answered });
       const payload = buildWeatherPayload({ station, metar: metar.rec, om, marine, status, nowMs });
       // Why METAR is (not) fresh, without key or URL: bundle source, stations answered, single-station retry.
-      return metar.feed ? { ...payload, metarFeed: metar.feed } : payload;
+      const withMarine = marine && cfg && cfg.marinePoint ? { ...payload, marineAt: cfg.marinePoint.name } : payload;
+      return metar.feed ? { ...withMarine, metarFeed: metar.feed } : withMarine;
     });
   } catch {
     return jsonError(502, "upstream_unavailable");

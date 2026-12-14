@@ -301,6 +301,8 @@ export interface HarborWeather {
   waveHeightM?: number | null;
   wavePeriodS?: number | null;
   seaTempC?: number | null;
+  /** Sea cell the marine values come from when the port itself is inland (e.g. "Cuxhaven (Elbe mouth)"). */
+  marineAt?: string | null;
   sources?: string[];
   /** METAR state: ok | stale (> 3 h old) | not_issued (station publishes none) | unavailable (upstream down). */
   metarStatus?: "ok" | "stale" | "not_issued" | "unavailable";

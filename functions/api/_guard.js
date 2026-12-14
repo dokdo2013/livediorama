@@ -26,6 +26,8 @@ const ipHits = new Map();
  * - ferryFeed: Transport for NSW GTFS-RT ferry vehicle positions merged into AIS
  * - busFeed: /api/buses source ("tago-seoul" = MOLIT TAGO via data.go.kr, "odpt-shinjuku" = ODPT Toei Bus + GTFS-JP)
  * - busBox: lon/lat box used to clip official route geometry to the diorama
+ * - marinePoint: nearest Open-Meteo Marine sea cell for river ports whose own grid cell is land (wave/SST null);
+ *   the payload names it (marineAt) so the value is never presented as measured inside the harbour
  */
 export const SCENE_ALLOWLIST = {
   "shanghai-yangshan": { domain: "maritime", lat: 30.635, lon: 122.050, aisBbox: "30.570,121.960,30.700,122.155", weather: "ZSPD", tomtom: false },
@@ -34,7 +36,7 @@ export const SCENE_ALLOWLIST = {
   "seoul-station": { domain: "rail", lat: 37.5547, lon: 126.9707, weather: "RKSS", railFeed: "seoul-metro", tomtom: false, seoulLinks: ["1010002900", "1010003000", "1020022900", "1020023000"], krFreeFlowKmh: 45 },
   "seoul-express-bus": { domain: "transit", lat: 37.5049, lon: 127.0049, weather: "RKSS", tomtom: false, busFeed: "tago-seoul", seoulLinks: ["1210026400", "1210026500", "1210026800", "1210026900"], krFreeFlowKmh: 50 },
   "incheon-airport": { domain: "aviation", lat: 37.460, lon: 126.442, dist: 12, weather: "RKSI", faAirport: "RKSI" },
-  "rotterdam-port": { domain: "maritime", lat: 51.904, lon: 4.462, aisBbox: "51.880,4.405,51.922,4.510", weather: "EHRD" },
+  "rotterdam-port": { domain: "maritime", lat: 51.904, lon: 4.462, aisBbox: "51.880,4.405,51.922,4.510", weather: "EHRD", marinePoint: { lat: 51.98, lon: 4.05, name: "Hoek van Holland (North Sea)" } },
   "tokyo-station": {
     domain: "rail", lat: 35.6812, lon: 139.7671, weather: "RJTT", railFeed: "tokyo-odpt", tomtom: false,
     // MLIT Traffic Volume API stations with valid counts on 2026-11-30..12-06 (CCTV 3810360 / 3810050,
@@ -62,7 +64,7 @@ export const SCENE_ALLOWLIST = {
   "paris-cdg": { domain: "aviation", lat: 49.009, lon: 2.560, dist: 12, weather: "LFPG", faAirport: "LFPG" },
   "frankfurt-airport": { domain: "aviation", lat: 50.038, lon: 8.560, dist: 16, weather: "EDDF", faAirport: "EDDF" },
   "new-york-jfk": { domain: "aviation", lat: 40.642, lon: -73.781, dist: 8, weather: "KJFK", faAirport: "KJFK" },
-  "hamburg-port": { domain: "maritime", lat: 53.532, lon: 9.960, aisBbox: "53.495,9.895,53.560,10.020", weather: "EDDH" },
+  "hamburg-port": { domain: "maritime", lat: 53.532, lon: 9.960, aisBbox: "53.495,9.895,53.560,10.020", weather: "EDDH", marinePoint: { lat: 53.87, lon: 8.70, name: "Cuxhaven (Elbe mouth)" } },
   "sydney-harbour": { domain: "maritime", lat: -33.854, lon: 151.215, aisBbox: "-33.880,151.175,-33.825,151.260", weather: "YSSY", ferryFeed: "tfnsw-sydneyferries" },
   "hong-kong-port": { domain: "maritime", lat: 22.295, lon: 114.165, aisBbox: "22.270,114.100,22.350,114.200", weather: "VHHH" },
   "london-st-pancras": { domain: "rail", lat: 51.5319, lon: -0.1263, weather: "EGLL", railFeed: "tfl-stpancras" },
