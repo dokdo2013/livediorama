@@ -341,6 +341,7 @@ export const en = {
   // both simulated and live-measured'). The meaning is the vehicles are simulated while their speed
   // and density follow a live measurement, so the label says that instead of using a contradiction.
   provSimTuned: "Simulated, live-tuned speeds",
+  provLiveAisSparseDetail: "Vessels: {n} live from Open Waters AIS (public AIS reception is sparse here, so only some ships appear; berthed ships come from terminal berth schedules)",
   provLiveAisDetail: "Vessels: Open Waters AIS live positions",
   provLiveFerryDetail: "Ferries: Transport for NSW GTFS-RT live positions",
   provRecordedAisDetail: "Vessels: recorded AIS snapshot from {time}, live AIS is empty or unreachable",

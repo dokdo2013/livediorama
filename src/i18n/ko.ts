@@ -330,6 +330,7 @@ export const ko: Record<MessageKey, string> = {
   provRecorded: "녹화 (실시간 아님)",
   provSimulated: "시뮬레이션 (실시간 피드 없음)",
   provSimTuned: "시뮬레이션 (실측 흐름 반영)",
+  provLiveAisSparseDetail: "선박: Open Waters AIS 실시간 위치 {n}척 (공개 AIS 수신이 이 해역에서 드물어 일부만 잡힘, 접안 선박은 터미널 선석배정으로 표시)",
   provLiveAisDetail: "선박: Open Waters AIS 실시간 위치",
   provLiveFerryDetail: "페리: NSW 교통국 GTFS-RT 실시간 위치",
   provRecordedAisDetail: "선박: {time} 녹화 AIS 스냅샷 (실시간 AIS가 비었거나 연결 안 됨)",

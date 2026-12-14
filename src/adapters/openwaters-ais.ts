@@ -59,6 +59,13 @@ export function normalizeGeoJsonVessels(geojson: unknown): VesselRecord[] {
  */
 export const NO_PUBLIC_AIS_COVERAGE: ReadonlySet<string> = new Set(["shanghai-yangshan"]);
 
+/**
+ * Scenes where the public AIS receiver network only picks up a few vessels (Busan New Port: 1-7 in the
+ * scene box, measured 2026-12-15; widening the box only adds ships outside the scene). The HUD says the
+ * live count is partial instead of letting a near-empty harbour look like the real traffic.
+ */
+export const SPARSE_PUBLIC_AIS_COVERAGE: ReadonlySet<string> = new Set(["busan-new-port"]);
+
 export interface AisSnapshotResult {
   vessels: VesselRecord[];
   source: "proxy" | "direct";
