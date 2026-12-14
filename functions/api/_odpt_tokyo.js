@@ -88,6 +88,14 @@ export const TOKYO_STATION_TOEI_ROUTES = [
 ];
 export const TOEI_BUS_MAX_AGE_MS = 5 * 60 * 1000;
 
+/** Official on-board route label: "Higashi42-1" -> "東42-1", "T05-2Shutsunyuu" -> "都05-2(出入)". */
+export function toeiRouteLabel(code) {
+  const c = String(code || "");
+  const m = /^(Higashi|T)(\d+(?:-\d+)?)(Shutsunyuu)?$/.exec(c);
+  if (!m) return c;
+  return `${m[1] === "T" ? "都" : "東"}${m[2]}${m[3] ? "(出入)" : ""}`;
+}
+
 /** Pure: odpt:Bus list -> { live, routes } for the Tokyo Station routes, dropping records older than 5 min. */
 export function toeiBusesAtTokyo(list, nowMs = Date.now()) {
   if (!Array.isArray(list)) return { live: 0, routes: [] };
@@ -100,7 +108,7 @@ export function toeiBusesAtTokyo(list, nowMs = Date.now()) {
     const t = Date.parse(String(b["dc:date"] || ""));
     if (!Number.isFinite(t) || nowMs - t > TOEI_BUS_MAX_AGE_MS) continue;
     live += 1;
-    routes.add(route.split(".").pop());
+    routes.add(toeiRouteLabel(route.split(".").pop()));
   }
   return { live, routes: [...routes].sort() };
 }
