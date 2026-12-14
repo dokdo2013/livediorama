@@ -157,9 +157,16 @@ async function fetchTomTomFlow(cfg, apiKey) {
   return centre ? aggregateTomTom([centre]) : null;
 }
 
+/**
+ * Seoul Open Data Plaza TrafficInfo (TOPIS link speeds).
+ * Returns { flow, status }. status says why a scene is not live, e.g. "ok", "empty(4/4)", "http_500(4/4)":
+ * on 2026-12-14 the gateway answered every call with HTTP 200 and a 0-byte body (the public "sample"
+ * key too), which silently turned Seoul into time-of-day. An empty answer is now reported, and the
+ * scene stays on the last live value instead of pretending to be a simulation.
+ */
 async function fetchSeoulTopis(cfg, apiKey) {
   const links = Array.isArray(cfg.seoulLinks) ? cfg.seoulLinks.slice(0, 4) : [];
-  if (!apiKey || links.length === 0) return null;
+  if (!apiKey || links.length === 0) return { flow: null, status: "off" };
   // Seoul Open Data Plaza TrafficInfo only serves XML for this dataset (json → ERROR-301).
   const results = await Promise.all(
     links.map(async (linkId) => {
@@ -168,14 +175,24 @@ async function fetchSeoulTopis(cfg, apiKey) {
           `http://openapi.seoul.go.kr:8088/${encodeURIComponent(apiKey)}/xml/TrafficInfo/1/5/${encodeURIComponent(linkId)}`,
           { headers: { Accept: "application/xml" }, signal: AbortSignal.timeout(4500) }
         );
-        if (!res.ok) return [];
-        return parseSeoulTrafficXml(await res.text());
-      } catch {
-        return [];
+        if (!res.ok) return { rows: [], why: `http_${res.status}` };
+        const text = await res.text();
+        if (!text.trim() || text.trim() === "{}") return { rows: [], why: "empty" };
+        const rows = parseSeoulTrafficXml(text);
+        return { rows, why: rows.length > 0 ? "ok" : "unparsed" };
+      } catch (err) {
+        return { rows: [], why: String((err && err.name) || "error").slice(0, 20) };
       }
     })
   );
-  return flowFromKoreanSpeeds(results.flat(), cfg.krFreeFlowKmh, "Seoul TOPIS (Seoul Open Data Plaza)");
+  const flow = flowFromKoreanSpeeds(results.flatMap((r) => r.rows), cfg.krFreeFlowKmh, "Seoul TOPIS (Seoul Open Data Plaza)");
+  if (flow) return { flow, status: "ok" };
+  const counts = {};
+  for (const r of results) counts[r.why] = (counts[r.why] || 0) + 1;
+  const why = Object.entries(counts)
+    .map(([k, v]) => `${k}(${v}/${results.length})`)
+    .join(" ");
+  return { flow: null, status: `unusable ${why}` };
 }
 
 /*
@@ -392,6 +409,31 @@ async function fetchTflRoadStatus() {
   };
 }
 
+const SEOUL_LAST_LIVE_SEC = 5400; // 90 min: a Seoul feed outage keeps its last live reading this long
+
+/** Last live Seoul payload for a scene (written on every live Seoul answer). */
+async function readLastLiveSeoul(context, sceneId, cfg) {
+  try {
+    const hit = await caches.default.match(
+      new Request(`https://livediorama.internal/traffic-seoul-live-v1/${encodeURIComponent(sceneId)}`, { method: "GET" })
+    );
+    if (!hit) return null;
+    const data = await hit.json();
+    if (!data || !Number.isFinite(data.currentSpeedKmh)) return null;
+    const ageSec = Math.max(0, Math.round((Date.now() - Date.parse(data.recordedAt || 0)) / 1000));
+    if (!Number.isFinite(ageSec) || ageSec > SEOUL_LAST_LIVE_SEC) return null;
+    return {
+      ...data,
+      live: false,
+      lastLiveAgeSec: ageSec,
+      freeFlowSpeedKmh: cfg.krFreeFlowKmh || data.freeFlowSpeedKmh,
+      provider: `${data.provider} (last live ${Math.round(ageSec / 60)}m ago)`,
+    };
+  } catch {
+    return null;
+  }
+}
+
 export async function onRequestGet(context) {
   const url = new URL(context.request.url);
   const sceneId = url.searchParams.get("scene") || "";
@@ -417,7 +459,13 @@ export async function onRequestGet(context) {
   try {
     return await edgeCachedJson(context, cacheKeyUrl, 180, async () => {
       let itsStatus = null;
-      const stamp = () => ({ scene: sceneId, recordedAt: new Date().toISOString(), ...(itsStatus ? { itsStatus } : {}) });
+      let seoulStatus = null;
+      const stamp = () => ({
+        scene: sceneId,
+        recordedAt: new Date().toISOString(),
+        ...(itsStatus ? { itsStatus } : {}),
+        ...(seoulStatus ? { seoulStatus } : {}),
+      });
 
       if (useTomTom) {
         const tt = await fetchTomTomFlow(cfg, env.TOMTOM_API_KEY);
@@ -426,7 +474,21 @@ export async function onRequestGet(context) {
 
       if (hasSeoul) {
         const seoul = await fetchSeoulTopis(cfg, env.SEOUL_OPENAPI_KEY);
-        if (seoul) return { ...stamp(), ...seoul };
+        seoulStatus = seoul.status;
+        if (seoul.flow) {
+          const payload = { ...stamp(), seoulStatus, ...seoul.flow };
+          context.waitUntil(
+            caches.default
+              .put(
+                new Request(`https://livediorama.internal/traffic-seoul-live-v1/${encodeURIComponent(sceneId)}`, { method: "GET" }),
+                new Response(JSON.stringify({ ...seoul.flow, recordedAt: payload.recordedAt }), {
+                  headers: { "Content-Type": "application/json", "Cache-Control": `public, max-age=${SEOUL_LAST_LIVE_SEC}` },
+                })
+              )
+              .catch(() => {})
+          );
+          return payload;
+        }
       }
 
       if (hasIts) {
@@ -453,6 +515,13 @@ export async function onRequestGet(context) {
         }
       }
 
+      // A Seoul scene whose official feed answered but was unusable keeps its last live reading for
+      // ITS/SEOUL_LAST_LIVE_SEC instead of dropping to a silent time-of-day simulation.
+      if (hasSeoul && seoulStatus && seoulStatus !== "ok") {
+        const last = await readLastLiveSeoul(context, sceneId, cfg);
+        if (last) return { ...stamp(), ...last };
+      }
+
       return {
         ...stamp(),
         live: false,
@@ -470,3 +539,6 @@ export async function onRequestGet(context) {
     return jsonError(502, "upstream_unavailable");
   }
 }
+
+/** Test-only hooks for the pure-ish helpers (no fetch at import time). */
+export const __test = { fetchSeoulTopis, readLastLiveSeoul };

@@ -459,3 +459,26 @@ describe("ADS-B relay client helpers", () => {
     expect(describeRelayError(403, { error: "forbidden" })).toBe("http_403 forbidden");
   });
 });
+
+describe("Seoul TOPIS outage reporting", () => {
+  it("names an empty gateway answer instead of silently simulating", async () => {
+    // The Seoul gateway answered HTTP 200 with a 0-byte body on 2026-12-14.
+    const realFetch = globalThis.fetch;
+    const calls: string[] = [];
+    globalThis.fetch = (async (url: string) => {
+      calls.push(String(url));
+      return new Response("", { status: 200 });
+    }) as typeof fetch;
+    try {
+      // @ts-ignore -- JS module without declarations
+      const mod = await import("../functions/api/traffic.js");
+      const t = mod.__test as { fetchSeoulTopis: (cfg: unknown, key: string) => Promise<{ flow: unknown; status: string }> };
+      const r = await t.fetchSeoulTopis({ seoulLinks: ["1", "2"], krFreeFlowKmh: 45 }, "k");
+      expect(r.flow).toBe(null);
+      expect(r.status).toBe("unusable empty(2/2)");
+      expect(calls.length).toBe(2);
+    } finally {
+      globalThis.fetch = realFetch;
+    }
+  });
+});
