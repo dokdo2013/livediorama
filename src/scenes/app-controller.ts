@@ -1296,7 +1296,9 @@ export class LiveDioramaApp {
               ? "provSimBusDetail"
               : this.corridorStore.liveFeedActive
                 ? "provSimRailDetail"
-                : "provSimRailDownDetail";
+                : /key pending/i.test(this.corridorStore.liveProvider)
+                  ? "provSimRailKeyPendingDetail"
+                  : "provSimRailDownDetail";
           row("simulated", t(key, { n: sim }));
         }
       }

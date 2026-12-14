@@ -205,6 +205,8 @@ export class CorridorEntityStore {
   ingestLiveTrains(trains: readonly LiveRailRecord[], provider: string, stationNames: readonly string[] = []): number {
     if (this.compiled.length === 0) return 0;
     if (trains.length === 0) {
+      // Keep the provider so the HUD can say why the feed is empty (e.g. "ODPT Tokyo (key pending)").
+      this.liveProvider = provider;
       this.markLiveFeedDown();
       return 0;
     }

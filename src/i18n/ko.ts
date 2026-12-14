@@ -352,6 +352,7 @@ export const ko: Record<MessageKey, string> = {
   provLiveRailDetail: "열차 {n}편: {provider} 실시간 도착 정보, 선로 위 위치는 도착 예정 시각으로 추정",
   provTimetableRailDetail: "열차 {n}편: {provider}, 선로 위 위치는 계획 시각으로 추정 (실시간 위치 없음)",
   provSimRailDetail: "열차 {n}편: 실시간 피드가 없는 노선의 OSM 선로 위 시뮬레이션",
+  provSimRailKeyPendingDetail: "실시간 열차 0대: 공식 피드 이용 키 승인 대기 중이라 열차 {n}편은 OSM 선로 위 시뮬레이션",
   provSimRailDownDetail: "열차 {n}편: OSM 선로 위 시뮬레이션, 실시간 철도 피드가 비었거나 연결 안 됨",
   provSimBusDetail: "버스 {n}대: OSM 도로 위 시뮬레이션, 공식 버스 피드 연결 안 됨",
   provLiveBusDetail: "버스 {n}대: {provider} 실시간 데이터, 도로 위 위치는 예측 시각으로 추정",
