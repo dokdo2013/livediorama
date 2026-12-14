@@ -285,7 +285,10 @@ describe("Toei buses at Tokyo Station (keyless while the ODPT key is pending)", 
       now
     );
     expect(r.live).toBe(2);
-    expect(r.routes).toEqual(["Higashi16", "T03"]);
+    expect(r.routes).toEqual(["東16", "都03"]);
+    expect(odptTokyo.toeiRouteLabel("Higashi42-1")).toBe("東42-1");
+    expect(odptTokyo.toeiRouteLabel("T05-2Shutsunyuu")).toBe("都05-2(出入)");
+    expect(odptTokyo.toeiRouteLabel("Ichi01")).toBe("Ichi01");
     expect(odptTokyo.toeiBusesAtTokyo(null, now)).toEqual({ live: 0, routes: [] });
   });
 });
