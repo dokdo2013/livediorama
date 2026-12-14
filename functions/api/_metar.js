@@ -14,6 +14,8 @@ import { SCENE_ALLOWLIST } from "./_guard.js";
 
 export const METAR_FRESH_TTL_SEC = 300;
 export const METAR_BACKUP_TTL_SEC = 7200;
+/** A "fresh" bundle older than this is refetched even if the Cache API still returns it (15 min). */
+export const METAR_FRESH_BUNDLE_MAX_AGE_SEC = 900;
 /** METAR observations older than this are flagged stale (3 h). */
 export const METAR_STALE_AFTER_MIN = 180;
 
@@ -132,13 +134,28 @@ function putCache(context, cache, key, value, ttlSec) {
  * METAR bundle for all allowlisted stations.
  * Returns { stations: {ICAO: record}, fetchedAt, upstreamAnswered, source: "fresh"|"live"|"backup"|"none" }.
  */
+/** A bundle is only usable while its own write time is inside `maxAgeSec` (Cache API may keep more). */
+export function bundleAgeSec(bundle, nowMs = Date.now()) {
+  const t = bundle && typeof bundle.fetchedAt === "string" ? Date.parse(bundle.fetchedAt) : NaN;
+  return Number.isFinite(t) ? Math.max(0, (nowMs - t) / 1000) : null;
+}
+
+/** True when the bundle was fetched less than `maxAgeSec` ago (unknown age is not fresh). */
+export function bundleIsFresh(bundle, maxAgeSec, nowMs = Date.now()) {
+  const age = bundleAgeSec(bundle, nowMs);
+  return age != null && age < maxAgeSec;
+}
+
 export async function getMetarBundle(context) {
   const cache = caches.default;
   const fresh = await readCache(cache, FRESH_KEY);
-  if (fresh) return { ...fresh, source: "fresh" };
+  // Trust the stored write time, not the Cache API alone: a colo kept serving a 23 h old bundle
+  // (JFK/HKG weather stuck at the previous day's METAR) although its max-age was 300 s.
+  if (fresh && bundleIsFresh(fresh, METAR_FRESH_BUNDLE_MAX_AGE_SEC)) return { ...fresh, source: "fresh" };
 
   const ids = allMetarStations();
-  const backup = await readCache(cache, BACKUP_KEY);
+  const stored = await readCache(cache, BACKUP_KEY);
+  const backup = stored && bundleIsFresh(stored, METAR_BACKUP_TTL_SEC) ? stored : null;
   try {
     const records = await fetchAwcWithRetry(ids);
     const live = indexMetarBundle(records);
