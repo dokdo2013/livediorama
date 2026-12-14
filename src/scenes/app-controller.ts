@@ -30,7 +30,7 @@ import {
 import { busStatusKey, formatUtc9Clock } from "../core/bus-seeds";
 import { AviationEntityStore, type RenderedAircraft } from "../core/aviation-entities";
 import { describeFlightRoute, type FlightRouteRowId } from "../core/flight-route";
-import { NO_PUBLIC_AIS_COVERAGE, OpenWatersAisAdapter } from "../adapters/openwaters-ais";
+import { NO_PUBLIC_AIS_COVERAGE, OpenWatersAisAdapter, SPARSE_PUBLIC_AIS_COVERAGE } from "../adapters/openwaters-ais";
 import { loadSampleReplay } from "../adapters/replay-adapter";
 import { fetchHarborWeather } from "../adapters/weather-metar";
 import { fetchBerthSchedule } from "../adapters/berth-schedule";
@@ -1215,7 +1215,15 @@ export class LiveDioramaApp {
       } else if (this.vesselStore.liveVessels.size > 0) {
         let ferries = 0;
         for (const v of this.vesselStore.liveVessels.values()) if (v.source === "gtfs_rt") ferries++;
-        if (this.vesselStore.liveVessels.size > ferries) row("live", t("provLiveAisDetail"));
+        const aisLive = this.vesselStore.liveVessels.size - ferries;
+        if (aisLive > 0) {
+          row(
+            "live",
+            SPARSE_PUBLIC_AIS_COVERAGE.has(this.scene.id)
+              ? t("provLiveAisSparseDetail", { n: aisLive })
+              : t("provLiveAisDetail")
+          );
+        }
         if (ferries > 0) row("live", t("provLiveFerryDetail"));
       } else if (this.vesselStore.showsRecordedFallback()) {
         row("recorded", t("provRecordedAisDetail", { time: this.formatRecordedAt() }));
