@@ -470,6 +470,7 @@ describe("Seoul TOPIS outage reporting", () => {
       return new Response("", { status: 200 });
     }) as typeof fetch;
     try {
+      // @ts-ignore -- JS module without declarations
       const mod = await import("../functions/api/traffic.js");
       const t = mod.__test as { fetchSeoulTopis: (cfg: unknown, key: string) => Promise<{ flow: unknown; status: string }> };
       const r = await t.fetchSeoulTopis({ seoulLinks: ["1", "2"], krFreeFlowKmh: 45 }, "k");
