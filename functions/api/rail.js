@@ -11,7 +11,7 @@
  * - seoul-station: Seoul real-time subway arrivals (live) + KORAIL main line from the official
  *   TAGO timetable (source "official_timetable", no live position), see _korail.js
  */
-import { fetchTokyoOdpt } from "./_odpt_tokyo.js";
+import { fetchToeiNearTokyo, fetchTokyoOdpt } from "./_odpt_tokyo.js";
 import { edgeCachedJson, getAllowedScene, jsonError } from "./_guard.js";
 import { TAGO_PAIRS, kstDate, parseTagoTrainInfo, seoulTimetableRecords } from "./_korail.js";
 import { lirrRecords, metroNorthRecords, parseTripUpdateCalls, subwayRecords } from "./_mta.js";
@@ -435,7 +435,11 @@ export async function onRequestGet(context) {
       else if (cfg.railFeed === "tfl-stpancras") result = await fetchLondonStPancras(context);
       else if (cfg.railFeed === "mta-gct") result = await fetchNycMta();
       else if (cfg.railFeed === "seoul-metro") result = await fetchSeoulStation(context);
-      else if (cfg.railFeed === "tokyo-odpt") result = await fetchTokyoOdpt(context.env?.ODPT_API_KEY);
+      else if (cfg.railFeed === "tokyo-odpt") {
+        const [rail, bus] = await Promise.allSettled([fetchTokyoOdpt(context.env?.ODPT_API_KEY), fetchToeiNearTokyo()]);
+        if (rail.status === "rejected") throw rail.reason;
+        result = { ...rail.value, ...(bus.status === "fulfilled" ? { nearbyLive: bus.value } : {}) };
+      }
       else result = { provider: "none", trains: [] };
 
       return {
@@ -445,6 +449,7 @@ export async function onRequestGet(context) {
         trains: result.trains,
         ...(result.sources ? { sources: result.sources } : {}),
         ...(result.sourcesErr ? { sourcesErr: result.sourcesErr } : {}),
+        ...(result.nearbyLive ? { nearbyLive: result.nearbyLive } : {}),
       };
     });
   } catch {

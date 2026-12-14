@@ -270,3 +270,22 @@ describe("ODPT Marunouchi trains around Tokyo Station", () => {
     expect(r.trains).toEqual([]);
   });
 });
+
+describe("Toei buses at Tokyo Station (keyless while the ODPT key is pending)", () => {
+  it("counts only fresh buses on Tokyo Station routes", () => {
+    const now = Date.parse("2026-12-15T09:00:00+09:00");
+    const bus = (route: string, date: string) => ({ "odpt:busroute": `odpt.Busroute:Toei.${route}`, "dc:date": date });
+    const r = odptTokyo.toeiBusesAtTokyo(
+      [
+        bus("Higashi16", "2026-12-15T08:59:30+09:00"),
+        bus("T03", "2026-12-15T08:58:00+09:00"),
+        bus("Ichi01", "2026-12-15T08:59:30+09:00"), // not a Tokyo Station route
+        bus("Higashi15", "2026-12-15T08:40:00+09:00"), // stale
+      ],
+      now
+    );
+    expect(r.live).toBe(2);
+    expect(r.routes).toEqual(["Higashi16", "T03"]);
+    expect(odptTokyo.toeiBusesAtTokyo(null, now)).toEqual({ live: 0, routes: [] });
+  });
+});

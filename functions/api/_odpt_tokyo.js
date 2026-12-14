@@ -67,3 +67,51 @@ export async function fetchTokyoOdpt(apiKey) {
   if (!res.ok) throw new Error(`odpt_${res.status}`);
   return { provider: "ODPT Tokyo Metro (live position)", trains: marunouchiNearTokyo(await res.json()) };
 }
+
+/**
+ * Keyless official live data at Tokyo Station while the ODPT consumerKey is pending:
+ * Toei Bus routes that stop at the Tokyo Station Marunouchi / Yaesu poles (from odpt:BusstopPole,
+ * 2026-12-15). api-public.odpt.org serves Toei Bus positions without a key. Only the count of buses
+ * running on these routes is reported (no train is invented from it).
+ */
+export const TOKYO_STATION_TOEI_ROUTES = [
+  "Higashi15",
+  "Higashi16",
+  "Higashi22",
+  "Higashi42-1",
+  "Higashi43",
+  "T03",
+  "T04",
+  "T05-1",
+  "T05-2",
+  "T05-2Shutsunyuu",
+];
+export const TOEI_BUS_MAX_AGE_MS = 5 * 60 * 1000;
+
+/** Pure: odpt:Bus list -> { live, routes } for the Tokyo Station routes, dropping records older than 5 min. */
+export function toeiBusesAtTokyo(list, nowMs = Date.now()) {
+  if (!Array.isArray(list)) return { live: 0, routes: [] };
+  const want = new Set(TOKYO_STATION_TOEI_ROUTES.map((r) => `odpt.Busroute:Toei.${r}`));
+  const routes = new Set();
+  let live = 0;
+  for (const b of list) {
+    const route = String(b?.["odpt:busroute"] || "");
+    if (!want.has(route)) continue;
+    const t = Date.parse(String(b["dc:date"] || ""));
+    if (!Number.isFinite(t) || nowMs - t > TOEI_BUS_MAX_AGE_MS) continue;
+    live += 1;
+    routes.add(route.split(".").pop());
+  }
+  return { live, routes: [...routes].sort() };
+}
+
+export async function fetchToeiNearTokyo(nowMs = Date.now()) {
+  const routes = TOKYO_STATION_TOEI_ROUTES.map((r) => `odpt.Busroute:Toei.${r}`).join(",");
+  const res = await fetch(`https://api-public.odpt.org/api/v4/odpt:Bus?odpt:busroute=${routes}`, {
+    headers: { Accept: "application/json" },
+    signal: AbortSignal.timeout(5000),
+  });
+  if (!res.ok) throw new Error(`odpt_public_${res.status}`);
+  const r = toeiBusesAtTokyo(await res.json(), nowMs);
+  return { provider: "ODPT Toei Bus (keyless public API)", observedAt: new Date(nowMs).toISOString(), ...r };
+}
