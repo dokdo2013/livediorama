@@ -6,6 +6,7 @@ import {
   buildWeatherPayload,
   bundleAgeSec,
   bundleIsFresh,
+  dropStaleStations,
   indexMetarBundle,
   mergeMetarMaps,
   metarAgeMin,
@@ -64,6 +65,15 @@ describe("METAR batch bundle", () => {
     // Unknown write time is never fresh: refetch instead of serving an unverifiable bundle.
     expect(bundleAgeSec({}, NOW)).toBe(null);
     expect(bundleIsFresh({}, 900, NOW)).toBe(false);
+  });
+
+  it("never carries an observation older than 3 h into a new bundle", () => {
+    const kept = dropStaleStations(
+      { RKPK: rec("RKPK", "2026-12-06T16:00:00Z"), KJFK: rec("KJFK", "2026-12-06T23:00:00Z") },
+      NOW
+    );
+    expect(Object.keys(kept)).toEqual(["KJFK"]);
+    expect(dropStaleStations(undefined, NOW)).toEqual({});
   });
 
   it("reports ok / stale (> 3 h) / not_issued / unavailable honestly", () => {
