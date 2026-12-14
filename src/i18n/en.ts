@@ -363,6 +363,7 @@ export const en = {
   provLiveRailDetail: "{n} trains: {provider} live arrivals, position on the track estimated from ETA",
   provTimetableRailDetail: "{n} trains: {provider}, position on the track estimated from the scheduled time (no live position)",
   provSimRailDetail: "{n} trains: simulated on OSM tracks of lines with no live feed",
+  provSimRailKeyPendingDetail: "0 live trains: the official feed key is awaiting approval, so {n} trains are simulated on OSM tracks",
   provSimRailDownDetail: "{n} trains: simulated on OSM tracks, live rail feed is empty or unreachable",
   provSimBusDetail: "{n} coaches: simulated on OSM roads, official bus feed is unreachable",
   provLiveBusDetail: "{n} buses: {provider} live feed, position on the road estimated from the predicted time",
