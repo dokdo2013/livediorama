@@ -1015,6 +1015,8 @@ export class LiveDioramaApp {
     if (changed || (data?.aircraft.length ?? 0) > 0) this.renderDynamicHud(true);
   }
 
+  private railNearbyLive: { scene: string; provider: string; observedAt: string; live: number; routes: string[] } | null = null;
+
   private async pollLiveRail(token: number): Promise<void> {
     if (!LIVE_RAIL_SCENES.has(this.scene.id)) return;
     const data = await fetchLiveRail(this.scene.id);
@@ -1026,6 +1028,8 @@ export class LiveDioramaApp {
       if (wasActive) this.renderDynamicHud(true);
       return;
     }
+    const prevNearby = this.railNearbyLive?.live ?? -1;
+    this.railNearbyLive = data.nearbyLive ? { scene: this.scene.id, ...data.nearbyLive } : null;
     const wasLive = this.corridorStore.liveCount > 0;
     // The station's own names, so a feed record whose destination is this station is tagged as
     // arriving rather than boarding.
@@ -1046,7 +1050,9 @@ export class LiveDioramaApp {
         });
       }
     }
-    if (wasActive !== this.corridorStore.liveFeedActive || matched > 0) this.renderDynamicHud(true);
+    if (wasActive !== this.corridorStore.liveFeedActive || matched > 0 || prevNearby !== (this.railNearbyLive?.live ?? -1)) {
+      this.renderDynamicHud(true);
+    }
   }
 
   /**
@@ -1302,6 +1308,13 @@ export class LiveDioramaApp {
           row("simulated", t(key, { n: sim }));
         }
       }
+    }
+    const nearby = this.railNearbyLive;
+    if (nearby && nearby.scene === this.scene.id) {
+      row(
+        nearby.live > 0 ? "live" : "none",
+        t("provNearbyBusLiveDetail", { n: nearby.live, routes: nearby.routes.join(", ") || "--", provider: nearby.provider })
+      );
     }
     if (this.traffic) {
       const lt = this.liveTraffic;

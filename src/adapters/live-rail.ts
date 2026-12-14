@@ -32,6 +32,8 @@ export interface LiveRailPayload {
   sources?: Record<string, number>;
   /** Per-source failures; the payload still carries the sources that answered. */
   sourcesErr?: { source: string; error: string }[];
+  /** Keyless official live vehicles at the station while the rail feed is unavailable (Tokyo: Toei Bus). */
+  nearbyLive?: { provider: string; observedAt: string; live: number; routes: string[] };
 }
 
 export const LIVE_RAIL_SCENES = new Set([
