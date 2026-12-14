@@ -43,13 +43,17 @@ async function loadMetar(context, station) {
   const bundle = await getMetarBundle(context);
   let rec = bundle.stations?.[station] || null;
   let answered = bundle.upstreamAnswered && Array.isArray(bundle.answered);
-  if (!rec) {
+  const feed = { source: bundle.source, answered: Array.isArray(bundle.answered) ? bundle.answered.length : 0, ...(bundle.error ? { error: bundle.error } : {}) };
+  if (!rec || metarStatus(rec) === "stale") {
     // Station missing from the batch (or batch failed with no backup): one direct try.
     const single = await fetchSingleMetar(station);
-    rec = single.rec;
-    answered = single.answered;
+    feed.single = single.rec ? "ok" : single.answered ? "not_issued" : "failed";
+    if (single.rec || !rec) {
+      rec = single.rec || rec;
+      answered = single.answered;
+    }
   }
-  return { rec, answered };
+  return { rec, answered, feed };
 }
 
 export async function onRequestGet(context) {
@@ -76,7 +80,9 @@ export async function onRequestGet(context) {
       const marine = marineRes.status === "fulfilled" ? marineRes.value : null;
       const nowMs = Date.now();
       const status = metarStatus(metar.rec, { nowMs, upstreamAnswered: metar.answered });
-      return buildWeatherPayload({ station, metar: metar.rec, om, marine, status, nowMs });
+      const payload = buildWeatherPayload({ station, metar: metar.rec, om, marine, status, nowMs });
+      // Why METAR is (not) fresh, without key or URL: bundle source, stations answered, single-station retry.
+      return metar.feed ? { ...payload, metarFeed: metar.feed } : payload;
     });
   } catch {
     return jsonError(502, "upstream_unavailable");

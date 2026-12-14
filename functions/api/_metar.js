@@ -67,6 +67,16 @@ export function mergeMetarMaps(primary, fallback) {
   return out;
 }
 
+/** Station map without observations older than METAR_STALE_AFTER_MIN (never carried into a new bundle). */
+export function dropStaleStations(stations, nowMs = Date.now()) {
+  const out = {};
+  for (const [id, rec] of Object.entries(stations || {})) {
+    const age = metarAgeMin(rec, nowMs);
+    if (age != null && age <= METAR_STALE_AFTER_MIN) out[id] = rec;
+  }
+  return out;
+}
+
 /** Age of a METAR observation in whole minutes (null when unknown). */
 export function metarAgeMin(rec, nowMs = Date.now()) {
   const t = metarObsMs(rec);
@@ -159,14 +169,18 @@ export async function getMetarBundle(context) {
   try {
     const records = await fetchAwcWithRetry(ids);
     const live = indexMetarBundle(records);
-    const stations = mergeMetarMaps(live, backup?.stations);
+    // An empty answer is a failure, not a refresh: re-saving the backup under a new fetchedAt kept
+    // 07:00Z observations alive for 9 h on 2026-12-14 (every hub "stale" while AWC itself was fresh).
+    if (Object.keys(live).length === 0) throw new Error("awc_empty");
+    const stations = mergeMetarMaps(live, dropStaleStations(backup?.stations));
     const bundle = { stations, fetchedAt: new Date().toISOString(), upstreamAnswered: true, answered: Object.keys(live) };
     putCache(context, cache, FRESH_KEY, bundle, METAR_FRESH_TTL_SEC);
     putCache(context, cache, BACKUP_KEY, bundle, METAR_BACKUP_TTL_SEC);
     return { ...bundle, source: "live" };
-  } catch {
-    if (backup) return { ...backup, upstreamAnswered: false, source: "backup" };
-    return { stations: {}, fetchedAt: null, upstreamAnswered: false, answered: [], source: "none" };
+  } catch (err) {
+    const why = String((err && err.message) || "error").slice(0, 24);
+    if (backup) return { ...backup, upstreamAnswered: false, source: "backup", error: why };
+    return { stations: {}, fetchedAt: null, upstreamAnswered: false, answered: [], source: "none", error: why };
   }
 }
 
