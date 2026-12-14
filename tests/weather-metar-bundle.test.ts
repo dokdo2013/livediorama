@@ -4,6 +4,8 @@ import { SCENE_ALLOWLIST } from "../functions/api/_guard.js";
 import {
   allMetarStations,
   buildWeatherPayload,
+  bundleAgeSec,
+  bundleIsFresh,
   indexMetarBundle,
   mergeMetarMaps,
   metarAgeMin,
@@ -53,6 +55,15 @@ describe("METAR batch bundle", () => {
     const merged = mergeMetarMaps(live, backup);
     expect(merged.KSFO.reportTime).toBe("2026-12-07T00:00:00Z");
     expect(merged.VHHH).toBeTruthy();
+  });
+
+  it("refetches a bundle whose stored write time is old, even when the Cache API still returns it", () => {
+    expect(bundleAgeSec({ fetchedAt: "2026-12-06T23:50:00Z" }, NOW)).toBe(1200);
+    expect(bundleIsFresh({ fetchedAt: "2026-12-06T23:50:00Z" }, 900, NOW)).toBe(false);
+    expect(bundleIsFresh({ fetchedAt: "2026-12-07T00:05:00Z" }, 900, NOW)).toBe(true);
+    // Unknown write time is never fresh: refetch instead of serving an unverifiable bundle.
+    expect(bundleAgeSec({}, NOW)).toBe(null);
+    expect(bundleIsFresh({}, 900, NOW)).toBe(false);
   });
 
   it("reports ok / stale (> 3 h) / not_issued / unavailable honestly", () => {
