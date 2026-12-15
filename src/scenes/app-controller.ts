@@ -961,7 +961,10 @@ export class LiveDioramaApp {
     }
     // Live AIS empty or unreachable: the recorded snapshot (real AIS, labelled "recorded")
     // stands in until a live vessel arrives. It is never drawn next to live vessels.
-    const fallback = vesselsSeen === 0 && this.vesselStore.liveVessels.size === 0;
+    // Where public reception is known to be sparse an old snapshot would stand in for most of the day, so
+    // those scenes show the honest live count (0) instead of days-old recorded ships.
+    const fallback =
+      vesselsSeen === 0 && this.vesselStore.liveVessels.size === 0 && !SPARSE_PUBLIC_AIS_COVERAGE.has(this.scene.id);
     const changed = fallback !== this.vesselStore.recordedFallback;
     this.vesselStore.recordedFallback = fallback;
     if (fallback && !this.fallbackLogged) {
@@ -1228,7 +1231,16 @@ export class LiveDioramaApp {
       } else if (this.vesselStore.showsRecordedFallback()) {
         row("recorded", t("provRecordedAisDetail", { time: this.formatRecordedAt() }));
       } else {
-        row("none", t(NO_PUBLIC_AIS_COVERAGE.has(this.scene.id) ? "provNoAisCoverageDetail" : "provNoAisDetail"));
+        row(
+          "none",
+          t(
+            NO_PUBLIC_AIS_COVERAGE.has(this.scene.id)
+              ? "provNoAisCoverageDetail"
+              : SPARSE_PUBLIC_AIS_COVERAGE.has(this.scene.id)
+                ? "provNoAisSparseDetail"
+                : "provNoAisDetail"
+          )
+        );
       }
       if (this.vesselStore.berthVessels.length > 0) {
         const terminals = [...new Set(this.vesselStore.berthVessels.map((v) => v.terminal).filter(Boolean))];
