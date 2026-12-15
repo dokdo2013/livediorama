@@ -1200,10 +1200,10 @@ export class LiveDioramaApp {
     // `noneLabel` names the layer whose data is missing. Without it every empty layer took the
     // general fallback badge, so the ADS-B line sat under "NO LIVE GATE DATA" while the Gates line
     // below it showed a live board with 57 airframes (2026-07 Dubai review: "both can't be true").
-    const row = (p: Provenance | "none" | "tuned", detail: string, noneLabel?: "modeFallbackBadge" | "modeNoAircraftBadge"): void => {
+    const row = (p: Provenance | "none" | "tuned", detail: string, noneLabel?: "modeFallbackBadge" | "modeNoAircraftBadge" | "modeNoLiveBadge"): void => {
       const b =
         p === "none"
-          ? { variant: "offline" as const, label: t(noneLabel ?? "modeFallbackBadge") }
+          ? { variant: "offline" as const, label: t(noneLabel ?? "modeNoLiveBadge") }
           : p === "tuned"
             ? // simulated vehicles whose speed/density follow a live measurement: not "no live feed"
               { variant: "replay" as const, label: t("provSimTuned") }
@@ -1277,8 +1277,8 @@ export class LiveDioramaApp {
             row("live", t("provGateboardParkedDetail", { n: parking.docked.length }));
           }
         }
-        else if (board && board.parked.length > 0) row("none", t("provGateboardUnmatchedDetail", { n: board.parked.length }));
-        else row("none", t("provGateboardNoneDetail"));
+        else if (board && board.parked.length > 0) row("none", t("provGateboardUnmatchedDetail", { n: board.parked.length }), "modeFallbackBadge");
+        else row("none", t("provGateboardNoneDetail"), "modeFallbackBadge");
       }
       if (!timelapse && this.aviationStore.scheduleTaxiCount > 0) {
         // The taxi row is estimated from schedule times, not a live position feed, so it must not
