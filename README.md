@@ -29,11 +29,11 @@
 | Hub | Code | Highlights & Live Feeds |
 | :--- | :--- | :--- |
 | [Busan North Port](https://diorama24.live/?scene=busan-north-port) | `KRPUS · N` | Busan Harbor Bridge, waterfront piers, Open Waters AIS, Korea ITS road flow, Open-Meteo marine waves |
-| [Busan New Port](https://diorama24.live/?scene=busan-new-port) | `KRPUS · W` | Official PNIT / PNC / HPNT / BNCT berth schedules + Open Waters AIS, container cranes, marine waves |
+| [Busan New Port](https://diorama24.live/?scene=busan-new-port) | `KRPUS · W` | Official PNIT / PNC / HPNT / BNCT berth schedules, Korea ITS road flow, marine waves; Open Waters AIS reception is sparse here (0-7 ships, shown as such, never filled with recorded ships) |
 | [Port of Rotterdam](https://diorama24.live/?scene=rotterdam-port) | `NLRTM` | Nieuwe Maas, Erasmus Bridge, Waalhaven & Maashaven basins, Open Waters AIS, TomTom road flow |
 | [Singapore Strait & PSA](https://diorama24.live/?scene=singapore-strait) | `SGSIN` | Pasir Panjang, Keppel & Brani terminals, TSS shipping lane, Open Waters AIS, marine waves |
 | [Port of Los Angeles / Long Beach](https://diorama24.live/?scene=port-of-los-angeles) | `USLAX` | San Pedro Bay, Pier 400 & Long Beach Middle Harbor, Open Waters AIS, TomTom road flow |
-| [Panama Canal (Miraflores & Cocoli)](https://diorama24.live/?scene=panama-canal) | `PAPTY` | Miraflores & Cocoli locks, Pacific approach, Open Waters AIS, marine waves |
+| [Panama Canal (Miraflores & Cocoli)](https://diorama24.live/?scene=panama-canal) | `PAPTY` | Miraflores & Cocoli locks, Pacific approach, Open Waters AIS, marine waves; road traffic is a labelled simulation (no live road feed covers Panama) |
 | [Port of Hamburg](https://diorama24.live/?scene=hamburg-port) | `DEHAM` | Elbe fairway, Burchardkai & HafenCity, Open Waters AIS, TomTom road flow |
 | [Sydney Harbour](https://diorama24.live/?scene=sydney-harbour) | `AUSYD` | Circular Quay, Opera House & Harbour Bridge, TfNSW live Sydney Ferries GTFS-RT + AIS, TomTom road flow |
 | [Hong Kong Victoria Harbour](https://diorama24.live/?scene=hong-kong-port) | `HKHKG` | Victoria Harbour & Kwai Tsing container terminals, Open Waters AIS, TomTom road flow |
@@ -42,12 +42,12 @@
 | Hub | Code | Highlights & Live Feeds |
 | :--- | :--- | :--- |
 | [Seoul Station](https://diorama24.live/?scene=seoul-station) | `KRSEL · RAIL` | Multi-level cutaways (Surface KTX, B1/B2 Metro 1 & 4, AREX, GTX-A), Seoul live subway + TOPIS road flow |
-| [Tokyo Station](https://diorama24.live/?scene=tokyo-station) | `JPTYO · RAIL` | Marunouchi & Yaesu Shinkansen decks, ODPT live rail telemetry, regional Japanese liveries |
+| [Tokyo Station](https://diorama24.live/?scene=tokyo-station) | `JPTYO · RAIL` | Marunouchi & Yaesu Shinkansen decks, live Toei Bus count at the station stops (ODPT public API), MLIT JARTIC road volume; trains are a labelled simulation until the ODPT rail key is approved |
 | [Zurich HB](https://diorama24.live/?scene=zurich-hb) | `CHZRH · RAIL` | 26-track Gleisfeld fan + underground platforms, live Swiss Open Transport Data (SBB) + TomTom road flow |
 | [New York Grand Central](https://diorama24.live/?scene=new-york-gct) | `USNYC · RAIL` | Park Ave tunnel & multi-level terminal, live MTA Subway, Metro-North & LIRR GTFS-RT protobuf + TomTom road flow |
 | [London St Pancras & King's Cross](https://diorama24.live/?scene=london-st-pancras) | `GBLON · RAIL` | Eurostar HS1 & East Coast throat, live Realtime Trains (St Pancras, King's Cross LNER) & TfL arrivals + live TfL Road traffic |
-| [Seoul Express Bus Terminal](https://diorama24.live/?scene=seoul-express-bus) | `KRSEL · BUS` | Gyeongbu & Central City Honam express decks, multi-level cutaway, Seoul TOPIS road flow |
-| [Busta Shinjuku](https://diorama24.live/?scene=shinjuku-busta) | `JPTYO · BUS` | Shinjuku South 4F express bus deck & Koshu-Kaido ramp over JR tracks |
+| [Seoul Express Bus Terminal](https://diorama24.live/?scene=seoul-express-bus) | `KRSEL · BUS` | Gyeongbu & Central City Honam express decks, multi-level cutaway, TAGO arrival predictions + timetable, Seoul TOPIS road flow |
+| [Busta Shinjuku](https://diorama24.live/?scene=shinjuku-busta) | `JPTYO · BUS` | Shinjuku South 4F express bus deck & Koshu-Kaido ramp over JR tracks, live ODPT Toei Bus + GTFS-JP timetable, MLIT JARTIC road volume |
 
 ## Highlights
 

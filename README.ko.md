@@ -29,11 +29,11 @@
 | 허브 | 코드 | 특징 및 실시간 데이터 |
 | :--- | :--- | :--- |
 | [부산항 북항](https://diorama24.live/?scene=busan-north-port) | `KRPUS · N` | 부산항대교·부두 정밀 지형, Open Waters AIS, 국가교통정보센터 ITS 도로소통, Open-Meteo 실시간 파고 |
-| [부산항 신항](https://diorama24.live/?scene=busan-new-port) | `KRPUS · W` | 공식 PNIT·PNC·HPNT·BNCT 선석표 + Open Waters AIS, 컨테이너 크레인, 실시간 파고 |
+| [부산항 신항](https://diorama24.live/?scene=busan-new-port) | `KRPUS · W` | 공식 PNIT·PNC·HPNT·BNCT 선석표, 국가 ITS 도로소통, 실시간 파고. 이 해역은 공개 AIS 수신이 드물어 0~7척만 잡히며 그대로 표시(녹화 선박으로 채우지 않음) |
 | [로테르담항](https://diorama24.live/?scene=rotterdam-port) | `NLRTM` | 니우에 마스 수로·에라스무스 다리·발하번, Open Waters AIS, TomTom 도로소통 |
 | [싱가포르 해협 · PSA](https://diorama24.live/?scene=singapore-strait) | `SGSIN` | 파시르판장·케펠·브라니 터미널, TSS 항로, Open Waters AIS, 실시간 파고 |
 | [LA / 롱비치항](https://diorama24.live/?scene=port-of-los-angeles) | `USLAX` | 산페드로만·피어 400·롱비치 미들 하버, Open Waters AIS, TomTom 도로소통 |
-| [파나마 운하 (미라플로레스)](https://diorama24.live/?scene=panama-canal) | `PAPTY` | 미라플로레스·코콜리 갑문, 태평양 진입로, Open Waters AIS, 실시간 파고 |
+| [파나마 운하 (미라플로레스)](https://diorama24.live/?scene=panama-canal) | `PAPTY` | 미라플로레스·코콜리 갑문, 태평양 진입로, Open Waters AIS, 실시간 파고. 도로 차량은 시뮬레이션 표기(파나마를 덮는 실시간 도로 피드 없음) |
 | [함부르크항](https://diorama24.live/?scene=hamburg-port) | `DEHAM` | 엘베강 항로·부르하르트카이·하펜시티, Open Waters AIS, TomTom 도로소통 |
 | [시드니 하버](https://diorama24.live/?scene=sydney-harbour) | `AUSYD` | 서큘러 키·오페라하우스, TfNSW 실시간 시드니 페리 GTFS-RT + AIS, TomTom 도로소통 |
 | [홍콩 빅토리아 하버](https://diorama24.live/?scene=hong-kong-port) | `HKHKG` | 빅토리아 하버·콰이칭 컨테이너 터미널, Open Waters AIS, TomTom 도로소통 |
@@ -42,12 +42,12 @@
 | 허브 | 코드 | 특징 및 실시간 데이터 |
 | :--- | :--- | :--- |
 | [서울역](https://diorama24.live/?scene=seoul-station) | `KRSEL · RAIL` | 다층 역사 단면(지상 KTX · 지하 1/4호선 · 공항철도 · GTX-A), 서울 실시간 지하철 + TOPIS 도로소통 |
-| [도쿄역](https://diorama24.live/?scene=tokyo-station) | `JPTYO · RAIL` | 마루노우치·야에스 신칸센 승강장, ODPT 도쿄 실시간 열차, 일본 지역 도장 |
+| [도쿄역](https://diorama24.live/?scene=tokyo-station) | `JPTYO · RAIL` | 마루노우치·야에스 신칸센 승강장, 도쿄역 정류장 경유 도에이 버스 실시간 대수(ODPT 공개 API), 국토교통성 JARTIC 교통량. 열차는 ODPT 철도 키 승인 전까지 시뮬레이션 표기 |
 | [취리히 중앙역](https://diorama24.live/?scene=zurich-hb) | `CHZRH · RAIL` | 26선 글라이스펠트 분기선로 + 지하역, 스위스 SBB 공식 실시간 출발보드 + TomTom 도로소통 |
 | [뉴욕 그랜드센트럴](https://diorama24.live/?scene=new-york-gct) | `USNYC · RAIL` | 파크 애비뉴 터널·복층 승강장, MTA 지하철·메트로노스 공식 GTFS-RT + TomTom 도로소통 |
 | [런던 세인트 판크라스 · 킹스크로스](https://diorama24.live/?scene=london-st-pancras) | `GBLON · RAIL` | 유로스타 HS1 · 이스트코스트 분기선, TfL 실시간 열차 + TfL 실시간 도로소통 |
-| [서울 고속버스터미널](https://diorama24.live/?scene=seoul-express-bus) | `KRSEL · BUS` | 경부·센트럴시티(호남) 승하차 홈·다층 단면, 서울 TOPIS 도로소통 |
-| [바스타 신주쿠](https://diorama24.live/?scene=shinjuku-busta) | `JPTYO · BUS` | 신주쿠 남측 4층 고속버스 덱 · 고슈카이도 진입 램프 |
+| [서울 고속버스터미널](https://diorama24.live/?scene=seoul-express-bus) | `KRSEL · BUS` | 경부·센트럴시티(호남) 승하차 홈·다층 단면, TAGO 도착예측 + 시간표, 서울 TOPIS 도로소통 |
+| [바스타 신주쿠](https://diorama24.live/?scene=shinjuku-busta) | `JPTYO · BUS` | 신주쿠 남측 4층 고속버스 덱 · 고슈카이도 진입 램프, ODPT 도에이 버스 실시간 + GTFS-JP 시간표, JARTIC 교통량 |
 
 ## 주요 기능
 
