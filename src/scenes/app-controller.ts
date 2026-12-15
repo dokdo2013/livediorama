@@ -1018,7 +1018,7 @@ export class LiveDioramaApp {
     if (changed || (data?.aircraft.length ?? 0) > 0) this.renderDynamicHud(true);
   }
 
-  private railNearbyLive: { scene: string; provider: string; observedAt: string; live: number; routes: string[] } | null = null;
+  private railNearbyLive: { scene: string; provider: string; observedAt: string; live: number; routes: string[]; stale?: boolean } | null = null;
 
   private async pollLiveRail(token: number): Promise<void> {
     if (!LIVE_RAIL_SCENES.has(this.scene.id)) return;
@@ -1333,7 +1333,12 @@ export class LiveDioramaApp {
     if (nearby && nearby.scene === this.scene.id) {
       row(
         nearby.live > 0 ? "live" : "none",
-        t("provNearbyBusLiveDetail", { n: nearby.live, routes: nearby.routes.join(", ") || "--", provider: nearby.provider })
+        t(nearby.stale ? "provNearbyBusStaleDetail" : "provNearbyBusLiveDetail", {
+          n: nearby.live,
+          routes: nearby.routes.join(", ") || "--",
+          provider: nearby.provider,
+          ago: Math.max(0, Math.round((Date.now() - Date.parse(nearby.observedAt)) / 60000)),
+        })
       );
     }
     if (this.traffic) {

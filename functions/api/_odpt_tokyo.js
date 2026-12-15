@@ -123,3 +123,16 @@ export async function fetchToeiNearTokyo(nowMs = Date.now()) {
   const r = toeiBusesAtTokyo(await res.json(), nowMs);
   return { provider: "ODPT Toei Bus (keyless public API)", observedAt: new Date(nowMs).toISOString(), ...r };
 }
+
+/** Keep the last good Toei count for this long when one upstream call fails (marked stale). */
+export const TOEI_LAST_GOOD_MAX_AGE_MS = 5 * 60 * 1000;
+
+/**
+ * Pure: pick what to report when the live Toei call failed. A last-good reading younger than 5 min is
+ * returned with stale:true and the error; anything older is dropped so the HUD never shows an old count as live.
+ */
+export function toeiFallback(lastGood, error, nowMs = Date.now()) {
+  const t = Date.parse(String(lastGood?.observedAt || ""));
+  if (!lastGood || !Number.isFinite(t) || nowMs - t > TOEI_LAST_GOOD_MAX_AGE_MS) return null;
+  return { ...lastGood, stale: true, error: String(error || "upstream") };
+}
