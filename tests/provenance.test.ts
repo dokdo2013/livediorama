@@ -7,7 +7,9 @@ import { VesselStore } from "../src/core/entities";
 import { LocalProjection } from "../src/core/projection";
 import { TimeEngine } from "../src/core/time-engine";
 import { LIVE_RAIL_COVERAGE, LIVE_RAIL_SCENES } from "../src/adapters/live-rail";
-import { NO_PUBLIC_AIS_COVERAGE } from "../src/adapters/openwaters-ais";
+import { NO_PUBLIC_AIS_COVERAGE, SPARSE_PUBLIC_AIS_COVERAGE } from "../src/adapters/openwaters-ais";
+import { en } from "../src/i18n/en";
+import { ko } from "../src/i18n/ko";
 import { INCHEON_AIRPORT_SCENE, BUSAN_NEW_PORT_SCENE, SEOUL_STATION_SCENE } from "../src/scenes/registry";
 import { provenanceOf } from "../src/types/diorama";
 
@@ -54,6 +56,20 @@ describe("Bundled samples carry no invented identifiers (docs/data-provenance.md
       const d = JSON.parse(fs.readFileSync(path.join(SCENES_DIR, id, "data", "sample-replay.json"), "utf8"));
       expect(d.vessels, id).toEqual([]);
     }
+  });
+
+  it("sparse-AIS ports are distinct from no-coverage ports and say why the count is low (no recorded fill-in)", () => {
+    expect(SPARSE_PUBLIC_AIS_COVERAGE.has("busan-new-port")).toBe(true);
+    for (const id of SPARSE_PUBLIC_AIS_COVERAGE) expect(NO_PUBLIC_AIS_COVERAGE.has(id), id).toBe(false);
+    expect(ko.provNoAisSparseDetail).toContain("녹화 선박으로 채우지 않음");
+    expect(en.provNoAisSparseDetail).toContain("not filled with recorded ships");
+    expect(ko.provLiveAisSparseDetail).toContain("{n}");
+  });
+
+  it("an empty layer is labelled NO LIVE DATA, never the airport gate fallback", () => {
+    expect(en.modeNoLiveBadge).toBe("NO LIVE DATA");
+    expect(ko.modeNoLiveBadge).toBe("실시간 없음");
+    expect(ko.modeNoLiveBadge).not.toBe(ko.modeFallbackBadge);
   });
 
   it("recorded AIS snapshots contain only real, unique MMSIs", () => {
@@ -157,6 +173,12 @@ describe("Live data is never mixed with simulated or recorded entities", () => {
     expect(bySource).toEqual(["Marunouchi Line:gtfs_rt", "Yamanote Line:simulated"]);
 
     store.markLiveFeedDown();
+    expect(store.update(te).every((v) => v.source === "simulated")).toBe(true);
+
+    // An empty answer keeps the provider so the HUD can say why (e.g. key pending), and stays simulated.
+    expect(store.ingestLiveTrains([], "ODPT Tokyo (key pending)")).toBe(0);
+    expect(store.liveProvider).toBe("ODPT Tokyo (key pending)");
+    expect(store.liveFeedActive).toBe(false);
     expect(store.update(te).every((v) => v.source === "simulated")).toBe(true);
   });
 
