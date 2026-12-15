@@ -292,3 +292,14 @@ describe("Toei buses at Tokyo Station (keyless while the ODPT key is pending)", 
     expect(odptTokyo.toeiBusesAtTokyo(null, now)).toEqual({ live: 0, routes: [] });
   });
 });
+
+describe("Toei last-good fallback at Tokyo Station", () => {
+  it("keeps a <=5 min reading marked stale and drops older ones", () => {
+    const now = Date.parse("2026-12-15T13:00:00+09:00");
+    const good = { provider: "ODPT Toei Bus (keyless public API)", observedAt: "2026-12-15T03:57:00.000Z", live: 12, routes: ["東16"] };
+    const kept = odptTokyo.toeiFallback(good, "odpt_bus_timeout", now);
+    expect(kept).toMatchObject({ live: 12, stale: true, error: "odpt_bus_timeout" });
+    expect(odptTokyo.toeiFallback({ ...good, observedAt: "2026-12-15T03:50:00.000Z" }, "x", now)).toBeNull();
+    expect(odptTokyo.toeiFallback(null, "x", now)).toBeNull();
+  });
+});
