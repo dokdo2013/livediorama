@@ -21,6 +21,7 @@ export const en = {
   // (2026-07 GRU review, two passes). The badge names the thing that is missing.
   modeFallbackBadge: "NO LIVE GATE DATA",
   /** The ADS-B row's own empty state, so it cannot claim the gate board is missing. */
+  modeNoLiveBadge: "NO LIVE DATA",
   modeNoAircraftBadge: "NO LIVE ADS-B",
   modeOfflineBadge: "OFFLINE",
   modeAria: "Time mode",
