@@ -42,7 +42,7 @@
 | 허브 | 코드 | 특징 및 실시간 데이터 |
 | :--- | :--- | :--- |
 | [서울역](https://diorama24.live/?scene=seoul-station) | `KRSEL · RAIL` | 다층 역사 단면(지상 KTX · 지하 1/4호선 · 공항철도 · GTX-A), 서울 실시간 지하철 + TOPIS 도로소통 |
-| [도쿄역](https://diorama24.live/?scene=tokyo-station) | `JPTYO · RAIL` | 마루노우치·야에스 신칸센 승강장, 도쿄역 정류장 경유 도에이 버스 실시간 대수(ODPT 공개 API), 국토교통성 JARTIC 교통량. 열차는 ODPT 철도 키 승인 전까지 시뮬레이션 표기 |
+| [도쿄역](https://diorama24.live/?scene=tokyo-station) | `JPTYO · RAIL` | 마루노우치·야에스 신칸센 승강장, 도쿄역 정류장 경유 도에이 버스 실시간 대수와 오테마치·니혼바시 도에이 지하철 실시간 열차(ODPT), 국토교통성 JARTIC 교통량. JR·마루노우치선 열차는 공개 위치 데이터가 없어 시뮬레이션 표기 |
 | [취리히 중앙역](https://diorama24.live/?scene=zurich-hb) | `CHZRH · RAIL` | 26선 글라이스펠트 분기선로 + 지하역, 스위스 SBB 공식 실시간 출발보드 + TomTom 도로소통 |
 | [뉴욕 그랜드센트럴](https://diorama24.live/?scene=new-york-gct) | `USNYC · RAIL` | 파크 애비뉴 터널·복층 승강장, MTA 지하철·메트로노스 공식 GTFS-RT + TomTom 도로소통 |
 | [런던 세인트 판크라스 · 킹스크로스](https://diorama24.live/?scene=london-st-pancras) | `GBLON · RAIL` | 유로스타 HS1 · 이스트코스트 분기선, TfL 실시간 열차 + TfL 실시간 도로소통 |
