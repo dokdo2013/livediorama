@@ -26,7 +26,7 @@ and sea temperature (river ports use the nearest sea cell and name it in the HUD
 | 16 | Sydney Harbour | live | Open Waters AIS + TfNSW Sydney Ferries GTFS-RT, TomTom flow | - |
 | 17 | Hong Kong | live | Open Waters AIS, TomTom flow | - |
 | 18 | Seoul Station | live | Seoul realtime subway arrivals, KORAIL timetable, Seoul TOPIS road speed | - |
-| 19 | Tokyo Station | partial | Toei Bus live count at station stops (ODPT public API), MLIT JARTIC road volume | Trains simulated until the ODPT consumer key is approved (application under review) |
+| 19 | Tokyo Station | partial | Toei Bus live count at station stops, live Toei Subway trains at Otemachi/Nihombashi (ODPT, `ODPT_API_KEY` approved 2026-12-17), MLIT JARTIC road volume | JR and Marunouchi trains simulated: with the approved key Tokyo Metro odpt:Train answers an empty list (Tokyo Metro realtime is GTFS-RT Alert only) and JR has no open feed |
 | 20 | Zurich HB | live | SBB / transport.opendata.ch, TomTom flow | - |
 | 21 | New York Grand Central | live | MTA GTFS-RT (Subway, Metro-North, LIRR), TomTom flow | - |
 | 22 | London St Pancras | live | Realtime Trains (Network Rail), TfL arrivals, TfL Road | - |
