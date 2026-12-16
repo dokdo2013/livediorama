@@ -34,6 +34,8 @@ export interface LiveRailPayload {
   sourcesErr?: { source: string; error: string }[];
   /** Keyless official live vehicles at the station while the rail feed is unavailable (Tokyo: Toei Bus). */
   nearbyLive?: { provider: string; observedAt: string; live: number; routes: string[]; stale?: boolean; error?: string };
+  /** Official live trains at stations joined to this one but with no corridor in the scene (Tokyo: Toei subway). Counted, not drawn. */
+  nearbyRail?: { provider: string; observedAt: string; live: number; routes: string[] };
 }
 
 export const LIVE_RAIL_SCENES = new Set([
@@ -72,8 +74,10 @@ export const LIVE_RAIL_COVERAGE: Readonly<Record<string, readonly string[] | "al
     "ITX-Maeum",
     "Mugunghwa",
   ],
-  // ODPT Tokyo Metro (Marunouchi). JR East real-time data exists only under the ODPT Challenge 2026
-  // limited licence (and excludes the Shinkansen); JR Central publishes no open feed. JR stays simulated.
+  // ODPT Tokyo Metro (Marunouchi). Since 2026-12-17 Tokyo Metro answers an empty position list, so this
+  // corridor stays simulated and the HUD says why; Toei subway at Otemachi / Nihombashi is counted instead.
+  // JR East real-time data exists only under the ODPT Challenge 2026 limited licence (and excludes the
+  // Shinkansen); JR Central publishes no open feed. JR stays simulated.
   "tokyo-station": ["Marunouchi Line"],
 };
 

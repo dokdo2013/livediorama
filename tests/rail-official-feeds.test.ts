@@ -303,3 +303,40 @@ describe("Toei last-good fallback at Tokyo Station", () => {
     expect(odptTokyo.toeiFallback(null, "x", now)).toBeNull();
   });
 });
+
+describe("ODPT Toei subway at stations joined to Tokyo Station", () => {
+  const now = Date.parse("2026-12-16T22:09:00.000Z");
+  const date = "2026-12-17T07:08:58+09:00";
+  const train = (rw: string, n: string, from: string, to: string | null, d = date) => ({
+    "odpt:railway": `odpt.Railway:Toei.${rw}`,
+    "odpt:trainNumber": n,
+    "odpt:fromStation": `odpt.Station:Toei.${rw}.${from}`,
+    "odpt:toStation": to ? `odpt.Station:Toei.${rw}.${to}` : null,
+    "dc:date": d,
+  });
+
+  it("counts Mita trains at or into Otemachi and Asakusa trains at or into Nihombashi only", () => {
+    const r = odptTokyo.toeiSubwayNearTokyo(
+      [
+        train("Mita", "632T", "Jimbocho", "Otemachi"),
+        train("Mita", "633T", "Otemachi", null),
+        train("Asakusa", "627N", "Takaracho", "Nihombashi"),
+        train("Mita", "631T", "Jimbocho", null),
+        train("Mita", "634T", "Otemachi", "Hibiya"),
+        train("Asakusa", "680K", "Ningyocho", null),
+        train("Mita", "600T", "Otemachi", null, "2026-12-17T06:50:00+09:00"),
+      ],
+      now
+    );
+    expect(r).toEqual({ live: 3, routes: ["三田線 大手町", "浅草線 日本橋"] });
+    expect(odptTokyo.toeiSubwayNearTokyo(null, now)).toEqual({ live: 0, routes: [] });
+  });
+
+  it("returns no row without a key", async () => {
+    expect(await odptTokyo.fetchToeiSubwayNearTokyo("")).toBeNull();
+  });
+
+  it("names an empty Tokyo Metro answer as no public positions", () => {
+    expect(odptTokyo.TOKYO_METRO_NO_POSITIONS).toMatch(/no public train positions/);
+  });
+});

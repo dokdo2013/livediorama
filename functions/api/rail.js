@@ -11,7 +11,7 @@
  * - seoul-station: Seoul real-time subway arrivals (live) + KORAIL main line from the official
  *   TAGO timetable (source "official_timetable", no live position), see _korail.js
  */
-import { fetchToeiNearTokyo, fetchTokyoOdpt, toeiFallback } from "./_odpt_tokyo.js";
+import { fetchToeiNearTokyo, fetchToeiSubwayNearTokyo, fetchTokyoOdpt, toeiFallback } from "./_odpt_tokyo.js";
 import { edgeCachedJson, getAllowedScene, jsonError } from "./_guard.js";
 import { TAGO_PAIRS, kstDate, parseTagoTrainInfo, seoulTimetableRecords } from "./_korail.js";
 import { lirrRecords, metroNorthRecords, parseTripUpdateCalls, subwayRecords } from "./_mta.js";
@@ -442,7 +442,11 @@ export async function onRequestGet(context) {
       else if (cfg.railFeed === "mta-gct") result = await fetchNycMta();
       else if (cfg.railFeed === "seoul-metro") result = await fetchSeoulStation(context);
       else if (cfg.railFeed === "tokyo-odpt") {
-        const [rail, bus] = await Promise.allSettled([fetchTokyoOdpt(context.env?.ODPT_API_KEY), fetchToeiNearTokyo()]);
+        const [rail, bus, subway] = await Promise.allSettled([
+          fetchTokyoOdpt(context.env?.ODPT_API_KEY),
+          fetchToeiNearTokyo(),
+          fetchToeiSubwayNearTokyo(context.env?.ODPT_API_KEY),
+        ]);
         if (rail.status === "rejected") throw rail.reason;
         // One failed public call used to drop the bus row for a whole cache window with no reason given.
         // Keep the last good count (<= 5 min, marked stale) and report the failure instead.
@@ -454,7 +458,9 @@ export async function onRequestGet(context) {
         } else {
           nearby = toeiFallback(await cacheGetJson(lastGoodKey), sourceErrorReason("odpt_bus", bus.reason));
         }
-        result = { ...rail.value, ...(nearby ? { nearbyLive: nearby } : {}) };
+        // Toei subway at Otemachi / Nihombashi: a failed call only drops this row, never the answer.
+        const nearbyRail = subway.status === "fulfilled" ? subway.value : null;
+        result = { ...rail.value, ...(nearby ? { nearbyLive: nearby } : {}), ...(nearbyRail ? { nearbyRail } : {}) };
       }
       else result = { provider: "none", trains: [] };
 
@@ -466,6 +472,7 @@ export async function onRequestGet(context) {
         ...(result.sources ? { sources: result.sources } : {}),
         ...(result.sourcesErr ? { sourcesErr: result.sourcesErr } : {}),
         ...(result.nearbyLive ? { nearbyLive: result.nearbyLive } : {}),
+        ...(result.nearbyRail ? { nearbyRail: result.nearbyRail } : {}),
       };
     });
   } catch {

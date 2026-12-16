@@ -369,6 +369,8 @@ export const en = {
   provSimRailKeyPendingDetail: "0 live trains: the official feed key is awaiting approval, so {n} trains are simulated on OSM tracks",
   provNearbyBusStaleDetail: "{n} Toei buses on routes serving Tokyo Station stops (last reading {ago} min ago, latest call failed; {routes}, {provider})",
   provNearbyBusLiveDetail: "{n} Toei buses running live on routes serving Tokyo Station stops ({routes}, {provider}; counted, not drawn)",
+  provSimRailNoPositionsDetail: "0 live trains: Tokyo Metro no longer publishes train positions, so {n} trains are simulated on OSM tracks",
+  provNearbySubwayLiveDetail: "{n} Toei subway trains live at or arriving at stations joined to Tokyo Station ({routes}, {provider}; counted, not drawn)",
   provSimRailDownDetail: "{n} trains: simulated on OSM tracks, live rail feed is empty or unreachable",
   provSimBusDetail: "{n} coaches: simulated on OSM roads, official bus feed is unreachable",
   provLiveBusDetail: "{n} buses: {provider} live feed, position on the road estimated from the predicted time",

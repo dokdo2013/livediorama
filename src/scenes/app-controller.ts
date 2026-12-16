@@ -1019,6 +1019,7 @@ export class LiveDioramaApp {
   }
 
   private railNearbyLive: { scene: string; provider: string; observedAt: string; live: number; routes: string[]; stale?: boolean } | null = null;
+  private railNearbyRail: { scene: string; provider: string; observedAt: string; live: number; routes: string[] } | null = null;
 
   private async pollLiveRail(token: number): Promise<void> {
     if (!LIVE_RAIL_SCENES.has(this.scene.id)) return;
@@ -1033,6 +1034,8 @@ export class LiveDioramaApp {
     }
     const prevNearby = this.railNearbyLive?.live ?? -1;
     this.railNearbyLive = data.nearbyLive ? { scene: this.scene.id, ...data.nearbyLive } : null;
+    const prevNearbyRail = this.railNearbyRail?.live ?? -1;
+    this.railNearbyRail = data.nearbyRail ? { scene: this.scene.id, ...data.nearbyRail } : null;
     const wasLive = this.corridorStore.liveCount > 0;
     // The station's own names, so a feed record whose destination is this station is tagged as
     // arriving rather than boarding.
@@ -1053,7 +1056,12 @@ export class LiveDioramaApp {
         });
       }
     }
-    if (wasActive !== this.corridorStore.liveFeedActive || matched > 0 || prevNearby !== (this.railNearbyLive?.live ?? -1)) {
+    if (
+      wasActive !== this.corridorStore.liveFeedActive ||
+      matched > 0 ||
+      prevNearby !== (this.railNearbyLive?.live ?? -1) ||
+      prevNearbyRail !== (this.railNearbyRail?.live ?? -1)
+    ) {
       this.renderDynamicHud(true);
     }
   }
@@ -1324,7 +1332,9 @@ export class LiveDioramaApp {
                 ? "provSimRailDetail"
                 : /key pending/i.test(this.corridorStore.liveProvider)
                   ? "provSimRailKeyPendingDetail"
-                  : "provSimRailDownDetail";
+                  : /no public train positions/i.test(this.corridorStore.liveProvider)
+                    ? "provSimRailNoPositionsDetail"
+                    : "provSimRailDownDetail";
           row("simulated", t(key, { n: sim }));
         }
       }
@@ -1338,6 +1348,17 @@ export class LiveDioramaApp {
           routes: nearby.routes.join(", ") || "--",
           provider: nearby.provider,
           ago: Math.max(0, Math.round((Date.now() - Date.parse(nearby.observedAt)) / 60000)),
+        })
+      );
+    }
+    const nearbyRail = this.railNearbyRail;
+    if (nearbyRail && nearbyRail.scene === this.scene.id) {
+      row(
+        nearbyRail.live > 0 ? "live" : "none",
+        t("provNearbySubwayLiveDetail", {
+          n: nearbyRail.live,
+          routes: nearbyRail.routes.join(", ") || "--",
+          provider: nearbyRail.provider,
         })
       );
     }

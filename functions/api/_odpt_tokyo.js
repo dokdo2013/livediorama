@@ -58,6 +58,14 @@ export function marunouchiNearTokyo(list) {
   return out.slice(0, 10);
 }
 
+/**
+ * Provider when the key works but Tokyo Metro returns no trains. Checked 2026-12-17 07:08 JST with an
+ * approved consumerKey: odpt:Train for TokyoMetro answers 200 with an empty list at rush hour (a wrong key
+ * answers 403), and the Tokyo Metro realtime dataset on ckan.odpt.org is GTFS-RT Alert only. The HUD says so
+ * instead of "feed empty or unreachable".
+ */
+export const TOKYO_METRO_NO_POSITIONS = "ODPT Tokyo Metro (no public train positions)";
+
 export async function fetchTokyoOdpt(apiKey) {
   if (!apiKey) return { provider: "ODPT Tokyo (key pending)", trains: [] };
   const url =
@@ -65,7 +73,50 @@ export async function fetchTokyoOdpt(apiKey) {
     `&odpt:railway=odpt.Railway:TokyoMetro.Marunouchi&acl:consumerKey=${encodeURIComponent(apiKey)}`;
   const res = await fetch(url, { headers: { Accept: "application/json" }, signal: AbortSignal.timeout(5000) });
   if (!res.ok) throw new Error(`odpt_${res.status}`);
-  return { provider: "ODPT Tokyo Metro (live position)", trains: marunouchiNearTokyo(await res.json()) };
+  const list = await res.json();
+  if (Array.isArray(list) && list.length === 0) return { provider: TOKYO_METRO_NO_POSITIONS, trains: [] };
+  return { provider: "ODPT Tokyo Metro (live position)", trains: marunouchiNearTokyo(list) };
+}
+
+/**
+ * Toei subway positions are still published with the key (2026-12-17: 106 Toei trains at 07:08 JST).
+ * The two Toei stations joined to Tokyo Station on foot are Mita Line Otemachi (I-09) and Asakusa Line
+ * Nihombashi (A-13). Trains stopped at, or running into, either one are counted. Counted, not drawn: the
+ * Tokyo Station scene has no Toei corridor, and a train is never put on another line's track.
+ */
+export const TOEI_SUBWAY_STOPS = {
+  "odpt.Station:Toei.Mita.Otemachi": "三田線 大手町",
+  "odpt.Station:Toei.Asakusa.Nihombashi": "浅草線 日本橋",
+};
+export const TOEI_SUBWAY_MAX_AGE_MS = 5 * 60 * 1000;
+
+/** Pure: odpt:Train list -> { live, routes } for Toei trains at / into Otemachi (Mita) and Nihombashi (Asakusa). */
+export function toeiSubwayNearTokyo(list, nowMs = Date.now()) {
+  if (!Array.isArray(list)) return { live: 0, routes: [] };
+  const routes = new Set();
+  let live = 0;
+  for (const t of list) {
+    const from = String(t?.["odpt:fromStation"] || "");
+    const to = t?.["odpt:toStation"] ? String(t["odpt:toStation"]) : "";
+    const stop = to ? to : from;
+    if (!TOEI_SUBWAY_STOPS[stop]) continue;
+    const at = Date.parse(String(t["dc:date"] || ""));
+    if (!Number.isFinite(at) || nowMs - at > TOEI_SUBWAY_MAX_AGE_MS) continue;
+    live += 1;
+    routes.add(TOEI_SUBWAY_STOPS[stop]);
+  }
+  return { live, routes: [...routes].sort() };
+}
+
+export async function fetchToeiSubwayNearTokyo(apiKey, nowMs = Date.now()) {
+  if (!apiKey) return null;
+  const url =
+    "https://api.odpt.org/api/v4/odpt:Train?odpt:operator=odpt.Operator:Toei" +
+    `&odpt:railway=odpt.Railway:Toei.Mita,odpt.Railway:Toei.Asakusa&acl:consumerKey=${encodeURIComponent(apiKey)}`;
+  const res = await fetch(url, { headers: { Accept: "application/json" }, signal: AbortSignal.timeout(5000) });
+  if (!res.ok) throw new Error(`odpt_toei_${res.status}`);
+  const r = toeiSubwayNearTokyo(await res.json(), nowMs);
+  return { provider: "ODPT Toei Subway (live position)", observedAt: new Date(nowMs).toISOString(), ...r };
 }
 
 /**
