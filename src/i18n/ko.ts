@@ -358,6 +358,8 @@ export const ko: Record<MessageKey, string> = {
   provSimRailKeyPendingDetail: "실시간 열차 0대: 공식 피드 이용 키 승인 대기 중이라 열차 {n}편은 OSM 선로 위 시뮬레이션",
   provNearbyBusStaleDetail: "도쿄역 정류장 경유 도에이 버스 {n}대 ({ago}분 전 마지막 실측값, 방금 조회 실패. 노선 {routes}, {provider})",
   provNearbyBusLiveDetail: "도쿄역 정류장 경유 도에이 버스 실시간 운행 {n}대 (노선 {routes}, {provider}, 버스는 화면에 그리지 않고 대수만 표시)",
+  provSimRailNoPositionsDetail: "실시간 열차 0대: 도쿄메트로가 열차 위치 공개를 중단해 열차 {n}편은 OSM 선로 위 시뮬레이션",
+  provNearbySubwayLiveDetail: "도쿄역과 이어진 도에이 지하철역 실시간 정차·진입 열차 {n}편 ({routes}, {provider}, 열차는 화면에 그리지 않고 편수만 표시)",
   provSimRailDownDetail: "열차 {n}편: OSM 선로 위 시뮬레이션, 실시간 철도 피드가 비었거나 연결 안 됨",
   provSimBusDetail: "버스 {n}대: OSM 도로 위 시뮬레이션, 공식 버스 피드 연결 안 됨",
   provLiveBusDetail: "버스 {n}대: {provider} 실시간 데이터, 도로 위 위치는 예측 시각으로 추정",
